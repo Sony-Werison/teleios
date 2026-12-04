@@ -1,0 +1,1280 @@
+{
+  "schemaVersion": 2,
+  "meta": {
+    "language": "pt-BR",
+    "conventions": {
+      "numbering": "Numeração de etapas e perguntas é gerada pelo app a partir da ordem. Não há números nos textos.",
+      "dependsOn": "Lista de ids de campos anteriores cujas respostas aparecem como nota acima do campo. Todo id citado aparece antes na ordem do documento.",
+      "feeds": "Não é armazenado. O app calcula o inverso de dependsOn para mostrar “Alimenta”.",
+      "repeat": "Grupos com repeat se repetem por ponto do sermão (min, max, default). {n} no id e no texto vira o número do ponto. sameAs segue a quantidade definida no grupo indicado.",
+      "wildcard": "Em dependsOn e refs, ponto*Ancora refere-se a todas as instâncias do campo.",
+      "fieldTypes": "text (campo de texto) e checkbox. refs liga um critério de revisão às respostas relacionadas.",
+      "genreBlock": "Grupo cujos campos vêm de genreQuestions[bloco][gênero escolhido]. Cada pergunta tem id próprio, usado para salvar e para dependências.",
+      "optional": "help é uma definição curta do termo técnico. example é uma resposta de exemplo. options são sugestões ou escolhas."
+    }
+  },
+  "parts": [
+    {
+      "id": "estudo",
+      "title": "Estudo do texto",
+      "stages": [
+        "leitura-livro",
+        "passagem"
+      ]
+    },
+    {
+      "id": "mensagem",
+      "title": "Mensagem e aplicação",
+      "stages": [
+        "ouvintes",
+        "esboco-aplicacao"
+      ]
+    },
+    {
+      "id": "sermao",
+      "title": "Sermão e revisão",
+      "stages": [
+        "montagem",
+        "revisao-registro"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "id": "leitura-livro",
+      "title": "Leitura e livro",
+      "intro": "Prepare o coração e o texto; depois entenda quem escreveu, para quem e por quê.",
+      "navLabel": "Livro",
+      "part": "estudo",
+      "groups": [
+        {
+          "id": "preparo",
+          "title": "Antes de começar",
+          "hint": "Esta é a única vez que a regra dos comentários é lembrada: ela vale para todo o estudo.",
+          "fields": [
+            {
+              "id": "oracao",
+              "type": "checkbox",
+              "label": "Orei pedindo que o Espírito Santo me pregue o texto antes de eu pregá-lo."
+            },
+            {
+              "id": "leituraPassagem",
+              "type": "checkbox",
+              "label": "Li a passagem de 2 a 3 vezes, ou mais em textos curtos e complexos."
+            },
+            {
+              "id": "leituraLivro",
+              "type": "checkbox",
+              "label": "Li o livro inteiro pelo menos uma vez."
+            },
+            {
+              "id": "semComentarios",
+              "type": "checkbox",
+              "label": "Só consultarei comentários depois de fazer meu próprio esboço e minhas próprias respostas."
+            }
+          ]
+        },
+        {
+          "id": "contextoLivro",
+          "title": "Contexto histórico do livro",
+          "fields": [
+            {
+              "id": "autoria",
+              "type": "text",
+              "label": "Quem escreveu o livro?"
+            },
+            {
+              "id": "dataComposicao",
+              "type": "text",
+              "label": "Quando foi escrito?"
+            },
+            {
+              "id": "destinatarios",
+              "type": "text",
+              "label": "Quem eram os leitores originais?"
+            },
+            {
+              "id": "ocasiao",
+              "type": "text",
+              "label": "O que motivou a escrita? Que situação o autor enfrentava ou respondia?"
+            },
+            {
+              "id": "palcoGeografico",
+              "type": "text",
+              "label": "Onde isso aconteceu? Que lugares, rotas ou regiões importam?"
+            },
+            {
+              "id": "palcoPoliticoSocial",
+              "type": "text",
+              "label": "Que cenário político e social cercava os leitores?"
+            },
+            {
+              "id": "palcoReligioso",
+              "type": "text",
+              "label": "Que cenário religioso cercava os leitores (culto, ídolos, tradições)?"
+            }
+          ]
+        },
+        {
+          "id": "propositoLivro",
+          "title": "Propósito",
+          "fields": [
+            {
+              "id": "propositoAutor",
+              "type": "text",
+              "label": "Qual era o propósito do autor? O que ele queria produzir no coração dos leitores originais?",
+              "dependsOn": [
+                "ocasiao",
+                "destinatarios"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "estruturaLivro",
+          "title": "Estrutura e temas",
+          "fields": [
+            {
+              "id": "fluxoLivro",
+              "type": "text",
+              "label": "Como o argumento do livro se desenvolve? Escreva o esboço do livro.",
+              "dependsOn": [
+                "propositoAutor"
+              ]
+            },
+            {
+              "id": "conceitosChave",
+              "type": "text",
+              "label": "Que termos aparecem repetidamente e carregam forte peso teológico?"
+            },
+            {
+              "id": "versiculosDobradica",
+              "type": "text",
+              "label": "Que versículos resumem o propósito ou marcam uma virada no livro?"
+            },
+            {
+              "id": "literaturaParalela",
+              "type": "text",
+              "label": "Que outros livros compartilham o mesmo momento histórico ou dependem teologicamente deste?",
+              "hint": "Ex.: Atos e as epístolas; Ageu, Zacarias e Esdras; Reis, Crônicas e os profetas."
+            }
+          ]
+        },
+        {
+          "id": "lugarLivro",
+          "title": "Lugar na Bíblia e relevância",
+          "fields": [
+            {
+              "id": "revelacaoProgressiva",
+              "type": "text",
+              "label": "Onde o livro se encaixa na revelação progressiva e na história da redenção?"
+            },
+            {
+              "id": "relevancia",
+              "type": "text",
+              "label": "Por que este livro importa para a igreja de hoje?"
+            }
+          ]
+        },
+        {
+          "id": "generoLivro",
+          "title": "Perguntas do seu gênero",
+          "genreBlock": "livro",
+          "fields": []
+        }
+      ]
+    },
+    {
+      "id": "passagem",
+      "title": "A passagem",
+      "intro": "Observe antes de interpretar e interprete antes de sintetizar.",
+      "navLabel": "A passagem",
+      "part": "estudo",
+      "groups": [
+        {
+          "id": "observar",
+          "title": "Observar o texto",
+          "fields": [
+            {
+              "id": "delimitacao",
+              "type": "text",
+              "label": "Onde começa e termina a perícope?",
+              "help": "Perícope é uma unidade de pensamento completa, que pode ser lida e pregada como um bloco."
+            },
+            {
+              "id": "sintaxe",
+              "type": "text",
+              "label": "Como as estruturas gramaticais ligam as ideias? Que verbos, conjunções e orações carregam o argumento?",
+              "hint": "Isto determina as divisões do esboço."
+            },
+            {
+              "id": "termosOriginais",
+              "type": "text",
+              "label": "Que termos do original são relevantes e o que acrescentam ao sentido?"
+            },
+            {
+              "id": "passagensVizinhas",
+              "type": "text",
+              "label": "O que vem antes e depois da passagem?"
+            },
+            {
+              "id": "generoUso",
+              "type": "text",
+              "label": "Qual é o gênero literário e como o texto deve ser usado?"
+            },
+            {
+              "id": "vozNarrativa",
+              "type": "text",
+              "label": "Quem fala no texto e de que ponto de vista?"
+            },
+            {
+              "id": "figurasRetorica",
+              "type": "text",
+              "label": "Que figuras de linguagem e padrões retóricos aparecem?",
+              "help": "Ex.: quiasmo (estrutura em espelho), inclusio (início e fim iguais), antítese, repetição."
+            },
+            {
+              "id": "paralelosEcos",
+              "type": "text",
+              "label": "Que passagens paralelas, ecos ou citações de outros textos aparecem?",
+              "dependsOn": [
+                "literaturaParalela"
+              ]
+            },
+            {
+              "id": "papelNoLivro",
+              "type": "text",
+              "label": "Que papel a passagem cumpre no livro e no conjunto das Escrituras?",
+              "dependsOn": [
+                "fluxoLivro",
+                "conceitosChave",
+                "versiculosDobradica"
+              ]
+            },
+            {
+              "id": "esbocoTexto",
+              "type": "text",
+              "label": "Qual é o seu esboço do texto?",
+              "hint": "Faça antes de consultar comentários.",
+              "dependsOn": [
+                "delimitacao",
+                "sintaxe",
+                "termosOriginais",
+                "generoUso",
+                "passagensVizinhas"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "contextoPassagem",
+          "title": "Contexto histórico da passagem",
+          "fields": [
+            {
+              "id": "cultura",
+              "type": "text",
+              "label": "Que costumes e cultura da época ajudam a entender o texto?"
+            },
+            {
+              "id": "eventos",
+              "type": "text",
+              "label": "Que eventos e cronologia cercam a passagem?"
+            },
+            {
+              "id": "biografia",
+              "type": "text",
+              "label": "Quem são as pessoas envolvidas e o que se sabe sobre elas?"
+            },
+            {
+              "id": "planoRedentor",
+              "type": "text",
+              "label": "Onde a passagem se encaixa no plano redentor de Deus?",
+              "dependsOn": [
+                "revelacaoProgressiva"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "interpretar",
+          "title": "Interpretar o texto",
+          "fields": [
+            {
+              "id": "relacoes",
+              "type": "text",
+              "label": "Que verdades Deus expressa por declarações diretas e pelas relações entre as partes do texto?",
+              "dependsOn": [
+                "esbocoTexto",
+                "paralelosEcos"
+              ]
+            },
+            {
+              "id": "significadoOriginal",
+              "type": "text",
+              "label": "O que o texto significava para os ouvintes originais?",
+              "dependsOn": [
+                "propositoAutor",
+                "cultura",
+                "eventos",
+                "relacoes",
+                "esbocoTexto"
+              ]
+            },
+            {
+              "id": "verdadeImplicita",
+              "type": "text",
+              "label": "Que verdade sobre Deus e sobre nós vale para crentes de todas as épocas?",
+              "help": "Verdade Implícita é o ensino permanente por trás do que o texto diz aos primeiros leitores. É a ponte entre o texto antigo e a aplicação de hoje.",
+              "example": "Texto: Davi e Bate-Seba. Verdade: Deus vê e julga o pecado escondido, e mesmo assim restaura quem se arrepende.",
+              "dependsOn": [
+                "significadoOriginal"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "generoPassagem",
+          "title": "Perguntas do seu gênero",
+          "genreBlock": "passagem",
+          "fields": []
+        },
+        {
+          "id": "sinteseTeologica",
+          "title": "Sintetizar: Deus e Cristo no texto",
+          "fields": [
+            {
+              "id": "carater",
+              "type": "text",
+              "label": "Que aspectos do caráter de Deus o texto revela? Quem Ele é aqui?",
+              "dependsOn": [
+                "significadoOriginal"
+              ]
+            },
+            {
+              "id": "feitos",
+              "type": "text",
+              "label": "O que Deus faz neste texto?",
+              "dependsOn": [
+                "significadoOriginal"
+              ]
+            },
+            {
+              "id": "propositos",
+              "type": "text",
+              "label": "Por que Deus faz isso? Quais são os Seus propósitos?",
+              "dependsOn": [
+                "significadoOriginal"
+              ]
+            },
+            {
+              "id": "contribuicaoLivro",
+              "type": "text",
+              "label": "Que contribuição a passagem traz à teologia do livro e ao conjunto dos escritos do autor?"
+            },
+            {
+              "id": "contribuicaoCanone",
+              "type": "text",
+              "label": "Que contribuição ela traz ao Testamento e ao cânon?"
+            },
+            {
+              "id": "cristoNaPassagem",
+              "type": "text",
+              "label": "Como a passagem aponta para a pessoa e a obra de Cristo?",
+              "hint": "Primeira observação. Será refinada na Ponte para Cristo.",
+              "dependsOn": [
+                "carater",
+                "revelacaoProgressiva",
+                "planoRedentor"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "comentarios",
+          "title": "Comentários",
+          "fields": [
+            {
+              "id": "fichamento",
+              "type": "text",
+              "label": "Onde os comentaristas confirmam, corrigem ou ampliam o que você viu?",
+              "hint": "Somente agora, depois das suas respostas."
+            }
+          ]
+        },
+        {
+          "id": "sinteseFinal",
+          "title": "Síntese da exegese",
+          "fields": [
+            {
+              "id": "sinteseExegetica",
+              "type": "text",
+              "label": "O que o autor disse aos ouvintes originais, por quê, e o que isso revela de Deus? Responda em 2 ou 3 frases.",
+              "dependsOn": [
+                "significadoOriginal",
+                "verdadeImplicita",
+                "carater",
+                "feitos",
+                "propositos"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ouvintes",
+      "title": "Do texto ao ouvinte",
+      "intro": "Parta do problema original, chegue ao problema de hoje e ligue-o a Cristo, nesta ordem.",
+      "navLabel": "Ouvintes",
+      "part": "mensagem",
+      "groups": [
+        {
+          "id": "condicaoOriginal",
+          "title": "A condição dos ouvintes originais",
+          "fields": [
+            {
+              "id": "situacaoOriginal",
+              "type": "text",
+              "label": "O que acontecia com os ouvintes originais? Que problemas, medos, pecados ou necessidades causaram esta passagem?",
+              "hint": "Descreva os fatos. A formulação universal vem no campo seguinte.",
+              "dependsOn": [
+                "propositoAutor",
+                "ocasiao",
+                "cultura",
+                "eventos",
+                "significadoOriginal"
+              ]
+            },
+            {
+              "id": "condicaoDecaidaTexto",
+              "type": "text",
+              "label": "Qual é o problema humano por trás disso? Escreva em uma frase, em termos negativos.",
+              "hint": "Pode não ser pecado: luto, medo, dúvida e cansaço também contam.",
+              "help": "Foco na Condição Decaída é a condição humana que os crentes de hoje compartilham com os ouvintes originais e que exige a graça da passagem. Esta é a versão do texto; a versão para a sua igreja vem adiante.",
+              "dependsOn": [
+                "sinteseExegetica",
+                "situacaoOriginal",
+                "propositoAutor"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "condicaoHoje",
+          "title": "A condição dos ouvintes de hoje",
+          "fields": [
+            {
+              "id": "preocupacoesHoje",
+              "type": "text",
+              "label": "Onde sua congregação vive o mesmo problema? Que situações concretas tornam este texto urgente hoje?",
+              "hint": "Seja concreto: trabalho, família, doença, dívidas, luto, redes sociais, política.",
+              "dependsOn": [
+                "situacaoOriginal",
+                "condicaoDecaidaTexto"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "fcd",
+          "title": "Foco na Condição Decaída",
+          "fields": [
+            {
+              "id": "focoCondicaoDecaida",
+              "type": "text",
+              "label": "Como seus ouvintes vivem esse problema? Escreva em uma frase específica.",
+              "hint": "Fraco: “não ser fiel a Deus”. Forte: “como manter minha integridade quando meu chefe não tem nenhuma?”",
+              "help": "Foco na Condição Decaída revela o propósito do texto e do sermão. Quanto mais específico, mais o ouvinte se reconhece nele.",
+              "example": "Em meio à perda e ao luto, nos sentimos desamparados e questionamos onde está a providência de Deus.",
+              "dependsOn": [
+                "condicaoDecaidaTexto",
+                "preocupacoesHoje"
+              ]
+            },
+            {
+              "id": "fcdEspecifico",
+              "type": "checkbox",
+              "label": "Uma pessoa real da minha igreja diria: “isso sou eu”.",
+              "dependsOn": [
+                "focoCondicaoDecaida"
+              ]
+            },
+            {
+              "id": "fcdNegativo",
+              "type": "checkbox",
+              "label": "Está formulado em termos negativos, como um problema que precisa de resposta.",
+              "dependsOn": [
+                "focoCondicaoDecaida"
+              ]
+            },
+            {
+              "id": "fcdProposito",
+              "type": "checkbox",
+              "label": "Está ligado ao propósito do autor, e não ao meu tema favorito.",
+              "dependsOn": [
+                "focoCondicaoDecaida",
+                "propositoAutor"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ponte",
+          "title": "Ponte para Cristo",
+          "fields": [
+            {
+              "id": "cristoRelacao",
+              "type": "text",
+              "label": "Onde este texto está em relação a Cristo? Ele prepara, prefigura, contrasta ou cumpre?",
+              "hint": "Pense em promessa, tipo, contraste, cumprimento e cruz.",
+              "help": "A pregação centrada em Cristo não procura onde Cristo é mencionado em cada texto, e sim onde cada texto está em relação a Ele.",
+              "dependsOn": [
+                "cristoNaPassagem",
+                "revelacaoProgressiva",
+                "planoRedentor"
+              ]
+            },
+            {
+              "id": "cristoResposta",
+              "type": "text",
+              "label": "Que aspecto da pessoa e da obra de Cristo responde ao Foco na Condição Decaída?",
+              "dependsOn": [
+                "focoCondicaoDecaida",
+                "cristoRelacao",
+                "carater",
+                "feitos",
+                "propositos"
+              ]
+            },
+            {
+              "id": "graca",
+              "type": "text",
+              "label": "Como o texto confronta o pecado ou a dor e, em seguida, conduz à graça de Jesus?",
+              "hint": "Em textos severos, nunca espanque o ouvinte com moralismo: leve-o à restauração.",
+              "dependsOn": [
+                "focoCondicaoDecaida",
+                "cristoResposta"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "esboco-aplicacao",
+      "title": "Estrutura e aplicação",
+      "intro": "Escreva a proposição, organize os pontos e aplique cada um com instrução, capacitação, situação e motivação.",
+      "navLabel": "Estrutura",
+      "part": "mensagem",
+      "groups": [
+        {
+          "id": "proposicao",
+          "title": "Proposição",
+          "fields": [
+            {
+              "id": "proposicao",
+              "type": "text",
+              "label": "Qual é a proposição do sermão?",
+              "hint": "Rascunhe a aplicação em uma frase. O detalhe vem na etapa de Aplicação.",
+              "help": "Proposição é a verdade universal do texto unida a uma aplicação no imperativo. Responde ao “Por quê?” e ao “E daí?”.",
+              "example": "Já que Deus ama seus filhos, devemos adorá-lo.",
+              "dependsOn": [
+                "focoCondicaoDecaida",
+                "cristoResposta",
+                "verdadeImplicita"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "pontos",
+          "title": "Pontos do sermão",
+          "hint": "Use de 2 a 4 pontos, conforme o texto.",
+          "repeat": {
+            "key": "ponto",
+            "min": 2,
+            "max": 4,
+            "default": 3,
+            "as": "n"
+          },
+          "fields": [
+            {
+              "id": "ponto{n}Ancora",
+              "type": "text",
+              "label": "Ponto {n}: qual é a sentença-âncora?",
+              "help": "Sentença-âncora é a frase que resume o ponto principal e sustenta a proposição.",
+              "dependsOn": [
+                "esbocoTexto",
+                "sintaxe",
+                "relacoes"
+              ]
+            },
+            {
+              "id": "ponto{n}Subpontos",
+              "type": "text",
+              "label": "Ponto {n}: quais são os subpontos?",
+              "hint": "Use paralelismo, proporção e progressão. Cada subponto apoia um aspecto do ponto.",
+              "dependsOn": [
+                "ponto{n}Ancora",
+                "esbocoTexto"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "verificacao",
+          "title": "Verificação do esboço (FORM)",
+          "fields": [
+            {
+              "id": "formFiel",
+              "type": "checkbox",
+              "label": "Fiel ao texto: cada ponto nasce do que o texto diz.",
+              "dependsOn": [
+                "esbocoTexto"
+              ]
+            },
+            {
+              "id": "formObvio",
+              "type": "checkbox",
+              "label": "Óbvio a partir do texto: o ouvinte consegue ver o ponto no texto."
+            },
+            {
+              "id": "formFoco",
+              "type": "checkbox",
+              "label": "Relacionado ao Foco na Condição Decaída: cada ponto responde ao problema.",
+              "dependsOn": [
+                "focoCondicaoDecaida"
+              ]
+            },
+            {
+              "id": "formClimax",
+              "type": "checkbox",
+              "label": "Movendo-se em direção a um clímax: os pontos têm progressão."
+            },
+            {
+              "id": "coberturaVersiculos",
+              "type": "checkbox",
+              "label": "Cada versículo do texto está coberto por algum ponto ou subponto.",
+              "dependsOn": [
+                "delimitacao"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "aplicacaoPonto",
+          "title": "Aplicação do ponto {n}",
+          "repeat": {
+            "sameAs": "ponto"
+          },
+          "fields": [
+            {
+              "id": "ponto{n}Instrucao",
+              "type": "text",
+              "label": "O que Deus espera de mim? Escreva uma ação, atitude ou crença, no imperativo.",
+              "hint": "É a Verdade Implícita aplicada à vida de hoje.",
+              "dependsOn": [
+                "ponto{n}Ancora",
+                "verdadeImplicita",
+                "carater"
+              ]
+            },
+            {
+              "id": "ponto{n}Capacitacao",
+              "type": "text",
+              "label": "Como posso fazer o que Deus espera?",
+              "hint": "Passos práticos e recursos que já tenho em Cristo: posição de salvo, Espírito, meios da graça, comunidade (2Tm 3.16-17).",
+              "help": "Exigir sem capacitar é gritar “nade!” a quem se afoga.",
+              "dependsOn": [
+                "cristoResposta",
+                "graca"
+              ]
+            },
+            {
+              "id": "ponto{n}Situacao",
+              "type": "text",
+              "label": "Onde Deus espera isso de mim? Em que situação concreta da sua congregação?",
+              "options": [
+                "Relacionamentos (Deus, família, amigos, colegas, igreja)",
+                "Conflitos (casamento, família, trabalho, igreja)",
+                "Situações difíceis (estresse, dívidas, desemprego, tristeza)",
+                "Fraqueza e pecado (desonestidade, raiva, vício, dúvida)",
+                "Uso de recursos (tempo, tesouros, talentos)",
+                "Desafios e oportunidades (estudo, trabalho, testemunho, missões)",
+                "Responsabilidades (lar, igreja, trabalho, finanças)",
+                "Adoração e vida devocional",
+                "Problemas sociais e mundiais (pobreza, racismo, aborto, injustiça)"
+              ],
+              "dependsOn": [
+                "preocupacoesHoje"
+              ]
+            },
+            {
+              "id": "ponto{n}Motivacao",
+              "type": "text",
+              "label": "Por que fazer o que Deus espera?",
+              "hint": "Motive pela graça que o texto mostra, nunca por culpa ou ambição.",
+              "dependsOn": [
+                "graca",
+                "cristoResposta"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "montagem",
+      "title": "Montagem do sermão",
+      "intro": "Redija o corpo, depois a conclusão e, por último, a introdução.",
+      "navLabel": "Montagem",
+      "part": "sermao",
+      "groups": [
+        {
+          "id": "corpoSermao",
+          "title": "Corpo",
+          "fields": [
+            {
+              "id": "transicoes",
+              "type": "text",
+              "label": "Como você passa da introdução ao primeiro ponto, de um ponto ao outro e ao fim?",
+              "hint": "Boas transições ligam logicamente, emocionalmente e esteticamente.",
+              "dependsOn": [
+                "proposicao",
+                "ponto*Ancora"
+              ]
+            },
+            {
+              "id": "ilustracoes",
+              "type": "text",
+              "label": "Que ilustração esclarece ou toca a vontade em cada ponto?",
+              "hint": "Use ilustrações para esclarecer a exposição ou para despertar sentimento sobre algo familiar demais.",
+              "dependsOn": [
+                "ponto*Ancora",
+                "ponto*Instrucao"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "conclusaoSermao",
+          "title": "Conclusão",
+          "hint": "Se o texto exigir levar o povo ao tatame, faça-o, mas não o deixe lá. O evangelho é boa notícia.",
+          "fields": [
+            {
+              "id": "recapitulacao",
+              "type": "text",
+              "label": "Como você resume a mensagem em poucas frases?",
+              "dependsOn": [
+                "proposicao",
+                "cristoResposta",
+                "graca"
+              ]
+            },
+            {
+              "id": "exortacao",
+              "type": "text",
+              "label": "Qual é a aplicação final que você pede ao povo?",
+              "dependsOn": [
+                "graca",
+                "ponto*Instrucao"
+              ]
+            },
+            {
+              "id": "elevacao",
+              "type": "text",
+              "label": "Que verdade eterna sobre Cristo eleva o coração e fecha o clímax?",
+              "dependsOn": [
+                "cristoResposta"
+              ]
+            },
+            {
+              "id": "ultimaFrase",
+              "type": "text",
+              "label": "Qual é a última frase do sermão?"
+            }
+          ]
+        },
+        {
+          "id": "introSermao",
+          "title": "Introdução",
+          "hint": "A introdução deve ser objetiva: 200 a 400 palavras, cerca de 2 a 3 minutos.",
+          "fields": [
+            {
+              "id": "gancho",
+              "type": "text",
+              "label": "Qual é a primeira frase, que desperta interesse e mostra impacto na vida do ouvinte?",
+              "hint": "Comece com um detalhe específico, não com um princípio de livro-texto. Pode ser uma história, uma declaração surpreendente, uma pergunta provocativa ou uma lista de minicenários.",
+              "dependsOn": [
+                "focoCondicaoDecaida",
+                "preocupacoesHoje",
+                "relevancia"
+              ]
+            },
+            {
+              "id": "necessidade",
+              "type": "text",
+              "label": "Como você torna pessoal e mostra por que o ouvinte precisa escutar?",
+              "hint": "Identifique o Foco na Condição Decaída em uma cena concreta.",
+              "dependsOn": [
+                "focoCondicaoDecaida",
+                "preocupacoesHoje"
+              ]
+            },
+            {
+              "id": "ponteTexto",
+              "type": "text",
+              "label": "Em 2 frases, que contexto o povo precisa saber para ouvir a passagem, e como isso leva ao texto?",
+              "hint": "Quem escreveu, para quem, por quê.",
+              "dependsOn": [
+                "autoria",
+                "destinatarios",
+                "ocasiao",
+                "papelNoLivro",
+                "delimitacao"
+              ]
+            },
+            {
+              "id": "proposicaoIntro",
+              "type": "text",
+              "label": "Como você apresenta a proposição?",
+              "dependsOn": [
+                "proposicao"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "revisao-registro",
+      "title": "Revisão, oração e registro",
+      "intro": "Confira os critérios, ore sobre cada ponto e registre a pregação.",
+      "navLabel": "Revisão",
+      "part": "sermao",
+      "groups": [
+        {
+          "id": "criterios",
+          "title": "Critérios finais",
+          "fields": [
+            {
+              "id": "revFidelidade",
+              "type": "checkbox",
+              "label": "O sermão é fiel ao texto e cobre a passagem.",
+              "refs": [
+                "formFiel",
+                "formObvio",
+                "coberturaVersiculos"
+              ]
+            },
+            {
+              "id": "revIntroducao",
+              "type": "checkbox",
+              "label": "A introdução fará os ouvintes dizerem “eu preciso ouvir isso!”.",
+              "refs": [
+                "gancho",
+                "necessidade"
+              ]
+            },
+            {
+              "id": "revCristoGraca",
+              "type": "checkbox",
+              "label": "O Foco na Condição Decaída aparece na introdução e é respondido em Cristo, mostrando a cruz e a graça.",
+              "refs": [
+                "focoCondicaoDecaida",
+                "cristoRelacao",
+                "cristoResposta",
+                "graca"
+              ]
+            },
+            {
+              "id": "revAplicacao",
+              "type": "checkbox",
+              "label": "Cada ponto tem instrução, capacitação, situação e motivação pela graça.",
+              "refs": [
+                "ponto*Instrucao",
+                "ponto*Capacitacao",
+                "ponto*Situacao",
+                "ponto*Motivacao"
+              ]
+            },
+            {
+              "id": "revIlustracao",
+              "type": "checkbox",
+              "label": "Há ilustração vívida para dar vida à explicação e à aplicação.",
+              "refs": [
+                "ilustracoes"
+              ]
+            },
+            {
+              "id": "revConclusao",
+              "type": "checkbox",
+              "label": "A conclusão completa a mensagem e termina em alta.",
+              "refs": [
+                "recapitulacao",
+                "elevacao",
+                "ultimaFrase"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "oracaoPonto",
+          "title": "Oração sobre o ponto {n}",
+          "repeat": {
+            "sameAs": "ponto"
+          },
+          "fields": [
+            {
+              "id": "oracao{n}",
+              "type": "text",
+              "label": "Escreva uma oração em resposta a este ponto, transformando-o em adoração.",
+              "dependsOn": [
+                "ponto{n}Ancora"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "registroPregacao",
+          "title": "Registro",
+          "fields": [
+            {
+              "id": "locais",
+              "type": "text",
+              "label": "Onde você pregou esta mensagem?"
+            },
+            {
+              "id": "ajustes",
+              "type": "text",
+              "label": "Que ajustes fez para cada público?",
+              "dependsOn": [
+                "locais"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "genres": {
+    "cp": "Cartas pessoais",
+    "ep": "Epístolas",
+    "lei": "Lei mosaica",
+    "nar": "Narrativas",
+    "par": "Parábolas",
+    "pro": "Profecias",
+    "poe": "Poéticos e sapienciais"
+  },
+  "genreQuestions": {
+    "livro": {
+      "cp": [
+        {
+          "id": "cpHistoria",
+          "label": "Qual é a história pessoal e o nível de intimidade entre autor e destinatário?"
+        },
+        {
+          "id": "cpLutas",
+          "label": "Que lutas, pressões pastorais ou desafios ministeriais o destinatário enfrentava?"
+        },
+        {
+          "id": "cpRelacao",
+          "label": "Há relação direta com outra epístola? Como ela ajuda a entender o cenário?",
+          "hint": "Ex.: 1 Timóteo e Efésios; Filemon e Colossenses."
+        }
+      ],
+      "ep": [
+        {
+          "id": "epCrise",
+          "label": "A qual crise, heresia, divisão ou urgência moral o autor reage?"
+        },
+        {
+          "id": "epHistoria",
+          "label": "Qual é a história do autor com essa igreja?",
+          "hint": "Fundação em Atos, tempo que passou lá."
+        },
+        {
+          "id": "epEclesiologia",
+          "label": "Onde a carta se encaixa na eclesiologia do Novo Testamento? O que pressupõe e o que introduz?"
+        }
+      ],
+      "lei": [
+        {
+          "id": "leiAlianca",
+          "label": "Sob qual aliança e em que momento do deserto a lei foi dada?"
+        },
+        {
+          "id": "leiPertencimento",
+          "label": "Como o código mostra que o povo pertence só a Deus, em contraste com o paganismo ao redor?"
+        }
+      ],
+      "nar": [
+        {
+          "id": "narAlianca",
+          "label": "Em que aliança se enquadra o livro?",
+          "options": [
+            "Abraâmica",
+            "Mosaica",
+            "Davídica"
+          ]
+        }
+      ],
+      "par": [
+        {
+          "id": "parMomento",
+          "label": "Em que momento do ministério de Jesus a parábola foi dita?",
+          "options": [
+            "Início",
+            "Auge da popularidade",
+            "Rejeição que antecede a cruz"
+          ]
+        },
+        {
+          "id": "parPreparacao",
+          "label": "Como o evangelista prepara o tema nos capítulos anteriores?"
+        }
+      ],
+      "pro": [
+        {
+          "id": "proReinado",
+          "label": "Sob qual rei e em que fase o profeta atuou?",
+          "options": [
+            "Pré-exílica",
+            "Exílica",
+            "Pós-exílica"
+          ]
+        },
+        {
+          "id": "proInstituicoes",
+          "label": "Como estavam as instituições: sacerdócio, monarquia, Templo, sacrifícios?"
+        },
+        {
+          "id": "proRealidade",
+          "label": "Qual era a realidade moral e espiritual do povo?"
+        },
+        {
+          "id": "proBencaos",
+          "label": "Como a profecia aplica as bênçãos e maldições de Deuteronômio 28?"
+        },
+        {
+          "id": "proOraculos",
+          "label": "Há oráculos contra outras nações? O que mostram da soberania de Deus?"
+        }
+      ],
+      "poe": [
+        {
+          "id": "poeContexto",
+          "label": "Qual é o contexto histórico, litúrgico ou pactual?",
+          "hint": "Salmos: a qual das cinco coleções pertence? Sapienciais: como o temor do Senhor sustenta o livro?"
+        },
+        {
+          "id": "poeLiturgia",
+          "label": "Como o livro contribui para a liturgia e a espiritualidade de Israel?"
+        },
+        {
+          "id": "poeBastidores",
+          "label": "Que livros históricos (Samuel, Reis, Crônicas) registram os bastidores de composição?"
+        }
+      ]
+    },
+    "passagem": {
+      "cp": [
+        {
+          "id": "cpTom",
+          "label": "Como o tom de mentoria e afeição pastoral aparece nos argumentos?"
+        },
+        {
+          "id": "cpEncorajamentos",
+          "label": "Que encorajamentos e exortações pessoais o autor dirige ao destinatário?"
+        },
+        {
+          "id": "cpCristologia",
+          "label": "Como a Cristologia sustenta a eclesiologia prática e as lutas do destinatário?"
+        }
+      ],
+      "ep": [
+        {
+          "id": "epRecursos",
+          "label": "Que recursos literários aparecem?",
+          "hint": "Saudação, doxologia, quiasmo, inclusio, antítese."
+        },
+        {
+          "id": "epParalelos",
+          "label": "Que paralelos há com outros escritos do autor?",
+          "hint": "Ex.: Gálatas e Romanos."
+        },
+        {
+          "id": "epConduta",
+          "label": "Nesta passagem, como o autor responde à crise do livro e orienta a conduta pessoal e comunitária?"
+        }
+      ],
+      "lei": [
+        {
+          "id": "leiTipo",
+          "label": "A lei é apodítica ou casuística?",
+          "options": [
+            "Apodítica (ordem absoluta)",
+            "Casuística (se… então…)"
+          ]
+        },
+        {
+          "id": "leiEsfera",
+          "label": "Que esfera da vida pactual ela normatiza?"
+        },
+        {
+          "id": "leiSeparacao",
+          "label": "Como ela separa o povo das práticas pagãs vizinhas?"
+        },
+        {
+          "id": "leiParalelos",
+          "label": "Há leis paralelas no Pentateuco, sobretudo em Deuteronômio?"
+        }
+      ],
+      "nar": [
+        {
+          "id": "narNarrador",
+          "label": "Narrador, narrativa, leitor: o que o narrador sabe e os personagens ignoram?"
+        },
+        {
+          "id": "narEstrutura",
+          "label": "Como a narrativa se desenvolve?",
+          "options": [
+            "Normalidade",
+            "Problema",
+            "Clímax",
+            "Resolução",
+            "Nova normalidade"
+          ]
+        },
+        {
+          "id": "narElementos",
+          "label": "Que elementos conduzem ao clímax: enredo, personagens, diálogos, cenário, tempo?"
+        },
+        {
+          "id": "narCitacoes",
+          "label": "Autores posteriores citam este episódio? Que chave de leitura isso dá?"
+        },
+        {
+          "id": "narProposito",
+          "label": "Qual destes propósitos predomina no episódio?",
+          "hint": "Em propósito modelar, imite a fé e as convicções do personagem, nunca o comportamento cultural.",
+          "options": [
+            "Histórico-didático",
+            "Teológico (quem Deus é)",
+            "Redentor",
+            "Cristológico",
+            "Modelar"
+          ]
+        },
+        {
+          "id": "narChave",
+          "label": "Qual destas chaves de leitura mais ajuda neste texto?",
+          "hint": "Hesed é o amor fiel de Deus dentro da aliança.",
+          "options": [
+            "Temporalidade (Sl 78.1-8)",
+            "Relação pactual e hesed (2Rs 13.23)",
+            "Utilidade do AT (2Tm 3.16-17)",
+            "Exemplo e edificação (1Co 10.1-11; Rm 15.4)",
+            "Testemunho de Cristo (Lc 24.27,44)"
+          ]
+        },
+        {
+          "id": "narTexto",
+          "label": "Camada Texto: que observações lexicais, gramaticais e teológicas você encontrou?"
+        },
+        {
+          "id": "narEstruturaLiteraria",
+          "label": "Camada Estrutura: que recursos literários e que enquadramento no livro você encontrou?"
+        }
+      ],
+      "par": [
+        {
+          "id": "parTema",
+          "label": "Qual é o tema central da parábola?",
+          "hint": "Uma única mensagem principal. Não alegorize detalhes de ambientação."
+        },
+        {
+          "id": "parAudiencia",
+          "label": "Quem é a audiência geral e específica? Se não estiver explícita, o que os capítulos anteriores revelam sobre o público invisível?"
+        },
+        {
+          "id": "parComparacao",
+          "label": "Como a parábola compara os personagens com a audiência? Em quem a carapuça serviu?"
+        },
+        {
+          "id": "parCostumes",
+          "label": "Que costumes do primeiro século são indispensáveis para entender a comparação?"
+        },
+        {
+          "id": "parDuploProposito",
+          "label": "Como se cumpre aqui o duplo propósito: ocultar aos endurecidos e revelar aos discípulos?",
+          "hint": "Mt 13.10-17; Mc 4.10-12."
+        },
+        {
+          "id": "parNotas",
+          "label": "Há notas editoriais do evangelista?"
+        },
+        {
+          "id": "parSinoticos",
+          "label": "Há versões nos outros Evangelhos Sinóticos? O que cada autor omitiu ou acrescentou?",
+          "hint": "Sinóticos são Mateus, Marcos e Lucas."
+        }
+      ],
+      "pro": [
+        {
+          "id": "proSubgeneros",
+          "label": "Que subgêneros secundários aparecem?",
+          "hint": "Narrativa, poesia, oráculo, parábola."
+        },
+        {
+          "id": "proNatureza",
+          "label": "Qual é a natureza predominante da profecia?",
+          "options": [
+            "Didática",
+            "Preditiva",
+            "Escatológica ou apocalíptica"
+          ]
+        },
+        {
+          "id": "proCondicional",
+          "label": "É condicional (sujeita a arrependimento) ou incondicional (decreto que se cumprirá)?"
+        },
+        {
+          "id": "proSimbolos",
+          "label": "Que figuras e símbolos aparecem e o que significavam na época, sem anacronismo?"
+        },
+        {
+          "id": "proNT",
+          "label": "Como o Novo Testamento cita ou interpreta esta profecia?",
+          "hint": "Cumprimento pleno, alusão, cumprimento inaugurado, dupla referência."
+        }
+      ],
+      "poe": [
+        {
+          "id": "poeRecursos",
+          "label": "Que recursos estruturam o poema e o que carregam de significado?",
+          "hint": "Paralelismo, quiasmo, acróstico, refrão, metáforas."
+        },
+        {
+          "id": "poeEstrofes",
+          "label": "Como o poema se divide em estrofes? Há virada de tom?",
+          "hint": "Ex.: lamento que vira louvor, dúvida que vira confiança."
+        }
+      ]
+    }
+  },
+  "glossary": {
+    "Foco na Condição Decaída": "A condição humana que o texto enfrenta e que os crentes de hoje também vivem, e que exige a graça da passagem. É sempre formulada em termos negativos e revela o propósito do texto e do sermão.",
+    "Verdade Implícita": "O ensino permanente sobre Deus e sobre nós que está por trás do que o texto disse aos primeiros leitores.",
+    "Perícope": "Unidade de pensamento completa que pode ser lida e pregada como um bloco.",
+    "Proposição": "A verdade universal do texto unida a uma aplicação no imperativo.",
+    "Sentença-âncora": "Frase que resume um ponto principal e sustenta a proposição.",
+    "FORM": "Critérios do esboço: Fiel ao texto, Óbvio a partir do texto, Relacionado ao Foco na Condição Decaída, Movendo-se em direção a um clímax.",
+    "Quiasmo": "Estrutura em espelho (A, B, B’, A’).",
+    "Inclusio": "Início e fim de uma unidade com o mesmo termo ou ideia.",
+    "Hesed": "Amor fiel de Deus dentro da aliança.",
+    "Apodítica": "Lei em forma de ordem absoluta (“não cobiçarás”).",
+    "Casuística": "Lei em forma condicional (“se… então…”).",
+    "Sinóticos": "Os Evangelhos de Mateus, Marcos e Lucas."
+  }
+}

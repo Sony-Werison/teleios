@@ -1,27 +1,182 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Canvas Bíblico</title><link rel="stylesheet" href="./style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f8f6">
+  <title>Canvas B&#237;blico</title>
+  <link rel="stylesheet" href="./style.css">
 </head>
-<body>
-  <header class="app-header"><div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M5 7.5c3.7-1.4 7.3-1 11 1.3v16c-3.7-2.3-7.3-2.7-11-1.3v-16Zm22 0c-3.7-1.4-7.3-1-11 1.3v16c3.7-2.3 7.3-2.7 11-1.3v-16Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12c1.5-.2 3 .1 4.2.7M23 12c-1.5-.2-3 .1-4.2.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span><div><strong>Canvas Bíblico</strong><span>Seu espaço de estudo visual</span></div></div><div class="files"><div class="action-group history-actions"><button id="undo" title="Desfazer (Ctrl+Z)" disabled>Desfazer</button><button id="redo" title="Refazer (Ctrl+Shift+Z)" disabled>Refazer</button></div><div class="action-group file-actions"><button id="new">Novo</button><button id="open">Abrir projeto</button><button id="save">Salvar projeto</button></div><button class="primary" id="ppt">Exportar PowerPoint</button><input id="file" type="file" accept=".json,.canvasbiblico,application/json" hidden></div></header>
-  <main><aside>
-    <div class="sidebar-title"><div><span class="eyebrow">ÁREA DE TRABALHO</span><strong>Ferramentas</strong></div><span class="sidebar-caption">Crie e organize seu estudo</span></div>
-    <nav class="tabs" role="tablist" aria-label="Ferramentas do Canvas Bíblico"><button id="tab-text" role="tab" aria-selected="true" aria-controls="panel-text">Texto</button><button id="tab-highlights" role="tab" aria-selected="false" aria-controls="panel-highlights" tabindex="-1">Realces</button><button id="tab-arrows" role="tab" aria-selected="false" aria-controls="panel-arrows" tabindex="-1">Setas</button><button id="tab-annotations" role="tab" aria-selected="false" aria-controls="panel-annotations" tabindex="-1">Anotações</button><button id="tab-reverse" role="tab" aria-selected="false" aria-controls="panel-reverse" tabindex="-1">Verso</button><button id="tab-layout" role="tab" aria-selected="false" aria-controls="panel-layout" tabindex="-1">Layout</button></nav>
-    <div id="panel-text" role="tabpanel" aria-labelledby="tab-text">
-    <section><h2>Texto</h2><p>Cole um trecho para adicionar palavras ao quadro.</p><textarea id="input" placeholder="Cole seu texto aqui..."></textarea><button id="add" class="wide">Adicionar texto</button></section>
-    <section><h2>Visualização</h2><div class="row"><button id="original" aria-pressed="false">Texto original</button><button id="fit">Enquadrar</button></div><p>O original mostra as palavras nas posições em que foram adicionadas.</p><button id="delete" class="wide">Excluir seleção</button></section></div>
-    <div id="panel-highlights" role="tabpanel" aria-labelledby="tab-highlights" hidden>
-    <section><h2>Realces</h2><p>Clique em uma palavra; use Shift para selecionar várias.</p><div class="grid"><label>Cor do texto<input id="color" type="color" value="#202b38"></label><label>Realce<input id="highlight" type="color" value="#ffe793"></label></div><div class="row"><button id="apply-color">Aplicar cor</button><button id="apply-highlight">Realçar</button></div><div class="row"><button id="bold">Negrito</button><button id="italic">Itálico</button></div><label for="underline-style">Sublinhado <select id="underline-style"><option value="solid">Contínuo</option><option value="dotted">Pontilhado</option><option value="dashed">Tracejado</option><option value="wavy">Ondulado</option><option value="double">Duplo</option></select></label><div class="row"><button id="underline">Aplicar sublinhado</button><button id="remove-underline">Remover</button></div><button id="unhighlight" class="wide">Remover realce</button></section></div>
-    <div id="panel-arrows" role="tabpanel" aria-labelledby="tab-arrows" hidden>
-    <section><h2>Setas</h2><p>Selecione duas palavras com Shift para conectá-las.</p><div class="row"><button id="connect">Conectar</button><button id="disconnect">Remover conexão</button></div></section></div>
-    <div id="panel-reverse" role="tabpanel" aria-labelledby="tab-reverse" hidden>
-    <section><h2>Verso da palavra</h2><p>Selecione uma palavra e escreva o texto do verso. Dois cliques abrem ou fecham o verso.</p><textarea id="reverse-text" placeholder="Texto do verso..."></textarea><label>Posição <select id="reverse-placement"><option value="replace">Substituir</option><option value="above">Acima</option><option value="below">Abaixo</option></select></label><label>Fundo <input id="reverse-color" type="color" value="#fff3bf"></label><label><input id="reverse-transparent" type="checkbox"> Sem fundo</label><div class="row"><button id="reverse-save">Salvar verso</button><button id="reverse-toggle">Abrir / fechar</button></div><button id="reverse-remove" class="wide">Remover verso</button></section></div>
-    <div id="panel-annotations" role="tabpanel" aria-labelledby="tab-annotations" hidden>
-    <section><h2>Anotações</h2><textarea id="note-text" placeholder="Escreva uma anotação..."></textarea><button id="note" class="wide">Adicionar anotação</button></section></div>
-    <div id="panel-layout" role="tabpanel" aria-labelledby="tab-layout" hidden>
-    <section><h2>Layout do texto</h2><label><input id="reflow" type="checkbox" checked> Reorganizar ao arrastar</label><label><input id="guides" type="checkbox" checked> Mostrar guias de recuo</label><div class="grid"><label>Recuo <input id="indent-step" type="number" min="8" max="300" value="48"></label><label>Linha <input id="line-step" type="number" min="32" max="300" value="48"></label></div><p>Arraste uma palavra para encaixar o trecho. Segure Alt para mover livremente.</p></section><section><h2>Divisões de slides</h2><p>Selecione a primeira palavra do próximo trecho para iniciar uma divisão.</p><button id="split-add" class="wide">Dividir antes da palavra</button><button id="split-remove" class="wide">Remover divisão selecionada</button><p id="split-count" role="status">Nenhuma divisão manual.</p></section></div>
-  </aside><div class="workspace"><div class="bar"><div class="workspace-heading"><span class="workspace-icon" aria-hidden="true">▦</span><div><strong>Meu quadro</strong><span id="status" role="status">Pronto para começar</span></div></div><span class="canvas-badge"><span aria-hidden="true">▭</span> Formato 16:9</span></div><div id="viewport"><div id="board" tabindex="0" aria-label="Quadro de edição"></div></div><div class="workspace-footer"><span>Selecione e arraste as palavras para organizar seu texto</span><span><kbd>Shift</kbd> seleção múltipla <span class="footer-divider">·</span> <kbd>Alt</kbd> arraste livre</span></div></div></main>
+<body class="reader-view">
+  <header class="app-header">
+    <a class="brand" href="#" aria-label="Canvas B&#237;blico - in&#237;cio">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none"><path d="M5 7.5c3.7-1.4 7.3-1 11 1.3v16c-3.7-2.3-7.3-2.7-11-1.3v-16Zm22 0c-3.7-1.4-7.3-1-11 1.3v16c3.7-2.3 7.3-2.7 11-1.3v-16Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12c1.5-.2 3 .1 4.2.7M23 12c-1.5-.2-3 .1-4.2.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </span>
+      <span class="brand-name">Canvas B&#237;blico</span>
+    </a>
+
+    <div class="workspace-context">
+      <strong id="workspace-title">Estudo bíblico</strong>
+      <span class="context-status" id="status" role="status" hidden></span>
+      <span class="dock-layout-hint">Arraste as abas para reorganizar os painéis</span>
+    </div>
+
+    <div class="header-actions">
+      <div class="action-group history-actions" aria-label="Hist&#243;rico">
+        <button id="undo" class="icon-button" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg></button>
+        <button id="redo" class="icon-button" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5m5 5h-9a7 7 0 0 0 0 14h2"/></svg></button>
+      </div>
+      <span class="header-divider" aria-hidden="true"></span>
+      <div class="file-actions">
+        <button id="new" class="quiet-button">Novo</button>
+        <button id="open" class="quiet-button">Abrir</button>
+        <button id="save" class="quiet-button">Salvar</button>
+      </div>
+      <button class="primary" id="ppt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg><span>Exportar quadro</span></button>
+      <button id="theme-toggle" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button>
+      <input id="file" type="file" accept=".json,.canvasbiblico,application/json" hidden>
+    </div>
+  </header>
+
+  <div class="workspace-tab-strip">
+  <nav class="sermon-steps" aria-label="Abas do espaço de trabalho">
+    <button class="sermon-step" data-workspace-tab="bible"><span>01</span> Bíblia</button>
+    <button class="sermon-step" data-workspace-tab="diagram"><span>02</span> Diagrama</button>
+    <button class="sermon-step active" data-stage="observacao" aria-current="step"><span>03</span> Leitura</button>
+    <button class="sermon-step" data-stage="producao"><span>04</span> O livro</button>
+    <button class="sermon-step" data-stage="analise"><span>05</span> A passagem</button>
+    <button class="sermon-step" data-stage="sintese"><span>06</span> Ouvintes</button>
+    <button class="sermon-step" data-stage="esboco"><span>07</span> Esboço</button>
+    <button class="sermon-step" data-stage="aplicacao"><span>08</span> Aplicação</button>
+    <button class="sermon-step" data-stage="introducao"><span>09</span> Introdução</button>
+    <button class="sermon-step" data-stage="corpo"><span>10</span> Corpo</button>
+    <button class="sermon-step" data-stage="conclusao"><span>11</span> Conclusão</button>
+    <button class="sermon-step" data-stage="revisao"><span>12</span> Revisão</button>
+  </nav>
+  <button id="add-workspace-tab" class="new-workspace-tab" type="button" aria-label="Criar nova aba vazia" title="Criar nova aba vazia">+</button>
+  </div>
+
+  <main class="app-layout">
+    <aside class="tool-panel" aria-label="Biblioteca de ferramentas">
+      <div class="sidebar-title">
+        <div><span class="eyebrow">BIBLIOTECA</span><h1>Ferramentas</h1></div>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="Ferramentas de estudo" aria-orientation="vertical">
+        <button id="tab-text" role="tab" aria-selected="true" aria-controls="panel-text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 9h16M4 13h10M4 17h12"/></svg><span>Organizar</span></button>
+        <button id="tab-arrows" role="tab" aria-selected="false" aria-controls="panel-arrows" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18 18 5m-7 0h7v7"/></svg><span>Conex&#245;es</span></button>
+        <button id="tab-highlights" role="tab" aria-selected="false" aria-controls="panel-highlights" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 8-8 4 4-8 8H4v-4Zm9-9 2-2 4 4-2 2M4 21h16"/></svg><span>Marca&#231;&#227;o</span></button>
+        <button id="tab-annotations" role="tab" aria-selected="false" aria-controls="panel-annotations" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v13H9l-4 3V4Z"/><path d="M9 8h6M9 12h6"/></svg><span>Notas e layout</span></button>
+      </nav>
+
+      <div id="panel-text" class="tool-content" role="group" aria-label="Organizar">
+        <section class="tool-section">
+          <div class="section-heading"><h2>Organizar diagrama</h2><p>O texto entra pelo bot&#227;o “Adicionar ao diagrama” na B&#237;blia.</p></div>
+          <div class="tool-actions"><button id="original" aria-pressed="false">Texto original</button><button id="fit">Enquadrar quadro</button></div>
+          <button id="delete" class="wide danger-button">Excluir sele&#231;&#227;o</button>
+        </section>
+      </div>
+
+      <div id="panel-arrows" class="tool-content" role="group" aria-label="Conectores">
+        <section class="tool-section">
+          <div class="section-heading"><h2>Conectores</h2><p>Escolha um conector e clique em dois pontos das palavras. Mova o ponteiro para ver a pr&#233;via.</p></div>
+          <div class="connection-gallery" role="toolbar" aria-label="Escolher estilo de conector">
+            <button class="connection-choice active" type="button" data-connection-style="arrow" aria-label="Seta" title="Seta" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h16m-6-6 6 6-6 6"/></svg><span>Seta</span></button>
+            <button class="connection-choice" type="button" data-connection-style="line" aria-label="Linha" title="Linha" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4" cy="12" r="2"/><path d="M6 12h12"/><circle cx="20" cy="12" r="2"/></svg><span>Linha</span></button>
+            <button class="connection-choice" type="button" data-connection-style="dashed" aria-label="Seta tracejada" title="Seta tracejada" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4m3 0h4m3 0h4"/></svg><span>Tracejada</span></button>
+            <button class="connection-choice" type="button" data-connection-style="curve" aria-label="Conector curvo" title="Conector curvo" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18C5 5 16 5 19 12"/><path d="m15 12 4 0 0-4"/></svg><span>Curva</span></button>
+            <button class="connection-choice" type="button" data-connection-style="elbow" aria-label="Conector em ângulo" title="Conector em ângulo" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h8V6h8"/><path d="m15 3 4 3-4 3"/></svg><span>Ângulo</span></button>
+          </div>
+          <div class="connector-properties" role="group" aria-label="Propriedades do conector selecionado">
+            <label>Estilo<select id="connector-style"><option value="arrow">Seta</option><option value="line">Linha</option><option value="dashed">Tracejada</option><option value="curve">Curva</option><option value="elbow">Ângulo</option></select></label>
+            <label>Cor<input id="connector-color" type="color" value="#345e5a"></label>
+            <label>Espessura<input id="connector-width" type="range" min="1" max="8" value="2"></label>
+            <label>Origem<select id="connector-from-anchor"><option value="n">Topo</option><option value="ne">Topo direito</option><option value="e">Direita</option><option value="se">Base direita</option><option value="s">Base</option><option value="sw">Base esquerda</option><option value="w">Esquerda</option><option value="nw">Topo esquerdo</option></select></label>
+            <label>Destino<select id="connector-to-anchor"><option value="n">Topo</option><option value="ne">Topo direito</option><option value="e">Direita</option><option value="se">Base direita</option><option value="s">Base</option><option value="sw">Base esquerda</option><option value="w">Esquerda</option><option value="nw">Topo esquerdo</option></select></label>
+            <button id="delete-connection" type="button" class="danger-button">Remover seta</button>
+          </div>
+          <p id="connection-instruction" class="connection-instruction" role="status" aria-live="polite">Selecione um estilo para come&#231;ar a conectar.</p>
+          <details open class="tool-details connection-more"><summary>Mais a&#231;&#245;es</summary><div class="details-content"><p>Selecione duas palavras para remover a liga&#231;&#227;o ou delimitar um trecho.</p><button id="disconnect" class="wide">Remover conex&#227;o entre selecionadas</button><div class="tool-actions"><button id="group-brace">Chave { }</button><button id="group-bracket">Colchete [ ]</button></div></div></details>
+        </section>
+      </div>
+
+      <div id="panel-highlights" class="tool-content" role="group" aria-label="Formatação">
+        <section class="tool-section">
+          <div class="section-heading"><h2>Formata&#231;&#227;o</h2><p>Selecione palavras e aplique os estilos como na faixa do PowerPoint.</p></div>
+          <div class="format-ribbon" role="toolbar" aria-label="Formata&#231;&#227;o da sele&#231;&#227;o">
+            <div class="format-group" aria-label="Fonte">
+              <label class="format-color font-color" title="Cor da fonte" aria-label="Cor da fonte"><span>A</span><input id="color" type="color" value="#202b38" aria-label="Cor da fonte"></label>
+              <button id="bold" type="button" title="Negrito" aria-label="Negrito" aria-pressed="false"><strong>B</strong></button>
+              <button id="italic" type="button" title="It&#225;lico" aria-label="It&#225;lico" aria-pressed="false"><em>I</em></button>
+              <button id="underline" type="button" title="Sublinhar" aria-label="Sublinhar" aria-pressed="false"><span class="underline-glyph">U</span></button>
+            </div>
+            <span class="format-divider" aria-hidden="true"></span>
+            <div class="format-group" aria-label="Realce">
+              <label class="format-color highlight-color" title="Cor do realce" aria-label="Cor do realce"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg><input id="highlight" type="color" value="#ffe793" aria-label="Cor do realce"></label>
+              <button id="apply-highlight" type="button" title="Realçar seleção">Realçar</button>
+              <button id="unhighlight" type="button" title="Remover realce" aria-label="Remover realce">&#215;</button>
+            </div>
+          </div>
+          <details open class="tool-details underline-more"><summary>Op&#231;&#245;es de sublinhado</summary><div class="details-content"><label class="field-label" for="underline-style">Estilo</label><select id="underline-style"><option value="solid">Cont&#237;nuo</option><option value="dotted">Pontilhado</option><option value="dashed">Tracejado</option><option value="wavy">Ondulado</option><option value="double">Duplo</option></select><button id="remove-underline" class="wide">Remover sublinhado</button></div></details>
+        </section>
+      </div>
+
+      <div id="panel-annotations" class="tool-content" role="group" aria-label="Notas e layout">
+        <section class="tool-section">
+          <div class="section-heading"><h2>Nota de estudo</h2><p>Uma palavra selecionada vincula a nota ao trecho.</p></div>
+          <textarea id="note-text" placeholder="Escreva uma observa&#231;&#227;o..."></textarea>
+          <button id="note" class="wide tool-primary">Adicionar nota</button>
+        </section>
+        <details open class="tool-details"><summary>Texto complementar</summary><div class="details-content"><p>Selecione uma palavra para adicionar uma explica&#231;&#227;o.</p><textarea id="reverse-text" placeholder="Texto complementar..."></textarea><label class="field-label">Posi&#231;&#227;o<select id="reverse-placement"><option value="replace">Substituir</option><option value="above">Acima</option><option value="below">Abaixo</option></select></label><label class="color-label">Fundo<input id="reverse-color" type="color" value="#fff3bf"></label><label class="check-label"><input id="reverse-transparent" type="checkbox"> Sem fundo</label><div class="tool-actions"><button id="reverse-save">Salvar</button><button id="reverse-toggle">Abrir / fechar</button></div><button id="reverse-remove" class="wide danger-button">Remover texto</button></div></details>
+        <details open class="tool-details"><summary>Divis&#245;es de slides <span id="split-count" role="status">Nenhuma divis&#227;o</span></summary><div class="details-content"><p>Selecione a primeira palavra do pr&#243;ximo trecho.</p><div class="tool-actions"><button id="split-add">Criar divis&#227;o</button><button id="split-remove">Remover</button></div></div></details>
+      </div>
+    </aside>
+
+    <section class="workspace" aria-label="Espa&#231;o de trabalho">
+      <div id="workflow-layout" class="workflow-layout">
+       <section id="stage-bible-pane" class="stage-bible-pane">
+        <div class="passage-tabs" id="passage-tabs" role="tablist" aria-label="Passagens do estudo"><button id="add-passage-tab" class="add-passage-tab" type="button" aria-label="Adicionar passagem">+ Passagem</button></div>
+      <section id="passage-reader" class="passage-reader" aria-label="Leitura b&#237;blica">
+        <div class="reader-toolbar">
+          <label>Tradu&#231;&#227;o<select id="translation"><option>Carregando vers&#245;es...</option></select></label>
+          <div class="reference-picker"><label for="reference-input">Passagem b&#237;blica</label><div><input id="reference-input" type="text" list="bible-reference-options" placeholder="Ex.: Jo 3:16-18" autocomplete="off"><datalist id="bible-reference-options"></datalist><button id="load-reference" class="primary" aria-label="Abrir passagem" title="Abrir passagem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button></div></div>
+        </div>
+        <div class="reader-model-fields" hidden><select id="book"><option value="jo">Jo&#227;o</option></select><input id="chapter" type="number" min="1" value="3"><button id="load-passage" type="button"></button><button id="chapter-prev" type="button"></button><button id="chapter-next" type="button"></button></div>
+        <div class="reference-state" aria-live="polite"><span>Digite um livro, cap&#237;tulo ou intervalo de vers&#237;culos</span><button id="change-passage" type="button">Selecionar no &#237;ndice</button></div>
+        <details id="licensed-settings" class="licensed-settings" hidden><summary>Vers&#245;es licenciadas: NAA, ARA e outras</summary><div class="licensed-settings-body"><p>Uma chave pessoal da BibleLexicon habilita tradu&#231;&#245;es adicionais. Ela fica somente nesta sess&#227;o.</p><label for="licensed-key">Chave de API</label><div><input id="licensed-key" type="password" autocomplete="off" placeholder="Cole sua chave pessoal"><button id="activate-licensed">Ativar vers&#245;es</button></div><a href="https://biblelexicon.com.br/docs" target="_blank" rel="noreferrer">Criar conta ou consultar acesso</a></div></details>
+        <div class="passage-heading"><button id="passage-title-trigger" class="passage-title-button" type="button" aria-label="Escolher outra passagem"><h1 id="passage-title">Jo&#227;o 3</h1><span aria-hidden="true">⌄</span></button><button id="translation-badge" class="translation-badge" type="button" aria-label="Alterar versão bíblica">&#8212;</button></div>
+        <div id="passage-text" class="passage-text" aria-live="polite"><p class="reader-placeholder">Carregando tradu&#231;&#245;es b&#237;blicas...</p></div>
+        <div id="footnote-editor" class="footnote-editor" hidden><label for="footnote-input">Nota para o texto selecionado</label><textarea id="footnote-input" rows="2" placeholder="Escreva uma nota de estudo..."></textarea><div><button id="cancel-footnote" class="quiet-button">Cancelar</button><button id="save-footnote" class="primary">Salvar nota</button></div></div>
+        <div class="scripture-quick-tools" role="toolbar" aria-label="Ferramentas rápidas do texto"><button class="quick-mark" data-mark-color="#f5df83" title="Realçar trecho em amarelo. Clique novamente para escolher outra cor" aria-label="Realçar trecho em amarelo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg></button><button class="quick-mark" data-mark-color="#a9d3bb" title="Realçar trecho em verde. Clique novamente para escolher outra cor" aria-label="Realçar trecho em verde"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg></button><button class="quick-mark" data-mark-color="#a9c8e4" title="Realçar trecho em azul. Clique novamente para escolher outra cor" aria-label="Realçar trecho em azul"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg></button><button class="quick-mark" data-mark-color="#efb1a7" title="Realçar trecho em coral. Clique novamente para escolher outra cor" aria-label="Realçar trecho em coral"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg></button><button class="quick-mark" data-mark-color="#d4b9e8" title="Realçar trecho em roxo. Clique novamente para escolher outra cor" aria-label="Realçar trecho em roxo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg></button><input id="custom-mark-color" class="custom-mark-color-input" type="color" value="#f5df83" aria-label="Escolher outra cor para a ferramenta selecionada" tabindex="-1"><button id="underline-verse" title="Sublinhar trecho selecionado" aria-label="Sublinhar trecho selecionado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v7a5 5 0 0 0 10 0V4M4 20h16"/></svg></button><span class="quick-tools-divider"></span><button id="add-footnote" title="Adicionar nota ao trecho selecionado" aria-label="Adicionar nota ao trecho selecionado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v12H9l-3 4zM9 8h6m-6 4h4"/></svg><span>Nota</span></button><button id="erase-scripture-selection" title="Apagar edições do trecho selecionado" aria-label="Apagar edições do trecho selecionado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 7 7-6 6H8zM9 8l7 8m1-11 3 3M4 21h16"/></svg></button><button id="clear-scripture-edits" title="Limpar todas as edições desta passagem" aria-label="Limpar todas as edições desta passagem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><button id="send-passage" title="Adicionar trecho ao diagrama">Adicionar ao diagrama <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button></div>
+        <footer class="reader-footer"><span>Texto via <a id="api-credit-link" href="https://abibliadigital.api.br/" target="_blank" rel="noreferrer">AB&iacute;bliaDigital API</a>. Selecione um trecho, vers&#237;culo ou par&#225;grafo.</span></footer>
+      </section>
+       </section>
+       <dialog id="passage-picker-dialog" class="passage-picker-dialog" aria-labelledby="passage-picker-title">
+        <header><div><span class="eyebrow">BÍBLIA</span><h2 id="passage-picker-title">Selecionar passagem</h2><p>Busque pelo nome ou abreviação, ou escolha um livro e capítulo.</p></div><button id="close-passage-picker" type="button" aria-label="Fechar seletor">×</button></header>
+        <label class="picker-search-label" for="passage-picker-search">Buscar livro ou referência</label>
+        <div class="picker-search"><input id="passage-picker-search" type="search" placeholder="Ex.: Jo 3:16-18" autocomplete="off"><select id="picker-translation" aria-label="Versão bíblica"></select><button id="picker-search-submit" class="primary" type="button">Abrir</button></div>
+        <div class="picker-breadcrumb" id="picker-breadcrumb">Todos os livros</div>
+        <div id="passage-picker-books" class="passage-picker-books" aria-label="Livros bíblicos"></div>
+        <div id="passage-picker-chapters" class="passage-picker-chapters" aria-label="Capítulos" hidden></div>
+       </dialog>
+       <section id="sermon-stage" class="sermon-stage" aria-live="polite"></section>
+      </div>
+      <section id="production-workspace" class="production-workspace"><div class="diagram-toolbar" role="toolbar" aria-label="Faixa de ferramentas do diagrama"><div id="diagram-toolbar-tools" class="diagram-toolbar-tools" aria-label="Ferramentas do diagrama"></div><div class="diagram-toolbar-actions" role="group" aria-label="Visualização do diagrama"><button id="diagram-zoom-out" type="button" aria-label="Diminuir zoom" title="Diminuir zoom">−</button><output id="diagram-zoom-value">100%</output><button id="diagram-zoom-in" type="button" aria-label="Aumentar zoom" title="Aumentar zoom">+</button><span class="diagram-toolbar-divider" aria-hidden="true"></span><button id="diagram-fit-width" type="button" title="Ajustar à largura da janela">Ajustar</button><button id="diagram-toggle-grid" type="button" title="Mostrar ou ocultar grade">Grade</button><span class="diagram-toolbar-divider" aria-hidden="true"></span><button id="diagram-export-pptx" type="button" title="Exportar o diagrama para PowerPoint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m-4-4 4 4 4-4M5 15v4h14v-4"></path></svg><span>PPTX</span></button></div></div><div id="viewport"><div id="board" tabindex="0" aria-label="Diagrama do estudo"></div></div></section>
+      <div class="workspace-footer"><span>Arraste palavras para organizar o trecho</span><span><kbd>Shift</kbd> sele&#231;&#227;o m&#250;ltipla <span class="footer-divider">&middot;</span> <kbd>Alt</kbd> arraste livre</span></div>
+    </section>
+
+    <aside class="inspector-panel" aria-label="Propriedades do quadro">
+      <div class="inspector-heading"><span class="eyebrow">INSPETOR</span><h2>Quadro</h2></div>
+      <section class="inspector-section"><label for="document-title">Nome do estudo</label><input id="document-title" type="text" value="Estudo b&#237;blico" maxlength="80"></section>
+      <section class="inspector-section"><h3>P&#225;gina</h3><label class="check-label"><input id="grid-visible" type="checkbox" checked> Mostrar grade</label><label class="inspector-inline">Espa&#231;amento<select id="grid-size"><option value="12">12 px</option><option value="20" selected>20 px</option><option value="32">32 px</option></select></label><label class="check-label"><input id="page-outline" type="checkbox" checked> Limites da p&#225;gina</label><label class="inspector-inline">Cor do papel<input id="paper-color" type="color" value="#ffffff"></label></section>
+      <section class="inspector-section"><h3>Organiza&#231;&#227;o</h3><label class="check-label"><input id="connections-visible" type="checkbox" checked> Conex&#245;es</label><label class="check-label"><input id="connection-points" type="checkbox"> Pontos de conex&#227;o</label><label class="check-label"><input id="guides" type="checkbox" checked> Guias de recuo</label><label class="check-label"><input id="reflow" type="checkbox" checked> Reorganizar ao arrastar</label><div class="inspector-grid"><label>Recuo<input id="indent-step" type="number" min="8" max="300" value="48"></label><label>Entrelinhas<input id="line-step" type="number" min="32" max="300" value="48"></label></div></section>
+      <section class="inspector-section page-info"><h3>Formato</h3><div class="format-readout"><strong>Apresenta&#231;&#227;o</strong><span>16:9 <span aria-hidden="true">&middot;</span> 1200 &times; 675 px</span></div></section>
+    </aside>
+  </main>
   <script type="module" src="./app.bundle.js"></script>
-</body></html>
+</body>
+</html>
+
+
+
+

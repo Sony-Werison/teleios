@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 2,
+  "descricao": "Notas editoriais e registro das mudanças da versão 2. Não faz parte dos dados do app.",
+  "decisoesEditoriais": [
+    {"tema": "Contexto do livro", "decisao": "Os cenários geográfico, político e social e religioso foram agrupados sob um cabeçalho, mas continuam em campos separados.", "motivo": "Organiza o conteúdo por assunto sem voltar a campos que pedem várias informações de uma vez."},
+    {"tema": "Exegese", "decisao": "Ordem: observar, contexto histórico, interpretar, sintetizar. O esboço do texto vem depois da sintaxe e não depende mais do esboço do livro.", "motivo": "Deixa claro o que observar antes de concluir o sentido."},
+    {"tema": "Foco na Condição Decaída e aplicação", "decisao": "Três camadas distintas: situação original (fatos), condição decaída do texto (uma frase) e Foco na Condição Decaída do sermão (hoje). A aplicação vem depois da proposição e é repetida por ponto.", "motivo": "Evita duplicação entre o problema do texto, a necessidade atual e a aplicação."},
+    {"tema": "Revisão", "decisao": "Seis critérios curtos, cada um com refs às respostas já escritas.", "motivo": "Preserva a checagem sem pedir a mesma ideia duas vezes."}
+  ],
+  "mudancas": [
+    "Novo campo verdadeImplicita (exegese), usado pela proposição e pela instrução de cada ponto.",
+    "Condição decaída do texto não depende mais das preocupações de hoje; só o Foco na Condição Decaída do sermão depende.",
+    "Ponte para Cristo reduzida a três passos: relação, resposta ao problema e confronto que leva à graça. O campo sobre posição de salvos virou dica da capacitação.",
+    "Introdução reduzida a 4 passos. As fichas de contexto imediato e maior viraram a ponte para o texto (contexto em 2 frases).",
+    "Corpo, conclusão e introdução em estágios separados, na ordem de redação.",
+    "Oração por ponto do esboço. Registro separado em locais e ajustes.",
+    "FORM dividido em quatro checkboxes, mais um de cobertura dos versículos.",
+    "Pontos do esboço: de 2 a 4 (padrão 3), com aplicação e oração repetidas por ponto.",
+    "Perguntas de gênero com id próprio. Removidas as que repetiam campos gerais (caráter de Deus, Cristo, Verdade Implícita). Perguntas de autochecagem reescritas como perguntas abertas. Cinco propósitos e cinco chaves viraram options.",
+    "Dependências completadas: nenhum campo fica sem ligação. Todas apontam para campos anteriores.",
+    "Numeração removida dos textos. Chaves renomeadas (title, fields, id, type, label, hint, dependsOn). Estágios renomeados (livro, passagem, ouvintes).",
+    "Aviso sobre comentários mantido só na etapa de leitura.",
+    "help, example e glossary adicionados aos termos técnicos. FCD substituído por Foco na Condição Decaída em todo o arquivo."
+  ]
+}

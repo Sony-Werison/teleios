@@ -16,9 +16,11 @@ export function guidesFor(items, step) {
 }
 export function connectionLine(connection,items,widthOf){
  const a=items.find(i=>i.id===connection.from),b=items.find(i=>i.id===connection.to);if(!a||!b)return null;
- const ax=a.x+widthOf(a)/2,ay=a.y+17.5,bx=b.x+widthOf(b)/2,by=b.y+17.5;
- const dx=bx-ax,dy=by-ay,d=Math.hypot(dx,dy)||1,ex=Math.min(widthOf(b)/2,Math.abs(dx)>0?widthOf(b)/2*d/Math.abs(dx):Infinity),ey=Math.abs(dy)>0?17.5*d/Math.abs(dy):Infinity,offset=Math.min(ex,ey);
- return {x1:ax,y1:ay,x2:bx-dx/d*offset,y2:by-dy/d*offset};
+ const anchorPoint=(item,anchor)=>{const width=widthOf(item),height=35,points={n:[width/2,0],ne:[width,height*.25],e:[width,height/2],se:[width,height*.75],s:[width/2,height],sw:[0,height*.75],w:[0,height/2],nw:[0,height*.25]},point=points[anchor];return point?{x:item.x+point[0],y:item.y+point[1]}:{x:item.x+width/2,y:item.y+height/2};};
+ const nearest=(from,to)=>{const dx=to.x-(from.x+widthOf(from)/2),dy=to.y-(from.y+17.5),angle=Math.atan2(dy,dx),names=['e','se','s','sw','w','nw','n','ne'];return names[((Math.round(angle/(Math.PI/4))+8)%8)];};
+ const centerA={x:a.x+widthOf(a)/2,y:a.y+17.5},centerB={x:b.x+widthOf(b)/2,y:b.y+17.5};
+ const start=anchorPoint(a,connection.fromAnchor||nearest(a,centerB)),end=anchorPoint(b,connection.toAnchor||nearest(b,centerA));
+ return {x1:start.x,y1:start.y,x2:end.x,y2:end.y};
 }
 
 // Os deslocamentos de apresentação não alteram as posições armazenadas.

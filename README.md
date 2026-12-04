@@ -15,3 +15,15 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 Execute `npm install` e `npm run build`. Publique `index.html`, `style.css` e `app.bundle.js` juntos; caminhos relativos permitem hospedar em um subdiretório no GitHub Pages. O pacote gerado inclui a biblioteca de PowerPoint e não requer servidor para processar os arquivos.
 
 Para publicar no GitHub Pages, crie um repositório com o conteúdo desta pasta na raiz, envie a branch `main` e selecione **Settings → Pages → Build and deployment → Source → GitHub Actions**. O fluxo incluído publica automaticamente cada atualização da branch. O repositório ainda precisa ser criado e configurado no GitHub.
+
+
+O leitor integrado carrega tradu??es em portugu?s e cap?tulos pela [Free Use Bible API da AO Lab](https://bible.helloao.org/docs/pt/), sem chave de API. A disponibilidade das tradu??es depende do cat?logo e das licen?as de cada edi??o.
+
+## Roteiro de preparacao
+
+O roteiro ativo está em [sermon-outline.json](./sermon-outline.json), no esquema v2. Edite esse arquivo e execute `npm run build` para atualizar o bundle do app. [sermon-outline-notas.json](./sermon-outline-notas.json) acompanha as decisões editoriais, mas não é carregado pelo app.
+
+- `parts` agrupa etapas; `stages` define título, orientação, parte e grupos.
+- `groups` e `fields` definem a estrutura dos formulários. Campos aceitam `text`, `checkbox`, `hint`, `help`, `example`, `options`, `dependsOn` e `refs`.
+- `repeat` permite repetir grupos por ponto do sermão; `sameAs` vincula grupos repetidos à mesma quantidade de pontos.
+- `genreQuestions` fornece perguntas condicionais por gênero literário; `glossary` contém definições editoriais.
