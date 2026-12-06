@@ -40,11 +40,13 @@ export function applySlideBreaks(scene, divisions) {
   });
 }
 
-export function fitRowsToSlides(items, updateOriginal=false){
+export function fitRowsToSlides(items, updateOriginal=false, divisions=new Set()){
  for(const block of new Set(items.filter(i=>i.kind==='word'&&i.blockId).map(i=>i.blockId))){
   const words=items.filter(i=>i.kind==='word'&&i.blockId===block).sort((a,b)=>a.order-b.order);
   let shift=0,lastY=null,rowShift=0;
   for(const word of words){
+   // A partir de uma quebra manual, a paginação usa as posições exibidas.
+   if (divisions.has(word.id)) break;
    const naturalY=word.y;
    if(lastY===null||Math.abs(naturalY-lastY)>1){let y=naturalY+shift;const page=Math.floor(Math.max(0,y)/675);if(y-page*675>635){shift=(page+1)*675+35-naturalY;y=naturalY+shift;}rowShift=shift;lastY=naturalY;}
    word.y=naturalY+rowShift;if(updateOriginal)word.oy=word.y;
@@ -68,9 +70,26 @@ export function reflowAfterDrag(items, before, movedIds, options, widthOf) {
       continue;
     }
     const first=words.indexOf(anchor), originX=anchor.originX, originY=anchor.originY;
-    const previous=words[first-1], neighbor=words.filter(w=>!moved.has(w.id)&&w.order<anchor.order&&Math.abs(w.y-anchor.y)<Math.min(options.lineStep/2,18)&&w.x+widthOf(w)<=anchor.x+Math.min(options.indentStep/2,widthOf(anchor)/2)).sort((a,b)=>(b.x+widthOf(b))-(a.x+widthOf(a)))[0];
+    const previous=words[first-1];
+    const displayedAnchor=options.displayedBefore?.get(anchor.id);
+    const displayedPrevious=options.displayedBefore?.get(previous?.id);
+    const dropY=displayedAnchor && options.delta ? displayedAnchor.y+options.delta.y : anchor.y;
+    const dropX=displayedAnchor && options.delta ? displayedAnchor.x+options.delta.x : anchor.x;
+    const previousY=displayedPrevious?.y ?? previous?.y;
+    const distanceBelow=dropY-previousY;
+    const neighbor=words.filter(w=>{
+      if(moved.has(w.id)||w.order>=anchor.order)return false;
+      const visible=options.displayedBefore?.get(w.id)||w;
+      return Math.abs(visible.y-dropY)<Math.min(options.lineStep/2,18)
+        &&visible.x+widthOf(w)<=dropX+Math.min(options.indentStep/2,widthOf(anchor)/2);
+    }).sort((a,b)=>(b.x+widthOf(b))-(a.x+widthOf(a)))[0];
     let x=neighbor?neighbor.x+widthOf(neighbor)+gap:originX+Math.max(0,Math.round((anchor.x-originX)/options.indentStep))*options.indentStep;
-    let y=neighbor?neighbor.y:originY+Math.round((anchor.y-originY)/options.lineStep)*options.lineStep;
+    let y;
+    if (neighbor) y=neighbor.y;
+    else if(displayedPrevious&&Math.floor(dropY/diagramPageHeight)===Math.floor(previousY/diagramPageHeight)
+      &&distanceBelow>=options.lineStep/2) {
+      y=previous.y+Math.round(distanceBelow/options.lineStep)*options.lineStep;
+    } else y=originY+Math.round((anchor.y-originY)/options.lineStep)*options.lineStep;
     if(previous && Math.abs(y-previous.y)<0.1){let edge=x-gap;for(let i=first-1;i>=0&&Math.abs(words[i].y-y)<1;i--){const w=words[i],width=widthOf(w);if(w.x+width<=edge)break;w.x=edge-width;edge=w.x-gap;}}
     anchor.x=x;anchor.y=y;
     if(previous){anchor.breakBefore=Math.abs(y-previous.y)<1?0:Math.max(1,Math.round((y-previous.y)/options.lineStep));anchor.breakKind=anchor.breakBefore?'manual':'none';}

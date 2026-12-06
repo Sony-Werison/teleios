@@ -1,6 +1,8 @@
 import JSZip from 'jszip';
+import PptxGenJS from 'pptxgenjs';
 import {fadeAnimation} from './fade-animation.ts';
-import {layoutReverses,connectionLine} from './geometry.js';
+import {layoutReverses,connectionLine,guidesFor} from './geometry.js';
+import {diagramObjectDefaults,diagramShapes,isDiagramObject} from './diagram-objects.js';
 
 // Reservar margem para o texto, os versos e as anotações de cada faixa.
 export const PAGE_HEIGHT = 675;
@@ -17,10 +19,10 @@ export function splitIntoPages(items,divisions=[]){
   const target=output.find(p=>item.anchorId&&p.items.some(w=>w.id===item.anchorId))||output.find(p=>Math.floor(item.y/PAGE_HEIGHT)===Math.floor(p.items[0].y/PAGE_HEIGHT));
   if(target)target.items.push(item);else output.push({offset:Math.max(0,Math.floor(item.y/PAGE_HEIGHT))*PAGE_HEIGHT,items:[item]});
  }
- return output;
+ return output.sort((a,b)=>a.offset-b.offset);
 }
 
-export function buildReverseLayouts(items,elements,widthOf){
+export function buildReverseLayouts(items,elements,widthOf,indentStep){
  const owners=items.filter(i=>i.kind==='word'&&i.reverse).sort((a,b)=>Math.abs(a.y-b.y)<10?a.x-b.x:a.y-b.y);
  const opened=new Set(),layouts=[];
  for(const owner of owners){
@@ -33,7 +35,7 @@ export function buildReverseLayouts(items,elements,widthOf){
    if(meta.role==='connector'){const line=connectionLine({from:meta.fromId,to:meta.toId},scene,widthOf);if(line)return {...e,x:Math.min(line.x1,line.x2),y:Math.min(line.y1,line.y2),width:Math.abs(line.x2-line.x1)||1,height:Math.abs(line.y2-line.y1)||1};}
    return e;
   });
-  layouts.push({ownerId:owner.id,elements:updated,guides:[]});
+  layouts.push({ownerId:owner.id,elements:updated,guides:indentStep?guidesFor(scene,indentStep):[]});
  }
  return layouts;
 }
@@ -42,11 +44,259 @@ export function buildReverseLayouts(items,elements,widthOf){
 export async function addMorphTransition(bytes, slideAnimations=[]){
  const zip=await JSZip.loadAsync(bytes);
  const morph='<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" Requires="p159"><p:transition spd="slow" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" p14:dur="1500"><p159:morph option="byObject"/></p:transition></mc:Choice><mc:Fallback><p:transition spd="slow"><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>';
- for(const {slideNumber,elements,layouts} of slideAnimations){
+ for(const {slideNumber,elements,layouts,projection,guides,hasOriginal=true} of slideAnimations){
   const path=`ppt/slides/slide${slideNumber}.xml`,file=zip.file(path);if(!file)throw new Error('Slide organizado não encontrado.');
   const xml=await file.async('string');if(!xml.includes('</p:sld>'))throw new Error('Slide organizado inválido.');
-  const withTransition=xml.replace('</p:sld>',morph+'</p:sld>');
-  zip.file(path,fadeAnimation(withTransition,elements,layouts,{scale:13.333/1200,ox:0,oy:0}));
+  const withTransition=hasOriginal?xml.replace('</p:sld>',morph+'</p:sld>'):xml;
+  zip.file(path,fadeAnimation(withTransition,elements,layouts,projection||{scale:13.333/1200,ox:0,oy:0},guides));
  }
  return zip.generateAsync({type:'arraybuffer',compression:'DEFLATE'});
+}
+
+const pixel = 7.5/PAGE_HEIGHT;
+const pageMargin = 36;
+const contentHeight = PAGE_HEIGHT - 2*pageMargin;
+const wordHeight = 40;
+const contextTransparency = 55;
+const byOriginalPosition = (a,b) => a.oy-b.oy || a.ox-b.ox;
+
+function originalPassageWords(source,measure) {
+  const flow=[];
+  let x=45,y=0,previous;
+  for(const word of source.filter(item=>item.kind==='word').sort(byOriginalPosition)){
+    const width=measure(word);
+    const newBlock=previous&&word.blockId!==previous.blockId;
+    const legacyBreak=previous&&word.originalBreakBefore===undefined&&word.breakKind==='manual'
+      && word.oy>previous.oy && word.ox===word.originX && previous.ox+measure(previous)+10+width<=1045;
+    if(previous&&(newBlock||word.originalBreakBefore||legacyBreak||x+width>1155)){
+      x=45;
+      y+=48;
+    }
+    flow.push({...word,ox:x,oy:y});
+    x+=width+10;
+    previous=word;
+  }
+  return flow;
+}
+
+function groupOriginalRows(words) {
+  const rows = [];
+  for (const word of words) {
+    const previous = rows.at(-1);
+    if (previous && previous[0].oy===word.oy) previous.push(word);
+    else rows.push([word]);
+  }
+  return rows;
+}
+
+function passageWindow(originalWords,focusIds) {
+  const start=originalWords.findIndex(word=>focusIds.has(word.id));
+  const end=originalWords.findLastIndex(word=>focusIds.has(word.id));
+  if(start<0)return {focus:[],before:[],after:[]};
+  return {
+    focus:originalWords.slice(start,end+1),
+    before:groupOriginalRows(originalWords.slice(0,start)).reverse(),
+    after:groupOriginalRows(originalWords.slice(end+1))
+  };
+}
+
+// Fill with the closest whole rows, without skipping over intervening text.
+function fitContext({before,after},fits) {
+  let top=0,bottom=0;
+  while(top<before.length||bottom<after.length){
+    const moreBefore=top<before.length&&fits(top+1,bottom);
+    if(moreBefore)top++;
+    const moreAfter=bottom<after.length&&fits(top,bottom+1);
+    if(moreAfter)bottom++;
+    if(!moreBefore&&!moreAfter)break;
+  }
+  return {before:before.slice(0,top).reverse(),after:after.slice(0,bottom)};
+}
+
+function drawConnectors(slide,ppt,pageItems,connections,options,project,elements,guides) {
+  const viewportHeight=PAGE_HEIGHT;
+  const addLine=(a,b,{arrow,dashed,width=1,color='345E5A',name}={})=>{
+    const start=project(a),end=project(b);
+    slide.addShape(ppt.ShapeType.line,{
+      x:Math.min(start.x,end.x), y:Math.min(start.y,end.y),
+      w:Math.max(.001,Math.abs(end.x-start.x)), h:Math.max(.001,Math.abs(end.y-start.y)),
+      flipH:end.x<start.x, flipV:end.y<start.y, objectName:name,
+      line:{color,width,...(arrow?{endArrowType:'triangle'}:{}),...(dashed?{dash:'dash'}:{})}
+    });
+  };
+  for(const [index,guide] of guides.entries()){
+    const top=Math.max(0,guide.top),bottom=Math.min(viewportHeight,guide.bottom);
+    if(bottom<=top)continue;
+    const ink={color:'9AA9A5',width:.7};
+    const name=`!!cb-indent-${index}`;
+    addLine({x:guide.x,y:top},{x:guide.x,y:bottom},{...ink,name});
+    for(const [i,tick] of guide.ticks.entries())if(tick.y>=top&&tick.y<=bottom){
+      addLine({x:guide.x,y:tick.y},{x:tick.endX,y:tick.y},{...ink,name:`${name}-${i}`});
+    }
+  }
+  if(!options.connectionsVisible)return;
+  for(const [index,connection] of connections.entries()){
+    const line=connectionLine(connection,pageItems,options.widthOf);
+    if(!line)continue;
+    const {x1,y1,x2,y2}=line;
+    const style=connection.style||'arrow', start={x:x1,y:y1},end={x:x2,y:y2};
+    const mid=(x1+x2)/2;
+    let nodes=[start,end];
+    if(style==='elbow'){
+      const x=Number.isFinite(connection.bendX)?connection.bendX:mid;
+      nodes=[start,{x,y:y1},{x,y:y2},end];
+    }else if(style==='curve'){
+      const bend=Number.isFinite(connection.bend)?connection.bend:Math.min(y1,y2)-38;
+      nodes=Array.from({length:11},(_,i)=>{
+        const t=i/10,u=1-t;
+        return {x:u*u*x1+2*u*t*mid+t*t*x2,y:u*u*y1+2*u*t*bend+t*t*y2};
+      });
+    }else if(style==='brace'||style==='bracket'){
+      const x=Math.min(x1,x2)-13,top=Math.min(y1,y2)-12,bottom=Math.max(y1,y2)+22,center=(top+bottom)/2;
+      nodes=(style==='bracket'?[[x+9,top],[x,top],[x,bottom],[x+9,bottom]]:
+        [[x+9,top],[x,top+12],[x+7,center-7],[x+10,center],[x+7,center+7],[x,bottom-12],[x+9,bottom]])
+        .map(([x,y])=>({x,y}));
+    }
+    const id='connection-'+index;
+    const arrow=!['line','brace','bracket'].includes(style);
+    const color=(connection.color||'345E5A').replace('#','');
+    for(let n=1;n<nodes.length;n++)addLine(nodes[n-1],nodes[n],{
+      name:`!!cb-${id}-segment-${n}`,arrow:arrow&&n===nodes.length-1,dashed:style==='dashed',color,width:(connection.width||2)*.6
+    });
+    if(options.connectionPoints&&!['brace','bracket'].includes(style))for(const [n,point] of [start,end].entries()){
+      const {x,y}=project(point);
+      slide.addShape(ppt.ShapeType.ellipse,{x:x-.035,y:y-.035,w:.07,h:.07,
+        objectName:`!!cb-${id}-segment-point-${n}`,line:{transparency:100},fill:{color}});
+    }
+    elements.push({id,type:'arrow',x:Math.min(x1,x2),y:Math.min(y1,y2),
+      width:Math.abs(x2-x1)||1,height:Math.abs(y2-y1)||1,opacity:100,
+      customData:{canvasBiblico:{role:'connector',fromId:connection.from,toId:connection.to}}});
+  }
+}
+
+function addDiagramObject(slide,ppt,item,position,zoom,options) {
+  const {size,color,fill,stroke}=diagramObjectDefaults;
+  const box={...position,w:item.width*pixel*zoom,h:item.height*pixel*zoom};
+  const name='!!cb-'+item.id;
+  const style={fill:item.fill===null?{color:'FFFFFF',transparency:100}:{color:(item.fill||fill).slice(1)},
+    line:item.stroke===null?{transparency:100}:{color:options.textColor(item.stroke||stroke).slice(1),width:1.3}};
+  if(item.kind==='shape'){
+    const type=Object.hasOwn(diagramShapes,item.shape)?diagramShapes[item.shape].powerpoint:'rect';
+    slide.addShape(ppt.ShapeType[type]||ppt.ShapeType.rect,{...box,...style,objectName:name,flipV:!!item.flipV});
+  }
+  if(item.kind==='textbox'||item.text){
+    slide.addText(item.text,{...box,...(item.kind==='textbox'?style:{}),
+      objectName:item.kind==='textbox'?name:name+'-text',fontFace:'Arial',fontSize:(item.size||size)*.75*zoom,
+      color:(item.fill?item.color||color:options.textColor(item.color||color)).slice(1),
+      bold:!!item.bold,italic:!!item.italic,underline:!!item.underline,margin:5,
+      align:item.kind==='textbox'?'left':'center',valign:item.kind==='textbox'?'top':'mid',fit:'shrink'});
+  }
+}
+
+export async function createDiagramPowerPoint(scene,source,connections,options) {
+  const ppt=new PptxGenJS();
+  ppt.layout='LAYOUT_WIDE';
+  ppt.author='Canvas Bíblico';
+  ppt.subject='Diagrama do estudo bíblico';
+  const animations=[];
+  const textStyle=(word,{original=false,faded=false,zoom=1}={})=>({
+    objectName:'!!cb-'+word.id,fontFace:'Arial',fontSize:21*zoom,
+    color:options.textColor(original&&word.verseNumber?'#b77935':(!original&&word.color)||'#202b38').replace('#',''),
+    transparency:faded?contextTransparency:0,
+    bold:!original&&!!word.bold,italic:!original&&!!word.italic,
+    ...(original||!word.underline?{}:{underline:{style:({solid:'sng',dotted:'dotted',dashed:'dash',wavy:'wavy',double:'dbl'})[word.underline]||'sng'}}),
+    margin:0,breakLine:false,wrap:false,vertAlign:'mid',fit:'shrink'
+  });
+  const measureOriginal=word=>options.widthOf({...word,bold:false,italic:false});
+  const originalWords=originalPassageWords(source,measureOriginal);
+  const wordWidth=(word,original=false)=>Math.max(24,(original?measureOriginal(word):options.widthOf(word))+8);
+  const itemHeight=item=>isDiagramObject(item)?item.height:item.kind==='note'?(item.connectorHeight||Math.max(60,Math.ceil(item.text.length/22)*27)):wordHeight;
+  const addOriginalWord=(slide,word,x,y,zoom,faded)=>slide.addText(word.text,{
+    ...textStyle(word,{original:true,faded,zoom}),x:x*pixel,y:y*pixel,w:wordWidth(word,true)*zoom*pixel,h:wordHeight*zoom*pixel
+  });
+
+  for(const page of splitIntoPages(scene)){
+    const pageItems=page.items.map(item=>({...item,y:item.y-page.offset}));
+    const scope=new Set(pageItems.filter(item=>item.kind==='word').map(item=>item.id));
+    const passage=passageWindow(originalWords,scope);
+    if(passage.focus.length){
+      const plain=ppt.addSlide();
+      plain.background={color:options.background};
+      const firstY=rows=>rows?passage.before[rows-1][0].oy:passage.focus[0].oy;
+      const lastY=rows=>rows?passage.after[rows-1][0].oy:passage.focus.at(-1).oy;
+      const span=(top,bottom)=>lastY(bottom)-firstY(top)+wordHeight;
+      const zoom=Math.min(1,contentHeight/span(Math.min(1,passage.before.length),Math.min(1,passage.after.length)));
+      const context=fitContext(passage,(top,bottom)=>span(top,bottom)*zoom<=contentHeight+.001);
+      const startY=firstY(context.before.length);
+      for(const word of [...context.before.flat(),...passage.focus,...context.after.flat()]){
+        addOriginalWord(plain,word,word.ox*zoom+600*(1-zoom),pageMargin+(word.oy-startY)*zoom,zoom,!scope.has(word.id));
+      }
+    }
+
+    const arranged=ppt.addSlide();
+    arranged.background={color:options.background};
+    const opened=pageItems.some(item=>item.reverse)
+      ? layoutReverses(pageItems.map(item=>item.reverse?{...item,reverse:{...item.reverse,visible:true}}:item),options.widthOf)
+      : pageItems;
+    const minY=Math.min(...pageItems.map(item=>item.y-(item.reverse?.placement==='above'?32:0)));
+    const maxY=Math.max(...opened.map(item=>item.y+itemHeight(item)+(item.reverse?.placement==='below'?27:0)));
+    const focusHeight=maxY-minY;
+    const zoom=Math.min(1,contentHeight/focusHeight);
+    const xOffset=600*(1-zoom);
+    const yOffset=pageMargin-minY*zoom;
+    const project=({x,y})=>({x:(xOffset+x*zoom)*pixel,y:(yOffset+y*zoom)*pixel});
+    const elements=[];
+    const anchors=connections.map(connection=>({...connection,
+      bend:Number.isFinite(connection.bend)?connection.bend-page.offset:undefined
+    }));
+    const guides=options.guides?guidesFor(pageItems,options.indentStep):[];
+    drawConnectors(arranged,ppt,pageItems,anchors,options,project,elements,guides);
+    for(const item of pageItems){
+      const {x,y}=project(item);
+      if(isDiagramObject(item)){
+        addDiagramObject(arranged,ppt,item,{x,y},zoom,options);
+        continue;
+      }
+      const note=item.kind==='note';
+      const width=note?240:wordWidth(item);
+      const height=itemHeight(item);
+      const noteStyle=note?options.noteStyle(item,ppt):null;
+      const meta=(role,extra)=>({canvasBiblico:{role,...extra}});
+      const addRect=(id,pos,w,h,color,transparency)=>arranged.addShape(ppt.ShapeType.rect,{
+        ...pos,w:w*pixel*zoom,h:h*pixel*zoom,objectName:'!!cb-'+id,line:{transparency:100},
+        fill:{color:options.highlightColor(color).replace('#',''),transparency}
+      });
+      if(!note&&item.highlight){
+        const id='highlight-'+item.id;
+        addRect(id,{x,y},width,35,item.highlight,45);
+        elements.push({id,type:'rectangle',x:item.x,y:item.y,width,height:35,opacity:100,
+          customData:meta('highlight',{highlightFor:item.id,kind:'highlight'})});
+      }
+      arranged.addText(item.text,{
+        ...textStyle(item,{zoom}),...noteStyle,x,y,w:width*pixel*zoom,h:height*pixel*zoom,
+        fontSize:(noteStyle?.fontSize||21)*zoom
+      });
+      elements.push({id:item.id,type:'text',text:item.text,x:item.x,y:item.y,width,height,opacity:100,
+        customData:meta(note?'note':'passage',{reversePlacement:item.reverse?.placement})});
+      if(item.reverse){
+        const reverse=item.reverse,id='reverse-'+item.id;
+        const labelY=item.y+({above:-32,below:37,replace:0}[reverse.placement]||0);
+        const labelWidth=wordWidth({...item,text:reverse.text})+4;
+        const labelHeight=reverse.placement==='replace'?40:30;
+        const position=project({x:item.x,y:labelY});
+        arranged.addText(reverse.text,{
+          ...position,objectName:'!!cb-'+id,w:labelWidth*pixel*zoom,h:labelHeight*pixel*zoom,
+          fontFace:'Arial',fontSize:(reverse.placement==='replace'?21:15)*zoom,
+          color:'23313B',margin:0,fit:'shrink',
+          ...(reverse.color==='transparent'?{}:{fill:{color:options.highlightColor(reverse.color||'#fff3bf').replace('#','')}})
+        });
+        elements.push({id,type:'text',text:reverse.text,x:item.x,y:labelY,width:labelWidth,height:labelHeight,opacity:100,
+          customData:meta('reverse-label',{reverseFor:item.id})});
+      }
+    }
+    animations.push({slideNumber:ppt.slides.length,elements,guides,hasOriginal:!!passage.focus.length,
+      layouts:buildReverseLayouts(pageItems,elements,options.widthOf,options.guides?options.indentStep:undefined),
+      projection:{scale:pixel*zoom,ox:xOffset*pixel,oy:yOffset*pixel}});
+  }
+  return addMorphTransition(await ppt.write({outputType:'arraybuffer'}),animations);
 }

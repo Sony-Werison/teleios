@@ -17,16 +17,15 @@
     </a>
 
     <div class="workspace-context">
+      <div class="action-group history-actions" aria-label="Hist&#243;rico">
+        <button id="undo" class="icon-button" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg></button>
+        <button id="redo" class="icon-button" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5m5 5h-9a7 7 0 0 0 0 14h2"/></svg></button>
+      </div>
       <strong id="workspace-title">Estudo bíblico</strong>
       <span class="context-status" id="status" role="status" hidden></span>
     </div>
 
     <div class="header-actions">
-      <div class="action-group history-actions" aria-label="Hist&#243;rico">
-        <button id="undo" class="icon-button" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg></button>
-        <button id="redo" class="icon-button" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5m5 5h-9a7 7 0 0 0 0 14h2"/></svg></button>
-      </div>
-      <span class="header-divider" aria-hidden="true"></span>
       <div class="file-actions">
         <button id="open" class="quiet-button">Abrir</button>
         <button id="save" class="quiet-button">Salvar</button>
@@ -39,18 +38,18 @@
 
   <div class="workspace-tab-strip">
   <nav class="sermon-steps" aria-label="Abas do espaço de trabalho">
-    <button class="sermon-step" data-workspace-tab="bible"><span>01</span> Bíblia</button>
-    <button class="sermon-step" data-workspace-tab="diagram"><span>02</span> Diagrama</button>
-    <button class="sermon-step active" data-stage="observacao" aria-current="step"><span>03</span> Leitura</button>
-    <button class="sermon-step" data-stage="producao"><span>04</span> O livro</button>
-    <button class="sermon-step" data-stage="analise"><span>05</span> A passagem</button>
-    <button class="sermon-step" data-stage="sintese"><span>06</span> Ouvintes</button>
-    <button class="sermon-step" data-stage="esboco"><span>07</span> Esboço</button>
-    <button class="sermon-step" data-stage="aplicacao"><span>08</span> Aplicação</button>
-    <button class="sermon-step" data-stage="introducao"><span>09</span> Introdução</button>
-    <button class="sermon-step" data-stage="corpo"><span>10</span> Corpo</button>
-    <button class="sermon-step" data-stage="conclusao"><span>11</span> Conclusão</button>
-    <button class="sermon-step" data-stage="revisao"><span>12</span> Revisão</button>
+    <button class="sermon-step" data-workspace-tab="bible">Bíblia</button>
+    <button class="sermon-step" data-workspace-tab="diagram">Diagrama</button>
+    <button class="sermon-step active" data-stage="observacao" aria-current="step">Leitura</button>
+    <button class="sermon-step" data-stage="producao">O livro</button>
+    <button class="sermon-step" data-stage="analise">A passagem</button>
+    <button class="sermon-step" data-stage="sintese">Ouvintes</button>
+    <button class="sermon-step" data-stage="esboco">Esboço</button>
+    <button class="sermon-step" data-stage="aplicacao">Aplicação</button>
+    <button class="sermon-step" data-stage="introducao">Introdução</button>
+    <button class="sermon-step" data-stage="corpo">Corpo</button>
+    <button class="sermon-step" data-stage="conclusao">Conclusão</button>
+    <button class="sermon-step" data-stage="revisao">Revisão</button>
   </nav>
   <button id="add-workspace-tab" class="new-workspace-tab" type="button" aria-label="Criar nova aba vazia" title="Criar nova aba vazia">+</button>
   </div>
@@ -100,6 +99,14 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h7m4 0h5M4 12h3m4 0h9M4 18h11m4 0h1M11 4v4m-4 2v4m8 2v4"/></svg>
               </button>
             </div>
+            <div class="diagram-command-group" role="group" aria-label="Inserção">
+              <button id="diagram-insert-menu" type="button" popovertarget="diagram-insert" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h11v11H3zM17 10l5 10H12z"/></svg> Inserir
+              </button>
+              <button id="diagram-edit-object" type="button" aria-label="Editar caixa ou forma" title="Editar caixa ou forma" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 9h8m-4 0v6"/></svg>
+              </button>
+            </div>
             <div class="diagram-command-group" role="group" aria-label="Edição">
               <button type="button" popovertarget="diagram-format">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 8-8 4 4-8 8H4zM14 6l2-2 4 4-2 2M4 21h16"/></svg> Formatar
@@ -121,6 +128,28 @@
           <p id="connection-instruction" class="diagram-context" role="status" hidden></p>
           <output id="diagram-feedback" class="diagram-feedback" aria-live="polite"></output>
         </div>
+
+        <section id="diagram-insert" class="diagram-popover" popover aria-label="Inserir caixa de texto ou forma"></section>
+        <dialog id="diagram-object-editor" class="diagram-popover diagram-editor-dialog" aria-labelledby="diagram-object-title">
+          <header class="related-questions-heading">
+            <h2 id="diagram-object-title">Editar objeto</h2>
+            <button type="button" id="diagram-object-close" class="quiet-button related-questions-close" aria-label="Fechar">×</button>
+          </header>
+          <form id="diagram-object-form">
+            <label>Texto<textarea name="text" rows="3" maxlength="2500"></textarea></label>
+            <div class="diagram-field-grid">
+              <label>Tamanho do texto<input name="size" type="number" min="10" max="72" required></label>
+              <label>Cor do texto<input name="color" type="color"></label>
+              <label>Largura<input name="width" type="number" step="any" min="24" max="1200" required></label>
+              <label>Altura<input name="height" type="number" step="any" min="24" max="675" required></label>
+              <label>Preenchimento<input name="fill" type="color"></label>
+              <label>Contorno<input name="stroke" type="color"></label>
+            </div>
+            <label class="diagram-checkbox"><input name="transparent" type="checkbox"> Sem preenchimento</label>
+            <label class="diagram-checkbox"><input name="noStroke" type="checkbox"> Sem contorno</label>
+            <div class="diagram-control-row"><button type="submit" class="diagram-accent">Salvar</button></div>
+          </form>
+        </dialog>
 
         <section id="diagram-connect" class="diagram-popover" popover aria-label="Conexões">
           <div class="connection-gallery" role="group" aria-label="Estilos de conector">
@@ -260,6 +289,7 @@
       <button type="button" class="quiet-button related-questions-close" aria-label="Fechar questão" popovertarget="related-question-preview" popovertargetaction="hide">×</button>
     </header>
     <p class="related-question-answer"></p>
+    <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
   <script type="module" src="./app.bundle.js"></script>
 </body>
