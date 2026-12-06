@@ -1,4 +1,45 @@
 // Reorganização por passagem, adaptada do motor do Canvas Bíblico original.
+export const diagramPageHeight = 675;
+const pageMargin = 45;
+
+// As quebras afetam a apresentação, sem gravar deslocamentos nas palavras.
+export function applySlideBreaks(scene, divisions) {
+  if (!divisions.size) return scene;
+  const words = scene.filter(item => item.kind === 'word')
+    .sort((a,b) => Math.abs(a.y-b.y)<1 ? a.x-b.x : a.y-b.y);
+  const positions = new Map();
+  let shiftY = 0, shiftX = 0, rowY = -Infinity, previous = null, paginating = false;
+  for (const word of words) {
+    if (Math.abs(word.y-rowY) >= 1) {
+      rowY = word.y;
+      shiftX = 0;
+    }
+    let y = word.y + shiftY;
+    if (previous && divisions.has(word.id)) {
+      const nextPage = Math.floor(previous.y / diagramPageHeight) + 1;
+      y = nextPage * diagramPageHeight + pageMargin;
+      shiftY = y - word.y;
+      shiftX = pageMargin - word.x;
+      paginating = true;
+    } else if (paginating && previous && Math.abs(word.y-previous.rowY) >= 1) {
+      const page = Math.floor(y / diagramPageHeight);
+      const pageOffset = y - page * diagramPageHeight;
+      if (pageOffset > diagramPageHeight-40) y = (page+1)*diagramPageHeight + pageMargin;
+      else if (page > Math.floor(previous.y/diagramPageHeight) && pageOffset < pageMargin) y = page*diagramPageHeight + pageMargin;
+      shiftY = y - word.y;
+    }
+    const position = {x:word.x+shiftX, y};
+    positions.set(word.id, {position, dx:shiftX, dy:shiftY});
+    previous = {y, rowY:word.y};
+  }
+  return scene.map(item => {
+    const own = positions.get(item.id);
+    if (own) return {...item, ...own.position};
+    const anchor = positions.get(item.anchorId);
+    return anchor ? {...item, x:item.x+anchor.dx, y:item.y+anchor.dy} : item;
+  });
+}
+
 export function fitRowsToSlides(items, updateOriginal=false){
  for(const block of new Set(items.filter(i=>i.kind==='word'&&i.blockId).map(i=>i.blockId))){
   const words=items.filter(i=>i.kind==='word'&&i.blockId===block).sort((a,b)=>a.order-b.order);

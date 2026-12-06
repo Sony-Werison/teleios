@@ -589,12 +589,12 @@
         {
           "id": "pontos",
           "title": "Pontos do sermão",
-          "hint": "Use de 2 a 4 pontos, conforme o texto.",
+          "hint": "Comece com um ponto e adicione outros se necessário.",
           "repeat": {
             "key": "ponto",
-            "min": 2,
+            "min": 1,
             "max": 4,
-            "default": 3,
+            "default": 1,
             "as": "n"
           },
           "fields": [
@@ -662,36 +662,38 @@
           ]
         },
         {
-          "id": "aplicacaoPonto",
-          "title": "Aplicação do ponto {n}",
+          "id": "aplicacoes",
+          "title": "Aplicações",
+          "hint": "Vincule cada aplicação a um ponto do sermão.",
           "repeat": {
-            "sameAs": "ponto"
+            "key": "aplicacao",
+            "min": 1,
+            "max": 12,
+            "default": 1,
+            "as": "n"
           },
           "fields": [
             {
-              "id": "ponto{n}Instrucao",
-              "type": "text",
-              "label": "O que Deus espera de mim? Escreva uma ação, atitude ou crença, no imperativo.",
-              "hint": "É a Verdade Implícita aplicada à vida de hoje.",
-              "dependsOn": [
-                "ponto{n}Ancora",
-                "verdadeImplicita",
-                "carater"
-              ]
+              "id": "aplicacao{n}Ponto",
+              "type": "select",
+              "label": "Ponto relacionado",
+              "dynamicOptions": "points"
             },
             {
-              "id": "ponto{n}Capacitacao",
+              "id": "aplicacao{n}Instrucao",
+              "type": "text",
+              "label": "O que Deus espera de mim? Escreva uma ação, atitude ou crença, no imperativo.",
+              "hint": "É a Verdade Implícita aplicada à vida de hoje."
+            },
+            {
+              "id": "aplicacao{n}Capacitacao",
               "type": "text",
               "label": "Como posso fazer o que Deus espera?",
               "hint": "Passos práticos e recursos que já tenho em Cristo: posição de salvo, Espírito, meios da graça, comunidade (2Tm 3.16-17).",
-              "help": "Exigir sem capacitar é gritar “nade!” a quem se afoga.",
-              "dependsOn": [
-                "cristoResposta",
-                "graca"
-              ]
+              "help": "Exigir sem capacitar é gritar “nade!” a quem se afoga."
             },
             {
-              "id": "ponto{n}Situacao",
+              "id": "aplicacao{n}Situacao",
               "type": "text",
               "label": "Onde Deus espera isso de mim? Em que situação concreta da sua congregação?",
               "options": [
@@ -704,20 +706,13 @@
                 "Responsabilidades (lar, igreja, trabalho, finanças)",
                 "Adoração e vida devocional",
                 "Problemas sociais e mundiais (pobreza, racismo, aborto, injustiça)"
-              ],
-              "dependsOn": [
-                "preocupacoesHoje"
               ]
             },
             {
-              "id": "ponto{n}Motivacao",
+              "id": "aplicacao{n}Motivacao",
               "type": "text",
               "label": "Por que fazer o que Deus espera?",
-              "hint": "Motive pela graça que o texto mostra, nunca por culpa ou ambição.",
-              "dependsOn": [
-                "graca",
-                "cristoResposta"
-              ]
+              "hint": "Motive pela graça que o texto mostra, nunca por culpa ou ambição."
             }
           ]
         }
@@ -753,45 +748,6 @@
                 "ponto*Ancora",
                 "ponto*Instrucao"
               ]
-            }
-          ]
-        },
-        {
-          "id": "conclusaoSermao",
-          "title": "Conclusão",
-          "hint": "Se o texto exigir levar o povo ao tatame, faça-o, mas não o deixe lá. O evangelho é boa notícia.",
-          "fields": [
-            {
-              "id": "recapitulacao",
-              "type": "text",
-              "label": "Como você resume a mensagem em poucas frases?",
-              "dependsOn": [
-                "proposicao",
-                "cristoResposta",
-                "graca"
-              ]
-            },
-            {
-              "id": "exortacao",
-              "type": "text",
-              "label": "Qual é a aplicação final que você pede ao povo?",
-              "dependsOn": [
-                "graca",
-                "ponto*Instrucao"
-              ]
-            },
-            {
-              "id": "elevacao",
-              "type": "text",
-              "label": "Que verdade eterna sobre Cristo eleva o coração e fecha o clímax?",
-              "dependsOn": [
-                "cristoResposta"
-              ]
-            },
-            {
-              "id": "ultimaFrase",
-              "type": "text",
-              "label": "Qual é a última frase do sermão?"
             }
           ]
         },
@@ -843,13 +799,52 @@
               ]
             }
           ]
+        },
+        {
+          "id": "conclusaoSermao",
+          "title": "Conclusão",
+          "hint": "Se o texto exigir levar o povo ao tatame, faça-o, mas não o deixe lá. O evangelho é boa notícia.",
+          "fields": [
+            {
+              "id": "recapitulacao",
+              "type": "text",
+              "label": "Como você resume a mensagem em poucas frases?",
+              "dependsOn": [
+                "proposicao",
+                "cristoResposta",
+                "graca"
+              ]
+            },
+            {
+              "id": "exortacao",
+              "type": "text",
+              "label": "Qual é a aplicação final que você pede ao povo?",
+              "dependsOn": [
+                "graca",
+                "ponto*Instrucao"
+              ]
+            },
+            {
+              "id": "elevacao",
+              "type": "text",
+              "label": "Que verdade eterna sobre Cristo eleva o coração e fecha o clímax?",
+              "dependsOn": [
+                "cristoResposta"
+              ]
+            },
+            {
+              "id": "ultimaFrase",
+              "type": "text",
+              "label": "Qual é a última frase do sermão?"
+            }
+          ]
         }
       ]
     },
     {
       "id": "revisao-registro",
-      "title": "Revisão, oração e registro",
-      "intro": "Confira os critérios, ore sobre cada ponto e registre a pregação.",
+      "title": "Revisão do sermão",
+      "intro": "Confira os critérios do esboço e finalize o registro da pregação.",
       "navLabel": "Revisão",
       "part": "sermao",
       "groups": [
@@ -914,23 +909,6 @@
                 "recapitulacao",
                 "elevacao",
                 "ultimaFrase"
-              ]
-            }
-          ]
-        },
-        {
-          "id": "oracaoPonto",
-          "title": "Oração sobre o ponto {n}",
-          "repeat": {
-            "sameAs": "ponto"
-          },
-          "fields": [
-            {
-              "id": "oracao{n}",
-              "type": "text",
-              "label": "Escreva uma oração em resposta a este ponto, transformando-o em adoração.",
-              "dependsOn": [
-                "ponto{n}Ancora"
               ]
             }
           ]

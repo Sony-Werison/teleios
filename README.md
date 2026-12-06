@@ -17,7 +17,7 @@ Execute `npm install` e `npm run build`. Publique `index.html`, `style.css` e `a
 Para publicar no GitHub Pages, crie um repositório com o conteúdo desta pasta na raiz, envie a branch `main` e selecione **Settings → Pages → Build and deployment → Source → GitHub Actions**. O fluxo incluído publica automaticamente cada atualização da branch. O repositório ainda precisa ser criado e configurado no GitHub.
 
 
-O leitor integrado carrega tradu??es em portugu?s e cap?tulos pela [Free Use Bible API da AO Lab](https://bible.helloao.org/docs/pt/), sem chave de API. A disponibilidade das tradu??es depende do cat?logo e das licen?as de cada edi??o.
+O leitor integrado carrega traduções em português e capítulos pela [Free Use Bible API da AO Lab](https://bible.helloao.org/docs/pt/), sem chave de API. A disponibilidade das traduções depende do catálogo e das licenças de cada edição.
 
 ## Roteiro de preparacao
 
