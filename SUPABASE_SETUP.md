@@ -5,7 +5,7 @@ O app usa Supabase Auth com GitHub e sincroniza as chaves `canvas-biblico-*` do 
 ## 1. Vincular o projeto Supabase ao GitHub
 
 1. Crie ou abra o projeto no Supabase.
-2. No Dashboard, abra **Project Settings → Integrations → GitHub Integration**, autorize o GitHub e conecte `Sony-Werison/canvas-biblico`.
+2. No Dashboard, abra **Project Settings → Integrations → GitHub Integration**, autorize o GitHub e conecte `Sony-Werison/teleios`.
 3. Defina o diretório de trabalho como `.` (a pasta `supabase/` está na raiz) e habilite a integração/branching desejada.
 4. Aplique a migration `supabase/migrations/20261208000000_user_app_state.sql` no SQL Editor do Supabase ou via Supabase CLI (`supabase link` e `supabase db push`).
 
@@ -16,7 +16,7 @@ O workflow existente publica o app pelo GitHub Pages quando há push em `main`. 
 1. No Supabase, abra **Authentication → Sign In / Providers → GitHub** e copie a URL de callback exibida para o projeto (`https://<project-ref>.supabase.co/auth/v1/callback`).
 2. Crie uma OAuth App em **GitHub → Settings → Developer settings → OAuth Apps**. Use a URL do GitHub Pages como Homepage e a callback do Supabase como Authorization callback URL.
 3. Copie o Client ID e gere um Client Secret. Cadastre os dois no provider GitHub do Supabase e habilite o provider.
-4. Configure o Site URL para `https://sony-werison.github.io/canvas-biblico/` e confirme a allow list de redirects para `https://sony-werison.github.io/canvas-biblico/` e `http://localhost:3000/`.
+4. Configure o Site URL para `https://sony-werison.github.io/teleios/` e confirme a allow list de redirects para `https://sony-werison.github.io/teleios/`, `https://teleios-sony-werisons-projects.vercel.app/` e `http://localhost:3000/`. Mantenha também os endereços antigos durante a transição.
 
 O Client Secret do GitHub fica somente no Supabase. Não o adicione ao repositório, ao `index.html` ou ao bundle do navegador.
 
@@ -25,7 +25,7 @@ O Client Secret do GitHub fica somente no Supabase. Não o adicione ao repositó
 1. No Google Cloud Console, crie um cliente OAuth do tipo **Aplicativo da Web** e configure a tela de consentimento.
 2. Cadastre como URI de redirecionamento autorizado a URL de callback exibida em **Supabase → Authentication → Sign In / Providers → Google** (`https://<project-ref>.supabase.co/auth/v1/callback`).
 3. No Supabase, habilite **Google** e informe o Client ID e o Client Secret do cliente OAuth. Mantenha o segredo somente no Supabase.
-4. Em **Authentication → URL Configuration**, mantenha a URL do GitHub Pages, `http://localhost:3000/` e adicione `https://canvas-biblico-ipe1.vercel.app/` à lista de redirecionamentos permitidos.
+4. Em **Authentication → URL Configuration**, mantenha as URLs `https://sony-werison.github.io/teleios/`, `http://localhost:3000/` e `https://teleios-sony-werisons-projects.vercel.app/` na lista de redirecionamentos permitidos. Mantenha também os endereços antigos durante a transição.
 
 ## 4. Conectar o app
 
