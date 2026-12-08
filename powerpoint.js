@@ -202,19 +202,19 @@ function measureMarkedWord(word,widthOf){
   return widthOf(reverse?.visible&&reverse.placement==='replace'?{...word,text:reverse.text}:word)+2;
 }
 
-function drawWordMarks(slide,ppt,scene,project,zoom,options,elements){
+function drawWordMarks(slide,ppt,scene,project,zoom,options,elements,mode='all'){
   const widthOf=word=>measureMarkedWord(word,options.widthOf);
-  for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,word=>word.highlight)){
+  if(mode!=='underlines')for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,word=>word.highlight)){
     const id='highlight-'+first.id,width=right-first.x,height=35;
     const ink=options.highlightColor(key).replace('#','');
     const transparency=ink.length===8?Math.round(100*(1-parseInt(ink.slice(6),16)/255)):45;
     slide.addShape(ppt.ShapeType.rect,{...project(first),w:width*pixel*zoom,h:height*pixel*zoom,
       objectName:'!!cb-'+id,line:{transparency:100},fill:{color:ink.slice(0,6),transparency}});
     elements.push({id,type:'rectangle',x:first.x,y:first.y,width,height,opacity:100,
-      customData:{canvasBiblico:{role:'highlight',highlightFor:first.id,kind:'highlight',markFirstId:first.id,markLastId:last.id,markOffset:0}}});
+      customData:{canvasBiblico:{role:'highlight',highlightFor:first.id,kind:'highlight',markFirstId:first.id,markLastId:last.id,markOffset:0,animationOrder:first.highlightAnimationOrder,animationWithPrevious:first.highlightAnimationWithPrevious}}});
   }
   const styleOf=word=>word.underline?word.underline+'|'+(word.underlineColor||options.textColor(word.color)):null;
-  for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,styleOf)){
+  if(mode!=='highlights')for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,styleOf)){
     const [style,ink]=key.split('|'),id='underline-'+first.id,y=first.y+33;
     const dashType={dotted:'sysDot',dashed:'dash'}[style];
     let segment=0;
@@ -296,13 +296,13 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
     }));
     const guides=options.guides?guidesFor(pageItems,options.indentStep):[];
     drawConnectors(arranged,ppt,pageItems,anchors,options,project,elements,guides);
-    drawWordMarks(arranged,ppt,pageItems,project,zoom,options,elements);
+    drawWordMarks(arranged,ppt,pageItems,project,zoom,options,elements,'highlights');
     for(const item of pageItems){
       const {x,y}=project(item);
       if(isDiagramObject(item)){
         addDiagramObject(arranged,ppt,item,{x,y},zoom,options);
         elements.push({id:item.id,type:item.kind,text:item.text,x:item.x,y:item.y,width:item.width,height:item.height,opacity:100,
-          customData:{canvasBiblico:{role:'diagram-object',label:diagramShapes[item.shape]?.label||'Forma'}}});
+          customData:{canvasBiblico:{role:'diagram-object',label:diagramShapes[item.shape]?.label||'Forma',animationOrder:item.animationOrder,animationWithPrevious:item.animationWithPrevious}}});
         continue;
       }
       const note=item.kind==='note';
@@ -315,7 +315,7 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
         fontSize:(noteStyle?.fontSize||21)*zoom
       });
       elements.push({id:item.id,type:'text',text:item.text,x:item.x,y:item.y,width,height,opacity:100,
-        customData:meta(note?'note':'passage',{reversePlacement:item.reverse?.placement})});
+        customData:meta(note?'note':'passage',{reversePlacement:item.reverse?.placement,animationOrder:item.animationOrder,animationWithPrevious:item.animationWithPrevious})});
       if(item.reverse){
         const reverse=item.reverse,id='reverse-'+item.id;
         const labelY=item.y+({above:-32,below:37,replace:0}[reverse.placement]||0);
@@ -329,9 +329,10 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
           ...(reverse.color==='transparent'?{}:{fill:{color:options.highlightColor(reverse.color||'#fff3bf').replace('#','')}})
         });
         elements.push({id,type:'text',text:reverse.text,x:item.x,y:labelY,width:labelWidth,height:labelHeight,opacity:100,
-          customData:meta('reverse-label',{reverseFor:item.id})});
+          customData:meta('reverse-label',{reverseFor:item.id,animationOrder:item.reverseAnimationOrder,animationWithPrevious:item.reverseAnimationWithPrevious})});
       }
     }
+    drawWordMarks(arranged,ppt,pageItems,project,zoom,options,elements,'underlines');
     animations.push({slideNumber:ppt.slides.length,elements,guides,hasOriginal:!!passage.focus.length,
       layoutsFor:owners=>buildReverseLayouts(pageItems,elements,options.widthOf,options.guides?options.indentStep:undefined,owners),
       projection:{scale:pixel*zoom,ox:xOffset*pixel,oy:yOffset*pixel}});

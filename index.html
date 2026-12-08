@@ -99,6 +99,8 @@
   </div>
   <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
   <div class="toolbar-group toolbar-note-group" role="group" aria-label="Notas"><button id="add-footnote" title="Adicionar nota ao trecho selecionado" aria-label="Adicionar nota ao trecho selecionado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v12H9l-3 4zM9 8h6m-6 4h4"/></svg></button><button id="chapter-annotation-button" type="button" data-reader-chapter-note title="Anotações do capítulo" aria-label="Anotações do capítulo" aria-expanded="false" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10v14H5zM8 8h4m-4 3h4m2 6 4-4 3 3-4 4-4 1 1-4Z"/></svg></button><button type="button" data-reader-study-notebooks title="Cadernos de estudo" aria-label="Cadernos de estudo" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Zm0 12.5h14M8 8h7m-7 3h7"/></svg></button></div>
+  <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
+  <div class="toolbar-group" role="group" aria-label="Diagrama"><button type="button" id="add-selection-to-diagram" class="scripture-diagram-action" title="Adicionar seleção ao diagrama" aria-label="Adicionar seleção de texto ao diagrama"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 13h7v7h-7zM11 7h5v6m-3-3 3 3 3-3M4 18h5m-2.5-2.5v5"/></svg></button></div>
 </div><footer class="reader-footer"><span class="independent-reader-status" data-reader-status role="status"></span><span>Texto via <a id="api-credit-link" href="https://abibliadigital.api.br/" target="_blank" rel="noreferrer">AB&iacute;bliaDigital API</a>. Selecione um trecho, vers&#237;culo ou par&#225;grafo.</span></footer>
       </section>
         <footer class="bible-zoom-statusbar" aria-label="Zoom e atalhos do texto b&#237;blico"><span class="bible-shortcut-hint">Alt+B: selecionar passagem &middot; Alt+setas: mudar cap&#237;tulo</span><label class="outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="100" data-bible-zoom aria-label="Zoom do texto b&#237;blico em porcentagem"><output data-bible-zoom-value>100%</output></label></footer>
@@ -157,11 +159,26 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 15v-4m4 4V9m4 6v-3"/></svg> Visualizar
               </button>
             </div>
+            <div class="diagram-command-group" role="group" aria-label="Anima&#231;&#245;es">
+              <button id="diagram-animations-toggle" type="button" aria-pressed="false" aria-controls="diagram-animation-pane" title="Abrir painel de anima&#231;&#245;es">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 10 3 2-3 2"/></svg> Anima&#231;&#245;es
+              </button>
+            </div>
+            <button id="diagram-export-pptx" class="diagram-export-button" type="button" title="Exportar o diagrama para PowerPoint">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10z"/><path d="M13 3v7h7M8 15h8M8 18h5"/><path d="m8 8 1.5 2L11 8"/></svg> Exportar PPT
+            </button>
           </aside>
           <p id="diagram-selection-state" class="diagram-context" role="status"></p>
           <p id="connection-instruction" class="diagram-context" role="status" hidden></p>
           <output id="diagram-feedback" class="diagram-feedback" aria-live="polite"></output>
         </div>
+
+        <aside id="diagram-animation-pane" class="diagram-animation-pane" aria-label="Painel de anima&#231;&#245;es" hidden>
+          <header><div><strong>Anima&#231;&#245;es</strong><span>Organize a entrada dos elementos</span></div><button type="button" data-animation-close aria-label="Fechar painel de anima&#231;&#245;es">&times;</button></header>
+          <div class="diagram-animation-toolbar"><span>Sequ&#234;ncia de entrada</span><button type="button" data-animation-reset title="Restaurar ordem padr&#227;o">Restaurar ordem</button></div>
+          <ol id="diagram-animation-list" class="diagram-animation-list" aria-label="Ordem das anima&#231;&#245;es"></ol>
+          <footer><span>&#8220;Com anterior&#8221; executa junto com a anima&#231;&#227;o acima.</span></footer>
+        </aside>
 
         <section id="diagram-insert" class="diagram-popover" popover aria-label="Inserir caixa de texto ou forma"></section>
         <dialog id="diagram-object-editor" class="diagram-popover diagram-editor-dialog" aria-labelledby="diagram-object-title">
@@ -220,11 +237,8 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 16 6-12 6 12M8 12h8M4 21h16"/></svg>
               <input id="color" type="color" value="#202b38" aria-label="Cor do texto">
             </label>
-            <button id="apply-highlight" type="button" aria-label="Alternar realce" title="Alternar realce" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg></button>
-            <label class="diagram-icon-input" title="Cor do realce">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C10 7 6 10 6 15a6 6 0 0 0 12 0c0-5-4-8-6-12z"/></svg>
-              <input id="highlight" type="color" value="#ffe793" aria-label="Cor do realce">
-            </label>
+            <button id="apply-highlight" type="button" aria-label="Aplicar realce: escolher cor" title="Escolher uma cor e aplicar realce"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg></button>
+            <input id="highlight" type="color" value="#ffe793" aria-label="Cor do realce" hidden>
             <button id="diagram-clear-format" type="button" aria-label="Limpar formatação" title="Limpar formatação"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 9-10 7 6-8 9H9zM8 11l7 6m-3 3h8"/></svg></button>
           </fieldset>
         </section>
@@ -289,7 +303,6 @@
           </fieldset>
           <div class="diagram-control-row">
             <button id="original" type="button" aria-pressed="false">Texto original</button>
-            <button id="diagram-export-pptx" type="button">Exportar PowerPoint</button>
           </div>
           <details class="diagram-popover-section">
             <summary>Opções do quadro</summary>
@@ -297,7 +310,7 @@
               <label class="diagram-checkbox"><input id="grid-visible" type="checkbox" checked> Mostrar grade</label>
               <label class="diagram-view-field">Espa&#231;amento<select id="grid-size"><option value="12">12 px</option><option value="20" selected>20 px</option><option value="32">32 px</option></select></label>
               <label class="diagram-checkbox"><input id="page-outline" type="checkbox" checked> Limites da p&#225;gina</label>
-              <label class="diagram-checkbox"><input id="paper-texture" type="checkbox"> Usar textura de papel</label>
+              <label class="diagram-checkbox"><input id="paper-texture" type="checkbox" checked> Usar textura de papel</label>
               <label class="diagram-view-field">Cor do papel<input id="paper-color" type="color" value="#ffffff"></label>
               <label class="diagram-checkbox"><input id="connections-visible" type="checkbox" checked> Conex&#245;es</label>
               <label class="diagram-checkbox"><input id="connection-points" type="checkbox"> Pontos de conex&#227;o</label>

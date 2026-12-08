@@ -19,7 +19,7 @@ function colorToggle(name, label) {
   return `<label class="preset-toggle"><input type="checkbox" name="${name}Enabled"> ${label}</label>`;
 }
 
-export function renderPresetEditor(dialog, onSave, onTransfer) {
+export function renderPresetEditor(dialog, onSave) {
   dialog.setAttribute('aria-labelledby', 'preset-editor-title');
   dialog.innerHTML = `<form method="dialog">
     <header><h2 id="preset-editor-title"></h2><button type="button" class="quiet-button" data-cancel aria-label="Fechar">×</button></header>
@@ -72,25 +72,10 @@ export function renderPresetEditor(dialog, onSave, onTransfer) {
         </div>
       </fieldset>
     </div>
-    <footer><div class="preset-editor-transfer" data-preset-transfer hidden><label>Perfil de destino<select name="destinationProfile"></select></label><label data-new-profile-field hidden>Nome do novo perfil<input name="newProfileName" type="text" maxlength="60" placeholder="Ex.: Estudo indutivo"></label><button type="button" data-preset-duplicate>Duplicar</button><button type="button" data-preset-move>Mover</button></div><div class="preset-editor-save-actions"><button type="button" class="quiet-button" data-cancel>Cancelar</button><button type="submit" class="primary">Salvar preset</button></div></footer>
+    <footer><div class="preset-editor-save-actions"><button type="button" class="quiet-button" data-cancel>Cancelar</button><button type="submit" class="primary">Salvar realce</button></div></footer>
   </form>`;
   const form = dialog.querySelector('form');
   for (const button of form.querySelectorAll('[data-cancel]')) button.onclick = () => dialog.close();
-  for (const button of form.querySelectorAll('[data-preset-duplicate],[data-preset-move]')) button.onclick = () => {
-    const destinationProfileId = form.elements.destinationProfile.value;
-    if (!destinationProfileId) return;
-    if (destinationProfileId === '__new__' && !form.elements.newProfileName.value.trim()) return form.elements.newProfileName.focus();
-    form.dataset.transferAction = button.hasAttribute('data-preset-move') ? 'move' : 'duplicate';
-    form.dataset.transferDestination = destinationProfileId;
-    form.dataset.newProfileName = form.elements.newProfileName.value.trim();
-    form.requestSubmit();
-  };
-  form.elements.destinationProfile.onchange = () => {
-    const creating = form.elements.destinationProfile.value === '__new__';
-    form.querySelector('[data-new-profile-field]').hidden = !creating;
-    form.elements.newProfileName.required = creating;
-    if (creating) form.elements.newProfileName.focus();
-  };
   const resetWidth = form.querySelector('[data-reset="borderWidth"]');
   resetWidth.onclick = () => {
     form.elements.borderWidth.value = resetWidth.value;
@@ -104,7 +89,7 @@ export function renderPresetEditor(dialog, onSave, onTransfer) {
   form.onsubmit = event => {
     event.preventDefault();
     const name = form.elements.name.value.trim();
-    if (!name) { delete form.dataset.transferAction; delete form.dataset.transferDestination; delete form.dataset.newProfileName; return form.elements.name.focus(); }
+    if (!name) return form.elements.name.focus();
     onSave({
       ...readPresetAppearance(form), name,
       category: form.elements.category.value || 'Outros',
@@ -113,12 +98,6 @@ export function renderPresetEditor(dialog, onSave, onTransfer) {
       autoMode: form.elements.autoMode.value,
       minOccurrences: form.elements.minOccurrences.valueAsNumber || 2
     });
-    if (form.dataset.transferAction) {
-      onTransfer?.({action: form.dataset.transferAction, destinationProfileId: form.dataset.transferDestination, newProfileName: form.dataset.newProfileName});
-      delete form.dataset.transferAction;
-      delete form.dataset.transferDestination;
-      delete form.dataset.newProfileName;
-    }
     dialog.close();
   };
 }
@@ -170,7 +149,7 @@ function refreshPresetEditor(form) {
   paintPreset(preview, readPresetAppearance(form));
 }
 
-export function openPresetEditor(dialog, preset, categories, profiles = [], activeProfileId = '') {
+export function openPresetEditor(dialog, preset, categories) {
   const form = dialog.querySelector('form');
   form.reset();
   const field = form.elements;
@@ -197,15 +176,6 @@ export function openPresetEditor(dialog, preset, categories, profiles = [], acti
   for (const key of ['bold', 'italic', 'underline']) field[key].checked = !!preset?.[key];
   field.category.replaceChildren(...categories.map(category => new Option(category, category)));
   field.category.value = preset?.category || categories[0];
-  const transfer = form.querySelector('[data-preset-transfer]');
-  const destinations = profiles.filter(profile => profile.id !== activeProfileId);
-  field.destinationProfile.replaceChildren(...destinations.map(profile => new Option(profile.name, profile.id)), new Option('Criar novo perfil…', '__new__'));
-  field.destinationProfile.value = destinations[0]?.id || '__new__';
-  form.querySelector('[data-new-profile-field]').hidden = !preset || !!destinations.length;
-  field.newProfileName.required = !!preset && !destinations.length;
-  field.newProfileName.value = '';
-  transfer.hidden = !preset;
-  for (const button of transfer.querySelectorAll('button')) button.disabled = !preset;
   dialog.querySelector('#preset-editor-title').textContent = preset ? 'Editar preset' : 'Novo preset';
   refreshPresetEditor(form);
   dialog.showModal();

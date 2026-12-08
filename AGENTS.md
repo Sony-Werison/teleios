@@ -18,3 +18,9 @@ Ao criar ou alterar a interface do Canvas Bíblico, considere estas referências
 6. Se as referências estiverem indisponíveis ou não oferecerem um padrão útil, siga o sistema visual existente e registre a decisão quando ela afetar uma escolha importante.
 
 Estas referências orientam decisões visuais; não substituem requisitos específicos do usuário nem as convenções e dependências já adotadas pelo repositório.
+
+## Codificação de texto
+
+- Preserve arquivos de interface, código, JSON e CSS em UTF-8. Em Windows, evite passar texto com acentos por pipes do PowerShell para processos que usem a página de código local; prefira `apply_patch` ou gravação explícita com `utf8`.
+- Ao gerar ou editar conteúdo com acentos, valide o texto lido de volta do arquivo (e não apenas sua aparência no terminal, que pode usar outra codificação).
+- Não substitua letras acentuadas nem símbolos por `?` ou pelo caractere de substituição `�`. Um ponto de interrogação literal só deve aparecer quando fizer parte intencional do texto.

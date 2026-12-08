@@ -76,8 +76,9 @@ export function fadeAnimation(xml:string,elements:any[],layoutsFor:(owners:strin
     const steps=inReadingOrder([...batches.values()].map(batch=>({...batch,
         anchor:batch.fallbacks.find(e=>metadata(e).role==='note')||
             inReadingOrder(batch.anchors.length?batch.anchors:batch.fallbacks,e=>e)[0],
-        reverse:batch.fallbacks.find(e=>metadata(e).role==='reverse-label')
-    })),batch=>batch.anchor);
+        reverse:batch.fallbacks.find(e=>metadata(e).role==='reverse-label'),
+        animation:batch.fallbacks.find(e=>Number.isFinite(metadata(e).animationOrder))||batch.fallbacks[0]
+    })),batch=>batch.anchor).map((batch,index)=>({...batch,animationOrder:Number.isFinite(metadata(batch.animation).animationOrder)?metadata(batch.animation).animationOrder:index,animationWithPrevious:!!metadata(batch.animation).animationWithPrevious})).sort((a,b)=>a.animationOrder-b.animationOrder);
     if(!steps.length)return xml;
     // Animate one native group per logical element, keeping the animation pane
     // as concise as the click sequence while preserving every editable child.
@@ -187,7 +188,7 @@ export function fadeAnimation(xml:string,elements:any[],layoutsFor:(owners:strin
         }
         currentGeometry=target;return effects.join('');
     };
-    const sequence=grouped.map((batch,stepIndex)=>{
+    const sequenceParts=grouped.map((batch,stepIndex)=>{
         const click=next(),parallel=next();
         const movement=motion(batch.reverseOwner,stepIndex);
         const exits=batch.hidden.map(shape=>`<p:par><p:cTn id="${next()}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="${next()}" dur="1" fill="hold"/><p:tgtEl><p:spTgt spid="${shape}"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par>`).join('');
@@ -195,8 +196,17 @@ export function fadeAnimation(xml:string,elements:any[],layoutsFor:(owners:strin
         // A native exit effect also tells PowerPoint that the base starts visible.
         const crossfades=batch.faded.map(shape=>`<p:par><p:cTn id="${next()}" presetID="10" presetClass="exit" presetSubtype="0" fill="hold" grpId="0" nodeType="withEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="fade"><p:cBhvr><p:cTn id="${next()}" dur="${batch.duration}" fill="hold"/><p:tgtEl><p:spTgt spid="${shape}"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="${next()}" dur="1" fill="hold"><p:stCondLst><p:cond delay="${batch.duration}"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="${shape}"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par>`).join('');
         const effects=[...batch.ids].map((shape,index)=>`<p:par><p:cTn id="${next()}" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="${index?'withEffect':'clickEffect'}"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="${next()}" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="${shape}"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="${next()}" dur="${batch.duration}"/><p:tgtEl><p:spTgt spid="${shape}"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par>`).join('');
-        return `<p:par><p:cTn id="${click}" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="${parallel}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>${effects}${crossfades}${exits}${movement}</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>`;
-    }).join('');
+        const inner=`${effects}${crossfades}${exits}${movement}`;
+        return {click,parallel,inner,withPrevious:batch.animationWithPrevious};
+    });
+    const clickGroups:{click:number;parallel:number;inner:string}[]=[];
+    for(const part of sequenceParts){
+        const previous=clickGroups.at(-1);
+        if(part.withPrevious&&previous){
+            previous.inner+=part.inner.replace('nodeType="clickEffect"','nodeType="withEffect"');
+        }else clickGroups.push({click:part.click,parallel:part.parallel,inner:part.inner});
+    }
+    const sequence=clickGroups.map(group=>`<p:par><p:cTn id="${group.click}" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="${group.parallel}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>${group.inner}</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>`).join('');
     const builds=grouped.flatMap(batch=>[...batch.ids].map(id=>`<p:bldP spid="${id}" grpId="0"/>`)).join('');
     const timing=`<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>${sequence}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst><p:bldLst>${builds}</p:bldLst></p:timing>`;
     return xml.replace('</p:sld>',timing+'</p:sld>');
