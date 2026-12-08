@@ -3,8 +3,25 @@ type ExportLayout={elements:any[];guides?:{x:number;top:number;bottom:number;tic
 type ReverseLayout=ExportLayout&{ownerId:string};
 type PresentationExport={guides?:ExportLayout['guides']};
 const metadata=(e:any)=>e.customData?.canvasBiblico||{};
-const animatedElement=(e:any)=>(!!metadata(e).highlightFor&&metadata(e).kind!=='font-text')||['note','note-box','connector','connector-head','connector-marker','reverse-background','reverse-label'].includes(metadata(e).role)||e.type==='arrow';
-export function fadeAnimation(xml:string,elements:any[],layouts:ReverseLayout[]=[],projection={scale:1,ox:0,oy:0},guides:PresentationExport['guides']=[]):string {
+const animatedElement=(e:any)=>(!!metadata(e).highlightFor&&metadata(e).kind!=='font-text')||['note','note-box','connector','connector-head','connector-marker','reverse-background','reverse-label','diagram-object'].includes(metadata(e).role)||e.type==='arrow';
+
+type ReadingPosition={x:number;y:number;height:number};
+export function inReadingOrder<T>(entries:T[],position:(entry:T)=>ReadingPosition):T[] {
+    const ordered=entries.map(entry=>{
+        const {x,y,height}=position(entry);
+        return {entry,x,y,height};
+    }).sort((a,b)=>a.y-b.y||a.x-b.x);
+    const rows:(typeof ordered)[]=[];
+    for(const item of ordered){
+        const row=rows.at(-1);
+        // Small vertical offsets should not split visually aligned elements.
+        if(row&&item.y-row[0].y<=Math.min(item.height,row[0].height)*.3)row.push(item);
+        else rows.push([item]);
+    }
+    return rows.flatMap(row=>row.sort((a,b)=>a.x-b.x).map(item=>item.entry));
+}
+
+export function fadeAnimation(xml:string,elements:any[],layoutsFor:(owners:string[])=>ReverseLayout[]=()=>[],projection={scale:1,ox:0,oy:0},guides:PresentationExport['guides']=[]):string {
     const byId=new Map(elements.map(e=>[e.id,e])),parent=new Map(elements.map(e=>[e.id,e.id]));
     const root=(id:string):string=>{const p=parent.get(id);if(!p || p===id)return id;const r=root(p);parent.set(id,r);return r;};
     const join=(a:string,b:string)=>{if(parent.has(a)&&parent.has(b))parent.set(root(a),root(b));};
@@ -56,14 +73,11 @@ export function fadeAnimation(xml:string,elements:any[],layouts:ReverseLayout[]=
             .map(id=>byId.get(id)).filter(target=>target && target.type==='text'&&!metadata(target).highlightFor&&metadata(target).role!=='note');
         batch.anchors.push(...(noteRoots.has(key)?[]:anchors));batch.fallbacks.push(e);batches.set(key,batch);
     }
-    const ordered=[...batches.values()].map(batch=>({...batch,anchor:batch.fallbacks.find(e=>metadata(e).role==='note')||
-        [...(batch.anchors.length?batch.anchors:batch.fallbacks)].sort((a,b)=>a.y-b.y||a.x-b.x)[0]}))
-        .sort((a,b)=>a.anchor.y-b.anchor.y||a.anchor.x-b.anchor.x);
-    // Row tolerance prevents a small border/arrow offset from changing reading order.
-    const rows:typeof ordered[]=[];
-    for(const batch of ordered){const row=rows.at(-1);if(row && Math.abs(batch.anchor.y-row[0].anchor.y)<=Math.min(batch.anchor.height,row[0].anchor.height)*.3)row.push(batch);else rows.push([batch]);}
-    const steps=rows.flatMap(row=>row.sort((a,b)=>a.anchor.x-b.anchor.x))
-        .sort((a,b)=>Number(a.fallbacks.some(e=>metadata(e).role==='note'))-Number(b.fallbacks.some(e=>metadata(e).role==='note')));
+    const steps=inReadingOrder([...batches.values()].map(batch=>({...batch,
+        anchor:batch.fallbacks.find(e=>metadata(e).role==='note')||
+            inReadingOrder(batch.anchors.length?batch.anchors:batch.fallbacks,e=>e)[0],
+        reverse:batch.fallbacks.find(e=>metadata(e).role==='reverse-label')
+    })),batch=>batch.anchor);
     if(!steps.length)return xml;
     // Animate one native group per logical element, keeping the animation pane
     // as concise as the click sequence while preserving every editable child.
@@ -82,7 +96,8 @@ export function fadeAnimation(xml:string,elements:any[],layouts:ReverseLayout[]=
         return result;
     };
     type Frame={x:number;y:number;width:number;height:number};
-    const initialGeometry=geometry({elements,guides}),layoutGeometry=new Map(layouts.map(l=>[l.ownerId,geometry(l)]));
+    const reverseOwners=steps.flatMap(step=>step.reverse?[metadata(step.reverse).reverseFor]:[]);
+    const initialGeometry=geometry({elements,guides}),layoutGeometry=new Map(layoutsFor(reverseOwners).map(l=>[l.ownerId,geometry(l)]));
     const shapeGeometry=new Map<string,Frame>(),shapeNames=new Map<string,string>();
     for(const [name,ids]of shapes)for(const id of ids)shapeNames.set(id,name);
     for(const [id,shape]of shapeXml){
@@ -112,13 +127,14 @@ export function fadeAnimation(xml:string,elements:any[],layouts:ReverseLayout[]=
     const grouped=steps.map((batch,stepIndex)=>{
         const partitions=new Map<string,string[]>();
         for(const child of batch.ids){const key=signature(child),list=partitions.get(key)||[];list.push(child);partitions.set(key,list);}
-        const members=batch.fallbacks,note=members.find(e=>metadata(e).role==='note'),reverse=members.find(e=>metadata(e).role==='reverse-label');
+        const members=batch.fallbacks,note=members.find(e=>metadata(e).role==='note'),reverse=batch.reverse;
+        const object=members.find(e=>metadata(e).role==='diagram-object');
         const reverseOwner=reverse&&metadata(reverse).reverseFor;
         if(reverseOwner&&layoutGeometry.has(reverseOwner))revealedGeometry=layoutGeometry.get(reverseOwner)!;
         const entryGeometry=revealedGeometry;
-        const words=[...new Map(batch.anchors.map(e=>[e.id,e])).values()]
-            .sort((a,b)=>Math.abs(a.y-b.y)<=Math.min(a.height,b.height)*.3?a.x-b.x:a.y-b.y).map(e=>e.text).join(' ');
-        const label=(note?'Nota':reverse?`Verso: ${reverse.text}`:`Realce: ${words||batch.anchor.text||''}`).slice(0,90).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+        const words=inReadingOrder([...new Map(batch.anchors.map(e=>[e.id,e])).values()],e=>e).map(e=>e.text).join(' ');
+        const caption=object?(object.text||metadata(object).label):`Realce: ${words||batch.anchor.text||''}`;
+        const label=(note?'Nota':reverse?`Verso: ${reverse.text}`:caption).slice(0,90).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
         const ids=new Set<string>(),groups:string[]=[];
         for(const children of partitions.values()){
             const id=String(++shapeId),frames=children.map(child=>frameAt(child,entryGeometry)).filter((f):f is Frame=>!!f);

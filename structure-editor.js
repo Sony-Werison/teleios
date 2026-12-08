@@ -1,6 +1,5 @@
 const relations = [
-  ['dependsOn', 'Depende de', 'Mostra as respostas como contexto.'],
-  ['refs', 'Relaciona-se a', 'Vincula questões e critérios de revisão.'],
+  ['relatedQuestions', 'Relaciona perguntas', 'Mostra perguntas relacionadas como contexto e referência.'],
 ];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -31,6 +30,11 @@ export function validateSermonStructure(draft) {
     }
   }
   const entries = fieldEntries(draft);
+  for (const {field} of entries) {
+    field.relatedQuestions = [...new Set([...(field.relatedQuestions || []), ...(field.dependsOn || []), ...(field.refs || [])])];
+    delete field.dependsOn;
+    delete field.refs;
+  }
   const ids = new Set();
   for (const {field,group,genre} of entries) {
     if (!field.id?.trim() || !field.label?.trim()) {
@@ -41,7 +45,7 @@ export function validateSermonStructure(draft) {
     ids.add(field.id);
   }
   for (const {field} of entries) {
-    for (const id of [...(field.dependsOn || []), ...(field.refs || [])]) {
+    for (const id of (field.relatedQuestions || [])) {
       if (id.includes('*') || id.includes('{n}')) continue; // Compatibilidade com perfis e modelos já salvos.
       if (!ids.has(id)) throw Error('Vínculo sem pergunta correspondente: '+id);
     }
@@ -62,9 +66,16 @@ function catalogFor(draft, field, group) {
 }
 
 function mountRelations(card, draft, field, group) {
+  field.relatedQuestions = [...new Set([...(field.relatedQuestions || []), ...(field.dependsOn || []), ...(field.refs || [])])];
+  delete field.dependsOn;
+  delete field.refs;
   const details = card.querySelector('.structure-relations');
+  const linkedIds = source => [...new Set([...(source.relatedQuestions || []), ...(source.dependsOn || []), ...(source.refs || [])])];
+  const pointsTo = (source,targetId) => linkedIds(source).some(id => id === targetId
+    || (id.includes('*') && targetId.includes('{n}') && id.replaceAll('*','{n}') === targetId));
   const updateCount = () => {
-    details.querySelector('summary span').textContent = (field.dependsOn?.length || 0)+(field.refs?.length || 0);
+    const count = new Set([...linkedIds(field),...fieldEntries(draft).filter(entry=>entry.field!==field&&pointsTo(entry.field,field.id)).map(entry=>entry.field.id)]).size;
+    details.querySelector('summary span').textContent = count;
   };
   for (const [key,title,description] of relations) {
     const control = document.createElement('section');
@@ -85,9 +96,18 @@ function mountRelations(card, draft, field, group) {
     const stageFilter = picker.querySelector('select');
     const results = picker.querySelector('.structure-link-results');
     const choices = () => catalogFor(draft,field,group);
-    const selected = () => field[key] || [];
+    const selected = () => [...new Set([
+      ...linkedIds(field),
+      ...fieldEntries(draft).filter(entry=>entry.field!==field&&pointsTo(entry.field,field.id)).map(entry=>entry.field.id),
+    ])];
     const setLink = (id,checked) => {
-      field[key] = checked ? [...new Set([...selected(),id])] : selected().filter(value=>value!==id);
+      field.relatedQuestions = linkedIds(field).filter(value=>value!==id);
+      const target = fieldEntries(draft).find(entry=>entry.field!==field&&(entry.field.id===id||id.includes('*')&&entry.field.id.includes('{n}')&&id.replaceAll('*','{n}')===entry.field.id))?.field;
+      if (target) target.relatedQuestions = linkedIds(target).filter(value=>value!==field.id);
+      if (checked) {
+        field.relatedQuestions = [...new Set([...field.relatedQuestions,id])];
+        if (target) target.relatedQuestions = [...new Set([...target.relatedQuestions,field.id])];
+      }
       updateCount();
       renderChips();
     };
@@ -131,7 +151,7 @@ function mountRelations(card, draft, field, group) {
     function setPicker(open) {
       picker.hidden = !open;
       toggle.setAttribute('aria-expanded',String(open));
-      toggle.textContent = open ? 'Concluir seleção' : '＋ Adicionar vínculo';
+      toggle.textContent = open ? 'Concluir seleção' : '+ Adicionar pergunta';
       if (open) {
         renderResults();
         search.focus({preventScroll:true});
@@ -155,7 +175,7 @@ function mountRelations(card, draft, field, group) {
 function rewriteLinks(draft, replaced, replacement) {
   const wildcard = replaced.replaceAll('{n}','*');
   for (const {field} of fieldEntries(draft)) {
-    for (const [key] of relations) {
+    for (const key of ['relatedQuestions','dependsOn','refs']) {
       if (!Array.isArray(field[key])) continue;
       field[key] = [...new Set(field[key].flatMap(id => {
         if (id === replaced) return replacement ? [replacement] : [];
@@ -173,6 +193,15 @@ function move(items,index,step) {
   return target;
 }
 
+function bindStructureDisclosure(container) {
+  const button = container.querySelector('[data-structure-disclosure]');
+  const panel = container.querySelector('[data-structure-details]');
+  button.onclick = () => {
+    panel.hidden = !panel.hidden;
+    button.setAttribute('aria-expanded', String(!panel.hidden));
+  };
+}
+
 function fieldCard(draft,group,fields,index,genre,rerender) {
   const field = fields[index];
   const card = document.createElement('article');
@@ -180,20 +209,22 @@ function fieldCard(draft,group,fields,index,genre,rerender) {
   card.dataset.fieldId = field.id;
   const options = field.options || [];
   card.innerHTML = `
-    <header><strong>${esc(field.label)}</strong><div class="structure-actions">
+    <header class="structure-editor-row">
+      <button type="button" data-structure-disclosure aria-expanded="false" aria-label="Detalhes da pergunta" title="Detalhes da pergunta"></button>
+      <textarea rows="1" wrap="off" data-prop="label" aria-label="Pergunta ou rótulo">${esc(field.label)}</textarea>
+      <div class="structure-actions">
       <button type="button" data-up aria-label="Mover pergunta para cima" ${index===0?'disabled':''}>↑</button>
       <button type="button" data-down aria-label="Mover pergunta para baixo" ${index===fields.length-1?'disabled':''}>↓</button>
       <button type="button" data-delete class="structure-danger">Excluir</button>
     </div></header>
-    <div class="structure-field-grid">
-      <label class="structure-field-label">Pergunta / rótulo<textarea rows="2" data-prop="label">${esc(field.label)}</textarea></label>
+    <div class="structure-field-grid" data-structure-details hidden>
       ${genre ? '' : `<label>Identificador<input data-prop="id" value="${esc(field.id)}"></label>`}
       <label>Tipo<select data-prop="type">
         ${[['text','Texto'],['checkbox','Caixa de seleção'],['select','Lista de opções']].map(([key,name]) =>
           `<option value="${key}" ${(field.type || 'text')===key?'selected':''}>${name}</option>`).join('')}
       </select></label>
       <label class="structure-wide">Orientação<textarea rows="2" data-prop="hint">${esc(field.hint)}</textarea></label>
-      <details class="structure-relations"><summary>Dependências e relações <span></span></summary><div class="structure-relation-grid"></div></details>
+      <details class="structure-relations"><summary>Perguntas relacionadas <span></span></summary><div class="structure-relation-grid"></div></details>
       ${field.dynamicOptions ? '' : `<details class="structure-options" ${field.type==='select'?'open':''}><summary>Opções de resposta</summary>
         <label>Uma opção por linha<textarea rows="3" data-options>${esc(options.map(option => typeof option==='string'?option:option.label??option.value).join('\n'))}</textarea></label>
       </details>`}
@@ -220,7 +251,6 @@ function fieldCard(draft,group,fields,index,genre,rerender) {
       };
     } else input.oninput = () => {
       field[prop] = input.value;
-      if (prop === 'label') card.querySelector('header strong').textContent = input.value;
       if (prop === 'type' && input.value === 'select') {
         const optionsPanel = card.querySelector('.structure-options');
         if (optionsPanel) optionsPanel.open = true;
@@ -234,6 +264,7 @@ function fieldCard(draft,group,fields,index,genre,rerender) {
       field.options = optionInput.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(label=>byLabel.get(label) || label);
     };
   }
+  bindStructureDisclosure(card);
   mountRelations(card,draft,field,group);
   return card;
 }
@@ -309,6 +340,7 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
     <section class="structure-meta-grid">
       <label>Nome da etapa<input data-stage-prop="title" value="${esc(stage.title)}"></label>
       <label>Nome curto na navegação<input data-stage-prop="navLabel" value="${esc(stage.navLabel)}"></label>
+      <label>Passagens nesta etapa<select data-stage-prop="passageTabMode"><option value="none" ${!stage.passageTabMode||stage.passageTabMode==='none'?'selected':''}>Nenhuma</option><option value="books" ${stage.passageTabMode==='books'?'selected':''}>Livros diferentes</option><option value="passages" ${stage.passageTabMode==='passages'?'selected':''}>Passagens diferentes</option></select></label>
       <label class="structure-wide">Orientação<textarea rows="2" data-stage-prop="intro">${esc(stage.intro)}</textarea></label>
     </section>
     <div class="structure-workspace">
@@ -321,11 +353,16 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
         }).join('')}
       </nav>
       <section class="structure-group-editor">${group ? `
-        <div class="structure-group-heading"><h3>${esc(group.title||'Seção sem título')}</h3><div class="structure-actions">${buttons('seção',selection.group,stage.groups.length)}</div></div>
-        <div class="structure-meta-grid">
-          <label>Nome da seção<input data-group-prop="title" value="${esc(group.title)}"></label>
-          <label>Identificador<input data-group-prop="id" value="${esc(group.id)}"></label>
-          <label class="structure-wide">Descrição<textarea rows="2" data-group-prop="hint">${esc(group.hint)}</textarea></label>
+        <div class="structure-section-settings">
+          <div class="structure-editor-row">
+            <button type="button" data-structure-disclosure aria-expanded="false" aria-label="Detalhes da seção" title="Detalhes da seção"></button>
+            <input data-group-prop="title" aria-label="Nome da seção" value="${esc(group.title)}">
+            <div class="structure-actions">${buttons('seção',selection.group,stage.groups.length)}</div>
+          </div>
+          <div class="structure-meta-grid" data-structure-details hidden>
+            <label>Identificador<input data-group-prop="id" value="${esc(group.id)}"></label>
+            <label class="structure-wide">Descrição<textarea rows="2" data-group-prop="hint">${esc(group.hint)}</textarea></label>
+          </div>
         </div>
         <div id="structure-field-container" class="structure-field-list"></div>` :
         '<p class="structure-empty-note">Adicione uma seção para começar.</p>'}
@@ -344,7 +381,13 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
     rerender();
   };
   for (const input of host.querySelectorAll('[data-stage-prop]')) input.oninput = () => {stage[input.dataset.stageProp]=input.value;};
-  for (const input of host.querySelectorAll('[data-group-prop]')) input.oninput = () => {group[input.dataset.groupProp]=input.value;};
+  if (group) bindStructureDisclosure(host.querySelector('.structure-section-settings'));
+  for (const input of host.querySelectorAll('[data-group-prop]')) input.oninput = () => {
+    group[input.dataset.groupProp]=input.value;
+    if (input.dataset.groupProp==='title') {
+      host.querySelector(`[data-group-index="${selection.group}"] > span`).textContent = input.value || group.id;
+    }
+  };
   const actions = {
     'add-stage': () => {
       const used = new Set(draft.stages.map(item=>item.id));

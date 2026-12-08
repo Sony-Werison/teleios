@@ -1,7 +1,7 @@
 {
   "name": "canvas-biblico-web",
   "version": "1.0.0",
-  "description": "Editor independente do Canvas Bíblico",
+  "description": "Editor independente do Arquitexto",
   "scripts": {
     "build": "esbuild src.js --bundle --minify --format=esm --outfile=app.bundle.js",
     "test": "node test.cjs"

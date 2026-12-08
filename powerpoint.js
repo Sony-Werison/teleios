@@ -1,7 +1,7 @@
 import JSZip from 'jszip';
 import PptxGenJS from 'pptxgenjs';
-import {fadeAnimation} from './fade-animation.ts';
-import {layoutReverses,connectionLine,guidesFor} from './geometry.js';
+import {fadeAnimation,inReadingOrder} from './fade-animation.ts';
+import {layoutReverses,connectionLine,guidesFor,wordDecorationRuns,underlinePaths} from './geometry.js';
 import {diagramObjectDefaults,diagramShapes,isDiagramObject} from './diagram-objects.js';
 
 // Reservar margem para o texto, os versos e as anotações de cada faixa.
@@ -22,20 +22,24 @@ export function splitIntoPages(items,divisions=[]){
  return output.sort((a,b)=>a.offset-b.offset);
 }
 
-export function buildReverseLayouts(items,elements,widthOf,indentStep){
- const owners=items.filter(i=>i.kind==='word'&&i.reverse).sort((a,b)=>Math.abs(a.y-b.y)<10?a.x-b.x:a.y-b.y);
+export function buildReverseLayouts(items,elements,widthOf,indentStep,ownerIds){
+ const owners=ownerIds??inReadingOrder(items.filter(i=>i.kind==='word'&&i.reverse),word=>({...word,height:wordHeight})).map(word=>word.id);
  const opened=new Set(),layouts=[];
- for(const owner of owners){
-  opened.add(owner.id);
+ for(const ownerId of new Set(owners)){
+  opened.add(ownerId);
   const scene=layoutReverses(items.map(i=>i.reverse?{...i,reverse:{...i.reverse,visible:opened.has(i.id)}}:i),widthOf);
   const byId=new Map(scene.map(i=>[i.id,i]));
   const updated=elements.map(e=>{
    const meta=e.customData?.canvasBiblico||{},word=byId.get(e.id)||byId.get(meta.highlightFor)||byId.get(meta.reverseFor);
+   if(meta.markFirstId){
+    const first=byId.get(meta.markFirstId),last=byId.get(meta.markLastId);
+    return {...e,x:first.x,y:first.y+meta.markOffset,width:Math.max(1,last.x+measureMarkedWord(last,widthOf)-first.x)};
+   }
    if(word){const offset=meta.role==='reverse-label'?(word.reverse.placement==='above'?-32:word.reverse.placement==='below'?37:0):0;return {...e,x:word.x,y:word.y+offset};}
    if(meta.role==='connector'){const line=connectionLine({from:meta.fromId,to:meta.toId},scene,widthOf);if(line)return {...e,x:Math.min(line.x1,line.x2),y:Math.min(line.y1,line.y2),width:Math.abs(line.x2-line.x1)||1,height:Math.abs(line.y2-line.y1)||1};}
    return e;
   });
-  layouts.push({ownerId:owner.id,elements:updated,guides:indentStep?guidesFor(scene,indentStep):[]});
+  layouts.push({ownerId,elements:updated,guides:indentStep?guidesFor(scene,indentStep):[]});
  }
  return layouts;
 }
@@ -44,11 +48,11 @@ export function buildReverseLayouts(items,elements,widthOf,indentStep){
 export async function addMorphTransition(bytes, slideAnimations=[]){
  const zip=await JSZip.loadAsync(bytes);
  const morph='<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" Requires="p159"><p:transition spd="slow" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" p14:dur="1500"><p159:morph option="byObject"/></p:transition></mc:Choice><mc:Fallback><p:transition spd="slow"><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>';
- for(const {slideNumber,elements,layouts,projection,guides,hasOriginal=true} of slideAnimations){
+ for(const {slideNumber,elements,layoutsFor,projection,guides,hasOriginal=true} of slideAnimations){
   const path=`ppt/slides/slide${slideNumber}.xml`,file=zip.file(path);if(!file)throw new Error('Slide organizado não encontrado.');
   const xml=await file.async('string');if(!xml.includes('</p:sld>'))throw new Error('Slide organizado inválido.');
   const withTransition=hasOriginal?xml.replace('</p:sld>',morph+'</p:sld>'):xml;
-  zip.file(path,fadeAnimation(withTransition,elements,layouts,projection||{scale:13.333/1200,ox:0,oy:0},guides));
+  zip.file(path,fadeAnimation(withTransition,elements,layoutsFor,projection||{scale:13.333/1200,ox:0,oy:0},guides));
  }
  return zip.generateAsync({type:'arraybuffer',compression:'DEFLATE'});
 }
@@ -186,10 +190,45 @@ function addDiagramObject(slide,ppt,item,position,zoom,options) {
   }
   if(item.kind==='textbox'||item.text){
     slide.addText(item.text,{...box,...(item.kind==='textbox'?style:{}),
-      objectName:item.kind==='textbox'?name:name+'-text',fontFace:'Arial',fontSize:(item.size||size)*.75*zoom,
+      objectName:item.kind==='textbox'?name:name+'-segment-1',fontFace:'Arial',fontSize:(item.size||size)*.75*zoom,
       color:(item.fill?item.color||color:options.textColor(item.color||color)).slice(1),
       bold:!!item.bold,italic:!!item.italic,underline:!!item.underline,margin:5,
       align:item.kind==='textbox'?'left':'center',valign:item.kind==='textbox'?'top':'mid',fit:'shrink'});
+  }
+}
+
+function measureMarkedWord(word,widthOf){
+  const reverse=word.reverse;
+  return widthOf(reverse?.visible&&reverse.placement==='replace'?{...word,text:reverse.text}:word)+2;
+}
+
+function drawWordMarks(slide,ppt,scene,project,zoom,options,elements){
+  const widthOf=word=>measureMarkedWord(word,options.widthOf);
+  for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,word=>word.highlight)){
+    const id='highlight-'+first.id,width=right-first.x,height=35;
+    const ink=options.highlightColor(key).replace('#','');
+    const transparency=ink.length===8?Math.round(100*(1-parseInt(ink.slice(6),16)/255)):45;
+    slide.addShape(ppt.ShapeType.rect,{...project(first),w:width*pixel*zoom,h:height*pixel*zoom,
+      objectName:'!!cb-'+id,line:{transparency:100},fill:{color:ink.slice(0,6),transparency}});
+    elements.push({id,type:'rectangle',x:first.x,y:first.y,width,height,opacity:100,
+      customData:{canvasBiblico:{role:'highlight',highlightFor:first.id,kind:'highlight',markFirstId:first.id,markLastId:last.id,markOffset:0}}});
+  }
+  const styleOf=word=>word.underline?word.underline+'|'+(word.underlineColor||options.textColor(word.color)):null;
+  for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,styleOf)){
+    const [style,ink]=key.split('|'),id='underline-'+first.id,y=first.y+33;
+    const dashType={dotted:'sysDot',dashed:'dash'}[style];
+    let segment=0;
+    for(const points of underlinePaths(first.x,right,y,style)){
+      for(let i=1;i<points.length;i++){
+        const [[x1,y1],[x2,y2]]=points.slice(i-1,i+1);
+        const start=project({x:x1,y:Math.min(y1,y2)});
+        slide.addShape(ppt.ShapeType.line,{...start,w:(x2-x1)*pixel*zoom,h:Math.abs(y2-y1)*pixel*zoom,
+          flipV:y2<y1,objectName:`!!cb-${id}-segment-${++segment}`,
+          line:{color:ink.slice(1),width:style==='double'?.65:1,...(dashType?{dashType}:{})}});
+      }
+    }
+    elements.push({id,type:'line',x:first.x,y,width:right-first.x,height:1,opacity:100,
+      customData:{canvasBiblico:{role:'underline',markFirstId:first.id,markLastId:last.id,markOffset:33}}});
   }
 }
 
@@ -198,13 +237,21 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
   ppt.layout='LAYOUT_WIDE';
   ppt.author='Canvas Bíblico';
   ppt.subject='Diagrama do estudo bíblico';
+  const paperMaster='DiagramPaper';
+  const textured=!!options.background.data;
+  if(textured)ppt.defineSlideMaster({title:paperMaster,background:options.background});
+  const addDiagramSlide=()=>{
+    const slide=ppt.addSlide(textured?{masterName:paperMaster}:undefined);
+    if(!textured)slide.background=options.background;
+    return slide;
+  };
   const animations=[];
   const textStyle=(word,{original=false,faded=false,zoom=1}={})=>({
     objectName:'!!cb-'+word.id,fontFace:'Arial',fontSize:21*zoom,
     color:options.textColor(original&&word.verseNumber?'#b77935':(!original&&word.color)||'#202b38').replace('#',''),
     transparency:faded?contextTransparency:0,
     bold:!original&&!!word.bold,italic:!original&&!!word.italic,
-    ...(original||!word.underline?{}:{underline:{style:({solid:'sng',dotted:'dotted',dashed:'dash',wavy:'wavy',double:'dbl'})[word.underline]||'sng'}}),
+    ...(original||word.kind==='word'||!word.underline?{}:{underline:{style:({solid:'sng',dotted:'dotted',dashed:'dash',wavy:'wavy',double:'dbl'})[word.underline]||'sng'}}),
     margin:0,breakLine:false,wrap:false,vertAlign:'mid',fit:'shrink'
   });
   const measureOriginal=word=>options.widthOf({...word,bold:false,italic:false});
@@ -220,8 +267,7 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
     const scope=new Set(pageItems.filter(item=>item.kind==='word').map(item=>item.id));
     const passage=passageWindow(originalWords,scope);
     if(passage.focus.length){
-      const plain=ppt.addSlide();
-      plain.background={color:options.background};
+      const plain=addDiagramSlide();
       const firstY=rows=>rows?passage.before[rows-1][0].oy:passage.focus[0].oy;
       const lastY=rows=>rows?passage.after[rows-1][0].oy:passage.focus.at(-1).oy;
       const span=(top,bottom)=>lastY(bottom)-firstY(top)+wordHeight;
@@ -233,8 +279,7 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
       }
     }
 
-    const arranged=ppt.addSlide();
-    arranged.background={color:options.background};
+    const arranged=addDiagramSlide();
     const opened=pageItems.some(item=>item.reverse)
       ? layoutReverses(pageItems.map(item=>item.reverse?{...item,reverse:{...item.reverse,visible:true}}:item),options.widthOf)
       : pageItems;
@@ -251,10 +296,13 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
     }));
     const guides=options.guides?guidesFor(pageItems,options.indentStep):[];
     drawConnectors(arranged,ppt,pageItems,anchors,options,project,elements,guides);
+    drawWordMarks(arranged,ppt,pageItems,project,zoom,options,elements);
     for(const item of pageItems){
       const {x,y}=project(item);
       if(isDiagramObject(item)){
         addDiagramObject(arranged,ppt,item,{x,y},zoom,options);
+        elements.push({id:item.id,type:item.kind,text:item.text,x:item.x,y:item.y,width:item.width,height:item.height,opacity:100,
+          customData:{canvasBiblico:{role:'diagram-object',label:diagramShapes[item.shape]?.label||'Forma'}}});
         continue;
       }
       const note=item.kind==='note';
@@ -262,16 +310,6 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
       const height=itemHeight(item);
       const noteStyle=note?options.noteStyle(item,ppt):null;
       const meta=(role,extra)=>({canvasBiblico:{role,...extra}});
-      const addRect=(id,pos,w,h,color,transparency)=>arranged.addShape(ppt.ShapeType.rect,{
-        ...pos,w:w*pixel*zoom,h:h*pixel*zoom,objectName:'!!cb-'+id,line:{transparency:100},
-        fill:{color:options.highlightColor(color).replace('#',''),transparency}
-      });
-      if(!note&&item.highlight){
-        const id='highlight-'+item.id;
-        addRect(id,{x,y},width,35,item.highlight,45);
-        elements.push({id,type:'rectangle',x:item.x,y:item.y,width,height:35,opacity:100,
-          customData:meta('highlight',{highlightFor:item.id,kind:'highlight'})});
-      }
       arranged.addText(item.text,{
         ...textStyle(item,{zoom}),...noteStyle,x,y,w:width*pixel*zoom,h:height*pixel*zoom,
         fontSize:(noteStyle?.fontSize||21)*zoom
@@ -295,7 +333,7 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
       }
     }
     animations.push({slideNumber:ppt.slides.length,elements,guides,hasOriginal:!!passage.focus.length,
-      layouts:buildReverseLayouts(pageItems,elements,options.widthOf,options.guides?options.indentStep:undefined),
+      layoutsFor:owners=>buildReverseLayouts(pageItems,elements,options.widthOf,options.guides?options.indentStep:undefined,owners),
       projection:{scale:pixel*zoom,ox:xOffset*pixel,oy:yOffset*pixel}});
   }
   return addMorphTransition(await ppt.write({outputType:'arraybuffer'}),animations);

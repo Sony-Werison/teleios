@@ -1,4 +1,4 @@
-# Canvas Bíblico para web
+# Arquitexto
 
 Editor independente que funciona no navegador, sem Obsidian, Excalidraw ou servidor de aplicação. Cole um texto, organize as palavras por arrasto, selecione várias com Shift e aplique cores e realces. Adicione notas e alterne entre as posições originais e as organizadas.
 
@@ -12,7 +12,7 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 ## Desenvolvimento
 
-Execute `npm install` e `npm run build`. Publique `index.html`, `style.css` e `app.bundle.js` juntos; caminhos relativos permitem hospedar em um subdiretório no GitHub Pages. O pacote gerado inclui a biblioteca de PowerPoint e não requer servidor para processar os arquivos.
+Execute `npm install` e `npm run build`. Publique `index.html`, `style.css`, `app.bundle.js` e `diagram-paper.jpg` juntos; caminhos relativos permitem hospedar em um subdiretório no GitHub Pages. O pacote gerado inclui a biblioteca de PowerPoint e não requer servidor para processar os arquivos.
 
 Para publicar no GitHub Pages, crie um repositório com o conteúdo desta pasta na raiz, envie a branch `main` e selecione **Settings → Pages → Build and deployment → Source → GitHub Actions**. O fluxo incluído publica automaticamente cada atualização da branch. O repositório ainda precisa ser criado e configurado no GitHub.
 

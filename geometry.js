@@ -31,6 +31,45 @@ export function connectionLine(connection,items,widthOf){
  return {x1:start.x,y1:start.y,x2:end.x,y2:end.y};
 }
 
+// Treat visually consecutive words in the same passage and row as one mark.
+export function wordDecorationRuns(items,widthOf,keyOf) {
+  const words=items.filter(item=>item.kind==='word');
+  const rows=[];
+  for(const word of words.sort((a,b)=>a.y-b.y||a.x-b.x)){
+    const row=rows.at(-1);
+    if(row&&word.y-row[0].y<1.5)row.push(word);
+    else rows.push([word]);
+  }
+  const runs=[];
+  for(const row of rows){
+    let run=null;
+    for(const word of row.sort((a,b)=>a.x-b.x)){
+      const key=keyOf(word);
+      if(!key){run=null;continue;}
+      const right=word.x+widthOf(word);
+      if(run&&run.first.blockId===word.blockId&&run.key===key&&word.x>=run.right-2&&word.x<=run.right+18){
+        run.last=word;
+        run.right=Math.max(run.right,right);
+      }else{
+        run={key,first:word,last:word,right};
+        runs.push(run);
+      }
+    }
+  }
+  return runs;
+}
+
+export function underlinePaths(left,right,y,style) {
+  if(style==='wavy'){
+    const points=[[left,y]];
+    for(let x=left+4,i=0;x<right;x+=4,i++)points.push([x,y+(i%2===0?-1.3:1.3)]);
+    points.push([right,y]);
+    return [points];
+  }
+  const line=vertical=>[[left,vertical],[right,vertical]];
+  return style==='double'?[line(y-2),line(y+1)]:[line(y)];
+}
+
 // Os deslocamentos de apresentação não alteram as posições armazenadas.
 export function layoutReverses(items,widthOf){
  const result=items.map(i=>({...i}));
