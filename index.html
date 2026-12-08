@@ -7,10 +7,11 @@
   <meta name="application-name" content="T&#233;leios">
   <link rel="icon" type="image/png" href="./assets/teleios-icon.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=20261208-4">
 </head>
 <body class="reader-view">
   <header class="app-header">
+    <div class="app-header-left">
     <a class="brand" href="#" aria-label="T&#233;leios - in&#237;cio">
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 32 32" fill="none"><path d="M5 7.5c3.7-1.4 7.3-1 11 1.3v16c-3.7-2.3-7.3-2.7-11-1.3v-16Zm22 0c-3.7-1.4-7.3-1-11 1.3v16c3.7-2.3 7.3-2.7 11-1.3v-16Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12c1.5-.2 3 .1 4.2.7M23 12c-1.5-.2-3 .1-4.2.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
@@ -18,12 +19,13 @@
       </span>
       <span class="brand-name">T&#233;leios</span>
     </a>
-
-    <div class="workspace-context">
       <div class="action-group history-actions" aria-label="Hist&#243;rico">
         <button id="undo" class="icon-button" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg></button>
         <button id="redo" class="icon-button" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5m5 5h-9a7 7 0 0 0 0 14h2"/></svg></button>
       </div>
+    </div>
+
+    <div class="workspace-context">
       <strong id="workspace-title">Estudo bíblico</strong>
       <span class="context-status" id="status" role="status" hidden></span>
     </div>
@@ -63,7 +65,7 @@
     <section class="workspace" aria-label="Espa&#231;o de trabalho">
       <div id="workflow-layout" class="workflow-layout">
        <section id="stage-bible-pane" class="stage-bible-pane">
-        <div class="passage-tab-strip"><div class="passage-tabs" id="passage-tabs" role="tablist" aria-label="Passagens do estudo"><button id="add-passage-tab" class="add-passage-tab" type="button" aria-label="Adicionar passagem">+ Passagem</button></div><button class="passage-panel-close" type="button" aria-label="Fechar painel" title="Fechar painel">×</button></div>
+        <div class="passage-tab-strip"><div class="passage-tabs" id="passage-tabs" role="tablist" aria-label="Passagens do estudo"><button id="add-passage-tab" class="add-passage-tab" type="button" aria-label="Adicionar passagem" title="Adicionar passagem (Alt+B)">+ Passagem</button></div><button class="passage-panel-close" type="button" aria-label="Fechar painel" title="Fechar painel">×</button></div>
       <section id="passage-reader" class="passage-reader" aria-label="Leitura b&#237;blica">
         <div class="reader-toolbar">
           <label>Tradu&#231;&#227;o<select id="translation"><option>Carregando vers&#245;es...</option></select></label>
@@ -72,7 +74,7 @@
         <div class="reader-model-fields" hidden><select id="book"><option value="jo">Jo&#227;o</option></select><input id="chapter" type="number" min="1" value="3"><button id="load-passage" type="button"></button></div>
         <div class="reference-state" aria-live="polite"><span>Defina o intervalo do serm&#227;o (ex.: Jo 3:16-4:3)</span><button id="change-passage" type="button">Selecionar no &#237;ndice</button></div>
         <details id="licensed-settings" class="licensed-settings" hidden><summary>Vers&#245;es licenciadas: NAA, ARA e outras</summary><div class="licensed-settings-body"><p>Uma chave pessoal da BibleLexicon habilita tradu&#231;&#245;es adicionais. Ela fica somente nesta sess&#227;o.</p><label for="licensed-key">Chave de API</label><div><input id="licensed-key" type="password" autocomplete="off" placeholder="Cole sua chave pessoal"><button id="activate-licensed">Ativar vers&#245;es</button></div><a href="https://biblelexicon.com.br/docs" target="_blank" rel="noreferrer">Criar conta ou consultar acesso</a></div></details>
-        <div class="passage-heading"><div class="passage-heading-reference"><button id="chapter-prev" class="chapter-nav-button" type="button" aria-label="Capítulo anterior" title="Capítulo anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 18-6-6 6-6"/></svg></button><button id="passage-title-trigger" class="passage-title-button" type="button" aria-label="Escolher outra passagem"><h1 id="passage-title">Selecionar passagem</h1></button><button id="chapter-next" class="chapter-nav-button" type="button" aria-label="Próximo capítulo" title="Próximo capítulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 18 6-6-6-6"/></svg></button><button id="translation-badge" class="translation-badge" type="button" aria-label="Alterar versão bíblica">&#8212;</button></div></div>
+        <div class="passage-heading"><div class="passage-heading-reference"><button id="chapter-prev" class="chapter-nav-button" type="button" aria-label="Capítulo anterior" title="Capítulo anterior (Alt + seta esquerda)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 18-6-6 6-6"/></svg></button><button id="passage-title-trigger" class="passage-title-button" type="button" aria-label="Escolher outra passagem"><h1 id="passage-title">Selecionar passagem</h1></button><button id="chapter-next" class="chapter-nav-button" type="button" aria-label="Próximo capítulo" title="Próximo capítulo (Alt + seta direita)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 18 6-6-6-6"/></svg></button><button id="translation-badge" class="translation-badge" type="button" aria-label="Alterar versão bíblica">&#8212;</button></div></div>
         <div id="passage-text" class="passage-text" aria-live="polite"><p class="reader-placeholder">Carregando tradu&#231;&#245;es b&#237;blicas...</p></div>
         <div id="footnote-editor" class="footnote-editor" hidden><label for="footnote-input">Nota para o texto selecionado</label><textarea id="footnote-input" rows="2" placeholder="Escreva uma nota de estudo..."></textarea><div><button id="cancel-footnote" class="quiet-button">Cancelar</button><button id="save-footnote" class="primary">Salvar nota</button></div></div>
         <div class="scripture-quick-tools pulpit-editor-toolbar" role="toolbar" aria-label="Formatação do texto bíblico">
@@ -96,10 +98,10 @@
     <button type="button" id="clear-scripture-chapter" title="Apagar todas as formatações e notas deste capítulo" aria-label="Apagar todas as formatações e notas deste capítulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v5m4-5v5"/></svg></button>
   </div>
   <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
-  <div class="toolbar-group toolbar-note-group" role="group" aria-label="Notas"><button id="add-footnote" title="Adicionar nota ao trecho selecionado" aria-label="Adicionar nota ao trecho selecionado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v12H9l-3 4zM9 8h6m-6 4h4"/></svg></button><button id="chapter-annotation-button" type="button" data-reader-chapter-note title="Anotações do capítulo" aria-label="Anotações do capítulo" aria-expanded="false" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10v14H5zM8 8h4m-4 3h4m2 6 4-4 3 3-4 4-4 1 1-4Z"/></svg></button></div>
+  <div class="toolbar-group toolbar-note-group" role="group" aria-label="Notas"><button id="add-footnote" title="Adicionar nota ao trecho selecionado" aria-label="Adicionar nota ao trecho selecionado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v12H9l-3 4zM9 8h6m-6 4h4"/></svg></button><button id="chapter-annotation-button" type="button" data-reader-chapter-note title="Anotações do capítulo" aria-label="Anotações do capítulo" aria-expanded="false" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10v14H5zM8 8h4m-4 3h4m2 6 4-4 3 3-4 4-4 1 1-4Z"/></svg></button><button type="button" data-reader-study-notebooks title="Cadernos de estudo" aria-label="Cadernos de estudo" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Zm0 12.5h14M8 8h7m-7 3h7"/></svg></button></div>
 </div><footer class="reader-footer"><span class="independent-reader-status" data-reader-status role="status"></span><span>Texto via <a id="api-credit-link" href="https://abibliadigital.api.br/" target="_blank" rel="noreferrer">AB&iacute;bliaDigital API</a>. Selecione um trecho, vers&#237;culo ou par&#225;grafo.</span></footer>
       </section>
-        <footer class="bible-zoom-statusbar" aria-label="Zoom do texto b&#237;blico"><label class="outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="100" data-bible-zoom aria-label="Zoom do texto b&#237;blico em porcentagem"><output data-bible-zoom-value>100%</output></label></footer>
+        <footer class="bible-zoom-statusbar" aria-label="Zoom e atalhos do texto b&#237;blico"><span class="bible-shortcut-hint">Alt+B: selecionar passagem &middot; Alt+setas: mudar cap&#237;tulo</span><label class="outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="100" data-bible-zoom aria-label="Zoom do texto b&#237;blico em porcentagem"><output data-bible-zoom-value>100%</output></label></footer>
        </section>
        <dialog id="passage-picker-dialog" class="passage-picker-dialog" aria-labelledby="passage-picker-title">
         <header><div><span class="eyebrow">BÍBLIA</span><h2 id="passage-picker-title">Selecionar passagem</h2><p>Busque pelo nome ou abreviação, ou escolha um livro e capítulo.</p></div><button id="close-passage-picker" type="button" aria-label="Fechar seletor">×</button></header>
@@ -324,7 +326,7 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js"></script>
+  <script type="module" src="./app.bundle.js?v=20261208"></script>
 </body>
 </html>
 
