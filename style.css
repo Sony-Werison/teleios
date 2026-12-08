@@ -4003,6 +4003,7 @@ body.dark-theme .diagram-command-strip .diagram-export-button:hover:not(:disable
 @media(max-width:560px) { .diagram-animation-list { padding-inline:8px; }.diagram-animation-item,.diagram-animation-ghost { grid-template-columns:16px 20px minmax(0,1fr) minmax(78px,88px)!important;gap:5px!important;padding-inline:6px!important; }.diagram-animation-title { font-size:10px; }.diagram-animation-start { font-size:9px; } }
 
 .cloud-account-button { max-width:190px;overflow:hidden;text-overflow:ellipsis; }
+.library-header-actions .cloud-library-account-button { max-width:190px;overflow:hidden;text-overflow:ellipsis; }
 .cloud-account-dialog { width:min(500px,calc(100vw - 28px));max-width:none;padding:0;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--foreground);box-shadow:0 24px 80px #0003; }
 .cloud-account-dialog::backdrop { background:#1118;backdrop-filter:blur(3px); }
 .cloud-account-dialog form { display:grid;gap:18px;padding:24px; }
@@ -4011,6 +4012,16 @@ body.dark-theme .diagram-command-strip .diagram-export-button:hover:not(:disable
 .cloud-account-dialog header p { margin:0;color:var(--muted-foreground);font-size:13px;line-height:1.5; }
 .cloud-account-dialog header button { width:32px;min-width:32px;min-height:32px;padding:0;border:0;background:transparent;font-size:22px; }
 .cloud-account-fields { display:grid;gap:12px; }
+.cloud-login-options { display:grid;gap:10px; }
+.cloud-login-options[hidden] { display:none; }
+.cloud-login-provider { display:flex;min-height:44px;align-items:center;justify-content:center;gap:10px;padding:9px 14px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface);color:var(--foreground);font:inherit;font-size:13px;font-weight:600;cursor:pointer; }
+.cloud-login-provider:hover { background:var(--surface-muted); }
+.cloud-login-provider svg { width:19px;height:19px;fill:currentColor; }
+.cloud-login-google { background:#fff;color:#202124; }
+.cloud-login-google:hover { background:#f8f9fa; }
+.google-mark { display:grid;width:19px;height:19px;place-items:center;border:2px solid #4285f4;border-radius:50%;color:#4285f4;font-family:Arial,sans-serif;font-size:13px;font-weight:700; }
+.cloud-configure-link { justify-self:center;padding:4px 8px;border:0;background:transparent;color:var(--muted-foreground);font:inherit;font-size:11px;text-decoration:underline;cursor:pointer; }
+.cloud-configure-link:hover { color:var(--foreground); }
 .cloud-account-fields label { display:grid;gap:6px;color:var(--foreground);font-size:12px;font-weight:600; }
 .cloud-account-fields input { width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--foreground);font:inherit; }
 .cloud-account-fields p,.cloud-account-status,.cloud-account-identity { margin:0;color:var(--muted-foreground);font-size:12px;line-height:1.5; }
@@ -4022,4 +4033,5 @@ body.dark-theme .diagram-command-strip .diagram-export-button:hover:not(:disable
 .cloud-account-dialog footer button.primary { border-color:var(--primary);background:var(--primary);color:#fff; }
 .cloud-account-dialog footer button:disabled { opacity:.55;cursor:wait; }
 body.dark-theme .cloud-account-dialog { border-color:#444; }
+body.dark-theme .cloud-login-google { border-color:#555;background:#fff;color:#202124; }
 @media(max-width:580px) { .cloud-account-button { max-width:120px; }.cloud-account-dialog form { gap:14px;padding:18px; }.cloud-account-dialog footer { flex-wrap:wrap; } }

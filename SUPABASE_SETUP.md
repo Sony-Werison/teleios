@@ -20,9 +20,16 @@ O workflow existente publica o app pelo GitHub Pages quando há push em `main`. 
 
 O Client Secret do GitHub fica somente no Supabase. Não o adicione ao repositório, ao `index.html` ou ao bundle do navegador.
 
-## 3. Conectar o app
+## 3. Ativar entrada com Google
 
-1. O app publicado já inclui o Project URL e a chave publicável deste projeto Supabase; escolha **Entrar com GitHub**.
+1. No Google Cloud Console, crie um cliente OAuth do tipo **Aplicativo da Web** e configure a tela de consentimento.
+2. Cadastre como URI de redirecionamento autorizado a URL de callback exibida em **Supabase → Authentication → Sign In / Providers → Google** (`https://<project-ref>.supabase.co/auth/v1/callback`).
+3. No Supabase, habilite **Google** e informe o Client ID e o Client Secret do cliente OAuth. Mantenha o segredo somente no Supabase.
+4. Em **Authentication → URL Configuration**, mantenha a URL do GitHub Pages, `http://localhost:3000/` e adicione `https://canvas-biblico-ipe1.vercel.app/` à lista de redirecionamentos permitidos.
+
+## 4. Conectar o app
+
+1. O app publicado já inclui o Project URL e a chave publicável deste projeto Supabase; escolha **Entrar** e depois Google ou GitHub.
 2. Confirme a migração dos dados locais para a nuvem ou o uso dos dados já existentes na nuvem.
 3. Para apontar uma instalação a outro projeto, escolha **Configurar nuvem** e informe o Project URL e a chave publicável (ou a antiga chave `anon`).
 

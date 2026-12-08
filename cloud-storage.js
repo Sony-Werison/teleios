@@ -103,7 +103,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{}}={}){
   };
   const configure=async({url,publishableKey,anonKey})=>connect({url,publishableKey:publishableKey||anonKey});
   const start=async()=>{const config=readConfig();if(config?.url&&config?.publishableKey){try{return await connect(config)}catch(error){onStatus('error',error);return false}}onStatus('not-configured');return false};
-  const signIn=async()=>{if(!client){onStatus('not-configured');return false}const {error}=await client.auth.signInWithOAuth({provider:'github',options:{redirectTo:window.location.origin+window.location.pathname}});if(error){onStatus('error',error);return false}return true};
+  const signIn=async(provider='github')=>{if(!client){onStatus('not-configured');return false}if(!['github','google'].includes(provider)){onStatus('error',new Error('Provedor de login inválido.'));return false}const {error}=await client.auth.signInWithOAuth({provider,options:{redirectTo:window.location.origin+window.location.pathname}});if(error){onStatus('error',error);return false}return true};
   const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}for(const key of scopedKeys())applyStorage(key,null);window.location.reload()};
   const setConflictHandler=handler=>{onConflict=handler};
   const state=()=>({configured:!!client,session});

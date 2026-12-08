@@ -12,7 +12,7 @@ major_version = 15
 [auth]
 enabled = true
 site_url = "https://sony-werison.github.io/canvas-biblico/"
-additional_redirect_urls = ["http://localhost:3000/", "https://sony-werison.github.io/canvas-biblico/"]
+additional_redirect_urls = ["http://localhost:3000/", "https://sony-werison.github.io/canvas-biblico/", "https://canvas-biblico-ipe1.vercel.app/"]
 
 [auth.external.github]
 enabled = true
