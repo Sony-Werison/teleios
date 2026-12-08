@@ -4,16 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f8f6">
-  <title>Arquitexto</title>
+  <meta name="application-name" content="T&#233;leios">
+  <link rel="icon" type="image/png" href="./assets/teleios-icon.png">
+  <title>T&#233;leios</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body class="reader-view">
   <header class="app-header">
-    <a class="brand" href="#" aria-label="Arquitexto - in&#237;cio">
+    <a class="brand" href="#" aria-label="T&#233;leios - in&#237;cio">
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 32 32" fill="none"><path d="M5 7.5c3.7-1.4 7.3-1 11 1.3v16c-3.7-2.3-7.3-2.7-11-1.3v-16Zm22 0c-3.7-1.4-7.3-1-11 1.3v16c3.7-2.3 7.3-2.7 11-1.3v-16Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12c1.5-.2 3 .1 4.2.7M23 12c-1.5-.2-3 .1-4.2.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <img src="./assets/teleios-icon.png" alt="">
       </span>
-      <span class="brand-name">Arquitexto</span>
+      <span class="brand-name">T&#233;leios</span>
     </a>
 
     <div class="workspace-context">
@@ -60,7 +63,7 @@
     <section class="workspace" aria-label="Espa&#231;o de trabalho">
       <div id="workflow-layout" class="workflow-layout">
        <section id="stage-bible-pane" class="stage-bible-pane">
-        <div class="passage-tabs" id="passage-tabs" role="tablist" aria-label="Passagens do estudo"><button id="add-passage-tab" class="add-passage-tab" type="button" aria-label="Adicionar passagem">+ Passagem</button></div>
+        <div class="passage-tab-strip"><div class="passage-tabs" id="passage-tabs" role="tablist" aria-label="Passagens do estudo"><button id="add-passage-tab" class="add-passage-tab" type="button" aria-label="Adicionar passagem">+ Passagem</button></div><button class="passage-panel-close" type="button" aria-label="Fechar painel" title="Fechar painel">×</button></div>
       <section id="passage-reader" class="passage-reader" aria-label="Leitura b&#237;blica">
         <div class="reader-toolbar">
           <label>Tradu&#231;&#227;o<select id="translation"><option>Carregando vers&#245;es...</option></select></label>
@@ -93,8 +96,8 @@
     <button type="button" id="clear-scripture-chapter" title="Apagar todas as formatações e notas deste capítulo" aria-label="Apagar todas as formatações e notas deste capítulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v5m4-5v5"/></svg></button>
   </div>
   <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
-  <div class="toolbar-group toolbar-note-group" role="group" aria-label="Notas"><button id="add-footnote" title="Adicionar nota ao trecho selecionado" aria-label="Adicionar nota ao trecho selecionado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v12H9l-3 4zM9 8h6m-6 4h4"/></svg></button></div>
-</div><footer class="reader-footer"><span>Texto via <a id="api-credit-link" href="https://abibliadigital.api.br/" target="_blank" rel="noreferrer">AB&iacute;bliaDigital API</a>. Selecione um trecho, vers&#237;culo ou par&#225;grafo.</span></footer>
+  <div class="toolbar-group toolbar-note-group" role="group" aria-label="Notas"><button id="add-footnote" title="Adicionar nota ao trecho selecionado" aria-label="Adicionar nota ao trecho selecionado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v12H9l-3 4zM9 8h6m-6 4h4"/></svg></button><button id="chapter-annotation-button" type="button" data-reader-chapter-note title="Anotações do capítulo" aria-label="Anotações do capítulo" aria-expanded="false" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10v14H5zM8 8h4m-4 3h4m2 6 4-4 3 3-4 4-4 1 1-4Z"/></svg></button></div>
+</div><footer class="reader-footer"><span class="independent-reader-status" data-reader-status role="status"></span><span>Texto via <a id="api-credit-link" href="https://abibliadigital.api.br/" target="_blank" rel="noreferrer">AB&iacute;bliaDigital API</a>. Selecione um trecho, vers&#237;culo ou par&#225;grafo.</span></footer>
       </section>
         <footer class="bible-zoom-statusbar" aria-label="Zoom do texto b&#237;blico"><label class="outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="100" data-bible-zoom aria-label="Zoom do texto b&#237;blico em porcentagem"><output data-bible-zoom-value>100%</output></label></footer>
        </section>
