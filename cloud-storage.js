@@ -18,7 +18,7 @@ function readConfig(){
   try{return JSON.parse(native.get.call(localStorage,CONFIG_KEY)||'null')||DEFAULT_CONFIG}catch{return DEFAULT_CONFIG}
 }
 
-export function createCloudStorage({onStatus=()=>{},onSession=()=>{}}={}){
+export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=value=>value}={}){
   let client=null,session=null,syncing=false,hydrating=false,queued=new Map(),timer=0,channel=null,authSubscription=null;
   let onConflict=({localCount,remoteCount})=>remoteCount?window.confirm(`Encontramos ${remoteCount} registros na nuvem e ${localCount} neste navegador. OK: usar a nuvem; Cancelar: enviar os dados deste navegador para a nuvem.`):true;
 
@@ -49,7 +49,10 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{}}={}){
     try{
       const {data,error}=await client.from(TABLE).select('storage_key,value,updated_at').order('updated_at',{ascending:false});
       if(error)throw error;
-      const rows=data||[],local=new Map(scopedKeys().map(key=>[key,native.get.call(localStorage,key)]));let changed=false;
+      const rows=(data||[]).map(row=>({...row,value:sanitizeStorageValue(row.storage_key,row.value)})),local=new Map(scopedKeys().map(key=>[key,sanitizeStorageValue(key,native.get.call(localStorage,key))]));let changed=false;
+      const cleanedRemote=rows.filter((row,index)=>row.value!==(data||[])[index]?.value);
+      if(cleanedRemote.length){const writes=cleanedRemote.map(row=>({user_id:session.user.id,storage_key:row.storage_key,value:row.value,updated_at:new Date().toISOString()}));const result=await client.from(TABLE).upsert(writes,{onConflict:'user_id,storage_key'});if(result.error)throw result.error}
+      for(const [storage_key,value] of local){const current=native.get.call(localStorage,storage_key);if(current!==value)applyStorage(storage_key,value)}
       if(!rows.length){
         const initial=[...local.entries()].map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at:new Date().toISOString()}));
         if(initial.length){const result=await client.from(TABLE).upsert(initial,{onConflict:'user_id,storage_key'});if(result.error)throw result.error}

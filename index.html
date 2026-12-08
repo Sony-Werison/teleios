@@ -7,7 +7,7 @@
   <meta name="application-name" content="T&#233;leios">
   <link rel="icon" type="image/png" href="./assets/teleios-icon.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261208-7">
+  <link rel="stylesheet" href="./style.css?v=20261208-8">
 </head>
 <body class="reader-view auth-pending">
   <main id="auth-gate" class="auth-gate" aria-labelledby="auth-gate-title">
@@ -56,9 +56,18 @@
         <button id="open" class="quiet-button">Abrir</button>
         <button id="save" class="quiet-button">Salvar</button>
       </div>
-      <button id="cloud-account-button" class="quiet-button cloud-account-button" type="button">Conectar conta</button>
       <button class="primary" id="ppt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg><span>Exportar quadro</span></button>
       <button id="theme-toggle" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button>
+      <div class="account-menu-wrap">
+        <button id="cloud-account-button" class="account-avatar-button" type="button" data-account-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Abrir opções da conta" title="Conta">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg>
+        </button>
+        <div class="account-context-menu" role="menu" hidden>
+          <span class="account-email" data-account-email></span>
+          <button type="button" role="menuitem" data-account-details>Dados e sincronização</button>
+          <button type="button" role="menuitem" data-account-sign-out>Sair da conta</button>
+        </div>
+      </div>
       <input id="file" type="file" accept=".json,.canvasbiblico,application/json" hidden>
     </div>
   </header>
@@ -76,7 +85,7 @@
         <button type="button" class="cloud-login-provider cloud-login-google" data-cloud-provider="google"><svg class="google-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8A19.5 19.5 0 0 0 24 4 20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"/></svg>Entrar com Google</button>
       </div>
       <p class="cloud-account-status" id="cloud-account-status" role="status">Escolha uma forma de entrar para sincronizar seus sermões e estudos.</p>
-      <footer><button type="button" data-cloud-cancel>Fechar</button><button type="button" class="cloud-sign-out" id="cloud-sign-out" hidden>Sair da conta</button><button type="submit" class="primary" id="cloud-connect" hidden>Salvar projeto</button></footer>
+      <footer><button type="button" data-cloud-cancel>Fechar</button><button type="submit" class="primary" id="cloud-connect" hidden>Salvar projeto</button></footer>
     </form>
   </dialog>
 
@@ -378,7 +387,7 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261208-3"></script>
+  <script type="module" src="./app.bundle.js?v=20261208-4"></script>
 </body>
 </html>
 
