@@ -2523,8 +2523,27 @@ let darkTheme=false;try{darkTheme=localStorage.getItem('canvas-biblico-theme')==
 applyTheme(darkTheme);
 document.querySelectorAll('.theme-button').forEach(button=>button.onclick=()=>applyTheme(!document.body.classList.contains('dark-theme')));
 
-const cloudDialog=$('cloud-account-dialog'),cloudForm=$('cloud-account-form'),cloudStatus=$('cloud-account-status'),cloudConnectButton=$('cloud-connect'),cloudAccountButton=$('cloud-account-button'),cloudLoginOptions=$('cloud-login-options'),cloudAccountFields=$('cloud-account-fields');
+const cloudDialog=$('cloud-account-dialog'),cloudForm=$('cloud-account-form'),cloudStatus=$('cloud-account-status'),cloudConnectButton=$('cloud-connect'),cloudAccountButton=$('cloud-account-button'),cloudLoginOptions=$('cloud-login-options'),cloudAccountFields=$('cloud-account-fields'),authGate=$('auth-gate'),authGateStatus=$('auth-gate-status'),authProviderButtons=document.querySelector('.auth-provider-buttons');
 let cloudSession=null;
+function updateAuthGate(state,error){
+  const configured=cloudStorage.state().configured;
+  if(state==='syncing'){
+    if(authGateStatus){authGateStatus.textContent='Carregando os dados da sua conta…';authGateStatus.dataset.error='false'}
+    return;
+  }
+  if(cloudSession&&(state==='synced'||state==='error')){
+    authGate.hidden=true;document.body.classList.remove('auth-pending','auth-required');
+    return;
+  }
+  if(state==='signed-out'||state==='not-configured'||state==='error'){
+    authGate.hidden=false;document.body.classList.remove('auth-pending');document.body.classList.add('auth-required');
+    if(authProviderButtons)authProviderButtons.hidden=!configured;
+    if(authGateStatus){
+      authGateStatus.textContent=state==='signed-out'?'Entre com Google ou GitHub para acessar sua biblioteca.':state==='not-configured'?'Configure a conexão com o Supabase para habilitar o login.':(error?.message||'Não foi possível conectar ao serviço de autenticação.');
+      authGateStatus.dataset.error=String(state==='error');
+    }
+  }
+}
 const cloudStorage=createCloudStorage({
   onStatus:(state,error)=>{
     const messages={'not-configured':'Informe a URL e a chave publicável do projeto Supabase.','signed-out':'Nuvem conectada. Entre com Google ou GitHub para sincronizar seus dados.','syncing':'Sincronizando seus dados…','synced':'Dados sincronizados com o Supabase.','error':'Não foi possível sincronizar agora. Verifique a conexão e as políticas do projeto.'};
@@ -2534,9 +2553,12 @@ const cloudStorage=createCloudStorage({
     if(cloudLoginOptions)cloudLoginOptions.hidden=!!cloudSession||!configured;
     if(cloudAccountFields)cloudAccountFields.hidden=!!cloudSession||configured;
     if(cloudConnectButton)cloudConnectButton.hidden=!!cloudSession||!cloudAccountFields||cloudAccountFields.hidden;
+    updateAuthGate(state,error);
   },
   onSession:session=>{
+    const wasSignedIn=!!cloudSession;
     cloudSession=session;
+    if(session&&!wasSignedIn){authGate.hidden=false;document.body.classList.add('auth-pending','auth-required');if(authGateStatus){authGateStatus.textContent='Carregando os dados da sua conta…';authGateStatus.dataset.error='false'}}
     if(cloudAccountButton)cloudAccountButton.textContent=session?(session.user.email||'Conta conectada'):'Entrar';
     const libraryButton=$('cloud-library-account-button');if(libraryButton)libraryButton.textContent=session?(session.user.email||'Conta conectada'):'Entrar';
     const identity=$('cloud-account-identity');if(identity){identity.hidden=!session;identity.textContent=session?`Conectado como ${session.user.email||session.user.user_metadata?.user_name||'usuário'}. Seus dados ficam privados na sua conta.`:''}
@@ -2545,13 +2567,17 @@ const cloudStorage=createCloudStorage({
     if(cloudLoginOptions)cloudLoginOptions.hidden=!!session||!configured;
     if(cloudAccountFields)cloudAccountFields.hidden=!!session||configured;
     cloudConnectButton.hidden=!!session||configured;
+    if(!session)updateAuthGate(configured?'signed-out':'not-configured');
   }
 });
 cloudStorage.setConflictHandler(({localCount,remoteCount,conflicts,localOnly})=>window.confirm(`Há dados locais e na nuvem (${localCount} neste dispositivo, ${remoteCount} na nuvem; ${conflicts} divergentes e ${localOnly} apenas locais). Usar a versão da nuvem?\n\nOK: substituir os dados locais pelos dados da nuvem.\nCancelar: enviar os dados deste dispositivo para sua conta.`));
 const openCloudAccountDialog=()=>cloudDialog?.showModal();
 cloudAccountButton?.addEventListener('click',openCloudAccountDialog);
 $('cloud-library-account-button')?.addEventListener('click',openCloudAccountDialog);
-cloudDialog?.querySelectorAll('[data-cloud-provider]').forEach(button=>button.addEventListener('click',()=>{const provider=button.dataset.cloudProvider;cloudStatus.textContent=provider==='google'?'Redirecionando para o Google…':'Redirecionando para o GitHub…';button.disabled=true;void cloudStorage.signIn(provider).finally(()=>{button.disabled=false})}));
+const startProviderSignIn=button=>{const provider=button.dataset.cloudProvider||button.dataset.authProvider,statusText=provider==='google'?'Redirecionando para o Google…':'Redirecionando para o GitHub…';if(cloudStatus)cloudStatus.textContent=statusText;if(authGateStatus){authGateStatus.textContent=statusText;authGateStatus.dataset.error='false'}button.disabled=true;void cloudStorage.signIn(provider).then(started=>{if(!started){button.disabled=false;if(authGateStatus)authGateStatus.textContent='Não foi possível iniciar o login. Confira a configuração do provedor no Supabase.'}}).catch(error=>{button.disabled=false;if(authGateStatus){authGateStatus.textContent=error?.message||'Não foi possível iniciar o login.';authGateStatus.dataset.error='true'}})};
+cloudDialog?.querySelectorAll('[data-cloud-provider]').forEach(button=>button.addEventListener('click',()=>startProviderSignIn(button)));
+authGate?.querySelectorAll('[data-auth-provider]').forEach(button=>button.addEventListener('click',()=>startProviderSignIn(button)));
+authGate?.querySelector('[data-auth-configure]')?.addEventListener('click',()=>{openCloudAccountDialog();if(cloudStorage.state().configured)cloudDialog?.querySelector('[data-cloud-configure]')?.click()});
 $('cloud-account-dialog')?.querySelector('[data-cloud-configure]')?.addEventListener('click',()=>{cloudLoginOptions.hidden=true;cloudAccountFields.hidden=false;cloudConnectButton.hidden=false;cloudStatus.textContent='Informe a URL e a chave publicável do projeto Supabase.'});
 cloudDialog?.querySelector('[data-cloud-close]')?.addEventListener('click',()=>cloudDialog.close());
 cloudDialog?.querySelector('[data-cloud-cancel]')?.addEventListener('click',()=>cloudDialog.close());
