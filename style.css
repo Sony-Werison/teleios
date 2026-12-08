@@ -3088,6 +3088,39 @@ body.dark-theme .stage-passage-tabs button { background:transparent!important; }
 body.dark-theme .structure-profile-toolbar { background:#242424; }
 @media(max-width:640px) { .structure-profile-toolbar { align-items:stretch;flex-direction:column; }.structure-profile-toolbar>label { min-width:0; }.structure-profile-actions button { flex:1 1 auto; } }
 
+/* Keep the structure editor focused on the selected stage and its sections. */
+.structure-manager-form { gap:9px;padding:16px; }
+.structure-manager-form>header { gap:12px; }
+.structure-editor-app { gap:8px; }
+.structure-profile-toolbar { min-height:48px;align-items:center;gap:10px;margin:0;padding:7px 10px;border-radius:9px; }
+.structure-profile-toolbar>label { display:flex;flex:1 1 220px;align-items:center;gap:8px;min-width:0; }
+.structure-profile-toolbar select { min-height:32px;height:32px; }
+.structure-toolbar { display:grid;grid-template-columns:minmax(0,1fr) 32px 32px 32px;align-items:center;gap:5px;padding:6px 8px;border-radius:9px; }
+.structure-toolbar>label { display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;min-width:0; }
+.structure-toolbar select { min-height:32px;height:32px; }
+.structure-icon-action { width:32px;min-width:32px;min-height:32px!important;padding:0!important;font-size:16px!important; }
+.structure-context-menu { position:relative;align-self:center; }
+.structure-context-menu>summary { display:grid;width:32px;height:32px;place-items:center;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface);color:var(--foreground);font-size:19px;line-height:1;cursor:pointer;list-style:none; }
+.structure-context-menu>summary::-webkit-details-marker { display:none; }
+.structure-context-menu[open]>div { position:absolute;z-index:20;top:calc(100% + 5px);right:0;display:grid;min-width:150px;gap:3px;padding:5px;border:1px solid var(--border);border-radius:9px;background:var(--surface);box-shadow:0 8px 24px #0002; }
+.structure-context-menu[open]>div button { justify-content:flex-start;min-height:30px;padding:5px 8px;border:0;background:transparent;color:var(--foreground);font-size:11px;text-align:left; }
+.structure-context-menu[open]>div button:hover:not(:disabled) { background:var(--surface-muted); }
+.structure-profile-menu[open]>div { min-width:138px; }
+#structure-stage-details { gap:8px;margin-top:0;padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--surface); }
+#structure-stage-details[hidden] { display:none!important; }
+.structure-workspace { min-height:230px; }
+.structure-group-editor { padding:9px; }
+.structure-group-editor .structure-editor-row { min-height:35px;padding:3px 6px; }
+.structure-field-list { gap:5px; }
+.structure-field-card>header { min-height:33px;padding:3px 6px; }
+.structure-field-card>header .structure-context-menu>summary { width:28px;height:28px;border-color:transparent;background:transparent; }
+@media(max-width:640px) {
+  .structure-manager-form { padding:12px; }
+  .structure-profile-toolbar { flex-direction:row; }
+  .structure-toolbar { grid-template-columns:minmax(0,1fr) 30px 30px 30px; }
+  .structure-workspace { min-height:200px; }
+}
+
 /* The diagram ribbon follows the compact icon-toolbar treatment of the Bible tools. */
 .diagram-ribbon { height:42px!important;min-height:42px!important;max-height:42px!important;flex:0 0 42px!important;gap:0!important;overflow-x:auto!important;overflow-y:hidden!important;border:1px solid var(--border)!important;border-radius:9px!important;background:var(--surface)!important;scrollbar-width:none; }
 .diagram-ribbon::-webkit-scrollbar { display:none; }
@@ -3968,3 +4001,25 @@ body.dark-theme .diagram-command-strip .diagram-export-button:hover:not(:disable
 #viewport.is-panning,#viewport.is-panning * { cursor:grabbing!important;user-select:none!important; }
 @media(max-width:720px) { .dock-pane-body:has(> .diagram-animation-pane:not([hidden])) { flex-direction:column; }.dock-pane-body:has(> .diagram-animation-pane:not([hidden])) > :not(.diagram-animation-pane) { flex:1 1 0;min-height:40%;width:100%; }.diagram-animation-pane { flex:0 1 60%;width:100%;min-width:0;height:60%;border-inline-start:0;border-top:1px solid var(--border-strong); } }
 @media(max-width:560px) { .diagram-animation-list { padding-inline:8px; }.diagram-animation-item,.diagram-animation-ghost { grid-template-columns:16px 20px minmax(0,1fr) minmax(78px,88px)!important;gap:5px!important;padding-inline:6px!important; }.diagram-animation-title { font-size:10px; }.diagram-animation-start { font-size:9px; } }
+
+.cloud-account-button { max-width:190px;overflow:hidden;text-overflow:ellipsis; }
+.cloud-account-dialog { width:min(500px,calc(100vw - 28px));max-width:none;padding:0;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--foreground);box-shadow:0 24px 80px #0003; }
+.cloud-account-dialog::backdrop { background:#1118;backdrop-filter:blur(3px); }
+.cloud-account-dialog form { display:grid;gap:18px;padding:24px; }
+.cloud-account-dialog header { display:flex;align-items:flex-start;justify-content:space-between;gap:20px; }
+.cloud-account-dialog header h2 { margin:5px 0;color:var(--foreground);font-size:20px; }
+.cloud-account-dialog header p { margin:0;color:var(--muted-foreground);font-size:13px;line-height:1.5; }
+.cloud-account-dialog header button { width:32px;min-width:32px;min-height:32px;padding:0;border:0;background:transparent;font-size:22px; }
+.cloud-account-fields { display:grid;gap:12px; }
+.cloud-account-fields label { display:grid;gap:6px;color:var(--foreground);font-size:12px;font-weight:600; }
+.cloud-account-fields input { width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--foreground);font:inherit; }
+.cloud-account-fields p,.cloud-account-status,.cloud-account-identity { margin:0;color:var(--muted-foreground);font-size:12px;line-height:1.5; }
+.cloud-account-fields code { padding:1px 4px;border-radius:4px;background:var(--surface-muted);font-size:11px; }
+.cloud-account-identity { padding:12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-muted);color:var(--foreground); }
+.cloud-account-status { min-height:18px; }
+.cloud-account-dialog footer { display:flex;justify-content:flex-end;gap:8px;padding-top:4px;border:0;background:transparent; }
+.cloud-account-dialog footer button { min-height:36px;padding:8px 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--foreground);font:inherit;font-size:12px;cursor:pointer; }
+.cloud-account-dialog footer button.primary { border-color:var(--primary);background:var(--primary);color:#fff; }
+.cloud-account-dialog footer button:disabled { opacity:.55;cursor:wait; }
+body.dark-theme .cloud-account-dialog { border-color:#444; }
+@media(max-width:580px) { .cloud-account-button { max-width:120px; }.cloud-account-dialog form { gap:14px;padding:18px; }.cloud-account-dialog footer { flex-wrap:wrap; } }

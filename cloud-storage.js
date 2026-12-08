@@ -1,0 +1,111 @@
+import {createClient} from '@supabase/supabase-js';
+
+const DATA_PREFIX='canvas-biblico-';
+const CONFIG_KEY='teleios-supabase-public-config-v1';
+const DEFAULT_CONFIG={url:'https://jddepijzyaiufsaaazxn.supabase.co',publishableKey:'sb_publishable_LCKqt6KJBJqflERIra0w4w_VvtJCPQn'};
+const TABLE='user_app_state';
+const native={
+  set:Storage.prototype.setItem,
+  remove:Storage.prototype.removeItem,
+  get:Storage.prototype.getItem
+};
+const isServiceRoleKey=value=>{
+  if(/^sb_secret_/i.test(value))return true;
+  try{return JSON.parse(atob(value.split('.')[1])).role==='service_role'}catch{return false}
+};
+
+function readConfig(){
+  try{return JSON.parse(native.get.call(localStorage,CONFIG_KEY)||'null')||DEFAULT_CONFIG}catch{return DEFAULT_CONFIG}
+}
+
+export function createCloudStorage({onStatus=()=>{},onSession=()=>{}}={}){
+  let client=null,session=null,syncing=false,hydrating=false,queued=new Map(),timer=0,channel=null,authSubscription=null;
+  let onConflict=({localCount,remoteCount})=>remoteCount?window.confirm(`Encontramos ${remoteCount} registros na nuvem e ${localCount} neste navegador. OK: usar a nuvem; Cancelar: enviar os dados deste navegador para a nuvem.`):true;
+
+  const scopedKeys=()=>Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX));
+  const applyStorage=(key,value)=>value===null?native.remove.call(localStorage,key):native.set.call(localStorage,key,value);
+  const flush=async()=>{
+    if(syncing)return false;
+    if(!session||!queued.size)return true;
+    syncing=true;const batch=[...queued.entries()];queued.clear();
+    try{
+      const writes=batch.map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at:new Date().toISOString()}));
+      if(writes.length){const {error}=await client.from(TABLE).upsert(writes,{onConflict:'user_id,storage_key'});if(error)throw error}
+      onStatus('synced');
+      return true;
+    }catch(error){for(const [key,value] of batch)if(!queued.has(key))queued.set(key,value);onStatus('error',error)}
+    finally{syncing=false;if(queued.size)queueFlush()}
+    return false;
+  };
+  const queueFlush=()=>{clearTimeout(timer);timer=setTimeout(()=>void flush(),700)};
+  const enqueue=(key,value)=>{if(!session||hydrating||!key.startsWith(DATA_PREFIX))return;queued.set(key,value);queueFlush()};
+
+  Storage.prototype.setItem=function(key,value){native.set.call(this,key,value);if(this===localStorage)enqueue(String(key),String(value))};
+  Storage.prototype.removeItem=function(key){native.remove.call(this,key);if(this===localStorage)enqueue(String(key),null)};
+
+  const syncFromCloud=async()=>{
+    if(!client||!session||syncing)return false;
+    syncing=true;hydrating=true;onStatus('syncing');
+    try{
+      const {data,error}=await client.from(TABLE).select('storage_key,value,updated_at').order('updated_at',{ascending:false});
+      if(error)throw error;
+      const rows=data||[],local=new Map(scopedKeys().map(key=>[key,native.get.call(localStorage,key)]));let changed=false;
+      if(!rows.length){
+        const initial=[...local.entries()].map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at:new Date().toISOString()}));
+        if(initial.length){const result=await client.from(TABLE).upsert(initial,{onConflict:'user_id,storage_key'});if(result.error)throw result.error}
+      }else{
+        const remote=new Map(rows.map(row=>[row.storage_key,row.value]));
+        const conflicts=[...local].filter(([key,value])=>remote.has(key)&&remote.get(key)!==value).length;
+        const localOnly=[...local.keys()].filter(key=>!remote.has(key)).length;
+        const useCloud=local.size===0||conflicts===0&&localOnly===0||onConflict({localCount:local.size,remoteCount:remote.size,conflicts,localOnly});
+        if(useCloud){
+          for(const key of local.keys())if(!remote.has(key)){applyStorage(key,null);changed=true}
+          for(const [key,value] of remote)if(local.get(key)!==value){applyStorage(key,value);changed=true}
+        }else{
+          const keys=new Set([...remote.keys(),...local.keys()]);
+          const upload=[...keys].map(storage_key=>({user_id:session.user.id,storage_key,value:local.get(storage_key)??null,updated_at:new Date().toISOString()}));
+          if(upload.length){const result=await client.from(TABLE).upsert(upload,{onConflict:'user_id,storage_key'});if(result.error)throw result.error}
+        }
+      }
+      onStatus('synced');
+      return changed;
+    }catch(error){onStatus('error',error);return false}
+    finally{hydrating=false;syncing=false}
+  };
+
+  const stopRealtime=()=>{if(channel){void client?.removeChannel(channel);channel=null}};
+  const startRealtime=()=>{
+    stopRealtime();if(!client||!session)return;
+    channel=client.channel('user-app-state-'+session.user.id).on('postgres_changes',{event:'*',schema:'public',table:TABLE,filter:'user_id=eq.'+session.user.id},payload=>{
+      const row=payload.new||payload.old;if(!row?.storage_key?.startsWith(DATA_PREFIX))return;
+      const next=payload.eventType==='DELETE'?null:payload.new?.value,current=native.get.call(localStorage,row.storage_key);
+      if(current===next)return;
+      if(payload.eventType==='DELETE'||next===null)applyStorage(row.storage_key,null);
+      else if(next!==undefined)applyStorage(row.storage_key,next);
+      window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key:row.storage_key}}));
+    }).subscribe();
+  };
+  const connect=async config=>{
+    const url=String(config?.url||'').trim(),key=String(config?.publishableKey||config?.anonKey||'').trim();
+    if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key||isServiceRoleKey(key)){onStatus('not-configured');throw new Error('Use somente uma chave publicável do Supabase.')}
+    try{native.set.call(localStorage,CONFIG_KEY,JSON.stringify({url,publishableKey:key}))}catch{}
+    stopRealtime();authSubscription?.unsubscribe();client=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    const {data,error}=await client.auth.getSession();if(error)throw error;
+    session=data.session||null;onSession(session);if(session){const changed=await syncFromCloud();startRealtime();if(changed)window.location.reload()}else onStatus('signed-out');
+    authSubscription=client.auth.onAuthStateChange((event,nextSession)=>{
+      setTimeout(async()=>{
+        session=nextSession||null;onSession(session);
+        if(session){if(event==='SIGNED_IN'){const restored=await syncFromCloud();if(restored)window.location.reload()}startRealtime()}
+        else{stopRealtime();onStatus('signed-out')}
+      },0);
+    });
+    return true;
+  };
+  const configure=async({url,publishableKey,anonKey})=>connect({url,publishableKey:publishableKey||anonKey});
+  const start=async()=>{const config=readConfig();if(config?.url&&config?.publishableKey){try{return await connect(config)}catch(error){onStatus('error',error);return false}}onStatus('not-configured');return false};
+  const signIn=async()=>{if(!client){onStatus('not-configured');return false}const {error}=await client.auth.signInWithOAuth({provider:'github',options:{redirectTo:window.location.origin+window.location.pathname}});if(error){onStatus('error',error);return false}return true};
+  const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}for(const key of scopedKeys())applyStorage(key,null);window.location.reload()};
+  const setConflictHandler=handler=>{onConflict=handler};
+  const state=()=>({configured:!!client,session});
+  return {configure,start,signIn,signOut,setConflictHandler,state,sync:syncFromCloud};
+}

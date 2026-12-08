@@ -35,11 +35,26 @@
         <button id="open" class="quiet-button">Abrir</button>
         <button id="save" class="quiet-button">Salvar</button>
       </div>
+      <button id="cloud-account-button" class="quiet-button cloud-account-button" type="button">Conectar conta</button>
       <button class="primary" id="ppt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg><span>Exportar quadro</span></button>
       <button id="theme-toggle" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button>
       <input id="file" type="file" accept=".json,.canvasbiblico,application/json" hidden>
     </div>
   </header>
+
+  <dialog id="cloud-account-dialog" class="cloud-account-dialog" aria-labelledby="cloud-account-title">
+    <form method="dialog" id="cloud-account-form">
+      <header><div><span class="library-eyebrow">CONTA E SINCRONIZA&Ccedil;&Atilde;O</span><h2 id="cloud-account-title">Dados no Supabase</h2><p>Conecte seu projeto para salvar serm&otilde;es, diagramas, realces e configura&ccedil;&otilde;es na sua conta.</p></div><button type="button" data-cloud-close aria-label="Fechar">&times;</button></header>
+      <div class="cloud-account-identity" id="cloud-account-identity" hidden></div>
+      <div class="cloud-account-fields" id="cloud-account-fields">
+        <label>URL do projeto<input name="url" type="url" placeholder="https://seu-projeto.supabase.co" autocomplete="url" required></label>
+        <label>Chave public&aacute;vel<input name="publishableKey" type="text" placeholder="sb_publishable_..." autocomplete="off" required></label>
+        <p>A chave public&aacute;vel pode ficar no navegador. Nunca cole aqui a <code>service_role</code> ou uma chave secreta.</p>
+      </div>
+      <p class="cloud-account-status" id="cloud-account-status" role="status">Configure o projeto e ative GitHub em Authentication &rarr; Sign In / Providers.</p>
+      <footer><button type="button" data-cloud-cancel>Cancelar</button><button type="button" class="cloud-sign-out" id="cloud-sign-out" hidden>Sair da conta</button><button type="submit" class="primary" id="cloud-connect">Salvar e entrar com GitHub</button></footer>
+    </form>
+  </dialog>
 
   <div class="workspace-tab-strip">
   <nav class="sermon-steps" aria-label="Abas do espaço de trabalho">

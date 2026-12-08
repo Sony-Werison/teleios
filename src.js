@@ -1,6 +1,7 @@
 import {bibleReferenceBooks} from './bible-reference.js';
 import {defaultHighlightPresets} from './highlight-presets.js';
 import {renderPresetEditor,openPresetEditor,paintPreset} from './highlight-preset-editor.js';
+import {createCloudStorage} from './cloud-storage.js';
 import bundledSermonOutline from './sermon-outline.json';
 import expositorySermonOutline from './sermon-outline-expositiva.js';
 let sermonOutlineSource=(()=>{try{const profiles=JSON.parse(localStorage.getItem('canvas-biblico-sermon-structure-profiles-v1')||'null'),active=profiles?.profiles?.find(item=>item.id===profiles.activeId)?.structure;if(active?.schemaVersion===2&&Array.isArray(active.stages))return active;const saved=JSON.parse(localStorage.getItem('canvas-biblico-sermon-structure-v1')||'null');if(saved?.schemaVersion===2&&Array.isArray(saved.stages))return saved}catch{}return bundledSermonOutline})();
@@ -2521,6 +2522,31 @@ function applyTheme(dark){document.body.classList.toggle('dark-theme',dark);wind
 let darkTheme=false;try{darkTheme=localStorage.getItem('canvas-biblico-theme')==='dark';}catch{}
 applyTheme(darkTheme);
 document.querySelectorAll('.theme-button').forEach(button=>button.onclick=()=>applyTheme(!document.body.classList.contains('dark-theme')));
+
+const cloudDialog=$('cloud-account-dialog'),cloudForm=$('cloud-account-form'),cloudStatus=$('cloud-account-status'),cloudConnectButton=$('cloud-connect'),cloudAccountButton=$('cloud-account-button');
+let cloudSession=null;
+const cloudStorage=createCloudStorage({
+  onStatus:(state,error)=>{
+    const messages={'not-configured':'Informe a URL e a chave publicável do projeto Supabase.','signed-out':'Nuvem conectada. Entre com GitHub para sincronizar seus dados.','syncing':'Sincronizando seus dados…','synced':'Dados sincronizados com o Supabase.','error':'Não foi possível sincronizar agora. Verifique a conexão e as políticas do projeto.'};
+    if(cloudStatus)cloudStatus.textContent=state==='error'&&error?.message?`${messages.error} (${error.message})`:messages[state]||messages['not-configured'];
+    if(cloudAccountButton&&!cloudSession)cloudAccountButton.textContent=state==='not-configured'?'Configurar nuvem':state==='syncing'?'Sincronizando…':'Entrar com GitHub';
+  },
+  onSession:session=>{
+    cloudSession=session;
+    if(cloudAccountButton)cloudAccountButton.textContent=session?(session.user.email||'Conta conectada'):'Entrar com GitHub';
+    const identity=$('cloud-account-identity');if(identity){identity.hidden=!session;identity.textContent=session?`Conectado como ${session.user.email||session.user.user_metadata?.user_name||'usuário GitHub'}. Seus dados ficam privados na sua conta.`:''}
+    $('cloud-sign-out').hidden=!session;cloudForm.querySelector('#cloud-account-fields').hidden=!!session;cloudConnectButton.hidden=!!session;
+  }
+});
+cloudStorage.setConflictHandler(({localCount,remoteCount,conflicts,localOnly})=>window.confirm(`Há dados locais e na nuvem (${localCount} neste dispositivo, ${remoteCount} na nuvem; ${conflicts} divergentes e ${localOnly} apenas locais). Usar a versão da nuvem?\n\nOK: substituir os dados locais pelos dados da nuvem.\nCancelar: enviar os dados deste dispositivo para sua conta.`));
+cloudAccountButton?.addEventListener('click',()=>{if(cloudSession){cloudDialog.showModal();return}if(cloudStorage.state().configured){void cloudStorage.signIn();return}cloudDialog.showModal()});
+cloudDialog?.querySelector('[data-cloud-close]')?.addEventListener('click',()=>cloudDialog.close());
+cloudDialog?.querySelector('[data-cloud-cancel]')?.addEventListener('click',()=>cloudDialog.close());
+cloudForm?.addEventListener('submit',async event=>{event.preventDefault();const url=cloudForm.elements.url.value.trim(),publishableKey=cloudForm.elements.publishableKey.value.trim();cloudConnectButton.disabled=true;cloudStatus.textContent='Conectando ao projeto…';try{const connected=await cloudStorage.configure({url,publishableKey});if(connected){cloudDialog.close();await cloudStorage.signIn()}}catch(error){cloudStatus.textContent='Não foi possível conectar. Confira a URL e a chave publicável do projeto.'}finally{cloudConnectButton.disabled=false}});
+$('cloud-sign-out')?.addEventListener('click',async()=>{const button=$('cloud-sign-out');button.disabled=true;await cloudStorage.signOut();button.disabled=false});
+window.teleiosCloudStorage=cloudStorage;
+void cloudStorage.start();
+window.addEventListener('teleios:cloud-update',()=>{if(cloudStatus)cloudStatus.textContent='Outro dispositivo sincronizou alterações. Recarregue a página para carregar os dados atualizados.'});
 
 // Profile changes rebuild the stage navigation, then resume the requested sermon once.
 const resumeSermonId=sessionStorage.getItem(resumeSermonKey);

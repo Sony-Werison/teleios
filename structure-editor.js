@@ -212,11 +212,11 @@ function fieldCard(draft,group,fields,index,genre,rerender) {
     <header class="structure-editor-row">
       <button type="button" data-structure-disclosure aria-expanded="false" aria-label="Detalhes da pergunta" title="Detalhes da pergunta"></button>
       <textarea rows="1" wrap="off" data-prop="label" aria-label="Pergunta ou rótulo">${esc(field.label)}</textarea>
-      <div class="structure-actions">
+      <details class="structure-context-menu"><summary aria-label="Ações do item" title="Ações do item">⋯</summary><div>
       <button type="button" data-up aria-label="Mover pergunta para cima" ${index===0?'disabled':''}>↑</button>
       <button type="button" data-down aria-label="Mover pergunta para baixo" ${index===fields.length-1?'disabled':''}>↓</button>
       <button type="button" data-delete class="structure-danger">Excluir</button>
-    </div></header>
+      </div></details></header>
     <div class="structure-field-grid" data-structure-details hidden>
       ${genre ? '' : `<label>Identificador<input data-prop="id" value="${esc(field.id)}"></label>`}
       <label>Tipo<select data-prop="type">
@@ -334,10 +334,11 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
     <div class="structure-toolbar">
       <label>Etapa<select id="structure-stage-select">${draft.stages.map((item,index)=>
         `<option value="${index}" ${index===selection.stage?'selected':''}>${esc(item.navLabel||item.title)}</option>`).join('')}</select></label>
-      <button type="button" data-action="add-stage">＋ Nova etapa</button>
-      ${buttons('etapa',selection.stage,draft.stages.length)}
+      <button type="button" data-action="add-stage" class="structure-icon-action" aria-label="Nova etapa" title="Nova etapa">＋</button>
+      <button type="button" class="structure-icon-action" data-stage-details-toggle aria-expanded="false" aria-controls="structure-stage-details" aria-label="Detalhes da etapa" title="Detalhes da etapa">⌄</button>
+      <details class="structure-context-menu"><summary aria-label="Ações da etapa" title="Ações da etapa">⋯</summary><div>${buttons('etapa',selection.stage,draft.stages.length)}</div></details>
     </div>
-    <section class="structure-meta-grid">
+    <section id="structure-stage-details" class="structure-meta-grid" hidden>
       <label>Nome da etapa<input data-stage-prop="title" value="${esc(stage.title)}"></label>
       <label>Nome curto na navegação<input data-stage-prop="navLabel" value="${esc(stage.navLabel)}"></label>
       <label>Passagens nesta etapa<select data-stage-prop="passageTabMode"><option value="none" ${!stage.passageTabMode||stage.passageTabMode==='none'?'selected':''}>Nenhuma</option><option value="books" ${stage.passageTabMode==='books'?'selected':''}>Livros diferentes</option><option value="passages" ${stage.passageTabMode==='passages'?'selected':''}>Passagens diferentes</option></select></label>
@@ -357,7 +358,7 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
           <div class="structure-editor-row">
             <button type="button" data-structure-disclosure aria-expanded="false" aria-label="Detalhes da seção" title="Detalhes da seção"></button>
             <input data-group-prop="title" aria-label="Nome da seção" value="${esc(group.title)}">
-            <div class="structure-actions">${buttons('seção',selection.group,stage.groups.length)}</div>
+            <details class="structure-context-menu"><summary aria-label="Ações da seção" title="Ações da seção">⋯</summary><div>${buttons('seção',selection.group,stage.groups.length)}</div></details>
           </div>
           <div class="structure-meta-grid" data-structure-details hidden>
             <label>Identificador<input data-group-prop="id" value="${esc(group.id)}"></label>
@@ -369,11 +370,26 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
       </section>
     </div>`;
 
+  const profileActions = host.querySelector('.structure-profile-actions');
+  if (profileActions) {
+    const menu = document.createElement('details');
+    menu.className = 'structure-context-menu structure-profile-menu';
+    menu.innerHTML = '<summary aria-label="Ações do perfil" title="Ações do perfil">⋯</summary><div></div>';
+    menu.querySelector('div').append(...profileActions.children);
+    profileActions.replaceWith(menu);
+  }
+
   const selectStage = (index) => { selection.stage=index; selection.group=0; selection.genre=undefined; };
   host.querySelector('#structure-stage-select').onchange = event => {
     selectStage(Number(event.target.value));
     rerender();
     host.querySelector('#structure-stage-select').focus();
+  };
+  const stageDetailsToggle = host.querySelector('[data-stage-details-toggle]');
+  stageDetailsToggle.onclick = () => {
+    const details = host.querySelector('#structure-stage-details');
+    details.hidden = !details.hidden;
+    stageDetailsToggle.setAttribute('aria-expanded', String(!details.hidden));
   };
   for (const button of host.querySelectorAll('[data-group-index]')) button.onclick = () => {
     selection.group = Number(button.dataset.groupIndex);

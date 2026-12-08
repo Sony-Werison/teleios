@@ -1,0 +1,20 @@
+project_id = "teleios"
+
+[api]
+enabled = true
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "https://sony-werison.github.io/canvas-biblico/"
+additional_redirect_urls = ["http://localhost:3000/", "https://sony-werison.github.io/canvas-biblico/"]
+
+[auth.external.github]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GITHUB_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET)"
