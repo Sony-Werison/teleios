@@ -4019,7 +4019,7 @@ body.dark-theme .diagram-command-strip .diagram-export-button:hover:not(:disable
 .cloud-login-provider svg { width:19px;height:19px;fill:currentColor; }
 .cloud-login-google { background:#fff;color:#202124; }
 .cloud-login-google:hover { background:#f8f9fa; }
-.google-mark { display:grid;width:19px;height:19px;place-items:center;border:2px solid #4285f4;border-radius:50%;color:#4285f4;font-family:Arial,sans-serif;font-size:13px;font-weight:700; }
+.google-logo { width:20px;height:20px;flex:none; }
 .cloud-configure-link { justify-self:center;padding:4px 8px;border:0;background:transparent;color:var(--muted-foreground);font:inherit;font-size:11px;text-decoration:underline;cursor:pointer; }
 .cloud-configure-link:hover { color:var(--foreground); }
 .cloud-account-fields label { display:grid;gap:6px;color:var(--foreground);font-size:12px;font-weight:600; }
@@ -4047,10 +4047,23 @@ body.auth-required> :not(#auth-gate):not(dialog) { display:none!important; }
 .auth-description { max-width:320px;margin:0 0 8px;color:var(--muted-foreground);font-size:13px;line-height:1.6; }
 .auth-provider-buttons { display:grid;width:100%;gap:10px; }
 .auth-provider-buttons[hidden] { display:none; }
+.auth-divider { display:flex;width:100%;align-items:center;gap:12px;color:var(--muted-foreground);font-size:11px; }
+.auth-divider::before,.auth-divider::after { height:1px;flex:1;background:var(--border);content:""; }
+.auth-divider[hidden] { display:none; }
+.auth-email-form { display:grid;width:100%;gap:8px;text-align:left; }
+.auth-email-form[hidden] { display:none; }
+.auth-email-form label { color:var(--foreground);font-size:12px;font-weight:600; }
+.auth-email-form input { width:100%;min-height:42px;padding:9px 11px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--foreground);font:inherit;font-size:13px; }
+.auth-email-form input:focus-visible { outline:2px solid color-mix(in srgb,var(--primary) 55%,transparent);outline-offset:1px; }
+.auth-email-submit { min-height:42px;margin-top:5px;border:1px solid var(--primary);border-radius:8px;background:var(--primary);color:#fff;font:inherit;font-size:13px;font-weight:650;cursor:pointer; }
+.auth-email-submit:hover { filter:brightness(.96); }
+.auth-email-submit:disabled { opacity:.6;cursor:wait; }
+.auth-email-links { display:flex;justify-content:space-between;gap:12px;width:100%; }
+.auth-email-links[hidden] { display:none; }
+.auth-email-links button { padding:3px 0;border:0;background:transparent;color:var(--primary);font:inherit;font-size:12px;cursor:pointer; }
+.auth-email-links button:hover { text-decoration:underline; }
 .auth-gate-status { min-height:18px;margin:0;color:var(--muted-foreground);font-size:12px;line-height:1.5; }
 .auth-gate-status[data-error="true"] { color:var(--danger,#a83232); }
-.auth-configure-link { padding:4px 8px;border:0;background:transparent;color:var(--muted-foreground);font:inherit;font-size:11px;text-decoration:underline;cursor:pointer; }
-.auth-configure-link:hover { color:var(--foreground); }
 body.dark-theme .auth-gate { background:radial-gradient(ellipse at 50% 15%,#315b4933,transparent 55%),#191919; }
 body.dark-theme .auth-card { border-color:#414141;background:#222;box-shadow:0 18px 60px #0006; }
 @media(max-width:480px) { .auth-gate { padding:16px; }.auth-card { gap:12px;padding:26px 20px;border-radius:14px; }.auth-card h1 { font-size:22px; } }

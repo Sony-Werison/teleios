@@ -95,6 +95,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{}}={}){
     authSubscription=client.auth.onAuthStateChange((event,nextSession)=>{
       setTimeout(async()=>{
         session=nextSession||null;onSession(session);
+        if(event==='PASSWORD_RECOVERY'){onStatus('password-recovery');return}
         if(session){if(event==='SIGNED_IN'){const restored=await syncFromCloud();if(restored)window.location.reload()}startRealtime()}
         else{stopRealtime();onStatus('signed-out')}
       },0);
@@ -103,9 +104,13 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{}}={}){
   };
   const configure=async({url,publishableKey,anonKey})=>connect({url,publishableKey:publishableKey||anonKey});
   const start=async()=>{const config=readConfig();if(config?.url&&config?.publishableKey){try{return await connect(config)}catch(error){onStatus('error',error);return false}}onStatus('not-configured');return false};
-  const signIn=async(provider='github')=>{if(!client){onStatus('not-configured');return false}if(!['github','google'].includes(provider)){onStatus('error',new Error('Provedor de login inválido.'));return false}const {error}=await client.auth.signInWithOAuth({provider,options:{redirectTo:window.location.origin+window.location.pathname}});if(error){onStatus('error',error);return false}return true};
+  const signIn=async(provider='google')=>{if(!client){onStatus('not-configured');return false}if(provider!=='google'){onStatus('error',new Error('Provedor de login inválido.'));return false}const {error}=await client.auth.signInWithOAuth({provider,options:{redirectTo:window.location.origin+window.location.pathname}});if(error){onStatus('error',error);throw error}return true};
+  const signInWithPassword=async({email,password})=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {data,error}=await client.auth.signInWithPassword({email,password});if(error)throw error;return data};
+  const signUp=async({email,password})=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin+window.location.pathname}});if(error)throw error;return data};
+  const resetPassword=async(email)=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});if(error)throw error;return true};
+  const updatePassword=async(password)=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {error}=await client.auth.updateUser({password});if(error)throw error;return true};
   const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}for(const key of scopedKeys())applyStorage(key,null);window.location.reload()};
   const setConflictHandler=handler=>{onConflict=handler};
   const state=()=>({configured:!!client,session});
-  return {configure,start,signIn,signOut,setConflictHandler,state,sync:syncFromCloud};
+  return {configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,signOut,setConflictHandler,state,sync:syncFromCloud};
 }

@@ -2523,12 +2523,31 @@ let darkTheme=false;try{darkTheme=localStorage.getItem('canvas-biblico-theme')==
 applyTheme(darkTheme);
 document.querySelectorAll('.theme-button').forEach(button=>button.onclick=()=>applyTheme(!document.body.classList.contains('dark-theme')));
 
-const cloudDialog=$('cloud-account-dialog'),cloudForm=$('cloud-account-form'),cloudStatus=$('cloud-account-status'),cloudConnectButton=$('cloud-connect'),cloudAccountButton=$('cloud-account-button'),cloudLoginOptions=$('cloud-login-options'),cloudAccountFields=$('cloud-account-fields'),authGate=$('auth-gate'),authGateStatus=$('auth-gate-status'),authProviderButtons=document.querySelector('.auth-provider-buttons');
+const cloudDialog=$('cloud-account-dialog'),cloudForm=$('cloud-account-form'),cloudStatus=$('cloud-account-status'),cloudConnectButton=$('cloud-connect'),cloudAccountButton=$('cloud-account-button'),cloudLoginOptions=$('cloud-login-options'),cloudAccountFields=$('cloud-account-fields'),authGate=$('auth-gate'),authGateStatus=$('auth-gate-status'),authProviderButtons=document.querySelector('.auth-provider-buttons'),authEmailForm=$('auth-email-form'),authEmailLinks=document.querySelector('.auth-email-links'),authDivider=document.querySelector('.auth-divider');
 let cloudSession=null;
+let authMode='signin';
+function setAuthMode(mode){
+  authMode=mode;
+  const email=$('auth-email'),password=$('auth-password'),title=$('auth-gate-title'),submit=$('auth-email-submit'),emailLabel=email.previousElementSibling,passwordLabel=password.previousElementSibling;
+  const recovery=mode==='recovery',newPassword=mode==='new-password',signup=mode==='signup';
+  title.textContent=recovery?'Recuperar senha':newPassword?'Defina uma nova senha':signup?'Criar sua conta':'Entre na sua conta';
+  email.hidden=newPassword;emailLabel.hidden=newPassword;email.required=!newPassword;
+  password.hidden=recovery;passwordLabel.hidden=recovery;password.required=!recovery;password.autocomplete=signup||newPassword?'new-password':'current-password';
+  submit.textContent=recovery?'Enviar link de recuperação':newPassword?'Salvar nova senha':signup?'Criar conta':'Entrar';
+  const modeButtons=authGate.querySelectorAll('[data-auth-mode]');
+  modeButtons[0].dataset.authMode=mode==='signin'?'signup':'signin';modeButtons[0].textContent=mode==='signin'?'Criar conta':'Já tenho uma conta';
+  modeButtons[0].hidden=newPassword;modeButtons[1].hidden=mode!=='signin';authEmailLinks.hidden=newPassword;
+}
 function updateAuthGate(state,error){
   const configured=cloudStorage.state().configured;
   if(state==='syncing'){
     if(authGateStatus){authGateStatus.textContent='Carregando os dados da sua conta…';authGateStatus.dataset.error='false'}
+    return;
+  }
+  if(state==='password-recovery'){
+    authGate.hidden=false;document.body.classList.remove('auth-pending');document.body.classList.add('auth-required');
+    if(authProviderButtons)authProviderButtons.hidden=true;if(authDivider)authDivider.hidden=true;
+    setAuthMode('new-password');if(authGateStatus){authGateStatus.textContent='Digite sua nova senha para concluir a recuperação.';authGateStatus.dataset.error='false'}
     return;
   }
   if(cloudSession&&(state==='synced'||state==='error')){
@@ -2537,9 +2556,13 @@ function updateAuthGate(state,error){
   }
   if(state==='signed-out'||state==='not-configured'||state==='error'){
     authGate.hidden=false;document.body.classList.remove('auth-pending');document.body.classList.add('auth-required');
+    if(state!=='error')setAuthMode('signin');
     if(authProviderButtons)authProviderButtons.hidden=!configured;
+    if(authEmailForm)authEmailForm.hidden=!configured;
+    if(authEmailLinks)authEmailLinks.hidden=!configured;
+    if(authDivider)authDivider.hidden=!configured;
     if(authGateStatus){
-      authGateStatus.textContent=state==='signed-out'?'Entre com Google ou GitHub para acessar sua biblioteca.':state==='not-configured'?'Configure a conexão com o Supabase para habilitar o login.':(error?.message||'Não foi possível conectar ao serviço de autenticação.');
+      authGateStatus.textContent=state==='signed-out'?'Entre com Google ou e-mail para acessar sua biblioteca.':state==='not-configured'?'O serviço de autenticação está indisponível. Tente novamente mais tarde.':(error?.message||'Não foi possível conectar ao serviço de autenticação.');
       authGateStatus.dataset.error=String(state==='error');
     }
   }
@@ -2574,10 +2597,32 @@ cloudStorage.setConflictHandler(({localCount,remoteCount,conflicts,localOnly})=>
 const openCloudAccountDialog=()=>cloudDialog?.showModal();
 cloudAccountButton?.addEventListener('click',openCloudAccountDialog);
 $('cloud-library-account-button')?.addEventListener('click',openCloudAccountDialog);
-const startProviderSignIn=button=>{const provider=button.dataset.cloudProvider||button.dataset.authProvider,statusText=provider==='google'?'Redirecionando para o Google…':'Redirecionando para o GitHub…';if(cloudStatus)cloudStatus.textContent=statusText;if(authGateStatus){authGateStatus.textContent=statusText;authGateStatus.dataset.error='false'}button.disabled=true;void cloudStorage.signIn(provider).then(started=>{if(!started){button.disabled=false;if(authGateStatus)authGateStatus.textContent='Não foi possível iniciar o login. Confira a configuração do provedor no Supabase.'}}).catch(error=>{button.disabled=false;if(authGateStatus){authGateStatus.textContent=error?.message||'Não foi possível iniciar o login.';authGateStatus.dataset.error='true'}})};
+const startProviderSignIn=button=>{const provider=button.dataset.cloudProvider||button.dataset.authProvider,statusText='Redirecionando para o Google…';if(cloudStatus)cloudStatus.textContent=statusText;if(authGateStatus){authGateStatus.textContent=statusText;authGateStatus.dataset.error='false'}button.disabled=true;void cloudStorage.signIn(provider).then(started=>{if(!started){button.disabled=false;if(authGateStatus)authGateStatus.textContent='Não foi possível iniciar o login. Confira a configuração do Google no Supabase.'}}).catch(error=>{button.disabled=false;if(authGateStatus){authGateStatus.textContent=error?.message||'Não foi possível iniciar o login.';authGateStatus.dataset.error='true'}})};
 cloudDialog?.querySelectorAll('[data-cloud-provider]').forEach(button=>button.addEventListener('click',()=>startProviderSignIn(button)));
 authGate?.querySelectorAll('[data-auth-provider]').forEach(button=>button.addEventListener('click',()=>startProviderSignIn(button)));
-authGate?.querySelector('[data-auth-configure]')?.addEventListener('click',()=>{openCloudAccountDialog();if(cloudStorage.state().configured)cloudDialog?.querySelector('[data-cloud-configure]')?.click()});
+authGate?.querySelectorAll('[data-auth-mode]').forEach(button=>button.addEventListener('click',()=>{
+  setAuthMode(button.dataset.authMode);
+  if(authGateStatus){authGateStatus.textContent=authMode==='recovery'?'Informe seu e-mail para receber o link de recuperação.':'';authGateStatus.dataset.error='false'}
+}));
+authEmailForm?.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const email=authEmailForm.elements.email.value.trim(),password=authEmailForm.elements.password.value,submit=$('auth-email-submit');
+  submit.disabled=true;if(authGateStatus){authGateStatus.dataset.error='false';authGateStatus.textContent=authMode==='recovery'?'Enviando link de recuperação…':authMode==='signup'?'Criando sua conta…':'Entrando…'}
+  try{
+    if(authMode==='recovery'){
+      await cloudStorage.resetPassword(email);
+      authGateStatus.textContent='Se houver uma conta para este e-mail, enviaremos um link para redefinir a senha.';
+    }else if(authMode==='signup'){
+      const result=await cloudStorage.signUp({email,password});
+      authGateStatus.textContent=result.session?'Conta criada. Carregando seus dados…':'Conta criada. Confira seu e-mail para confirmar o cadastro.';
+    }else if(authMode==='new-password'){
+      await cloudStorage.updatePassword(password);
+      authGateStatus.textContent='Senha atualizada. Carregando sua biblioteca…';
+      await cloudStorage.sync();
+    }else await cloudStorage.signInWithPassword({email,password});
+  }catch(error){authGateStatus.textContent=error?.message||'Não foi possível concluir a solicitação.';authGateStatus.dataset.error='true'}
+  finally{submit.disabled=false}
+});
 $('cloud-account-dialog')?.querySelector('[data-cloud-configure]')?.addEventListener('click',()=>{cloudLoginOptions.hidden=true;cloudAccountFields.hidden=false;cloudConnectButton.hidden=false;cloudStatus.textContent='Informe a URL e a chave publicável do projeto Supabase.'});
 cloudDialog?.querySelector('[data-cloud-close]')?.addEventListener('click',()=>cloudDialog.close());
 cloudDialog?.querySelector('[data-cloud-cancel]')?.addEventListener('click',()=>cloudDialog.close());
