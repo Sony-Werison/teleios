@@ -20,6 +20,7 @@ import {guidesFor,connectionAnchorPoint,connectionLine,layoutReverses,wordDecora
 import {createDiagramPowerPoint} from './powerpoint.js';
 import {enableOutlineMarkdown,markdownOutlineHtml} from './outline-markdown.js';
 import {diagramObjectDefaults,diagramObjectSvg,diagramShapeGroups,diagramShapes,isDiagramObject} from './diagram-objects.js';
+import {createTutorial} from './tutorial.js';
 const $ = id => document.getElementById(id);
 const board = $('board'), status = $('status');
 const diagramStorageKey = 'canvas-biblico-web-v1';
@@ -1759,6 +1760,7 @@ function renderStructureEditor() {
 }
 function openStructureManager(){const dialog=document.querySelector('#structure-manager-dialog');structureDraft=JSON.parse(JSON.stringify(sermonOutlineSource));structureSelection={stage:0,group:0};renderStructureEditor();dialog.showModal()}
 document.body.insertAdjacentHTML('beforeend','<section id="sermon-library-screen" class="sermon-library-screen" aria-labelledby="sermon-library-title"><div class="sermon-library-shell"><header class="library-header"><a class="library-brand" href="#"><span class="library-brand-mark" aria-hidden="true">✦</span> Arquitexto</a><div class="library-header-actions"><button type="button" id="open-library-bible">Ler Bíblia</button><button type="button" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button><button type="button" id="create-sermon" class="primary">＋ Novo sermão</button><div class="account-menu-wrap"><button type="button" id="cloud-library-account-button" class="account-avatar-button" data-account-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Abrir opções da conta" title="Conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg></button><div class="account-context-menu" role="menu" hidden><span class="account-email" data-account-email></span><button type="button" role="menuitem" data-account-details>Dados e sincronização</button><button type="button" role="menuitem" data-account-sign-out hidden>Sair da conta</button></div></div></div></header><main class="sermon-library-main"><h1 id="sermon-library-title">Biblioteca de sermões</h1><div id="sermon-library-list" class="sermon-library-list"></div><footer class="library-footer"><span>Seus sermões ficam salvos neste navegador.</span><button type="button" id="library-structure-link">Etapas, itens e relações</button></footer></main></div></section><dialog id="structure-manager-dialog" class="structure-manager-dialog"><form method="dialog" class="structure-manager-form"><header><div><span class="library-eyebrow">CONFIGURAÇÃO DO MÉTODO</span><h2>Gerenciar etapas e itens</h2><p>Selecione uma etapa e seção para editar os campos, suas opções e as respostas relacionadas.</p></div><button type="button" class="dialog-close" aria-label="Fechar">×</button></header><div id="structure-editor-app" class="structure-editor-app"></div><div class="structure-editor-error" role="alert" hidden></div><footer><button type="button" class="quiet-button" id="cancel-structure-edit">Cancelar</button><button type="button" class="primary" id="save-structure-edit">Validar e salvar alterações</button></footer></form></dialog>');
+document.querySelectorAll('.account-context-menu').forEach(menu=>{const details=menu.querySelector('[data-account-details]');if(details&&!menu.querySelector('[data-tutorial-open]'))details.insertAdjacentHTML('beforebegin','<button type="button" role="menuitem" data-install-app>Instalar o Téleios como app</button><button type="button" role="menuitem" data-tutorial-open>Tutorial completo</button>')});
 document.querySelector('.library-header-actions')?.append(document.querySelector('.library-header-actions .theme-button'));document.querySelector('.library-brand').onclick=event=>{event.preventDefault();showSermonLibrary()};document.querySelector('#open-library-bible').onclick=openStandaloneBible;document.querySelector('#create-sermon').onclick=createSermon;document.querySelector('#library-structure-link').onclick=openStructureManager;document.querySelector('#structure-manager-dialog form').onsubmit=event=>event.preventDefault();
 for(const button of document.querySelectorAll('#structure-manager-dialog .dialog-close, #cancel-structure-edit'))button.onclick=()=>document.querySelector('#structure-manager-dialog').close();document.querySelector('#save-structure-edit').onclick=()=>{const dialog=document.querySelector('#structure-manager-dialog'),error=dialog.querySelector('.structure-editor-error');try{validateSermonStructure(structureDraft);localStorage.setItem('canvas-biblico-sermon-structure-v1',JSON.stringify(structureDraft));const profiles=getStructureProfiles(),activeProfile=profiles.profiles.find(item=>item.id===selectedStructureProfileId);if(activeProfile)activeProfile.structure=JSON.parse(JSON.stringify(structureDraft));profiles.activeId=selectedStructureProfileId;persistStructureProfiles();error.hidden=true;dialog.close();location.reload()}catch(problem){error.textContent=problem.message;error.hidden=false}};document.querySelector('.brand')?.addEventListener('click',event=>{event.preventDefault();showSermonLibrary()});document.body.classList.add('sermon-library-open');
 const libraryBrand=document.querySelector('.library-brand');if(libraryBrand){libraryBrand.replaceChildren(Object.assign(document.createElement('img'),{src:'./assets/teleios-icon.png',alt:'',className:'library-brand-icon'}),document.createTextNode(' Téleios'));libraryBrand.setAttribute('aria-label','Téleios - início')}
@@ -2525,6 +2527,39 @@ document.querySelectorAll('.theme-button').forEach(button=>button.onclick=()=>ap
 const cloudDialog=$('cloud-account-dialog'),cloudForm=$('cloud-account-form'),cloudStatus=$('cloud-account-status'),cloudConnectButton=$('cloud-connect'),cloudAccountButton=$('cloud-account-button'),cloudLoginOptions=$('cloud-login-options'),cloudAccountFields=$('cloud-account-fields'),authGate=$('auth-gate'),authGateStatus=$('auth-gate-status'),authProviderButtons=document.querySelector('.auth-provider-buttons'),authEmailForm=$('auth-email-form'),authEmailLinks=document.querySelector('.auth-email-links'),authDivider=document.querySelector('.auth-divider');
 let cloudSession=null;
 let authMode='signin';
+let deferredInstallPrompt=null;
+const installGuide=document.createElement('dialog');
+installGuide.className='install-guide-dialog';
+installGuide.setAttribute('aria-labelledby','install-guide-title');
+installGuide.innerHTML='<header><div><span class="auth-eyebrow">TÉLEIOS</span><h2 id="install-guide-title">Instalar o Téleios</h2></div><button type="button" data-install-guide-close aria-label="Fechar">×</button></header><p>A instalação é iniciada pelo próprio navegador. Escolha a opção correspondente:</p><ul><li><strong>Chrome ou Edge:</strong> abra o menu <b>⋮</b> e escolha “Instalar Téleios” ou “Instalar página como app”.</li><li><strong>Safari no iPhone ou iPad:</strong> toque em <b>Compartilhar</b> e depois em “Adicionar à Tela de Início”.</li><li><strong>Safari no Mac:</strong> use <b>Arquivo → Adicionar ao Dock</b>.</li></ul><p class="install-guide-note">Se a opção não aparecer, atualize o navegador e abra o endereço publicado em HTTPS.</p>';
+document.body.append(installGuide);
+installGuide.querySelector('[data-install-guide-close]').onclick=()=>installGuide.close();
+window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstallPrompt=event});
+window.addEventListener('appinstalled',()=>{deferredInstallPrompt=null;document.querySelectorAll('[data-install-app]').forEach(button=>{button.disabled=true;button.querySelector('span')?.replaceChildren(document.createTextNode('App instalado'));if(!button.querySelector('span'))button.textContent='App instalado'})});
+document.addEventListener('click',async event=>{
+  const button=event.target.closest?.('[data-install-app]');if(!button)return;
+  if(deferredInstallPrompt){const prompt=deferredInstallPrompt;deferredInstallPrompt=null;await prompt.prompt();await prompt.userChoice;return}
+  installGuide.showModal();
+});
+if('serviceWorker'in navigator&&window.isSecureContext)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
+function navigateFromTutorial(destination){
+  const library=document.querySelector('#sermon-library-screen');
+  if(destination==='library'){showSermonLibrary();return}
+  if(destination==='sermon'){showSermonLibrary();return}
+  if(library&&!library.hidden){
+    if(destination==='bible'){document.querySelector('#open-library-bible')?.click();return}
+    const record=sermonLibrary[0];
+    if(record)openSermon(record);else createSermon();
+  }
+  const target={
+    bible:'[data-workspace-tab="bible"]',diagram:'[data-workspace-tab="diagram"]',
+    'stage-book':'[data-stage="producao"]','stage-passage':'[data-stage="analise"]',
+    'stage-audience':'[data-stage="sintese"]','stage-outline':'[data-stage="esboco"]',
+    'stage-introduction':'[data-stage="introducao"]'
+  }[destination];
+  if(target)document.querySelector(target)?.click();
+}
+const productTutorial=createTutorial({getUserId:()=>cloudSession?.user?.id,onNavigate:navigateFromTutorial});
 function setAuthMode(mode){
   authMode=mode;
   const email=$('auth-email'),password=$('auth-password'),title=$('auth-gate-title'),submit=$('auth-email-submit'),emailLabel=email.previousElementSibling,passwordLabel=password.previousElementSibling;
@@ -2551,6 +2586,7 @@ function updateAuthGate(state,error){
   }
   if(cloudSession&&(state==='synced'||state==='error')){
     authGate.hidden=true;document.body.classList.remove('auth-pending','auth-required');
+    if(state==='synced')window.setTimeout(()=>productTutorial.maybePrompt(),0);
     return;
   }
   if(state==='signed-out'||state==='not-configured'||state==='error'){
@@ -2598,6 +2634,7 @@ document.querySelectorAll('[data-account-trigger]').forEach(button=>button.addEv
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('.account-menu-wrap'))closeAccountMenus()});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeAccountMenus()});
 document.querySelectorAll('[data-account-details]').forEach(button=>button.addEventListener('click',()=>{closeAccountMenus();openCloudAccountDialog()}));
+document.querySelectorAll('[data-tutorial-open]').forEach(button=>button.addEventListener('click',()=>{closeAccountMenus();productTutorial.open()}));
 document.querySelectorAll('[data-account-sign-out]').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;await cloudStorage.signOut();button.disabled=false}));
 const startProviderSignIn=button=>{const provider=button.dataset.cloudProvider||button.dataset.authProvider,statusText='Redirecionando para o Google…';if(cloudStatus)cloudStatus.textContent=statusText;if(authGateStatus){authGateStatus.textContent=statusText;authGateStatus.dataset.error='false'}button.disabled=true;void cloudStorage.signIn(provider).then(started=>{if(!started){button.disabled=false;if(authGateStatus)authGateStatus.textContent='Não foi possível iniciar o login. Confira a configuração do Google no Supabase.'}}).catch(error=>{button.disabled=false;if(authGateStatus){authGateStatus.textContent=error?.message||'Não foi possível iniciar o login.';authGateStatus.dataset.error='true'}})};
 cloudDialog?.querySelectorAll('[data-cloud-provider]').forEach(button=>button.addEventListener('click',()=>startProviderSignIn(button)));

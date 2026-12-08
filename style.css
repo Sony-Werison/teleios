@@ -4080,3 +4080,68 @@ body.dark-theme .auth-card { border-color:#414141;background:#222;box-shadow:0 1
 .account-context-menu button:hover { background:var(--surface-muted); }
 .account-context-menu button[data-account-sign-out] { color:var(--danger,#a83232); }
 body.dark-theme .account-context-menu { border-color:#414141;background:#222;box-shadow:0 12px 32px #0008; }
+
+.product-tutorial-dialog { width:min(960px,calc(100vw - 32px));max-width:none;max-height:min(760px,calc(100dvh - 32px));padding:0;overflow:hidden;border:1px solid var(--border);border-radius:18px;background:var(--surface);color:var(--foreground);box-shadow:0 28px 90px #1115; }
+.product-tutorial-dialog::backdrop { background:#1119;backdrop-filter:blur(3px); }
+.tutorial-layout { display:grid;grid-template-columns:minmax(220px,275px) minmax(0,1fr);min-height:min(650px,calc(100dvh - 48px));max-height:min(760px,calc(100dvh - 34px)); }
+.tutorial-sidebar { display:flex;min-height:0;flex-direction:column;padding:28px 16px 18px;border-right:1px solid var(--border);background:var(--surface-muted); }
+.tutorial-eyebrow { margin:0;color:var(--primary);font-size:10px;font-weight:750;letter-spacing:.12em; }
+.tutorial-sidebar h2 { margin:7px 8px 20px;font-size:18px;letter-spacing:-.02em; }
+.tutorial-sidebar nav { display:grid;min-height:0;gap:3px;overflow:auto; }
+.tutorial-sidebar nav button { min-height:40px;justify-content:flex-start;gap:10px;padding:6px 8px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted-foreground);font-size:11px;text-align:left;white-space:normal; }
+.tutorial-sidebar nav button:hover { background:var(--surface); }
+.tutorial-sidebar nav button[aria-current="step"] { border-color:var(--border);background:var(--surface);color:var(--foreground);font-weight:650;box-shadow:0 1px 3px #17231b0a; }
+.tutorial-sidebar nav button>span { display:grid;width:24px;height:24px;flex:none;place-items:center;border-radius:7px;background:var(--surface-muted);color:var(--muted-foreground);font-size:9px;font-weight:700; }
+.tutorial-sidebar nav button[aria-current="step"]>span { background:var(--primary);color:#fff; }
+.tutorial-duration { margin:auto 8px 0;padding-top:18px;color:var(--muted-foreground);font-size:10px; }
+.tutorial-page { display:flex;min-width:0;min-height:0;flex-direction:column; }
+.tutorial-page>header { display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:34px 36px 22px;border-bottom:1px solid var(--border); }
+.tutorial-progress-label { color:var(--primary);font-size:10px;font-weight:750;letter-spacing:.1em; }
+.tutorial-page>header h1 { margin:8px 0 5px;font-size:clamp(21px,3vw,28px);letter-spacing:-.035em;line-height:1.2; }
+.tutorial-page>header p { max-width:620px;margin:0;color:var(--muted-foreground);font-size:13px;line-height:1.55; }
+.tutorial-close { width:34px;min-width:34px;height:34px;min-height:34px;padding:0;border:0;background:transparent;color:var(--muted-foreground);font-size:24px; }
+.tutorial-close:hover { background:var(--surface-muted); }
+.tutorial-page-body { flex:1;overflow:auto;padding:20px 36px 26px; }
+.tutorial-page-body ul { display:grid;gap:13px;margin:0;padding:0;list-style:none; }
+.tutorial-page-body li { position:relative;padding:0 0 0 27px;color:var(--foreground);font-size:13px;line-height:1.65; }
+.tutorial-page-body li::before { position:absolute;top:.55em;left:3px;width:9px;height:9px;border:2px solid var(--primary);border-radius:50%;content:""; }
+.tutorial-destination { display:inline-flex;min-height:36px;align-items:center;gap:12px;margin-top:24px;padding:7px 12px;border-color:var(--border);border-radius:8px;background:var(--surface-muted);color:var(--primary);font-size:12px;font-weight:650; }
+.tutorial-page>footer { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 24px;border-top:1px solid var(--border);background:var(--surface); }
+.tutorial-page>footer>div { display:flex;gap:8px; }
+.tutorial-page>footer button { min-height:36px;padding:7px 12px;font-size:12px; }
+.tutorial-page>footer button:disabled { opacity:.45; }
+.tutorial-skip { border:0;background:transparent;color:var(--muted-foreground); }
+.tutorial-page>footer .primary,.tutorial-welcome .primary { border-color:var(--primary);background:var(--primary);color:#fff; }
+.product-tutorial-dialog.is-welcome { width:min(540px,calc(100vw - 32px));overflow:auto; }
+.tutorial-welcome { position:relative;display:grid;justify-items:center;padding:44px 42px 34px;text-align:center; }
+.tutorial-welcome .tutorial-close { position:absolute;top:12px;right:12px; }
+.tutorial-mark { display:grid;width:52px;height:52px;place-items:center;border-radius:16px;background:var(--surface-muted);color:var(--primary);font-size:26px; }
+.tutorial-welcome .tutorial-eyebrow { margin-top:20px; }
+.tutorial-welcome h1 { margin:8px 0;color:var(--foreground);font-size:28px;letter-spacing:-.04em; }
+.tutorial-welcome>p:not(.tutorial-eyebrow) { max-width:420px;margin:0;color:var(--muted-foreground);font-size:13px;line-height:1.65; }
+.tutorial-welcome-actions { display:flex;flex-wrap:wrap;justify-content:center;gap:9px;margin-top:24px; }
+.tutorial-welcome-actions button { min-height:42px;padding:9px 14px;font-size:12px; }
+.tutorial-welcome-actions .primary { gap:10px; }
+.tutorial-welcome .tutorial-duration { margin:18px 0 0;padding:0; }
+body.dark-theme .product-tutorial-dialog { border-color:#414141;box-shadow:0 28px 90px #000a; }
+body.dark-theme .tutorial-sidebar { border-color:#414141; }
+body.dark-theme .tutorial-sidebar nav button[aria-current="step"] { border-color:#414141;box-shadow:0 1px 4px #0004; }
+body.dark-theme .tutorial-page>header,body.dark-theme .tutorial-page>footer { border-color:#414141; }
+@media(max-width:680px) { .product-tutorial-dialog { max-height:calc(100dvh - 20px); }.tutorial-layout { display:flex;max-height:calc(100dvh - 22px);flex-direction:column; }.tutorial-sidebar { padding:14px 14px 10px;border-right:0;border-bottom:1px solid var(--border); }.tutorial-sidebar h2 { display:none; }.tutorial-sidebar nav { display:flex;gap:6px;overflow-x:auto;padding-bottom:3px; }.tutorial-sidebar nav button { min-width:40px;min-height:36px;flex:none;padding:5px; }.tutorial-sidebar nav button>span { width:27px;height:24px; }.tutorial-sidebar nav button:not([aria-current="step"]) { font-size:0; }.tutorial-sidebar nav button:not([aria-current="step"])>span { font-size:9px; }.tutorial-sidebar .tutorial-eyebrow { margin:0 0 8px 5px; }.tutorial-sidebar .tutorial-duration { display:none; }.tutorial-page { min-height:0;flex:1; }.tutorial-page>header { padding:21px 20px 16px; }.tutorial-page-body { padding:18px 20px 22px; }.tutorial-page>footer { padding:12px 14px; }.tutorial-page>footer button { padding-inline:9px;font-size:11px; } }
+@media(max-width:400px) { .tutorial-page>footer { align-items:flex-start;flex-direction:column; }.tutorial-page>footer>div { width:100%;justify-content:flex-end; }.tutorial-welcome { padding:42px 22px 28px; }.tutorial-welcome h1 { font-size:24px; } }
+
+.install-app-button { display:flex;width:100%;min-height:40px;align-items:center;justify-content:center;gap:9px;padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--primary);font-size:12px;font-weight:600;cursor:pointer; }
+.install-app-button:hover { border-color:var(--primary);background:var(--surface-muted); }
+.install-app-button svg { width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
+.install-app-button:disabled { color:var(--muted-foreground);cursor:default; }
+.install-guide-dialog { width:min(470px,calc(100vw - 28px));max-width:none;padding:22px;border:1px solid var(--border);border-radius:15px;background:var(--surface);color:var(--foreground);box-shadow:0 24px 80px #0003; }
+.install-guide-dialog::backdrop { background:#1118;backdrop-filter:blur(3px); }
+.install-guide-dialog header { display:flex;align-items:flex-start;justify-content:space-between;gap:16px; }
+.install-guide-dialog h2 { margin:5px 0 0;font-size:20px; }
+.install-guide-dialog header button { width:32px;min-width:32px;min-height:32px;padding:0;border:0;background:transparent;color:var(--muted-foreground);font-size:22px; }
+.install-guide-dialog>p { color:var(--muted-foreground);font-size:13px;line-height:1.55; }
+.install-guide-dialog ul { display:grid;gap:12px;margin:16px 0;padding-left:21px;font-size:13px;line-height:1.55; }
+.install-guide-dialog li::marker { color:var(--primary); }
+.install-guide-dialog .install-guide-note { padding:10px 12px;border-radius:8px;background:var(--surface-muted);font-size:11px; }
+body.dark-theme .install-app-button,body.dark-theme .install-guide-dialog { border-color:#414141;background:#222;color:var(--foreground); }
+body.dark-theme .install-guide-dialog .install-guide-note { background:#2b2b2b; }
