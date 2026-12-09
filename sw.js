@@ -1,15 +1,14 @@
-const CACHE_NAME = 'teleios-shell-v6';
+const CACHE_NAME = 'teleios-shell-v7';
 const APP_SHELL = [
   './',
   './index.html',
   './style.css?v=20261208-12',
   './app.bundle.js?v=20261208-10',
   './manifest.webmanifest',
-  './assets/teleios-pwa.svg',
-  './assets/teleios-round-180.png',
-  './assets/teleios-round-192.png',
-  './assets/teleios-round-512.png',
-  './assets/teleios-round-maskable-512.png'
+  './assets/teleios-app-180.png',
+  './assets/teleios-app-192.png',
+  './assets/teleios-app-512.png',
+  './assets/teleios-pwa.svg?v=20261208-13'
 ];
 
 self.addEventListener('install', event => {
