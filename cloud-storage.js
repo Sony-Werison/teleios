@@ -46,6 +46,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   };
   const isEmptyLocalSnapshot=(key,value)=>{
     if(value==null||String(value).trim()==='')return true;
+    if(key==='canvas-biblico-theme')return value==='light';
     let parsed;try{parsed=JSON.parse(value)}catch{return false}
     if(key==='canvas-biblico-passages-v1'||key==='canvas-biblico-reader-passages-v1'||key==='canvas-biblico-sermon-library-v1')return Array.isArray(parsed)&&parsed.length===0;
     if(key==='canvas-biblico-web-v1'||key==='canvas-biblico-reader-diagram-v1')return !!parsed&&Array.isArray(parsed.items)&&parsed.items.length===0&&!(parsed.connections||[]).length&&!(parsed.divisions||[]).length;
@@ -59,8 +60,9 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   const syncFromCloud=async()=>{
     if(!client||!session||syncing)return false;
     syncing=true;hydrating=true;onStatus('syncing');
+    const syncController=new AbortController(),syncDeadline=setTimeout(()=>syncController.abort(),20000);
     try{
-      const {data,error}=await client.from(TABLE).select('storage_key,value,updated_at').order('updated_at',{ascending:false});
+      const {data,error}=await client.from(TABLE).select('storage_key,value,updated_at').order('updated_at',{ascending:false}).abortSignal(syncController.signal);
       if(error)throw error;
       const rows=(data||[]).map(row=>({...row,value:sanitizeStorageValue(row.storage_key,row.value)})),local=new Map(scopedKeys().map(key=>[key,sanitizeStorageValue(key,native.get.call(localStorage,key))]));let changed=false;
       const cleanedRemote=rows.filter((row,index)=>row.value!==(data||[])[index]?.value);
@@ -73,14 +75,16 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
         const remote=new Map(rows.map(row=>[row.storage_key,row.value]));
         const conflicts=[...local].filter(([key,value])=>remote.has(key)&&remote.get(key)!==value).length;
         const localOnly=[...local.keys()].filter(key=>!remote.has(key)).length;
-        // A smaller local cache whose disagreements are only empty startup
-        // snapshots is commonly recreated after browser storage was cleared.
-        // Restore those keys from the fuller cloud copy without prompting.
-        const blankLocalConflicts=[...local].filter(([key,value])=>remote.has(key)&&remote.get(key)!==value&&isEmptyLocalSnapshot(key,value)).length;
-        const cloudIsSuperset=localOnly===0&&remote.size>local.size&&(conflicts===0||blankLocalConflicts===conflicts);
+        // App startup recreates blank defaults even after browser storage was
+        // cleared. They are not user data and should not trigger a conflict or
+        // an endless delete/reload cycle when the cloud has the real records.
+        const meaningfulLocal=[...local].filter(([key,value])=>!isEmptyLocalSnapshot(key,value));
+        const meaningfulConflicts=meaningfulLocal.filter(([key,value])=>remote.has(key)&&remote.get(key)!==value).length;
+        const meaningfulLocalOnly=meaningfulLocal.filter(([key])=>!remote.has(key)).length;
+        const cloudIsSuperset=meaningfulLocalOnly===0&&meaningfulConflicts===0&&remote.size>=meaningfulLocal.length;
         const useCloud=local.size===0||cloudIsSuperset||conflicts===0&&localOnly===0||onConflict({localCount:local.size,remoteCount:remote.size,conflicts,localOnly});
         if(useCloud){
-          for(const key of local.keys())if(!remote.has(key)){applyStorage(key,null);changed=true}
+          for(const [key,value] of local)if(!remote.has(key)&&!isEmptyLocalSnapshot(key,value)){applyStorage(key,null);changed=true}
           for(const [key,value] of remote)if(local.get(key)!==value){applyStorage(key,value);changed=true}
         }else{
           // Keep cloud-only records when the user chooses the local version for
@@ -94,7 +98,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
       onStatus('synced');
       return changed;
     }catch(error){onStatus('error',error);return false}
-    finally{hydrating=false;syncing=false}
+    finally{clearTimeout(syncDeadline);hydrating=false;syncing=false}
   };
 
   const stopRealtime=()=>{if(channel){void client?.removeChannel(channel);channel=null}};

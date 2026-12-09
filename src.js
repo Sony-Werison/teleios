@@ -2633,6 +2633,7 @@ function updateAuthGate(state,error){
   const configured=cloudStorage.state().configured;
   if(state==='syncing'){
     if(authGate){authGate.dataset.loading='true';authGate.setAttribute('aria-busy','true')}
+    const retry=$('auth-sync-retry');if(retry)retry.hidden=true;
     const title=$('auth-gate-title'),description=authGate?.querySelector('.auth-description');
     if(title)title.textContent='Carregando sua biblioteca…';
     if(description)description.textContent='Estamos sincronizando seus dados com segurança. Isso pode levar alguns instantes.';
@@ -2648,7 +2649,14 @@ function updateAuthGate(state,error){
     setAuthMode('new-password');if(authGateStatus){authGateStatus.textContent='Digite sua nova senha para concluir a recuperação.';authGateStatus.dataset.error='false'}
     return;
   }
-  if(cloudSession&&(state==='synced'||state==='error')){
+  if(cloudSession&&state==='error'){
+    authGate.hidden=false;document.body.classList.remove('auth-pending');document.body.classList.add('auth-required');
+    if(authProviderButtons)authProviderButtons.hidden=true;if(authDivider)authDivider.hidden=true;if(authEmailForm)authEmailForm.hidden=true;if(authEmailLinks)authEmailLinks.hidden=true;
+    const title=$('auth-gate-title'),retry=$('auth-sync-retry');if(title)title.textContent='Não foi possível sincronizar';if(retry)retry.hidden=false;
+    if(authGateStatus){authGateStatus.textContent=error?.name==='AbortError'?'A sincronização ultrapassou 20 segundos. Confira sua conexão e tente novamente.':'Sua sessão está ativa, mas não foi possível carregar seus dados. Verifique a conexão e tente novamente.';authGateStatus.dataset.error='true'}
+    return;
+  }
+  if(cloudSession&&state==='synced'){
     authGate.hidden=true;document.body.classList.remove('auth-pending','auth-required');
     if(state==='synced')window.setTimeout(()=>productTutorial.maybePrompt(),0);
     return;
@@ -2692,6 +2700,7 @@ const cloudStorage=createCloudStorage({
   sanitizeStorageValue:sanitizeSermonLibraryValue
 });
 cloudStorage.setConflictHandler(({localCount,remoteCount,conflicts,localOnly})=>window.confirm(`Há dados locais e na nuvem (${localCount} neste dispositivo, ${remoteCount} na nuvem; ${conflicts} divergentes e ${localOnly} apenas locais). Usar a versão da nuvem?\n\nOK: substituir os dados locais pelos dados da nuvem.\nCancelar: enviar os dados deste dispositivo para sua conta.`));
+const authSyncRetry=$('auth-sync-retry');authSyncRetry?.addEventListener('click',async()=>{authSyncRetry.disabled=true;await cloudStorage.sync();authSyncRetry.disabled=false});
 const openCloudAccountDialog=()=>cloudDialog?.showModal();
 const closeAccountMenus=()=>document.querySelectorAll('.account-context-menu:not([hidden])').forEach(menu=>{menu.hidden=true;menu.parentElement?.querySelector('[data-account-trigger]')?.setAttribute('aria-expanded','false')});
 document.querySelectorAll('[data-account-trigger]').forEach(button=>button.addEventListener('click',event=>{event.stopPropagation();const menu=button.parentElement.querySelector('.account-context-menu'),opening=menu.hidden;closeAccountMenus();menu.hidden=!opening;button.setAttribute('aria-expanded',String(opening))}));

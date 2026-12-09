@@ -4064,6 +4064,8 @@ body.auth-required> :not(#auth-gate):not(dialog) { display:none!important; }
 .auth-email-links button:hover { text-decoration:underline; }
 .auth-gate-status { min-height:18px;margin:0;color:var(--muted-foreground);font-size:12px;line-height:1.5; }
 .auth-gate-status[data-error="true"] { color:var(--danger,#a83232); }
+.auth-sync-retry { justify-self:center;border-color:var(--primary);background:var(--primary);color:var(--primary-foreground); }
+.auth-sync-retry:hover:not(:disabled) { border-color:var(--primary-hover);background:var(--primary-hover); }
 .auth-gate[data-loading="true"] .auth-provider-buttons,
 .auth-gate[data-loading="true"] .auth-divider,
 .auth-gate[data-loading="true"] .auth-email-form,

@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg?v=20261208-13">
   <link rel="apple-touch-icon" href="./assets/teleios-app-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261208-12">
+  <link rel="stylesheet" href="./style.css?v=20261208-13">
 </head>
 <body class="reader-view auth-pending">
   <main id="auth-gate" class="auth-gate" aria-labelledby="auth-gate-title">
@@ -33,6 +33,7 @@
       </form>
       <div class="auth-email-links"><button type="button" data-auth-mode="signup">Criar conta</button><button type="button" data-auth-mode="recovery">Esqueci minha senha</button></div>
       <p id="auth-gate-status" class="auth-gate-status" role="status" aria-live="polite">Verificando sua sessão…</p>
+      <button id="auth-sync-retry" class="auth-sync-retry" type="button" hidden>Tentar sincronizar novamente</button>
     </section>
   </main>
   <header class="app-header">
@@ -393,7 +394,7 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261208-10"></script>
+  <script type="module" src="./app.bundle.js?v=20261208-11"></script>
 </body>
 </html>
 
