@@ -2632,9 +2632,16 @@ function setAuthMode(mode){
 function updateAuthGate(state,error){
   const configured=cloudStorage.state().configured;
   if(state==='syncing'){
-    if(authGateStatus){authGateStatus.textContent='Carregando os dados da sua conta…';authGateStatus.dataset.error='false'}
+    if(authGate){authGate.dataset.loading='true';authGate.setAttribute('aria-busy','true')}
+    const title=$('auth-gate-title'),description=authGate?.querySelector('.auth-description');
+    if(title)title.textContent='Carregando sua biblioteca…';
+    if(description)description.textContent='Estamos sincronizando seus dados com segurança. Isso pode levar alguns instantes.';
+    if(authGateStatus){authGateStatus.textContent='Aguarde enquanto seus dados são carregados.';authGateStatus.dataset.error='false'}
     return;
   }
+  if(authGate){delete authGate.dataset.loading;authGate.removeAttribute('aria-busy')}
+  const description=authGate?.querySelector('.auth-description');
+  if(description)description.textContent='Acesse sua biblioteca e mantenha sermões, diagramas e estudos sincronizados com segurança.';
   if(state==='password-recovery'){
     authGate.hidden=false;document.body.classList.remove('auth-pending');document.body.classList.add('auth-required');
     if(authProviderButtons)authProviderButtons.hidden=true;if(authDivider)authDivider.hidden=true;
