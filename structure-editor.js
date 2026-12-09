@@ -335,7 +335,7 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
       <label>Etapa<select id="structure-stage-select">${draft.stages.map((item,index)=>
         `<option value="${index}" ${index===selection.stage?'selected':''}>${esc(item.navLabel||item.title)}</option>`).join('')}</select></label>
       <button type="button" data-action="add-stage" class="structure-icon-action" aria-label="Nova etapa" title="Nova etapa">＋</button>
-      <button type="button" class="structure-icon-action" data-stage-details-toggle aria-expanded="false" aria-controls="structure-stage-details" aria-label="Detalhes da etapa" title="Detalhes da etapa">⌄</button>
+      <button type="button" class="structure-icon-action" data-stage-details-toggle aria-expanded="false" aria-controls="structure-stage-details" aria-label="Detalhes da etapa" title="Detalhes da etapa"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m3 4.5 3 3 3-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <details class="structure-context-menu"><summary aria-label="Ações da etapa" title="Ações da etapa">⋯</summary><div>${buttons('etapa',selection.stage,draft.stages.length)}</div></details>
     </div>
     <section id="structure-stage-details" class="structure-meta-grid" hidden>
@@ -363,6 +363,8 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
           <div class="structure-meta-grid" data-structure-details hidden>
             <label>Identificador<input data-group-prop="id" value="${esc(group.id)}"></label>
             <label class="structure-wide">Descrição<textarea rows="2" data-group-prop="hint">${esc(group.hint)}</textarea></label>
+            <label class="structure-wide structure-repeat-setting"><input type="checkbox" data-repeat-add-button ${group.repeat?.key&&group.repeat.showAddButton!==false?'checked':''} ${!group.repeat?.key?'disabled':''}> Exibir botão Adicionar nesta seção</label>
+            ${!group.repeat?.key?'<p class="structure-empty-note">O botão Adicionar pertence às seções repetíveis, como Pontos e Aplicações.</p>':''}
           </div>
         </div>
         <div id="structure-field-container" class="structure-field-list"></div>` :
@@ -398,6 +400,8 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
   };
   for (const input of host.querySelectorAll('[data-stage-prop]')) input.oninput = () => {stage[input.dataset.stageProp]=input.value;};
   if (group) bindStructureDisclosure(host.querySelector('.structure-section-settings'));
+  const repeatButton=host.querySelector('[data-repeat-add-button]');
+  if(repeatButton)repeatButton.onchange=()=>{if(group.repeat)group.repeat.showAddButton=repeatButton.checked};
   for (const input of host.querySelectorAll('[data-group-prop]')) input.oninput = () => {
     group[input.dataset.groupProp]=input.value;
     if (input.dataset.groupProp==='title') {

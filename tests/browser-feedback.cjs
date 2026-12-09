@@ -16,7 +16,8 @@ try{
  const context=await browser.newContext({serviceWorkers:'block'});
  const errors=[];
  const books=[{name:'João',abbrev:{pt:'jo'},chapters:21},{name:'1 Coríntios',abbrev:{pt:'1co'},chapters:16},{name:'Gênesis',abbrev:{pt:'gn'},chapters:50}];
- await context.route('**/*',async route=>{const url=route.request().url();if(url.startsWith(baseURL))return route.continue();if(url.includes('.supabase.co')){if(url.includes('/rest/v1/'))return route.fulfill({json:[]});if(url.includes('/auth/v1/user'))return route.fulfill({json:{id:'test-user',email:'test@example.invalid'}})}if(url.endsWith('/versions'))return route.fulfill({json:[{version:'nvi'}]});if(url.endsWith('/books'))return route.fulfill({json:books});if(url.includes('/verses/'))return route.fulfill({json:{verses:[{number:1,text:'No princípio era o Verbo.'},{number:2,text:'Ele estava com Deus.'}]}});return route.abort()});
+ const records=[{id:'feedback-test',title:'Estudo de teste',data:{sermonTitle:'Estudo de teste',sermonOutlineHtml:'<h1>Introdução</h1><p>Texto inicial</p><h2>Aplicação</h2><p>Outro trecho</p>'}}];
+ await context.route('**/*',async route=>{const url=route.request().url();if(url.startsWith(baseURL))return route.continue();if(url.includes('.supabase.co')){if(url.includes('/rest/v1/'))return route.fulfill({json:route.request().method()==='GET'?[{storage_key:'canvas-biblico-sermon-library-v1',value:JSON.stringify(records)}]:[]});if(url.includes('/auth/v1/user'))return route.fulfill({json:{id:'test-user',email:'test@example.invalid'}})}if(url.endsWith('/versions'))return route.fulfill({json:[{version:'nvi'}]});if(url.endsWith('/books'))return route.fulfill({json:books});if(url.includes('/verses/'))return route.fulfill({json:{verses:[{number:1,text:'No princípio era o Verbo.'},{number:2,text:'Ele estava com Deus.'}]}});return route.abort()});
  await context.addInitScript(()=>{
   if(sessionStorage.getItem('feedback-seeded'))return;sessionStorage.setItem('feedback-seeded','1');
   const token=btoa(JSON.stringify({alg:'none'}))+'.'+btoa(JSON.stringify({sub:'test-user',exp:4102444800}))+'.test';
@@ -29,7 +30,7 @@ try{
  await page.locator('[data-tutorial-close]').click();
  assert.equal(await page.getByRole('columnheader',{name:'Passagem / tema',exact:true}).count(),0);
  await page.getByRole('button',{name:'Cadernos',exact:true}).click();
- await page.getByRole('heading',{name:'Gerenciar cadernos'}).waitFor();
+ await page.getByRole('heading',{name:'Biblioteca de cadernos'}).waitFor();
  page.once('dialog',dialog=>dialog.accept('Caderno de teste'));await page.locator('[data-notebook-manage="create"]').click();assert.equal(await page.locator('[data-notebook-library-select]').inputValue(),'Caderno de teste');
  await page.locator('[data-notebook-library-close]').click();
  await page.locator('.library-row-open').first().click();

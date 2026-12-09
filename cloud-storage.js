@@ -1,4 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
+import {isCloudKey,isShardKey,encodeCloudValue,decodeCloudRows,comparableCloudValue,ownedShardKeys} from './cloud-codec.js';
 
 const DATA_PREFIX='canvas-biblico-';
 const CONFIG_KEY='teleios-supabase-public-config-v1';
@@ -18,28 +19,52 @@ const isServiceRoleKey=value=>{
 function readConfig(){
   try{return JSON.parse(native.get.call(localStorage,CONFIG_KEY)||'null')||DEFAULT_CONFIG}catch{return DEFAULT_CONFIG}
 }
+// This is only a reload-loop marker, not a data-integrity/security hash. Keep
+// it small so it cannot crowd out the actual cloud cache in sessionStorage.
+function snapshotMarker(value){let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,2246822519)}return value.length+':'+(a>>>0).toString(16)+':'+(b>>>0).toString(16)}
 
 export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=(key,value)=>value}={}){
   let client=null,session=null,syncing=false,hydrating=false,queued=new Map(),timer=0,channel=null,authSubscription=null;
-  let onConflict=({localCount,remoteCount})=>remoteCount?window.confirm(`Encontramos ${remoteCount} registros na nuvem e ${localCount} neste navegador. OK: usar a nuvem; Cancelar: enviar os dados deste navegador para a nuvem.`):true;
+  let restoredSnapshot=null,restoredUserId=null,awaitingReload=false;
+  let wire=new Map(),revisions=new Map(),retryCount=0,retryAt=0,retryBlocked=false,channelUserId=null,flushPromise=null,inFlight=new Map();
+  let broadcast=null,releaseLease=null,electionTimer=0,realtimeGeneration=0;
+  const revision=value=>{const time=Date.parse(value);return Number.isFinite(time)?new Date(time).toISOString():value};
+  const cacheKey=()=>`teleios-cloud-cache-v2:${readConfig().url}:${session?.user?.id}`;
+  const saveCache=()=>{try{sessionStorage.setItem(cacheKey(),JSON.stringify([...wire].map(([key,value])=>[key,value,revisions.get(key)])))}catch{/* A full read remains the safe fallback when cache storage is unavailable. */}};
+  const loadCache=()=>{try{const rows=JSON.parse(sessionStorage.getItem(cacheKey())||'[]');wire=new Map(rows.map(([key,value])=>[key,value]));revisions=new Map(rows.map(([key,,version])=>[key,revision(version)]))}catch{wire=new Map();revisions=new Map()}};
 
-  const scopedKeys=()=>Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX));
+  const scopedKeys=()=>Object.keys(localStorage).filter(key=>isCloudKey(key)&&!isShardKey(key));
   const applyStorage=(key,value)=>value===null?native.remove.call(localStorage,key):native.set.call(localStorage,key,value);
   const flush=async()=>{
+    if(flushPromise){const ok=await flushPromise;return ok&&queued.size?flush():ok}
     if(syncing)return false;
     if(!session||!queued.size)return true;
-    syncing=true;const batch=[...queued.entries()];queued.clear();
-    try{
-      const writes=batch.map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at:new Date().toISOString()}));
-      if(writes.length){const {error}=await client.from(TABLE).upsert(writes,{onConflict:'user_id,storage_key'});if(error)throw error}
-      onStatus('synced');
-      return true;
-    }catch(error){for(const [key,value] of batch)if(!queued.has(key))queued.set(key,value);onStatus('error',error)}
-    finally{syncing=false;if(queued.size)queueFlush()}
-    return false;
+    clearTimeout(timer);retryBlocked=false;syncing=true;const batch=[...queued].filter(([key,value])=>!wire.has(key)||wire.get(key)!==value);queued.clear();inFlight=new Map(batch);
+    flushPromise=(async()=>{
+      try{
+        const updated_at=new Date().toISOString(),writes=batch.map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at}));
+        if(writes.length){const {error}=await client.from(TABLE).upsert(writes,{onConflict:'user_id,storage_key'});if(error)throw error}
+        for(const [key,value] of batch){wire.set(key,value);revisions.set(key,updated_at)}
+        saveCache();retryCount=0;retryAt=0;onStatus('synced');return true;
+      }catch(error){
+        for(const [key,value] of batch)if(!queued.has(key))queued.set(key,value);
+        retryCount++;
+        const status=Number(error?.status||error?.statusCode),permanent=status>=400&&status<500&&![408,429].includes(status)||/^(22|23|42|PGRST)/.test(String(error?.code||''));
+        retryBlocked=permanent||retryCount>=6;
+        retryAt=Date.now()+Math.min(60000,2000*2**Math.min(retryCount-1,5));onStatus('error',error);return false;
+      }finally{syncing=false;inFlight.clear();if(queued.size&&!retryBlocked)queueFlush()}
+    })();
+    try{return await flushPromise}finally{flushPromise=null}
   };
-  const queueFlush=()=>{clearTimeout(timer);timer=setTimeout(()=>void flush(),700)};
-  const enqueue=(key,value)=>{if(!session||hydrating||!key.startsWith(DATA_PREFIX))return;queued.set(key,value);queueFlush()};
+  const queueFlush=(delay=1200)=>{clearTimeout(timer);if(retryBlocked)return;timer=setTimeout(()=>void flush(),Math.max(delay,retryAt-Date.now()))};
+  const enqueue=(key,value)=>{
+    if(!session||restoredUserId!==session.user.id||hydrating||!isCloudKey(key)||isShardKey(key))return;
+    const encoded=encodeCloudValue(key,value),baseline=new Map([...wire,...inFlight]);
+    for(const child of ownedShardKeys(key,queued))if(!encoded.has(child)&&!baseline.has(child))queued.delete(child);
+    for(const child of ownedShardKeys(key,baseline))if(!encoded.has(child))encoded.set(child,null);
+    for(const [storageKey,next] of encoded){if(baseline.has(storageKey)&&baseline.get(storageKey)===next)queued.delete(storageKey);else queued.set(storageKey,next)}
+    if(queued.size)queueFlush();
+  };
   const isBlankPassage=data=>{
     if(!data||typeof data!=='object'||Array.isArray(data))return true;
     const contents=[data,...(Array.isArray(data.studyNotebooks)?data.studyNotebooks.map(profile=>profile?.content||{}):[])];
@@ -55,70 +80,85 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     return !!parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&Object.keys(parsed).length===0;
   };
 
-  Storage.prototype.setItem=function(key,value){native.set.call(this,key,value);if(this===localStorage)enqueue(String(key),String(value))};
-  Storage.prototype.removeItem=function(key){native.remove.call(this,key);if(this===localStorage)enqueue(String(key),null)};
+  // Async startup tasks can finish between restoring storage and navigation.
+  // Their stale in-memory defaults must not overwrite the restored snapshot.
+  Storage.prototype.setItem=function(key,value){key=String(key);value=String(value);if(this===localStorage&&awaitingReload&&isCloudKey(key))return;const previous=native.get.call(this,key);native.set.call(this,key,value);if(this===localStorage&&previous!==value)enqueue(key,value)};
+  Storage.prototype.removeItem=function(key){key=String(key);if(this===localStorage&&awaitingReload&&isCloudKey(key))return;const previous=native.get.call(this,key);native.remove.call(this,key);if(this===localStorage&&previous!==null)enqueue(key,null)};
+
+  const readCloud=async signal=>{
+    const metadata=[];let offset=0;
+    for(;;){const {data,error}=await client.from(TABLE).select('storage_key,updated_at').order('storage_key').range(offset,offset+999).abortSignal(signal);if(error)throw error;metadata.push(...(data||[]).filter(row=>isCloudKey(row.storage_key)));if((data||[]).length<1000)break;offset+=1000}
+    const next=new Map(),versions=new Map(),changed=[];
+    for(const row of metadata){const version=revision(row.updated_at);versions.set(row.storage_key,version);if(version&&wire.has(row.storage_key)&&revisions.get(row.storage_key)===version)next.set(row.storage_key,wire.get(row.storage_key));else changed.push(row.storage_key)}
+    for(let i=0;i<changed.length;i+=100){const {data,error}=await client.from(TABLE).select('storage_key,value,updated_at').in('storage_key',changed.slice(i,i+100)).abortSignal(signal);if(error)throw error;for(const row of data||[]){if(!isCloudKey(row.storage_key))continue;next.set(row.storage_key,sanitizeStorageValue(row.storage_key,row.value));versions.set(row.storage_key,revision(row.updated_at))}}
+    // Never restore a partial collection if a concurrent change or response
+    // limit omitted a requested record.
+    for(const key of changed)if(!next.has(key))throw new Error('Dados incompletos recebidos da nuvem. Tente sincronizar novamente.');
+    const logical=decodeCloudRows(next);wire=next;revisions=versions;saveCache();return logical;
+  };
 
   const syncFromCloud=async()=>{
     if(!client||!session||syncing)return false;
-    syncing=true;hydrating=true;onStatus('syncing');
+    syncing=true;hydrating=true;clearTimeout(timer);onStatus('syncing');
     const syncController=new AbortController(),syncDeadline=setTimeout(()=>syncController.abort(),20000);
     try{
-      const {data,error}=await client.from(TABLE).select('storage_key,value,updated_at').order('updated_at',{ascending:false}).abortSignal(syncController.signal);
-      if(error)throw error;
-      const rows=(data||[]).map(row=>({...row,value:sanitizeStorageValue(row.storage_key,row.value)})),local=new Map(scopedKeys().map(key=>[key,sanitizeStorageValue(key,native.get.call(localStorage,key))]));let changed=false;
-      const cleanedRemote=rows.filter((row,index)=>row.value!==(data||[])[index]?.value);
-      if(cleanedRemote.length){const writes=cleanedRemote.map(row=>({user_id:session.user.id,storage_key:row.storage_key,value:row.value,updated_at:new Date().toISOString()}));const result=await client.from(TABLE).upsert(writes,{onConflict:'user_id,storage_key'});if(result.error)throw result.error}
-      for(const [storage_key,value] of local){const current=native.get.call(localStorage,storage_key);if(current!==value)applyStorage(storage_key,value)}
-      if(!rows.length){
-        const initial=[...local.entries()].map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at:new Date().toISOString()}));
-        if(initial.length){const result=await client.from(TABLE).upsert(initial,{onConflict:'user_id,storage_key'});if(result.error)throw result.error}
-      }else{
-        const remote=new Map(rows.map(row=>[row.storage_key,row.value]));
-        const conflicts=[...local].filter(([key,value])=>remote.has(key)&&remote.get(key)!==value).length;
-        const localOnly=[...local.keys()].filter(key=>!remote.has(key)).length;
-        // App startup recreates blank defaults even after browser storage was
-        // cleared. They are not user data and should not trigger a conflict or
-        // an endless delete/reload cycle when the cloud has the real records.
-        const meaningfulLocal=[...local].filter(([key,value])=>!isEmptyLocalSnapshot(key,value));
-        const meaningfulConflicts=meaningfulLocal.filter(([key,value])=>remote.has(key)&&remote.get(key)!==value).length;
-        const meaningfulLocalOnly=meaningfulLocal.filter(([key])=>!remote.has(key)).length;
-        const cloudIsSuperset=meaningfulLocalOnly===0&&meaningfulConflicts===0&&remote.size>=meaningfulLocal.length;
-        const useCloud=local.size===0||cloudIsSuperset||conflicts===0&&localOnly===0||onConflict({localCount:local.size,remoteCount:remote.size,conflicts,localOnly});
-        if(useCloud){
-          for(const [key,value] of local)if(!remote.has(key)&&!isEmptyLocalSnapshot(key,value)){applyStorage(key,null);changed=true}
-          for(const [key,value] of remote)if((local.get(key)??null)!==value){applyStorage(key,value);changed=true}
-        }else{
-          // Keep cloud-only records when the user chooses the local version for
-          // conflicts. The old union-with-null behavior converted every absent
-          // local key into a cloud tombstone and could make this prompt recur.
-          for(const [storage_key,value] of remote)if(!local.has(storage_key)){applyStorage(storage_key,value);changed=true}
-          const upload=[...local.entries()].map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at:new Date().toISOString()}));
-          if(upload.length){const result=await client.from(TABLE).upsert(upload,{onConflict:'user_id,storage_key'});if(result.error)throw result.error}
-        }
+      const remote=await readCloud(syncController.signal),local=new Map(scopedKeys().map(key=>[key,sanitizeStorageValue(key,native.get.call(localStorage,key))]));let changed=false;
+      // The account is authoritative on entry, including an empty account.
+      // Never upload stale browser snapshots as part of restoring the account.
+      queued.clear();
+      for(const [key,value] of local)if(!remote.has(key)){
+        applyStorage(key,null);
+        // Startup recreates blank defaults; deleting them alone needs no reload.
+        if(!isEmptyLocalSnapshot(key,value))changed=true;
       }
+      for(const [key,value] of remote)if(comparableCloudValue(key,local.get(key)??null)!==comparableCloudValue(key,value)){applyStorage(key,value);changed=true}
+      restoredSnapshot=snapshotMarker(JSON.stringify([session.user.id,[...remote].sort(([a],[b])=>a.localeCompare(b))]));
+      restoredUserId=session.user.id;
       onStatus('synced');
       return changed;
     }catch(error){onStatus('error',error);return false}
-    finally{clearTimeout(syncDeadline);hydrating=false;syncing=false}
+    finally{clearTimeout(syncDeadline);hydrating=false;syncing=false;if(queued.size)queueFlush()}
   };
 
-  const stopRealtime=()=>{if(channel){void client?.removeChannel(channel);channel=null}};
-  const startRealtime=()=>{
-    stopRealtime();if(!client||!session)return;
-    channel=client.channel('user-app-state-'+session.user.id).on('postgres_changes',{event:'*',schema:'public',table:TABLE,filter:'user_id=eq.'+session.user.id},payload=>{
+  const stopRealtime=()=>{realtimeGeneration++;clearTimeout(electionTimer);releaseLease?.();releaseLease=null;broadcast?.close();broadcast=null;if(channel){void client?.removeChannel(channel);channel=null}channelUserId=null};
+  const applyRealtime=payload=>{
       const row=payload.new||payload.old;if(!row?.storage_key?.startsWith(DATA_PREFIX))return;
-      const next=payload.eventType==='DELETE'?null:payload.new?.value,current=native.get.call(localStorage,row.storage_key);
-      if(current===next)return;
-      if(payload.eventType==='DELETE'||next===null)applyStorage(row.storage_key,null);
-      else if(next!==undefined)applyStorage(row.storage_key,next);
-      window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key:row.storage_key}}));
-    }).subscribe();
+      if(!isCloudKey(row.storage_key))return;
+      if(payload.eventType==='DELETE'){wire.delete(row.storage_key);revisions.delete(row.storage_key)}
+      else{if(payload.new?.value===undefined)return;wire.set(row.storage_key,payload.new.value);revisions.set(row.storage_key,revision(payload.new.updated_at))}
+      try{
+        const logical=decodeCloudRows(wire);
+        for(const [key,value] of logical){const dirty=[key,...ownedShardKeys(key,wire)].some(item=>queued.has(item)||inFlight.has(item));if(dirty||comparableCloudValue(key,native.get.call(localStorage,key))===comparableCloudValue(key,value))continue;applyStorage(key,value);window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}))}
+        if(payload.eventType==='DELETE'&&!isShardKey(row.storage_key)&&!queued.has(row.storage_key)&&!inFlight.has(row.storage_key)){applyStorage(row.storage_key,null);window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key:row.storage_key}}))}
+        saveCache();
+      }catch{/* A multi-row collection update is applied after its last record arrives. */}
+  };
+  const startRealtime=()=>{
+    if(awaitingReload)return;
+    if((channel||broadcast)&&channelUserId===session?.user?.id)return;
+    stopRealtime();if(!client||!session)return;
+    channelUserId=session.user.id;const generation=realtimeGeneration;
+    const subscribe=()=>{if(generation!==realtimeGeneration||channel)return;channel=client.channel('user-app-state-'+channelUserId).on('postgres_changes',{event:'*',schema:'public',table:TABLE,filter:'user_id=eq.'+channelUserId},payload=>{broadcast?.postMessage(payload);applyRealtime(payload)}).subscribe()};
+    // One subscription per account/origin when supported. Other tabs receive
+    // the same events locally, instead of spending another Realtime message.
+    if(typeof navigator==='undefined'||!navigator.locks||typeof BroadcastChannel==='undefined'){subscribe();return}
+    try{
+      const name='teleios-realtime-v2:'+readConfig().url+':'+channelUserId;
+      broadcast=new BroadcastChannel(name);broadcast.onmessage=event=>{if(generation===realtimeGeneration)applyRealtime(event.data)};
+      const elect=()=>{if(generation!==realtimeGeneration)return;navigator.locks.request(name,{ifAvailable:true},async lock=>{
+        if(generation!==realtimeGeneration)return;
+        if(!lock){electionTimer=setTimeout(elect,5000);return}
+        subscribe();await new Promise(resolve=>{releaseLease=resolve});
+      }).catch(()=>{if(generation===realtimeGeneration)subscribe()})};elect();
+    }catch{broadcast?.close();broadcast=null;subscribe()}
   };
   // A cloud snapshot may contain defaults which startup normalizes again.
-  // Restore each snapshot once per tab instead of reloading indefinitely.
+  // Restore each cloud snapshot once per tab. Local startup defaults must not
+  // change this fingerprint and cause an endless reload loop.
   const reloadRestoredSnapshot=()=>{
-    const snapshot=JSON.stringify([session?.user?.id,scopedKeys().sort().map(key=>[key,native.get.call(localStorage,key)])]);
+    const snapshot=restoredSnapshot;if(!snapshot)return;
     try{if(sessionStorage.getItem(RESTORE_KEY)===snapshot)return;sessionStorage.setItem(RESTORE_KEY,snapshot)}catch{return}
+    awaitingReload=true;clearTimeout(timer);queued.clear();
     window.location.reload();
   };
   const resetSession=()=>{
@@ -136,13 +176,15 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     try{native.set.call(localStorage,CONFIG_KEY,JSON.stringify({url,publishableKey:key}))}catch{}
     stopRealtime();authSubscription?.unsubscribe();client=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     const {data,error}=await client.auth.getSession();if(error)throw error;
-    session=data.session||null;onSession(session);if(session){const changed=await syncFromCloud();startRealtime();if(changed)reloadRestoredSnapshot()}else onStatus('signed-out');
+    session=data.session||null;onSession(session);if(session){loadCache();const changed=await syncFromCloud();if(changed)reloadRestoredSnapshot();else startRealtime()}else onStatus('signed-out');
     authSubscription=client.auth.onAuthStateChange((event,nextSession)=>{
       setTimeout(async()=>{
-        session=nextSession||null;onSession(session);
+        const previousUser=session?.user?.id;session=nextSession||null;onSession(session);
+        if(session?.user?.id!==previousUser){wire=new Map();revisions=new Map();queued.clear();retryCount=0;retryBlocked=false;if(session)loadCache()}
         if(event==='PASSWORD_RECOVERY'){onStatus('password-recovery');return}
-        if(session){if(event==='SIGNED_IN'){const restored=await syncFromCloud();if(restored)reloadRestoredSnapshot()}startRealtime()}
-        else{stopRealtime();onStatus('signed-out')}
+        if(event==='TOKEN_REFRESHED'&&queued.size&&retryBlocked){retryBlocked=false;retryCount=0;retryAt=0;queueFlush()}
+        if(session){if(event==='SIGNED_IN'&&restoredUserId!==session.user.id){const restored=await syncFromCloud();if(restored)reloadRestoredSnapshot()}startRealtime()}
+        else{restoredUserId=null;stopRealtime();onStatus('signed-out')}
       },0);
     }).data.subscription;
     return true;
@@ -154,8 +196,14 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   const signUp=async({email,password})=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin+window.location.pathname}});if(error)throw error;return data};
   const resetPassword=async(email)=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});if(error)throw error;return true};
   const updatePassword=async(password)=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {error}=await client.auth.updateUser({password});if(error)throw error;return true};
-  const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}for(const key of scopedKeys())applyStorage(key,null);window.location.reload()};
-  const setConflictHandler=handler=>{onConflict=handler};
+  const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}stopRealtime();for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}window.location.reload()};
   const state=()=>({configured:!!client,session});
-  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,signOut,setConflictHandler,state,sync:syncFromCloud};
+  window.addEventListener?.('online',()=>{if(queued.size){retryBlocked=false;retryCount=0;retryAt=0;queueFlush(0)}});
+  const sync=async()=>{
+    // On entry the cloud is authoritative; after entry, an explicit retry must
+    // save pending user edits before reading remote data, never erase them.
+    if(queued.size&&restoredUserId===session?.user?.id){retryBlocked=false;retryAt=0;if(!await flush())return false}
+    return syncFromCloud();
+  };
+  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,signOut,state,flush,sync};
 }

@@ -30,12 +30,26 @@ O Client Secret do GitHub fica somente no Supabase. Não o adicione ao repositó
 ## 4. Conectar o app
 
 1. O app publicado já inclui o Project URL e a chave publicável deste projeto Supabase; escolha **Entrar** e depois Google ou GitHub.
-2. Confirme a migração dos dados locais para a nuvem ou o uso dos dados já existentes na nuvem.
+2. Ao entrar, o app carrega automaticamente os dados da nuvem, sem confirmação. A conta é a fonte principal, mesmo quando vazia; dados antigos exclusivos do navegador não são enviados durante a entrada. As edições feitas após a sincronização continuam sendo salvas na nuvem.
 3. Para apontar uma instalação a outro projeto, escolha **Configurar nuvem** e informe o Project URL e a chave publicável (ou a antiga chave `anon`).
 
 URL e chave publicável são guardadas neste navegador para iniciar o cliente Supabase. A sessão é mantida pelo Supabase Auth; os dados do app são sincronizados por usuário. Ao sair da conta, os dados locais desse usuário são removidos do dispositivo; a cópia remota permanece na conta.
 
 ## Dados e segurança
+
+### Sincronização econômica (formato v2)
+
+- A tabela existente e suas políticas RLS continuam sendo usadas; não é necessária outra migration SQL.
+- Sermões, capítulos anotados, perfis de estrutura e caches de leitores são separados em registros `canvas-biblico-cloud-record-v2:*`. A chave original guarda um índice pequeno para reconstruir o conjunto no navegador.
+- Dados no formato anterior continuam legíveis. A conversão ocorre na próxima alteração daquela coleção; nenhuma biblioteca é importada do dispositivo durante a entrada.
+- Apenas registros alterados são enviados, com agrupamento de alterações por 1,2 segundo. Valores idênticos não geram gravações.
+- Ao recarregar a aba, o app consulta chaves e revisões e baixa apenas os valores diferentes do cache de nuvem da sessão. Sem cache, faz uma leitura completa paginada. O cache é separado por projeto e usuário e removido ao sair da conta.
+- Tema, zoom, ajustes do púlpito, sermão ativo e seleções temporárias não geram novas gravações na nuvem. As notas dos leitores continuam sincronizadas.
+- Erros temporários usam espera progressiva de 2 a 60 segundos e param após seis falhas. Erros permanentes não são repetidos automaticamente. Os dados pendentes são mantidos em memória; tentar sincronizar novamente primeiro procura salvá-los, sem substituí-los pelos remotos.
+- Abas da mesma conta e origem compartilham uma assinatura Realtime quando Web Locks e BroadcastChannel estão disponíveis. Outras origens, dispositivos ou navegadores sem suporte mantêm assinaturas independentes.
+- Ao publicar esta versão, atualize as abas e instalações que editam a mesma conta: versões anteriores do app não entendem os índices v2. Não abra uma versão antiga para editar dados já convertidos.
+
+Essas medidas reduzem o consumo futuro; não descontam tráfego já registrado nas cotas do Supabase.
 
 - A tabela `user_app_state` tem chave primária `(user_id, storage_key)` e políticas RLS que comparam `user_id` com `auth.uid()` em todas as operações.
 - Remoções locais são sincronizadas como valores nulos para que não reapareçam em outro dispositivo.

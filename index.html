@@ -2,6 +2,19 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
+  <script>
+    (() => {
+      let theme = 'light';
+      try {
+        const saved = localStorage.getItem('teleios-theme-v1') || localStorage.getItem('canvas-biblico-theme');
+        if (saved === 'dark') theme = 'dark';
+        localStorage.setItem('teleios-theme-v1', theme);
+      } catch {}
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = theme;
+      document.documentElement.style.backgroundColor = theme === 'dark' ? '#191919' : '#f5f6f3';
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#191919">
   <meta name="color-scheme" content="light dark">
@@ -12,15 +25,16 @@
   <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg?v=20261208-13">
   <link rel="apple-touch-icon" href="./assets/teleios-app-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261209-02">
+  <link rel="stylesheet" href="./style.css?v=20261209-22">
 </head>
 <body class="reader-view auth-pending">
-  <main id="auth-gate" class="auth-gate" aria-labelledby="auth-gate-title">
+  <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
+  <main id="auth-gate" class="auth-gate" aria-labelledby="auth-gate-title" data-loading="true" aria-busy="true">
     <section class="auth-card">
       <img class="auth-brand-icon" src="./assets/teleios-icon.png" alt="">
       <p class="auth-eyebrow">TÉLEIOS</p>
-      <h1 id="auth-gate-title">Entre na sua conta</h1>
-      <p class="auth-description">Acesse sua biblioteca e mantenha sermões, diagramas e estudos sincronizados com segurança.</p>
+      <h1 id="auth-gate-title">Carregando sua biblioteca…</h1>
+      <p class="auth-description">Aguarde enquanto verificamos sua sessão.</p>
       <div class="auth-provider-buttons">
         <button type="button" class="cloud-login-provider cloud-login-google" data-auth-provider="google"><svg class="google-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8A19.5 19.5 0 0 0 24 4 20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"/></svg>Continuar com Google</button>
       </div>
@@ -355,12 +369,11 @@
             <legend>Zoom</legend>
             <div class="diagram-control-row diagram-zoom-controls">
               <button id="diagram-zoom-out" type="button" aria-label="Diminuir zoom" title="Diminuir zoom">−</button><output id="diagram-zoom-value">100%</output><button id="diagram-zoom-in" type="button" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
-              <button id="fit" type="button">Enquadrar</button>
               <button id="fit-height" type="button">Ajustar à altura</button><button id="fit-width" type="button">Ajustar à largura</button>
             </div>
           </fieldset>
           <div class="diagram-control-row">
-            <button id="original" type="button" aria-pressed="false">Texto original</button>
+            <button id="original" type="button" aria-pressed="false">Visualizar texto sem ajustes</button>
           </div>
           <details class="diagram-popover-section">
             <summary>Opções do quadro</summary>
@@ -397,7 +410,7 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261209-02"></script>
+  <script type="module" src="./app.bundle.js?v=20261209-23"></script>
 </body>
 </html>
 

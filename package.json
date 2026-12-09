@@ -6,7 +6,8 @@
     "dev": "esbuild src.js --bundle --minify --format=esm --outfile=app.bundle.js --servedir=. --serve=0.0.0.0:3000 --watch=forever",
     "build": "esbuild src.js --bundle --minify --format=esm --outfile=app.bundle.js",
     "test": "node test.cjs",
-    "test:feedback": "npm run build && node --test cloud-storage.test.cjs tests/geometry-feedback.cjs && node tests/browser-feedback.cjs"
+    "test:feedback": "npm run build && node --test cloud-storage.test.cjs tests/geometry-feedback.cjs && node tests/browser-feedback.cjs",
+    "test:interaction": "npm run build && node --test cloud-storage.test.cjs && node tests/interaction-feedback.cjs"
   },
   "keywords": [],
   "author": "",
