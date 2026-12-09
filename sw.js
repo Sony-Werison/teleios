@@ -1,14 +1,15 @@
-const CACHE_NAME = 'teleios-shell-v1';
+const CACHE_NAME = 'teleios-shell-v5';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261208-10',
-  './app.bundle.js?v=20261208-6',
+  './style.css?v=20261208-11',
+  './app.bundle.js?v=20261208-9',
   './manifest.webmanifest',
-  './assets/teleios-pwa-192.png',
-  './assets/teleios-pwa-512.png',
-  './assets/teleios-maskable-512.png',
-  './assets/apple-touch-icon.png'
+  './assets/teleios-pwa.svg',
+  './assets/teleios-round-180.png',
+  './assets/teleios-round-192.png',
+  './assets/teleios-round-512.png',
+  './assets/teleios-round-maskable-512.png'
 ];
 
 self.addEventListener('install', event => {

@@ -8,10 +8,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" type="image/png" href="./assets/teleios-icon.png">
-  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg">
+  <link rel="apple-touch-icon" href="./assets/teleios-round-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261208-10">
+  <link rel="stylesheet" href="./style.css?v=20261208-11">
 </head>
 <body class="reader-view auth-pending">
   <main id="auth-gate" class="auth-gate" aria-labelledby="auth-gate-title">
@@ -32,7 +32,6 @@
         <button id="auth-email-submit" class="auth-email-submit" type="submit">Entrar</button>
       </form>
       <div class="auth-email-links"><button type="button" data-auth-mode="signup">Criar conta</button><button type="button" data-auth-mode="recovery">Esqueci minha senha</button></div>
-      <button type="button" class="install-app-button" data-install-app><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg><span>Instalar o Téleios como app</span></button>
       <p id="auth-gate-status" class="auth-gate-status" role="status" aria-live="polite">Verificando sua sessão…</p>
     </section>
   </main>
@@ -394,7 +393,7 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261208-6"></script>
+  <script type="module" src="./app.bundle.js?v=20261208-9"></script>
 </body>
 </html>
 

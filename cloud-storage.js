@@ -39,6 +39,19 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   };
   const queueFlush=()=>{clearTimeout(timer);timer=setTimeout(()=>void flush(),700)};
   const enqueue=(key,value)=>{if(!session||hydrating||!key.startsWith(DATA_PREFIX))return;queued.set(key,value);queueFlush()};
+  const isBlankPassage=data=>{
+    if(!data||typeof data!=='object'||Array.isArray(data))return true;
+    const contents=[data,...(Array.isArray(data.studyNotebooks)?data.studyNotebooks.map(profile=>profile?.content||{}):[])];
+    return contents.every(content=>!String(content.chapterNote||'').trim()&&!Object.keys(content.notes||{}).length&&!Object.keys(content.marks||{}).length&&!(content.breaks||[]).length);
+  };
+  const isEmptyLocalSnapshot=(key,value)=>{
+    if(value==null||String(value).trim()==='')return true;
+    let parsed;try{parsed=JSON.parse(value)}catch{return false}
+    if(key==='canvas-biblico-passages-v1'||key==='canvas-biblico-reader-passages-v1'||key==='canvas-biblico-sermon-library-v1')return Array.isArray(parsed)&&parsed.length===0;
+    if(key==='canvas-biblico-web-v1'||key==='canvas-biblico-reader-diagram-v1')return !!parsed&&Array.isArray(parsed.items)&&parsed.items.length===0&&!(parsed.connections||[]).length&&!(parsed.divisions||[]).length;
+    if(key==='canvas-biblico-scripture-notes-v1')return !!parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&Object.values(parsed).every(isBlankPassage);
+    return !!parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&Object.keys(parsed).length===0;
+  };
 
   Storage.prototype.setItem=function(key,value){native.set.call(this,key,value);if(this===localStorage)enqueue(String(key),String(value))};
   Storage.prototype.removeItem=function(key){native.remove.call(this,key);if(this===localStorage)enqueue(String(key),null)};
@@ -60,13 +73,21 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
         const remote=new Map(rows.map(row=>[row.storage_key,row.value]));
         const conflicts=[...local].filter(([key,value])=>remote.has(key)&&remote.get(key)!==value).length;
         const localOnly=[...local.keys()].filter(key=>!remote.has(key)).length;
-        const useCloud=local.size===0||conflicts===0&&localOnly===0||onConflict({localCount:local.size,remoteCount:remote.size,conflicts,localOnly});
+        // A smaller local cache whose disagreements are only empty startup
+        // snapshots is commonly recreated after browser storage was cleared.
+        // Restore those keys from the fuller cloud copy without prompting.
+        const blankLocalConflicts=[...local].filter(([key,value])=>remote.has(key)&&remote.get(key)!==value&&isEmptyLocalSnapshot(key,value)).length;
+        const cloudIsSuperset=localOnly===0&&remote.size>local.size&&(conflicts===0||blankLocalConflicts===conflicts);
+        const useCloud=local.size===0||cloudIsSuperset||conflicts===0&&localOnly===0||onConflict({localCount:local.size,remoteCount:remote.size,conflicts,localOnly});
         if(useCloud){
           for(const key of local.keys())if(!remote.has(key)){applyStorage(key,null);changed=true}
           for(const [key,value] of remote)if(local.get(key)!==value){applyStorage(key,value);changed=true}
         }else{
-          const keys=new Set([...remote.keys(),...local.keys()]);
-          const upload=[...keys].map(storage_key=>({user_id:session.user.id,storage_key,value:local.get(storage_key)??null,updated_at:new Date().toISOString()}));
+          // Keep cloud-only records when the user chooses the local version for
+          // conflicts. The old union-with-null behavior converted every absent
+          // local key into a cloud tombstone and could make this prompt recur.
+          for(const [storage_key,value] of remote)if(!local.has(storage_key)){applyStorage(storage_key,value);changed=true}
+          const upload=[...local.entries()].map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at:new Date().toISOString()}));
           if(upload.length){const result=await client.from(TABLE).upsert(upload,{onConflict:'user_id,storage_key'});if(result.error)throw result.error}
         }
       }
