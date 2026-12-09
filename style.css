@@ -4174,3 +4174,60 @@ body.dark-theme .study-notebook-library-entry { border-color:#383838;background:
 body.dark-theme .study-notebook-library-entry:hover { background:#2b2b2b; }
 @media(max-width:560px){.study-notebook-library-dialog>header,.study-notebook-library-filter{padding-inline:16px}.study-notebook-library-list{padding-inline:16px}}
 body.dark-theme .install-guide-dialog .install-guide-note { background:#2b2b2b; }
+.app-color-favorites { display:grid;grid-template-columns:repeat(8,1fr);gap:5px;padding-block:8px;border-top:1px solid var(--border); }
+.app-color-favorites button { min-width:22px;height:24px;padding:0;background:var(--swatch-color);border:1px solid var(--border-strong); }
+.field-dependencies { justify-content:flex-start; }
+.field-dependencies [data-related-all] { margin-inline-start:6px; }
+.viewer-zoom { display:flex;align-items:center;gap:8px;white-space:nowrap; }
+.viewer-zoom input { width:110px; }
+.sermon-viewer-content.font-serif { font-family:Georgia,'Times New Roman',serif; }
+.sermon-viewer-content.font-sans { font-family:Arial,Helvetica,sans-serif; }
+.sermon-viewer-content.font-display { font-family:Poppins,Arial,sans-serif; }
+.sermon-viewer-content.font-lora { font-family:Lora,Georgia,serif; }
+.sermon-viewer-content.font-baskerville { font-family:Baskerville,'Palatino Linotype',Georgia,serif; }
+.related-question-answer[contenteditable],textarea.related-question-answer { width:100%;min-height:90px;padding:10px;border:1px solid var(--border);border-radius:6px;background:var(--background);color:inherit;resize:vertical; }
+.related-question-edit { padding:3px 6px;float:right; }
+.viewer-heading-index { display:block;left:0;right:auto;top:30%;bottom:auto;width:28px;max-height:55%;overflow:hidden;transform:none;transition:width .15s;background:transparent;border:0;z-index:12; }
+.viewer-heading-index>header { display:none; }
+.viewer-heading-index nav { padding:4px; }
+.viewer-heading-index .viewer-history-item { width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;padding:8px!important;color:transparent; }
+.viewer-heading-index .viewer-history-item::before { content:'';position:absolute;left:4px;top:50%;width:16px;height:2px;background:var(--muted-foreground,#888); }
+.viewer-heading-index:hover,.viewer-heading-index:focus-within { width:min(260px,80vw);overflow:auto;background:var(--background,#202020);border:1px solid var(--border,#666);border-radius:8px;box-shadow:0 6px 20px #0003; }
+.viewer-heading-index:hover .viewer-history-item,.viewer-heading-index:focus-within .viewer-history-item { width:100%;color:inherit;padding-left:28px!important; }
+.item.note { position:absolute;box-sizing:border-box; }
+.note-resize-handle { position:absolute;right:0;bottom:0;width:16px;height:16px;padding:0;min-width:0;border:0;border-right:3px solid currentColor;border-bottom:3px solid currentColor;border-radius:0;background:transparent;cursor:nwse-resize; }
+
+@font-face { font-family:"Poppins";src:url("./assets/fonts/poppins-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap; }
+
+@font-face { font-family:"Poppins";src:url("./assets/fonts/poppins-latin-400-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap; }
+
+@font-face { font-family:"Poppins";src:url("./assets/fonts/poppins-latin-700-normal.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap; }
+
+@font-face { font-family:"Poppins";src:url("./assets/fonts/poppins-latin-700-italic.woff2") format("woff2");font-weight:700;font-style:italic;font-display:swap; }
+
+@font-face { font-family:"Lora";src:url("./assets/fonts/lora-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap; }
+
+@font-face { font-family:"Lora";src:url("./assets/fonts/lora-latin-400-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap; }
+
+@font-face { font-family:"Lora";src:url("./assets/fonts/lora-latin-700-normal.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap; }
+
+@font-face { font-family:"Lora";src:url("./assets/fonts/lora-latin-700-italic.woff2") format("woff2");font-weight:700;font-style:italic;font-display:swap; }
+
+@font-face { font-family:"Baskerville";src:url("./assets/fonts/libre-baskerville-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap; }
+
+@font-face { font-family:"Baskerville";src:url("./assets/fonts/libre-baskerville-latin-400-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap; }
+
+@font-face { font-family:"Baskerville";src:url("./assets/fonts/libre-baskerville-latin-700-normal.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap; }
+
+@font-face { font-family:"Baskerville";src:url("./assets/fonts/libre-baskerville-latin-700-italic.woff2") format("woff2");font-weight:700;font-style:italic;font-display:swap; }
+
+.diagram-animation-slide { list-style:none;font-weight:650;padding:12px 4px 6px; }
+.notebook-manager-actions { display:flex;flex-wrap:wrap;gap:8px;margin-block:12px; }
+.sermon-viewer-content { min-width:0;overflow-wrap:anywhere; }
+.viewer-heading-index:hover,.viewer-heading-index:focus-within { background:var(--viewer-bg);border-color:var(--viewer-border); }
+@media(max-width:700px) {
+ .sermon-viewer-footer { flex-wrap:wrap;gap:6px; }
+ .viewer-footer-progress { order:3;width:100%; }
+ .viewer-zoom { font-size:11px;gap:5px; }
+ .viewer-zoom input { width:90px; }
+}

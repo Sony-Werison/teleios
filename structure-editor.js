@@ -341,7 +341,7 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
     <section id="structure-stage-details" class="structure-meta-grid" hidden>
       <label>Nome da etapa<input data-stage-prop="title" value="${esc(stage.title)}"></label>
       <label>Nome curto na navegação<input data-stage-prop="navLabel" value="${esc(stage.navLabel)}"></label>
-      <label>Passagens nesta etapa<select data-stage-prop="passageTabMode"><option value="none" ${!stage.passageTabMode||stage.passageTabMode==='none'?'selected':''}>Nenhuma</option><option value="books" ${stage.passageTabMode==='books'?'selected':''}>Livros diferentes</option><option value="passages" ${stage.passageTabMode==='passages'?'selected':''}>Passagens diferentes</option></select></label>
+      <label>Esta etapa se refere a<select data-stage-prop="passageTabMode"><option value="none" ${!stage.passageTabMode||stage.passageTabMode==='none'?'selected':''}>Indiferente</option><option value="books" ${stage.passageTabMode==='books'?'selected':''}>Livro</option><option value="passages" ${stage.passageTabMode==='passages'?'selected':''}>Passagem</option></select></label>
       <label class="structure-wide">Orientação<textarea rows="2" data-stage-prop="intro">${esc(stage.intro)}</textarea></label>
     </section>
     <div class="structure-workspace">

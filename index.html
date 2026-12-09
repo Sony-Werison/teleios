@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg?v=20261208-13">
   <link rel="apple-touch-icon" href="./assets/teleios-app-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261208-13">
+  <link rel="stylesheet" href="./style.css?v=20261209-02">
 </head>
 <body class="reader-view auth-pending">
   <main id="auth-gate" class="auth-gate" aria-labelledby="auth-gate-title">
@@ -289,7 +289,7 @@
             <button id="underline" type="button" aria-label="Sublinhar" title="Sublinhar" aria-pressed="false"><span aria-hidden="true">U</span></button>
             <label class="diagram-icon-input" title="Estilo do sublinhado">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 13 4-3 4 3 4-3 4 3"/></svg>
-              <select id="underline-style" aria-label="Estilo do sublinhado"><option value="solid">Contínuo</option><option value="dotted">Pontilhado</option><option value="dashed">Tracejado</option><option value="wavy">Ondulado</option><option value="double">Duplo</option></select>
+              <label title="Cor do sublinhado"><input type="color" id="underline-color" value="#202b38" aria-label="Cor do sublinhado"></label><select id="underline-style" aria-label="Estilo do sublinhado"><option value="solid">Contínuo</option><option value="dotted">Pontilhado</option><option value="dashed">Tracejado</option><option value="wavy">Ondulado</option><option value="double">Duplo</option></select>
             </label>
             <label class="diagram-icon-input" title="Cor do texto">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 16 6-12 6 12M8 12h8M4 21h16"/></svg>
@@ -356,7 +356,7 @@
             <div class="diagram-control-row diagram-zoom-controls">
               <button id="diagram-zoom-out" type="button" aria-label="Diminuir zoom" title="Diminuir zoom">−</button><output id="diagram-zoom-value">100%</output><button id="diagram-zoom-in" type="button" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
               <button id="fit" type="button">Enquadrar</button>
-              <button id="fit-width" type="button">Ajustar à largura</button>
+              <button id="fit-height" type="button">Ajustar à altura</button><button id="fit-width" type="button">Ajustar à largura</button>
             </div>
           </fieldset>
           <div class="diagram-control-row">
@@ -397,7 +397,7 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261209-01"></script>
+  <script type="module" src="./app.bundle.js?v=20261209-02"></script>
 </body>
 </html>
 

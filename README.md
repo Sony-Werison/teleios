@@ -14,7 +14,7 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 ## Desenvolvimento
 
-Execute `npm install` e `npm run build`. Publique `index.html`, `style.css`, `app.bundle.js` e `diagram-paper.jpg` juntos; caminhos relativos permitem hospedar em um subdiretório no GitHub Pages. O pacote gerado inclui a biblioteca de PowerPoint e não requer servidor para processar os arquivos.
+Use `npm ci` para instalar as dependências e `npm run dev` para desenvolver na porta 3000, com recompilação ao salvar. Para gerar o bundle de publicação, execute `npm run build`. A suíte `npm run test:feedback` valida os fluxos de biblioteca, cadernos, perfis, referências, cores, pregação e exportação em Chromium com dados e serviços simulados; ela não exige conta real. No Linux, o navegador padrão do teste é `/usr/bin/chromium`; use `CHROME_PATH` para indicar outro executável. Publique `index.html`, `style.css`, `app.bundle.js` e `diagram-paper.jpg` juntos; caminhos relativos permitem hospedar em um subdiretório no GitHub Pages. O pacote gerado inclui a biblioteca de PowerPoint e não requer servidor para processar os arquivos.
 
 O site também é publicado em [GitHub Pages](https://sony-werison.github.io/teleios/). O workflow incluído publica automaticamente cada atualização da branch `main`.
 
@@ -29,3 +29,5 @@ O roteiro ativo está em [sermon-outline.json](./sermon-outline.json), no esquem
 - `groups` e `fields` definem a estrutura dos formulários. Campos aceitam `text`, `checkbox`, `hint`, `help`, `example`, `options`, `dependsOn` e `refs`.
 - `repeat` permite repetir grupos por ponto do sermão; `sameAs` vincula grupos repetidos à mesma quantidade de pontos.
 - `genreQuestions` fornece perguntas condicionais por gênero literário; `glossary` contém definições editoriais.
+
+As fontes Poppins, Lora e Libre Baskerville usadas na pregação são distribuídas localmente em `assets/fonts/`, com suas licenças OFL.

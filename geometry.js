@@ -90,3 +90,9 @@ export function layoutReverses(items,widthOf){
  }
  return result;
 }
+
+export function curveControl(connection,p){
+ const vertical=Math.abs(p.y2-p.y1)>Math.abs(p.x2-p.x1);
+ return {x:Number.isFinite(connection.bendX)?connection.bendX:vertical?Math.min(p.x1,p.x2)-60:(p.x1+p.x2)/2,
+ y:Number.isFinite(connection.bend)?connection.bend:vertical?(p.y1+p.y2)/2:Math.min(p.y1,p.y2)-38};
+}

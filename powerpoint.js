@@ -1,3 +1,4 @@
+import {curveControl} from './geometry.js';
 import JSZip from 'jszip';
 import PptxGenJS from 'pptxgenjs';
 import {fadeAnimation,inReadingOrder} from './fade-animation.ts';
@@ -150,10 +151,10 @@ function drawConnectors(slide,ppt,pageItems,connections,options,project,elements
       const x=Number.isFinite(connection.bendX)?connection.bendX:mid;
       nodes=[start,{x,y:y1},{x,y:y2},end];
     }else if(style==='curve'){
-      const bend=Number.isFinite(connection.bend)?connection.bend:Math.min(y1,y2)-38;
+      const control=curveControl(connection,{x1,y1,x2,y2});
       nodes=Array.from({length:11},(_,i)=>{
         const t=i/10,u=1-t;
-        return {x:u*u*x1+2*u*t*mid+t*t*x2,y:u*u*y1+2*u*t*bend+t*t*y2};
+        return {x:u*u*x1+2*u*t*control.x+t*t*x2,y:u*u*y1+2*u*t*control.y+t*t*y2};
       });
     }else if(style==='brace'||style==='bracket'){
       const x=Math.min(x1,x2)-13,top=Math.min(y1,y2)-12,bottom=Math.max(y1,y2)+22,center=(top+bottom)/2;
@@ -211,7 +212,7 @@ function drawWordMarks(slide,ppt,scene,project,zoom,options,elements,mode='all')
     slide.addShape(ppt.ShapeType.rect,{...project(first),w:width*pixel*zoom,h:height*pixel*zoom,
       objectName:'!!cb-'+id,line:{transparency:100},fill:{color:ink.slice(0,6),transparency}});
     elements.push({id,type:'rectangle',x:first.x,y:first.y,width,height,opacity:100,
-      customData:{canvasBiblico:{role:'highlight',highlightFor:first.id,kind:'highlight',markFirstId:first.id,markLastId:last.id,markOffset:0,animationOrder:first.highlightAnimationOrder,animationWithPrevious:first.highlightAnimationWithPrevious}}});
+      customData:{canvasBiblico:{role:'highlight',highlightFor:first.id,kind:'highlight',markFirstId:first.id,markLastId:last.id,markOffset:0,animationOrder:first.highlightAnimationOrder,animationWithPrevious:first.highlightAnimationWithPrevious,animationAtStart:first.highlightAnimationOrderAtStart}}});
   }
   const styleOf=word=>word.underline?word.underline+'|'+(word.underlineColor||options.textColor(word.color)):null;
   if(mode!=='highlights')for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,styleOf)){
@@ -257,7 +258,7 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
   const measureOriginal=word=>options.widthOf({...word,bold:false,italic:false});
   const originalWords=originalPassageWords(source,measureOriginal);
   const wordWidth=(word,original=false)=>Math.max(24,(original?measureOriginal(word):options.widthOf(word))+8);
-  const itemHeight=item=>isDiagramObject(item)?item.height:item.kind==='note'?(item.connectorHeight||Math.max(60,Math.ceil(item.text.length/22)*27)):wordHeight;
+  const itemHeight=item=>isDiagramObject(item)?item.height:item.kind==='note'?(item.height||item.connectorHeight||Math.max(60,Math.ceil(item.text.length/22)*27)):wordHeight;
   const addOriginalWord=(slide,word,x,y,zoom,faded)=>slide.addText(word.text,{
     ...textStyle(word,{original:true,faded,zoom}),x:x*pixel,y:y*pixel,w:wordWidth(word,true)*zoom*pixel,h:wordHeight*zoom*pixel
   });
@@ -302,11 +303,11 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
       if(isDiagramObject(item)){
         addDiagramObject(arranged,ppt,item,{x,y},zoom,options);
         elements.push({id:item.id,type:item.kind,text:item.text,x:item.x,y:item.y,width:item.width,height:item.height,opacity:100,
-          customData:{canvasBiblico:{role:'diagram-object',label:diagramShapes[item.shape]?.label||'Forma',animationOrder:item.animationOrder,animationWithPrevious:item.animationWithPrevious}}});
+          customData:{canvasBiblico:{role:'diagram-object',label:diagramShapes[item.shape]?.label||'Forma',animationOrder:item.animationOrder,animationWithPrevious:item.animationWithPrevious,animationAtStart:item.animationOrderAtStart}}});
         continue;
       }
       const note=item.kind==='note';
-      const width=note?240:wordWidth(item);
+      const width=note?(item.width||240):wordWidth(item);
       const height=itemHeight(item);
       const noteStyle=note?options.noteStyle(item,ppt):null;
       const meta=(role,extra)=>({canvasBiblico:{role,...extra}});
@@ -315,7 +316,7 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
         fontSize:(noteStyle?.fontSize||21)*zoom
       });
       elements.push({id:item.id,type:'text',text:item.text,x:item.x,y:item.y,width,height,opacity:100,
-        customData:meta(note?'note':'passage',{reversePlacement:item.reverse?.placement,animationOrder:item.animationOrder,animationWithPrevious:item.animationWithPrevious})});
+        customData:meta(note?'note':'passage',{reversePlacement:item.reverse?.placement,animationOrder:item.animationOrder,animationWithPrevious:item.animationWithPrevious,animationAtStart:item.animationOrderAtStart})});
       if(item.reverse){
         const reverse=item.reverse,id='reverse-'+item.id;
         const labelY=item.y+({above:-32,below:37,replace:0}[reverse.placement]||0);
@@ -329,7 +330,7 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
           ...(reverse.color==='transparent'?{}:{fill:{color:options.highlightColor(reverse.color||'#fff3bf').replace('#','')}})
         });
         elements.push({id,type:'text',text:reverse.text,x:item.x,y:labelY,width:labelWidth,height:labelHeight,opacity:100,
-          customData:meta('reverse-label',{reverseFor:item.id,animationOrder:item.reverseAnimationOrder,animationWithPrevious:item.reverseAnimationWithPrevious})});
+          customData:meta('reverse-label',{reverseFor:item.id,animationOrder:item.reverseAnimationOrder,animationWithPrevious:item.reverseAnimationWithPrevious,animationAtStart:item.reverseAnimationOrderAtStart})});
       }
     }
     drawWordMarks(arranged,ppt,pageItems,project,zoom,options,elements,'underlines');
