@@ -1,9 +1,9 @@
-const CACHE_NAME = 'teleios-shell-v8';
+const CACHE_NAME = 'teleios-shell-v9';
 const APP_SHELL = [
   './',
   './index.html',
   './style.css?v=20261208-13',
-  './app.bundle.js?v=20261208-11',
+  './app.bundle.js?v=20261209-01',
   './manifest.webmanifest',
   './assets/teleios-app-180.png',
   './assets/teleios-app-192.png',
@@ -35,5 +35,5 @@ self.addEventListener('fetch', event => {
   }
 
   if (!APP_SHELL.some(path => new URL(path, self.location.href).pathname === url.pathname)) return;
-  event.respondWith(caches.match(request, {ignoreSearch: true}).then(cached => cached || fetch(request)));
+  event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
 });

@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f8f8f6">
+  <meta name="theme-color" content="#191919">
+  <meta name="color-scheme" content="light dark">
   <meta name="application-name" content="T&#233;leios">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -34,6 +35,8 @@
       <div class="auth-email-links"><button type="button" data-auth-mode="signup">Criar conta</button><button type="button" data-auth-mode="recovery">Esqueci minha senha</button></div>
       <p id="auth-gate-status" class="auth-gate-status" role="status" aria-live="polite">Verificando sua sessão…</p>
       <button id="auth-sync-retry" class="auth-sync-retry" type="button" hidden>Tentar sincronizar novamente</button>
+      <button id="auth-reset-session" type="button">Voltar ao login</button>
+      <small>Reinicia apenas a sessão neste dispositivo. Seus estudos locais são preservados.</small>
     </section>
   </main>
   <header class="app-header">
@@ -394,7 +397,7 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261208-11"></script>
+  <script type="module" src="./app.bundle.js?v=20261209-01"></script>
 </body>
 </html>
 

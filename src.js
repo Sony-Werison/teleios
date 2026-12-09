@@ -2576,7 +2576,7 @@ $('activate-licensed').onclick=()=>{licensedKey=$('licensed-key').value.trim();i
 
  $('diagram-zoom-in').onclick=()=>zoomBy(1.15);$('diagram-zoom-out').onclick=()=>zoomBy(1/1.15);$('diagram-export-pptx').onclick=exportDiagramToPptx;new ResizeObserver(syncDiagramViewport).observe(diagramViewport);
 const themeToggle=$('theme-toggle');
-function applyTheme(dark){document.body.classList.toggle('dark-theme',dark);window._syncPulpitViewerTheme?.(dark?'dark':'light');document.querySelectorAll('.theme-button').forEach(button=>{button.setAttribute('aria-pressed',String(dark));button.setAttribute('aria-label',dark?'Ativar modo claro':'Ativar modo escuro');button.title=dark?'Ativar modo claro':'Ativar modo escuro'});document.querySelector('meta[name="theme-color"]')?.setAttribute('content',dark?'#191919':'#f8f8f6');document.querySelectorAll('.quick-mark').forEach(mark=>mark.style.setProperty('--mark-color',themedHighlight(mark.dataset.markColor)));render();try{localStorage.setItem('canvas-biblico-theme',dark?'dark':'light');}catch{}}
+function applyTheme(dark){document.body.classList.toggle('dark-theme',dark);window._syncPulpitViewerTheme?.(dark?'dark':'light');document.querySelectorAll('.theme-button').forEach(button=>{button.setAttribute('aria-pressed',String(dark));button.setAttribute('aria-label',dark?'Ativar modo claro':'Ativar modo escuro');button.title=dark?'Ativar modo claro':'Ativar modo escuro'});document.querySelector('meta[name="theme-color"]')?.setAttribute('content','#191919');document.querySelectorAll('.quick-mark').forEach(mark=>mark.style.setProperty('--mark-color',themedHighlight(mark.dataset.markColor)));render();try{localStorage.setItem('canvas-biblico-theme',dark?'dark':'light');}catch{}}
 let darkTheme=false;try{darkTheme=localStorage.getItem('canvas-biblico-theme')==='dark';}catch{}
 applyTheme(darkTheme);
 document.querySelectorAll('.theme-button').forEach(button=>button.onclick=()=>applyTheme(!document.body.classList.contains('dark-theme')));
@@ -2700,6 +2700,7 @@ const cloudStorage=createCloudStorage({
   sanitizeStorageValue:sanitizeSermonLibraryValue
 });
 cloudStorage.setConflictHandler(({localCount,remoteCount,conflicts,localOnly})=>window.confirm(`Há dados locais e na nuvem (${localCount} neste dispositivo, ${remoteCount} na nuvem; ${conflicts} divergentes e ${localOnly} apenas locais). Usar a versão da nuvem?\n\nOK: substituir os dados locais pelos dados da nuvem.\nCancelar: enviar os dados deste dispositivo para sua conta.`));
+$('auth-reset-session')?.addEventListener('click',()=>cloudStorage.resetSession());
 const authSyncRetry=$('auth-sync-retry');authSyncRetry?.addEventListener('click',async()=>{authSyncRetry.disabled=true;await cloudStorage.sync();authSyncRetry.disabled=false});
 const openCloudAccountDialog=()=>cloudDialog?.showModal();
 const closeAccountMenus=()=>document.querySelectorAll('.account-context-menu:not([hidden])').forEach(menu=>{menu.hidden=true;menu.parentElement?.querySelector('[data-account-trigger]')?.setAttribute('aria-expanded','false')});

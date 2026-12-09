@@ -4,6 +4,7 @@ const DATA_PREFIX='canvas-biblico-';
 const CONFIG_KEY='teleios-supabase-public-config-v1';
 const DEFAULT_CONFIG={url:'https://jddepijzyaiufsaaazxn.supabase.co',publishableKey:'sb_publishable_LCKqt6KJBJqflERIra0w4w_VvtJCPQn'};
 const TABLE='user_app_state';
+const RESTORE_KEY='teleios-cloud-restore-v1';
 const native={
   set:Storage.prototype.setItem,
   remove:Storage.prototype.removeItem,
@@ -18,7 +19,7 @@ function readConfig(){
   try{return JSON.parse(native.get.call(localStorage,CONFIG_KEY)||'null')||DEFAULT_CONFIG}catch{return DEFAULT_CONFIG}
 }
 
-export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=value=>value}={}){
+export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=(key,value)=>value}={}){
   let client=null,session=null,syncing=false,hydrating=false,queued=new Map(),timer=0,channel=null,authSubscription=null;
   let onConflict=({localCount,remoteCount})=>remoteCount?window.confirm(`Encontramos ${remoteCount} registros na nuvem e ${localCount} neste navegador. OK: usar a nuvem; Cancelar: enviar os dados deste navegador para a nuvem.`):true;
 
@@ -85,7 +86,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
         const useCloud=local.size===0||cloudIsSuperset||conflicts===0&&localOnly===0||onConflict({localCount:local.size,remoteCount:remote.size,conflicts,localOnly});
         if(useCloud){
           for(const [key,value] of local)if(!remote.has(key)&&!isEmptyLocalSnapshot(key,value)){applyStorage(key,null);changed=true}
-          for(const [key,value] of remote)if(local.get(key)!==value){applyStorage(key,value);changed=true}
+          for(const [key,value] of remote)if((local.get(key)??null)!==value){applyStorage(key,value);changed=true}
         }else{
           // Keep cloud-only records when the user chooses the local version for
           // conflicts. The old union-with-null behavior converted every absent
@@ -113,21 +114,37 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
       window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key:row.storage_key}}));
     }).subscribe();
   };
+  // A cloud snapshot may contain defaults which startup normalizes again.
+  // Restore each snapshot once per tab instead of reloading indefinitely.
+  const reloadRestoredSnapshot=()=>{
+    const snapshot=JSON.stringify([session?.user?.id,scopedKeys().sort().map(key=>[key,native.get.call(localStorage,key)])]);
+    try{if(sessionStorage.getItem(RESTORE_KEY)===snapshot)return;sessionStorage.setItem(RESTORE_KEY,snapshot)}catch{return}
+    window.location.reload();
+  };
+  const resetSession=()=>{
+    clearTimeout(timer);queued.clear();stopRealtime();authSubscription?.unsubscribe();
+    const ref=new URL(readConfig().url).hostname.split('.')[0];
+    for(const key of Object.keys(localStorage))if(key===`sb-${ref}-auth-token`||key.startsWith(`sb-${ref}-auth-token-`))native.remove.call(localStorage,key);
+    sessionStorage.removeItem(RESTORE_KEY);
+    // Keep sermons, diagrams and other unsynced local work.
+    window.history.replaceState(null,'',window.location.pathname+window.location.search);
+    window.location.reload();
+  };
   const connect=async config=>{
     const url=String(config?.url||'').trim(),key=String(config?.publishableKey||config?.anonKey||'').trim();
     if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key||isServiceRoleKey(key)){onStatus('not-configured');throw new Error('Use somente uma chave publicável do Supabase.')}
     try{native.set.call(localStorage,CONFIG_KEY,JSON.stringify({url,publishableKey:key}))}catch{}
     stopRealtime();authSubscription?.unsubscribe();client=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     const {data,error}=await client.auth.getSession();if(error)throw error;
-    session=data.session||null;onSession(session);if(session){const changed=await syncFromCloud();startRealtime();if(changed)window.location.reload()}else onStatus('signed-out');
+    session=data.session||null;onSession(session);if(session){const changed=await syncFromCloud();startRealtime();if(changed)reloadRestoredSnapshot()}else onStatus('signed-out');
     authSubscription=client.auth.onAuthStateChange((event,nextSession)=>{
       setTimeout(async()=>{
         session=nextSession||null;onSession(session);
         if(event==='PASSWORD_RECOVERY'){onStatus('password-recovery');return}
-        if(session){if(event==='SIGNED_IN'){const restored=await syncFromCloud();if(restored)window.location.reload()}startRealtime()}
+        if(session){if(event==='SIGNED_IN'){const restored=await syncFromCloud();if(restored)reloadRestoredSnapshot()}startRealtime()}
         else{stopRealtime();onStatus('signed-out')}
       },0);
-    });
+    }).data.subscription;
     return true;
   };
   const configure=async({url,publishableKey,anonKey})=>connect({url,publishableKey:publishableKey||anonKey});
@@ -140,5 +157,5 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}for(const key of scopedKeys())applyStorage(key,null);window.location.reload()};
   const setConflictHandler=handler=>{onConflict=handler};
   const state=()=>({configured:!!client,session});
-  return {configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,signOut,setConflictHandler,state,sync:syncFromCloud};
+  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,signOut,setConflictHandler,state,sync:syncFromCloud};
 }
