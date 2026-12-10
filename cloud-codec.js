@@ -35,6 +35,7 @@ export function decodeCloudRows(wire){
  return result;
 }
 export function comparableCloudValue(key,value){
+ if(typeof value==='string'){try{const parsed=JSON.parse(value);if(parsed?.format===FORMAT)return json(parsed)}catch{}}
  const encoded=encodeCloudValue(key,value);return decodeCloudRows(encoded).get(key)??null;
 }
 export function ownedShardKeys(key,wire){const prefix=SHARD_PREFIX+encodeURIComponent(key)+':';return [...wire.keys()].filter(item=>item.startsWith(prefix))}
