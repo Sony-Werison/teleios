@@ -1,12 +1,26 @@
 // Adapted from the user's supplied "Mapa da estrutura do sermão.html".
 // Shadow DOM preserves the reference's columns, node geometry and interactions.
 const template="<style>\n:host{--bg:#eef1f5;--pn:#fff;--tx:#1b2433;--mu:#5d6b82;--ln:#d5dbe5;--c0:#0f6b6b;--c1:#3b4ba8;--c2:#8a2f5a;--ac:#d99a0b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}\n@media(prefers-color-scheme:dark){:host(:not([data-theme=light])){--bg:#10151f;--pn:#1a2232;--tx:#e6ebf3;--mu:#93a1b8;--ln:#2d384d;--c0:#4fc0b8;--c1:#8f9cf0;--c2:#e58bb5;color-scheme:dark}}\n:host([data-theme=dark]){--bg:#10151f;--pn:#1a2232;--tx:#e6ebf3;--mu:#93a1b8;--ln:#2d384d;--c0:#4fc0b8;--c1:#8f9cf0;--c2:#e58bb5;color-scheme:dark}\n.map-shell{height:100%;margin:0}\n.map-shell{background:var(--bg);color:var(--tx);font:14px/1.4 var(--font-sans,Inter),system-ui,sans-serif;display:flex;flex-direction:column}\n.bar{display:flex;gap:10px;align-items:center;padding:10px 16px;background:var(--pn);border-bottom:1px solid var(--ln);flex-wrap:wrap}\nh1{font:600 21px Georgia,serif;margin:0}\n#st{color:var(--mu);flex:1;font-size:13px}\nbutton,select,input,textarea{font:inherit;color:inherit;background:var(--pn);border:1px solid var(--ln);border-radius:6px;padding:4px 10px}\nbutton,.btn{cursor:pointer}.btn{border:1px solid var(--ln);border-radius:6px;padding:4px 10px}\n.pri{background:var(--c1);color:#fff;border-color:var(--c1)}\nmain{flex:1;display:flex;min-height:0}\n#wrap{flex:1;overflow:auto}\n#cv{position:relative;display:inline-block;min-width:100%}\n#cols{display:flex;gap:110px;padding:0 40px 60px;align-items:flex-start}\n.p0{--pc:var(--c0)}.p1{--pc:var(--c1)}.p2{--pc:var(--c2)}\n.col{width:270px;flex:none}\n.ch{position:sticky;top:0;z-index:3;background:var(--bg);padding:12px 0 8px;border-bottom:3px solid var(--pc)}\n.ch b{font:600 18px Georgia,serif;display:block}.ch small{color:var(--mu)}\n.g{margin-top:16px}\n.gh{display:flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px;color:var(--mu);margin-bottom:6px}\n.gh span{flex:1}.gh select,.gh button{font-size:12px;padding:2px 6px}\n.n{position:relative;background:var(--pn);border:1px solid var(--ln);border-left:4px solid var(--pc);border-radius:6px;padding:7px 14px 7px 9px;margin-bottom:8px;cursor:pointer;font-size:12.5px;z-index:2}\n.t{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}\n.n.s{outline:2px solid var(--ac)}.n.over{outline:2px dashed var(--ac)}\n.dim .n:not(.s):not(.r){opacity:.5}\n.h{position:absolute;right:-8px;top:50%;margin-top:-7px;width:14px;height:14px;border-radius:50%;background:var(--pc);border:2px solid var(--pn);cursor:crosshair;touch-action:none}\n#ed{position:absolute;left:0;top:0;pointer-events:none;z-index:1}\npath.e{fill:none;stroke-width:1.6;opacity:.4}path.e.hi{opacity:1;stroke-width:2.8}\n.dim path.e:not(.hi){opacity:.08}\npath.hit{fill:none;stroke:transparent;stroke-width:12;pointer-events:stroke;cursor:pointer}\npath.tmp{fill:none;stroke:var(--ac);stroke-width:2.5;stroke-dasharray:6 4}\naside{width:300px;flex:none;border-left:1px solid var(--ln);background:var(--pn);padding:14px;overflow:auto}\naside h3{font:600 17px Georgia,serif;margin:0 0 8px}aside h4{margin:14px 0 4px;font-size:13px;color:var(--mu)}\naside label{display:block;font-size:12px;color:var(--mu);margin-top:8px}\naside textarea,aside input,aside select{width:100%;box-sizing:border-box}\n.rl{display:flex;gap:6px;align-items:flex-start;margin:3px 0;font-size:12.5px}\n.rl span{flex:1;cursor:pointer;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}\n.dg{margin-top:14px;color:#b3261e;border-color:currentColor}\n.mu{color:var(--mu);font-size:13px}\n#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}\n:focus-visible{outline:2px solid var(--ac);outline-offset:1px}\n@media(max-width:760px){main{flex-direction:column}aside{width:auto;max-height:38%;border-left:0;border-top:1px solid var(--ln)}}\n\n:host{display:block;height:100%;min-height:0}*{box-sizing:border-box}.map-shell{min-height:0}.ch{display:flex;align-items:center;gap:8px}.ch>div{flex:1;min-width:0}.stage-edit{width:26px;height:26px;padding:0;flex:none}button:disabled{opacity:.4;cursor:default}.n:focus-visible{outline:2px solid var(--ac)}\n</style><div class=\"map-shell\">\n<div class=\"bar\"><h1>Mapa da estrutura do sermão</h1><span id=\"st\"></span>\n<label class=\"btn\">Importar JSON<input id=\"imp\" type=\"file\" accept=\".json,application/json\" hidden></label>\n<button id=\"exp\" class=\"pri\">Exportar JSON</button></div>\n<main><div id=\"wrap\"><div id=\"cv\"><svg id=\"ed\"></svg><div id=\"cols\"></div></div></div><aside id=\"ins\"></aside></main>\n<div id=\"toast\" role=\"status\" aria-live=\"polite\"></div>\n</div>";
-export function mountStructureMap(host,{structure,profile,onChange=()=>{},onImport=()=>{},onExport,dark=false}){
+export function mountStructureMap(host,{structure,profile,onChange=()=>{},onImport=()=>{},onExport,dark=false,readOnly=false,hideTransfer=false}){
 const root=host.attachShadow({mode:'open'}),events=new AbortController();
 const addEventListener=(type,listener)=>window.addEventListener(type,event=>{if(host.isConnected&&host.getClientRects().length)listener(event)},{signal:events.signal});
 host.dataset.theme=dark?'dark':'light';root.innerHTML=template;
 root.querySelector('style').textContent+=`
  .bar{padding:6px 12px;gap:8px}.bar h1{display:none}
+ .ch{margin-inline:-55px;padding-inline:55px}
+ #wrap{cursor:grab}#wrap.is-panning{cursor:grabbing;user-select:none}
+
+ :host{display:flex;flex-direction:column;width:100%;height:100%;max-width:none;min-width:0}
+ .map-shell{display:flex;flex:1 1 auto;width:100%;height:100%;min-width:0;min-height:0;flex-direction:column}
+ main{display:flex;flex:1 1 auto;width:100%;min-width:0;min-height:0}
+ #wrap{display:block;flex:1 1 auto;width:100%;min-width:0;min-height:0;overflow:auto}
+ main{min-width:0}
+ #wrap{min-width:0}
+ #wrap{scrollbar-width:thin;scrollbar-color:var(--mu) transparent}
+ #wrap::-webkit-scrollbar{width:10px;height:10px}
+ #wrap::-webkit-scrollbar-thumb{border:2px solid var(--bg);border-radius:8px;background:var(--mu)}
+ #cv{width:max-content;min-width:100%}
+ #cols{width:max-content;min-width:100%;justify-content:space-between}
  #cols{gap:64px;padding:0 20px 30px}
  aside[hidden]{display:none!important}
  #ins{position:relative}#ins h3{padding-right:32px}
@@ -16,7 +30,11 @@ root.querySelector('style').textContent+=`
  .ins-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
  .ins-check{display:flex;gap:8px;align-items:center}.ins-check input{width:auto}
 `;
-let D,P,S,nodes,map,sel=null,gsel={},drag=null,lastE=[],armed=false;
+if(readOnly)root.querySelector('style').textContent+=`#add-stage,.stage-edit,.gh>button,.add-group,.n .h,#ins,#imp,#exp,.bar .btn{display:none!important}.bar{justify-content:flex-start}.n{cursor:default;user-select:text}.n.s{outline:none}
+`;
+else if(hideTransfer)root.querySelector('style').textContent+=`#imp,#exp,.bar .btn{display:none!important}.bar{justify-content:flex-start}
+`;
+let D,P,S,nodes,map,sel=null,gsel={},drag=null,lastE=[],armed=false,panDrag=null;
 const $=s=>root.querySelector(s),NS='http://www.w3.org/2000/svg';
 $('#st').insertAdjacentHTML('afterend','<button type="button" id="add-stage">+ Etapa</button>');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -131,7 +149,12 @@ $('#ins').addEventListener('click',e=>{const t=e.target,n=sel&&map[sel.id];
  if(t.dataset.rm)return rmEdge(t.dataset.rm);
  if(t.dataset.go)return pick({id:t.dataset.go});
  if(t.id==='idl'&&n){if(!armed){armed=true;t.textContent='Clique de novo para confirmar'}else delNode(n)}});
-$('#cols').addEventListener('pointerdown',e=>{const h=e.target.closest('.h');if(!h)return;e.preventDefault();
+const wrap=$('#wrap');
+wrap.addEventListener('pointerdown',event=>{if(event.pointerType!=='mouse'||(event.button!==1&&event.button!==2)||event.target.closest('button,input,textarea,select'))return;event.preventDefault();panDrag={pointerId:event.pointerId,x:event.clientX,y:event.clientY,left:wrap.scrollLeft,top:wrap.scrollTop};wrap.classList.add('is-panning');try{wrap.setPointerCapture(event.pointerId)}catch{}});
+wrap.addEventListener('pointermove',event=>{if(!panDrag||event.pointerId!==panDrag.pointerId)return;event.preventDefault();wrap.scrollLeft=panDrag.left-(event.clientX-panDrag.x);wrap.scrollTop=panDrag.top-(event.clientY-panDrag.y)});
+const endPan=event=>{if(!panDrag||(event.pointerId!==undefined&&event.pointerId!==panDrag.pointerId))return;panDrag=null;wrap.classList.remove('is-panning')};
+wrap.addEventListener('pointerup',endPan);wrap.addEventListener('pointercancel',endPan);wrap.addEventListener('lostpointercapture',endPan);wrap.addEventListener('contextmenu',event=>{if(event.button===2)event.preventDefault()});
+$('#cols').addEventListener('pointerdown',e=>{const h=e.target.closest('.h');if(!h||e.button!==0)return;e.preventDefault();
  const r=h.getBoundingClientRect(),cr=$('#cv').getBoundingClientRect(),l=document.createElementNS(NS,'path');
  l.setAttribute('class','tmp');$('#ed').append(l);
  drag={n:map[h.closest('.n').dataset.id],l,x:r.left+7-cr.left,y:r.top+7-cr.top,o:null}});

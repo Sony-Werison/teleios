@@ -324,6 +324,15 @@ function removeStructureSectionLinks(draft, groups) {
 }
 
 export function renderStructureLayout(host, draft, selection, rerender, profileToolbar) {
+  if (!draft.stages.length) {
+    host.innerHTML = `${profileToolbar}<section class="structure-empty-state"><h3>Estrutura vazia</h3><p>Adicione a primeira etapa para começar a montar este perfil.</p><button type="button" class="primary" data-create-first-stage>+ Nova etapa</button></section>`;
+    host.querySelector('[data-create-first-stage]').onclick = () => {
+      draft.parts ||= [];
+      draft.stages.push({id:'nova-etapa-1',title:'Nova etapa',navLabel:'Nova etapa',intro:'',groups:[]});
+      selection.stage=0;selection.group=0;rerender();
+    };
+    return;
+  }
   const stage = draft.stages[selection.stage];
   const group = stage.groups[selection.group];
   const buttons = (scope,index,count) => `

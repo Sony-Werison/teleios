@@ -18,3 +18,6 @@ additional_redirect_urls = ["http://localhost:3000/", "https://sony-werison.gith
 enabled = true
 client_id = "env(SUPABASE_AUTH_EXTERNAL_GITHUB_CLIENT_ID)"
 secret = "env(SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET)"
+
+[functions.licensed-bible]
+verify_jwt = true

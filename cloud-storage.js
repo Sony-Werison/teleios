@@ -5,6 +5,7 @@ const DATA_PREFIX='canvas-biblico-';
 const CONFIG_KEY='teleios-supabase-public-config-v1';
 const DEFAULT_CONFIG={url:'https://jddepijzyaiufsaaazxn.supabase.co',publishableKey:'sb_publishable_LCKqt6KJBJqflERIra0w4w_VvtJCPQn'};
 const TABLE='user_app_state';
+const AVATAR_BUCKET='teleios-profile-avatars';
 const RESTORE_KEY='teleios-cloud-restore-v1';
 const native={
   set:Storage.prototype.setItem,
@@ -196,6 +197,32 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   const signUp=async({email,password})=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin+window.location.pathname}});if(error)throw error;return data};
   const resetPassword=async(email)=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});if(error)throw error;return true};
   const updatePassword=async(password)=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {error}=await client.auth.updateUser({password});if(error)throw error;return true};
+  const updateProfile=async({firstName,lastName,avatarFile}={})=>{
+    if(!client||!session?.user)throw new Error('Entre na sua conta para editar o perfil.');
+    const first=String(firstName||'').trim(),last=String(lastName||'').trim();
+    if(!first||!last)throw new Error('Informe o nome e o sobrenome.');
+    let avatarUrl=session.user.user_metadata?.profile_avatar_url||'';
+    if(avatarFile){
+      if(!avatarFile.type.startsWith('image/'))throw new Error('Escolha um arquivo de imagem.');
+      if(avatarFile.size>12*1024*1024)throw new Error('A imagem deve ter no m\u00e1ximo 12 MB.');
+      const bitmap=await createImageBitmap(avatarFile),scale=Math.min(1,512/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+      canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
+      const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('N\u00e3o foi poss\u00edvel preparar a imagem.')),'image/webp',0.82));
+      const path=`${session.user.id}/avatar.webp`,{error:uploadError}=await client.storage.from(AVATAR_BUCKET).upload(path,blob,{upsert:true,contentType:'image/webp',cacheControl:'3600'});
+      if(uploadError)throw uploadError;
+      avatarUrl=client.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl;
+    }
+    const {data,error}=await client.auth.updateUser({data:{first_name:first,last_name:last,full_name:`${first} ${last}`,profile_avatar_url:avatarUrl}});
+    if(error)throw error;session=data.user?{...session,user:data.user}:session;return session.user;
+  };
+  const fetchLicensedBibleChapter=async({version,book,chapter}={})=>{
+    if(!client)throw new Error('O acesso compartilhado às traduções ainda não está configurado.');
+    const apiBook=String(book||'').replace(/^([1-3]?)([a-z])/i,(_,prefix,first)=>prefix+first.toUpperCase());
+    const {data,error}=await client.functions.invoke('licensed-bible',{body:{version,book:apiBook,chapter}});
+    if(error){let payload=null;try{payload=await error.context?.clone?.().json()}catch{}const status=error.context?.status||error.status;throw Object.assign(new Error(payload?.error||'Não foi possível consultar a tradução licenciada.'),{status})}
+    return data;
+  };
   const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}stopRealtime();for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}window.location.reload()};
   const state=()=>({configured:!!client,session});
   window.addEventListener?.('online',()=>{if(queued.size){retryBlocked=false;retryCount=0;retryAt=0;queueFlush(0)}});
@@ -205,5 +232,5 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(queued.size&&restoredUserId===session?.user?.id){retryBlocked=false;retryAt=0;if(!await flush())return false}
     return syncFromCloud();
   };
-  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,signOut,state,flush,sync};
+  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,updateProfile,fetchLicensedBibleChapter,signOut,state,flush,sync};
 }
