@@ -1582,6 +1582,9 @@ body.dark-theme .sermon-field { border-bottom-color:#3b433d!important; }
 .stage-fields.form-sections { display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:8px 32px; }
 .stage-fields.form-sections>.form-section { min-width:0;padding:0 16px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface); }
 .stage-fields.form-sections .form-section>header { padding-top:16px; }
+.form-section>.stage-passage-tabs { min-height:32px;margin:12px 0 0; }
+.form-section-genre { display:flex;align-items:center;gap:10px;margin:12px 0;color:var(--muted-foreground);font-size:11px;font-weight:600; }
+.form-section-genre select { min-width:190px;min-height:32px;padding:5px 9px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface);color:var(--foreground);font:500 12px/1.4 var(--font-sans); }
 .stage-fields.form-sections .form-section-fields { grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr))!important;gap:0 22px; }
 .stage-fields.form-sections .form-section-fields>.form-question { grid-column:auto!important; }
 .stage-fields.form-sections .genre-questions { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:0 22px; }

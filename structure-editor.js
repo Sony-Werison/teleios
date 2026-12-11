@@ -350,6 +350,7 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
     <section id="structure-stage-details" class="structure-meta-grid" hidden>
       <label>Nome da etapa<input data-stage-prop="title" value="${esc(stage.title)}"></label>
       <label>Nome curto na navegação<input data-stage-prop="navLabel" value="${esc(stage.navLabel)}"></label>
+      <label>Esta etapa se refere a<select data-stage-prop="passageTabMode"><option value="none" ${!stage.passageTabMode||stage.passageTabMode==='none'?'selected':''}>Indiferente</option><option value="books" ${stage.passageTabMode==='books'?'selected':''}>Livro</option><option value="passages" ${stage.passageTabMode==='passages'?'selected':''}>Passagem</option></select></label>
       <label class="structure-wide">Orientação<textarea rows="2" data-stage-prop="intro">${esc(stage.intro)}</textarea></label>
     </section>
     <div class="structure-workspace">
@@ -370,7 +371,8 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
           </div>
           <div class="structure-meta-grid" data-structure-details hidden>
             <label>Identificador<input data-group-prop="id" value="${esc(group.id)}"></label>
-            <label>Esta seção se refere a<select data-group-prop="passageTabMode"><option value="none" ${!group.passageTabMode||group.passageTabMode==='none'?'selected':''}>Indiferente</option><option value="books" ${group.passageTabMode==='books'?'selected':''}>Livro</option><option value="passages" ${group.passageTabMode==='passages'?'selected':''}>Passagem</option></select></label>
+            <label>Perguntas por gênero literário<select data-group-prop="genreBlock"><option value="">Nenhuma</option>${Object.keys(draft.genreQuestions||{}).map(block=>`<option value="${esc(block)}" ${group.genreBlock===block?'selected':''}>${block==='livro'?'Livro':block==='passagem'?'Passagem':esc(block)}</option>`).join('')}</select></label>
+            ${stage.passageTabMode&&stage.passageTabMode!=='none'?`<p class="structure-empty-note structure-wide">A etapa já define a referência por ${stage.passageTabMode==='books'?'livro':'passagem'}. Desative essa opção na etapa para configurar seções separadamente.</p>`:`<label>Esta seção se refere a<select data-group-prop="passageTabMode"><option value="none" ${!group.passageTabMode||group.passageTabMode==='none'?'selected':''}>Indiferente</option><option value="books" ${group.passageTabMode==='books'?'selected':''}>Livro</option><option value="passages" ${group.passageTabMode==='passages'?'selected':''}>Passagem</option></select></label>`}
             <label class="structure-wide">Descrição<textarea rows="2" data-group-prop="hint">${esc(group.hint)}</textarea></label>
             <label class="structure-wide structure-repeat-setting"><input type="checkbox" data-repeat-add-button ${group.repeat?.key&&group.repeat.showAddButton!==false?'checked':''} ${!group.repeat?.key?'disabled':''}> Exibir botão Adicionar nesta seção</label>
             ${!group.repeat?.key?'<p class="structure-empty-note">O botão Adicionar pertence às seções repetíveis, como Pontos e Aplicações.</p>':''}
@@ -408,6 +410,8 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
     rerender();
   };
   for (const input of host.querySelectorAll('[data-stage-prop]')) input.oninput = () => {stage[input.dataset.stageProp]=input.value;};
+  const stagePassageMode=host.querySelector('[data-stage-prop="passageTabMode"]');
+  if(stagePassageMode)stagePassageMode.onchange=()=>{stage.passageTabMode=stagePassageMode.value;if(stage.passageTabMode!=='none')for(const section of stage.groups)section.passageTabMode='none';rerender()};
   if (group) bindStructureDisclosure(host.querySelector('.structure-section-settings'));
   const repeatButton=host.querySelector('[data-repeat-add-button]');
   if(repeatButton)repeatButton.onchange=()=>{if(group.repeat)group.repeat.showAddButton=repeatButton.checked};
@@ -417,6 +421,7 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
       host.querySelector(`[data-group-index="${selection.group}"] > span`).textContent = input.value || group.id;
     }
   };
+  for (const input of host.querySelectorAll('select[data-group-prop]')) input.onchange=()=>{group[input.dataset.groupProp]=input.value;if(input.dataset.groupProp==='genreBlock'){selection.genre=undefined;rerender()}};
   const actions = {
     'add-stage': () => {
       const used = new Set(draft.stages.map(item=>item.id));

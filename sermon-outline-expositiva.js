@@ -1,3 +1,5 @@
+import bundledSermonOutline from './sermon-outline.json';
+
 const sermonOutlineExpositiva = {
   schemaVersion: 2,
   meta: { language: 'pt-BR' },
@@ -36,11 +38,7 @@ const sermonOutlineExpositiva = {
           { id: 'repeticoesTexto', type: 'text', label: 'Existe uma palavra, frase ou ideia repetida no texto? O que a repetição destaca?' },
           { id: 'enfaseOrganizacao', type: 'text', label: 'O que a organização do texto revela sobre a ênfase pretendida pelo autor?' },
         ] },
-        { id: 'leituraGenero', title: 'Leitura atenta ao gênero', fields: [
-          { id: 'cenasNarrativa', type: 'text', label: 'Narrativa — Como o texto se divide em cenas? Geografia e personagens mudam? Qual é o enredo e o conflito? Onde estão a tensão, o momento decisivo e a resolução?' },
-          { id: 'fluxoDiscurso', type: 'text', label: 'Discurso — Como a gramática e a lógica da passagem mostram o fluxo das ideias?' },
-          { id: 'movimentoPoesia', type: 'text', label: 'Poesia — Como o tom ou o tema do poema muda ao longo do texto?' },
-        ] },
+        { id: 'leituraGenero', title: 'Leitura atenta ao gênero', genreBlock: 'passagem', fields: [] },
       ],
     },
     {
@@ -106,8 +104,8 @@ const sermonOutlineExpositiva = {
       ],
     },
   ],
-  genres: {},
-  genreQuestions: {},
+  genres: bundledSermonOutline.genres,
+  genreQuestions: bundledSermonOutline.genreQuestions,
 };
 
 const expositorySourceStages = new Map(sermonOutlineExpositiva.stages.map(stage => [stage.id, stage]));
