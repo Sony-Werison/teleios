@@ -1072,7 +1072,7 @@ function expandSermonRelations(field, occurrence) {
 function v2RepeatCount(group){if(!group?.repeat)return 1;if(group.repeat.sameAs){const parent=sermonOutlineSource.stages.flatMap(stage=>stage.groups||[]).find(item=>item.repeat?.key===group.repeat.sameAs);return v2RepeatCount(parent)}const repeat=group.repeat,key='repeat_'+group.id,min=Number(repeat.min)||1,max=Number(repeat.max)||12,fallback=Number(repeat.default)||min;return Math.max(min,Math.min(max,Number(sermonData[key])||fallback))}
 function sermonGenreBank(group){return group?.genreBlock?(group.genreQuestions||sermonOutlineSource.genreQuestions?.[group.genreBlock]||{}):{}}
 function hasSermonGenreQuestions(){return sermonOutlineSource.stages?.some(stage=>(stage.groups||[]).some(group=>group.genreBlock&&Object.values(sermonGenreBank(group)).some(fields=>fields.length)))||false}
-function sermonGenrePromptStage(){if(!hasSermonGenreQuestions())return '';return Object.keys(sermonStageMeta).find(stage=>['books','passages'].includes(sermonStageMeta[stage]?.passageTabMode))||''}
+function sermonGenrePromptStage(){if(!hasSermonGenreQuestions())return '';const focused=Object.keys(sermonStageMeta).filter(stage=>['books','passages'].includes(sermonStageMeta[stage]?.passageTabMode));const hasQuestions=stage=>{const entry=sermonOutlineSource.stages?.find(item=>(sermonStageAliases[item.id]||item.id)===stage);return entry?.groups?.some(group=>group.genreBlock&&Object.values(sermonGenreBank(group)).some(fields=>fields.length))||false};return focused.find(hasQuestions)||focused[0]||''}
 function renderV2SectionPassageTabs(group){
   const groupMode=group.passageTabMode;
   const stageId=sermonStageAliases[sermonOutlineSource.stages.find(stage=>(stage.groups||[]).includes(group))?.id]||sermonOutlineSource.stages.find(stage=>(stage.groups||[]).includes(group))?.id;
@@ -1840,7 +1840,7 @@ function applySermonProfile(profileId,{preserveFlowRoot=null}={}){
  sermonOutlineSource=JSON.parse(JSON.stringify(profile.structure));
  for(const key of Object.keys(sermonV2FieldSources))delete sermonV2FieldSources[key];
  sermonOutline=normalizeSermonOutline(sermonOutlineSource);
- sermonGenres=sermonOutline.genres;sermonGenreQuestions=sermonOutline.genreQuestions;sermonFormSections=sermonOutline.sections;sermonApplicationQuestions=sermonOutline.applicationQuestions;
+ sermonGenres={...bundledSermonOutline.genres,...(sermonOutline.genres||{})};sermonGenreQuestions=sermonOutline.genreQuestions;sermonFormSections=sermonOutline.sections;sermonApplicationQuestions=sermonOutline.applicationQuestions;
  for(const bank of Object.values(sermonGenreQuestions||{}))for(const fields of Object.values(bank))for(const field of fields)sermonV2FieldSources[field.id]=field;
  sermonStageSections=Object.fromEntries(Object.entries(sermonOutline.stages).map(([key,value])=>[key,value.sections]));
  sermonStageMeta=Object.fromEntries(Object.entries(sermonOutline.stages).map(([key,value])=>[key,{...value,passageTabMode:sermonOutlineSource.stages.find(item=>item.id===key)?.passageTabMode||(/livro/i.test(value.title)?'books':/passagem|ouvintes/i.test(value.title)?'passages':'none')}]));
@@ -1909,7 +1909,7 @@ function migrateExpositoryStructure(structure){
 }
 function ensureGenreSectionBanks(structure){
   if(!structure||!Array.isArray(structure.stages))return false;
-  let changed=false;const seen=new Set();
+  let changed=false;const previousGenres=JSON.stringify(structure.genres||{});structure.genres={...bundledSermonOutline.genres,...(structure.genres||{})};if(JSON.stringify(structure.genres)!==previousGenres)changed=true;const seen=new Set();
   for(const stage of structure.stages)for(const group of stage.groups||[])for(const field of group.fields||[])if(field.id)seen.add(field.id);
   for(const stage of structure.stages)for(const group of stage.groups||[]){
     if(!group.genreBlock)continue;

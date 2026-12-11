@@ -298,11 +298,19 @@ function renderStructureFields(host, draft, group, selection, rerender) {
   if (selection.genre) {
     const toolbar = document.createElement('div');
     toolbar.className = 'structure-genre-toolbar';
-    toolbar.innerHTML = `<label>Gênero literário<select>${Object.entries(genres).map(([key,label]) =>
+    toolbar.innerHTML = `<label>G&ecirc;nero liter&aacute;rio<select>${Object.entries(genres).map(([key,label]) =>
       `<option value="${esc(key)}" ${selection.genre===key?'selected':''}>${esc(label)} (${bank[key]?.length || 0})</option>`).join('')}</select></label>
-      <button class="primary" type="button">＋ Nova pergunta</button>`;
+      <button class="primary" type="button" data-add-genre>+ G&ecirc;nero</button><button class="primary" type="button" data-add-genre-question>+ Nova pergunta</button>`;
     toolbar.querySelector('select').onchange = event => { selection.genre = event.target.value; rerender(); host.ownerDocument.querySelector('.structure-genre-toolbar select')?.focus(); };
-    toolbar.querySelector('button').onclick = () => addField(selection.genre);
+    toolbar.querySelector('[data-add-genre-question]').onclick = () => addField(selection.genre);
+    toolbar.querySelector('[data-add-genre]').onclick = () => {
+      const label=prompt('Nome do novo gênero literário');
+      if(label===null||!label.trim())return;
+      const clean=label.trim(),existing=Object.entries(draft.genres||{}).find(([,value])=>searchKey(value)===searchKey(clean));
+      let key=existing?.[0];
+      if(!key){const base=clean.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'genero';key=base;let suffix=2;while(Object.hasOwn(draft.genres||{},key))key=base+'-'+suffix++;draft.genres||={};draft.genres[key]=clean}
+      group.genreQuestions||={};group.genreQuestions[key]||=[];selection.genre=key;rerender();host.ownerDocument.querySelector('.structure-genre-toolbar select')?.focus();
+    };
     host.append(toolbar);
     appendList(bank[selection.genre] || [],selection.genre);
   }
