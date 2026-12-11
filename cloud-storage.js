@@ -216,13 +216,6 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     const {data,error}=await client.auth.updateUser({data:{first_name:first,last_name:last,full_name:`${first} ${last}`,profile_avatar_url:avatarUrl}});
     if(error)throw error;session=data.user?{...session,user:data.user}:session;return session.user;
   };
-  const fetchLicensedBibleChapter=async({version,book,chapter}={})=>{
-    if(!client)throw new Error('O acesso compartilhado às traduções ainda não está configurado.');
-    const apiBook=String(book||'').replace(/^([1-3]?)([a-z])/i,(_,prefix,first)=>prefix+first.toUpperCase());
-    const {data,error}=await client.functions.invoke('licensed-bible',{body:{version,book:apiBook,chapter}});
-    if(error){let payload=null;try{payload=await error.context?.clone?.().json()}catch{}const status=error.context?.status||error.status;throw Object.assign(new Error(payload?.error||'Não foi possível consultar a tradução licenciada.'),{status})}
-    return data;
-  };
   const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}stopRealtime();for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}window.location.reload()};
   const state=()=>({configured:!!client,session});
   window.addEventListener?.('online',()=>{if(queued.size){retryBlocked=false;retryCount=0;retryAt=0;queueFlush(0)}});
@@ -232,5 +225,5 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(queued.size&&restoredUserId===session?.user?.id){retryBlocked=false;retryAt=0;if(!await flush())return false}
     return syncFromCloud();
   };
-  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,updateProfile,fetchLicensedBibleChapter,signOut,state,flush,sync};
+  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,updateProfile,signOut,state,flush,sync};
 }

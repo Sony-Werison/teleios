@@ -25,7 +25,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg?v=20261208-13">
   <link rel="apple-touch-icon" href="./assets/teleios-app-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261210-42">
+  <link rel="stylesheet" href="./style.css?v=20261210-58">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -86,9 +86,7 @@
         </button>
         <div class="account-context-menu" role="menu" hidden>
           <span class="account-email" data-account-email></span>
-          <button type="button" role="menuitem" data-install-app>Instalar o Téleios como app</button>
-          <button type="button" role="menuitem" data-tutorial-open>Tutorial completo</button>
-          <button type="button" role="menuitem" data-account-details>Dados e sincronização</button>
+          <button type="button" role="menuitem" data-account-settings>Configurações</button>
           <button type="button" role="menuitem" data-account-sign-out>Sair da conta</button>
         </div>
       </div>
@@ -98,7 +96,7 @@
 
   <dialog id="cloud-account-dialog" class="cloud-account-dialog" aria-labelledby="cloud-account-title">
     <form method="dialog" id="cloud-account-form">
-      <header><div><span class="library-eyebrow">CONTA E SINCRONIZA&Ccedil;&Atilde;O</span><h2 id="cloud-account-title">Dados no Supabase</h2><p>Conecte seu projeto para salvar serm&otilde;es, diagramas, realces e configura&ccedil;&otilde;es na sua conta.</p></div><button type="button" data-cloud-close aria-label="Fechar">&times;</button></header>
+      <header><div><span class="library-eyebrow">CONFIGURA&Ccedil;&Otilde;ES DA CONTA</span><h2 id="cloud-account-title">Configurações</h2><p>Gerencie seu perfil, sua conexão e os dados sincronizados na sua conta.</p></div><button type="button" data-cloud-close aria-label="Fechar">&times;</button></header>
       <div class="cloud-account-identity" id="cloud-account-identity" hidden></div>
       <section class="cloud-profile-editor" id="cloud-profile-editor" hidden aria-label="Perfil da conta">
         <div class="cloud-profile-photo-row"><img id="cloud-profile-avatar-preview" alt="Foto de perfil"><label class="cloud-profile-photo-button">Alterar foto<input id="cloud-profile-avatar-file" type="file" accept="image/*"></label><span>Imagem quadrada recomendada. Será otimizada antes do envio.</span></div>
@@ -115,7 +113,8 @@
         <button type="button" class="cloud-login-provider cloud-login-google" data-cloud-provider="google"><svg class="google-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8A19.5 19.5 0 0 0 24 4 20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"/></svg>Entrar com Google</button>
       </div>
       <p class="cloud-account-status" id="cloud-account-status" role="status">Escolha uma forma de entrar para sincronizar seus sermões e estudos.</p>
-      <details id="bible-source-settings" class="bible-source-settings"><summary>Fonte do texto bíblico</summary><div class="bible-source-settings-body"><label for="bible-source-mode">Como carregar as Bíblias</label><select id="bible-source-mode"><option value="api">Usar API</option><option value="offline">Usar apenas Bíblias importadas</option><option value="both">API com fallback para arquivos offline</option></select><p>Importe um ou mais arquivos JSON no <a href="./docs/offline-bible-json-format.md" target="_blank" rel="noreferrer">formato de Bíblia offline do Téleios</a>. Os textos importados ficam somente neste dispositivo. Você é responsável por possuir autorização para importar e usar esses textos.</p><div class="bible-source-actions"><button id="import-offline-bible" type="button">Importar Bíblia(s) JSON</button><button id="download-offline-bible-template" type="button">Baixar modelo</button><input id="offline-bible-file" type="file" accept=".json,application/json" multiple hidden></div><ul id="offline-bible-list" aria-label="Bíblias importadas neste dispositivo"></ul><span id="offline-bible-status" role="status"></span></div></details>
+      <details id="bible-source-settings" class="bible-source-settings"><summary>B&iacute;blias offline e sincroniza&ccedil;&atilde;o</summary><div class="bible-source-settings-body"><p>Escolha as vers&otilde;es do reposit&oacute;rio <a href="https://github.com/damarals/biblias" target="_blank" rel="noreferrer">damarals/biblias</a> para baix&aacute;-las neste dispositivo. A conta sincroniza a lista de vers&otilde;es escolhidas; cada dispositivo baixa os textos diretamente do reposit&oacute;rio, sem ocupar a cota de arquivos do Supabase.</p><p>O reposit&oacute;rio declara licen&ccedil;a MIT para seu software e arquivos de cat&aacute;logo (Copyright &copy; 2022&ndash;2026 Daniel Amaral); preserve o aviso de copyright e a permiss&atilde;o. Isso n&atilde;o altera os direitos das tradu&ccedil;&otilde;es b&iacute;blicas, que podem pertencer &agrave;s editoras. <a href="https://github.com/damarals/biblias/blob/main/LICENSE" target="_blank" rel="noreferrer">Ler o arquivo LICENSE</a>.</p><div class="bible-source-actions"><button id="download-repository-bibles" type="button">Escolher vers&otilde;es</button></div><ul id="offline-bible-list" aria-label="Vers&otilde;es baixadas neste dispositivo"></ul><span id="offline-bible-status" role="status"></span></div></details>
+      <details id="bible-rights-settings" class="bible-rights-settings"><summary>Direitos autorais das Bíblias</summary><p>O Téleios não concede direitos sobre os textos bíblicos. Você é responsável por verificar os direitos e termos de uso de cada tradução. Os textos permanecem neste dispositivo; a conta sincroniza somente os códigos das versões escolhidas. O repositório declara licença MIT para seu software e catálogo, mas essa licença não concede direitos sobre as traduções.</p><div><span id="bible-rights-consent-status" role="status"></span><button id="review-bible-rights" type="button">Ler e aceitar o aviso</button><button id="revoke-bible-rights" type="button">Revogar aceite</button></div></details>
       <footer><button type="button" data-cloud-cancel>Fechar</button><button type="submit" class="primary" id="cloud-connect" hidden>Salvar projeto</button></footer>
     </form>
   </dialog>
@@ -153,7 +152,6 @@
 
         <div class="reader-model-fields" hidden><select id="book"><option value="jo">Jo&#227;o</option></select><input id="chapter" type="number" min="1" value="3"><button id="load-passage" type="button"></button></div>
         <div class="reference-state" aria-live="polite"><span>Defina o intervalo do serm&#227;o (ex.: Jo 3:16-4:3)</span><button id="change-passage" type="button">Selecionar no &#237;ndice</button></div>
-        <details id="licensed-settings" class="licensed-settings" hidden><summary>Versões servidas pelo T&#233;leios</summary><div class="licensed-settings-body"><p>NAA e ARA usam o acesso compartilhado do T&#233;leios. A chave fica protegida no servidor, nunca neste navegador.</p><a href="https://biblelexicon.com.br/docs" target="_blank" rel="noreferrer">Documentação da API BibleLexicon</a></div></details>
         <div class="passage-heading"><div class="passage-heading-reference"><button id="chapter-prev" class="chapter-nav-button" type="button" aria-label="Capítulo anterior" title="Capítulo anterior (Alt + seta esquerda)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 18-6-6 6-6"/></svg></button><button id="passage-title-trigger" class="passage-title-button" type="button" aria-label="Escolher outra passagem"><h1 id="passage-title">Selecionar passagem</h1></button><button id="chapter-next" class="chapter-nav-button" type="button" aria-label="Próximo capítulo" title="Próximo capítulo (Alt + seta direita)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 18 6-6-6-6"/></svg></button><button id="translation-badge" class="translation-badge" type="button" aria-label="Alterar versão bíblica">&#8212;</button></div></div>
         <div id="passage-text" class="passage-text" aria-live="polite"><p class="reader-placeholder">Carregando tradu&#231;&#245;es b&#237;blicas...</p></div>
         <div id="footnote-editor" class="footnote-editor" hidden><label for="footnote-input">Nota para o texto selecionado</label><textarea id="footnote-input" rows="2" placeholder="Escreva uma nota de estudo..."></textarea><div><button id="cancel-footnote" class="quiet-button">Cancelar</button><button id="save-footnote" class="primary">Salvar nota</button></div></div>
@@ -179,7 +177,7 @@
   </div>
   <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
   <div class="toolbar-group toolbar-note-group" role="group" aria-label="Notas"><button id="add-footnote" title="Adicionar nota ao trecho selecionado" aria-label="Adicionar nota ao trecho selecionado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v12H9l-3 4zM9 8h6m-6 4h4"/></svg></button><button id="chapter-annotation-button" type="button" data-reader-chapter-note title="Anotações do capítulo" aria-label="Anotações do capítulo" aria-expanded="false" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10v14H5zM8 8h4m-4 3h4m2 6 4-4 3 3-4 4-4 1 1-4Z"/></svg></button><button type="button" data-reader-study-notebooks title="Cadernos de estudo" aria-label="Cadernos de estudo" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Zm0 12.5h14M8 8h7m-7 3h7"/></svg></button></div>
-</div><footer class="reader-footer"><span class="independent-reader-status" data-reader-status role="status"></span><span>Texto via <a id="api-credit-link" href="https://abibliadigital.api.br/" target="_blank" rel="noreferrer">AB&iacute;bliaDigital API</a>. Selecione um trecho, vers&#237;culo ou par&#225;grafo.</span></footer>
+</div><footer class="reader-footer"><span class="independent-reader-status" data-reader-status role="status"></span><span>Texto local. Selecione um trecho, vers&iacute;culo ou par&aacute;grafo.</span></footer>
       </section>
         <footer class="bible-zoom-statusbar" aria-label="Zoom e atalhos do texto b&#237;blico"><span class="bible-shortcut-hint">Alt+B: selecionar passagem &middot; Alt+setas: mudar cap&#237;tulo</span><label class="outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="100" data-bible-zoom aria-label="Zoom do texto b&#237;blico em porcentagem"><output data-bible-zoom-value>100%</output></label></footer>
        </section>
@@ -222,8 +220,8 @@
               <button type="button" popovertarget="diagram-annotate">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v13H9l-4 3zM9 8h6m-6 4h6"/></svg> Anotar
               </button>
-              <button id="diagram-preset-toggle" type="button" data-open-highlight-presets title="Realces compartilhados entre Bíblia e diagrama">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 16l9-9 3 3-9 9H6zM14 8l2-2 3 3-2 2"/></svg> Realces
+              <button id="diagram-preset-toggle" type="button" data-open-highlight-presets title="Modelos de realces e anotações">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 16l9-9 3 3-9 9H6zM14 8l2-2 3 3-2 2"/></svg> Modelos
               </button>
               <button id="delete" class="diagram-delete" type="button" title="Excluir seleção (Delete)" aria-label="Excluir seleção">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 15 10-10a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-6 6H8l-5-4a2 2 0 0 1 0-3ZM11 7l6 6M4 21h16"/></svg>
@@ -416,6 +414,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261210-58"></script>
+  <script type="module" src="./app.bundle.js?v=20261210-80"></script>
 </body>
 </html>

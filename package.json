@@ -14,7 +14,6 @@
   "type": "commonjs",
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
-    "jszip": "^3.10.1",
     "pptxgenjs": "^4.0.1"
   },
   "devDependencies": {

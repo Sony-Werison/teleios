@@ -34,7 +34,7 @@ if(readOnly)root.querySelector('style').textContent+=`#add-stage,.stage-edit,.gh
 `;
 else if(hideTransfer)root.querySelector('style').textContent+=`#imp,#exp,.bar .btn{display:none!important}.bar{justify-content:flex-start}
 `;
-let D,P,S,nodes,map,sel=null,gsel={},drag=null,lastE=[],armed=false,panDrag=null;
+let D,P,S,nodes,map,sel=null,highlightId=null,gsel={},drag=null,lastE=[],armed=false,panDrag=null;
 const $=s=>root.querySelector(s),NS='http://www.w3.org/2000/svg';
 $('#st').insertAdjacentHTML('afterend','<button type="button" id="add-stage">+ Etapa</button>');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -64,10 +64,10 @@ function render(updateInspector=true){build();
   `<button data-add="${si}.${gi}">+ item</button></div>`+
   nodes.filter(n=>n.g===g&&vis(n)).map(n=>`<div class="n" role="button" tabindex="0" data-id="${esc(n.id)}"><div class="t">${n.f.type==='checkbox'?'☐ ':''}${esc(n.f.label)}</div><i class="h" title="Arraste até outro item para ligar"></i></div>`).join('')+'</div>').join('')+`<button type="button" class="add-group" data-add-group="${si}">+ Seção</button></section>`}).join('');
  if(updateInspector)sync();else{draw();onChange(S)}}
-function draw(){const E=lastE=edges(),sn=sel&&sel.id&&map[sel.id],inc=new Set(),els={};
+function draw(){const E=lastE=edges(),activeId=highlightId||sel?.id,sn=activeId&&map[activeId],inc=new Set(),els={};
  root.querySelectorAll('.n').forEach(e=>els[e.dataset.id]=e);
  E.forEach(e=>{e.hi=(sn&&(e.n===sn||e.t===sn))||(sel&&sel.e===e.k);if(e.hi){inc.add(e.n);inc.add(e.t)}});
- $('#cv').classList.toggle('dim',!!(sel?.id||sel?.e));
+ $('#cv').classList.toggle('dim',!!(sn||sel?.e));
  for(const id in els){const n=map[id];els[id].classList.toggle('s',n===sn);els[id].classList.toggle('r',inc.has(n)&&n!==sn)}
  const cv=$('#cv'),cr=cv.getBoundingClientRect(),svg=$('#ed');
  svg.setAttribute('width',cv.offsetWidth);svg.setAttribute('height',cv.offsetHeight);
@@ -91,7 +91,7 @@ function insp(){const a=$('#ins'),n=sel&&sel.id&&map[sel.id],E=lastE;armed=false
  if(!a.hidden)a.insertAdjacentHTML('afterbegin','<button type="button" id="close-inspector" aria-label="Fechar painel de edição" title="Fechar painel de edição">×</button>');
 }
 function sync(){draw();insp();onChange(S)}
-function pick(o){sel=o;sync()}
+function pick(o){if(!o&&root.activeElement?.matches('.n'))root.activeElement.blur();sel=o;highlightId=null;sync()}
 function rmEdge(k){const e=lastE.find(x=>x.k===k);if(!e)return;const q=e.n.f.relatedQuestions,i=q.indexOf(e.r);if(i>=0)q.splice(i,1);sel=null;sync()}
 function link(a,b,tog){if(a===b)return;
  if(a.k&&b.k&&a.k!==b.k)return toast('Itens de gêneros diferentes não se ligam');
@@ -150,10 +150,11 @@ $('#ins').addEventListener('click',e=>{const t=e.target,n=sel&&map[sel.id];
  if(t.dataset.go)return pick({id:t.dataset.go});
  if(t.id==='idl'&&n){if(!armed){armed=true;t.textContent='Clique de novo para confirmar'}else delNode(n)}});
 const wrap=$('#wrap');
-wrap.addEventListener('pointerdown',event=>{if(event.pointerType!=='mouse'||(event.button!==1&&event.button!==2)||event.target.closest('button,input,textarea,select'))return;event.preventDefault();panDrag={pointerId:event.pointerId,x:event.clientX,y:event.clientY,left:wrap.scrollLeft,top:wrap.scrollTop};wrap.classList.add('is-panning');try{wrap.setPointerCapture(event.pointerId)}catch{}});
+wrap.addEventListener('pointerdown',event=>{if(event.pointerType!=='mouse'||event.button!==1||event.target.closest('button,input,textarea,select'))return;event.preventDefault();panDrag={pointerId:event.pointerId,x:event.clientX,y:event.clientY,left:wrap.scrollLeft,top:wrap.scrollTop};wrap.classList.add('is-panning');try{wrap.setPointerCapture(event.pointerId)}catch{}});
 wrap.addEventListener('pointermove',event=>{if(!panDrag||event.pointerId!==panDrag.pointerId)return;event.preventDefault();wrap.scrollLeft=panDrag.left-(event.clientX-panDrag.x);wrap.scrollTop=panDrag.top-(event.clientY-panDrag.y)});
 const endPan=event=>{if(!panDrag||(event.pointerId!==undefined&&event.pointerId!==panDrag.pointerId))return;panDrag=null;wrap.classList.remove('is-panning')};
 wrap.addEventListener('pointerup',endPan);wrap.addEventListener('pointercancel',endPan);wrap.addEventListener('lostpointercapture',endPan);wrap.addEventListener('contextmenu',event=>{if(event.button===2)event.preventDefault()});
+$('#cols').addEventListener('contextmenu',event=>{const node=event.target.closest('.n');if(!node||event.target.closest('button,input,textarea,select'))return;event.preventDefault();sel=null;highlightId=node.dataset.id;draw();insp()});
 $('#cols').addEventListener('pointerdown',e=>{const h=e.target.closest('.h');if(!h||e.button!==0)return;e.preventDefault();
  const r=h.getBoundingClientRect(),cr=$('#cv').getBoundingClientRect(),l=document.createElementNS(NS,'path');
  l.setAttribute('class','tmp');$('#ed').append(l);

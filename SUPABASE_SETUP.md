@@ -7,7 +7,7 @@ O app usa Supabase Auth com GitHub e sincroniza as chaves `canvas-biblico-*` do 
 1. Crie ou abra o projeto no Supabase.
 2. No Dashboard, abra **Project Settings → Integrations → GitHub Integration**, autorize o GitHub e conecte `Sony-Werison/teleios`.
 3. Defina o diretório de trabalho como `.` (a pasta `supabase/` está na raiz) e habilite a integração/branching desejada.
-4. Aplique a migration `supabase/migrations/20261208000000_user_app_state.sql` no SQL Editor do Supabase ou via Supabase CLI (`supabase link` e `supabase db push`).
+4. Aplique as migrations `supabase/migrations/20261208000000_user_app_state.sql` e `supabase/migrations/20261210000000_private_bible_library.sql` no SQL Editor do Supabase ou via Supabase CLI (`supabase link` e `supabase db push`). A segunda cria o bucket privado de Bíblias e políticas que restringem objetos à pasta do usuário autenticado.
 
 O workflow existente publica o app pelo GitHub Pages quando há push em `main`. A integração do repositório no Supabase é separada desse deploy do site.
 
@@ -55,3 +55,7 @@ Essas medidas reduzem o consumo futuro; não descontam tráfego já registrado n
 - Remoções locais são sincronizadas como valores nulos para que não reapareçam em outro dispositivo.
 - Alterações recebidas de outro dispositivo são sincronizadas e o app avisa quando a página precisa ser recarregada para refletir mudanças que já estão em memória.
 - Não há chave administrativa ou acesso service-role no cliente.
+
+## Sincronização privada de Bíblias
+
+A lista de versões bíblicas escolhidas é sincronizada como um pequeno valor de estado da conta. Os textos das edições são baixados diretamente do repositório para o IndexedDB de cada dispositivo; o app não os envia ao Supabase Storage.
