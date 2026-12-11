@@ -105,7 +105,7 @@ const sermonOutlineExpositiva = {
     },
   ],
   genres: bundledSermonOutline.genres,
-  genreQuestions: bundledSermonOutline.genreQuestions,
+  genreQuestions: {},
 };
 
 const expositorySourceStages = new Map(sermonOutlineExpositiva.stages.map(stage => [stage.id, stage]));

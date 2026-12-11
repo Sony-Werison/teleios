@@ -1907,21 +1907,47 @@ function migrateExpositoryStructure(structure){
   structure.parts=JSON.parse(JSON.stringify(expositorySermonOutline.parts));
   return true;
 }
+function ensureGenreSectionBanks(structure){
+  if(!structure||!Array.isArray(structure.stages))return false;
+  let changed=false;const seen=new Set();
+  for(const stage of structure.stages)for(const group of stage.groups||[])for(const field of group.fields||[])if(field.id)seen.add(field.id);
+  for(const stage of structure.stages)for(const group of stage.groups||[]){
+    if(!group.genreBlock)continue;
+    if(!Object.hasOwn(group,'genreQuestions')){
+      const titleKey=String(group.title||'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR');
+      const isNewSection=/^nova-secao(?:-|$)/i.test(String(group.id||''))||['leituraGenero','generoLivro','generoPassagem'].includes(group.id)||titleKey==='nova secao';
+      group.genreQuestions=isNewSection?{}:JSON.parse(JSON.stringify(structure.genreQuestions?.[group.genreBlock]||{}));
+      changed=true;
+    }
+    for(const [genre,fields] of Object.entries(group.genreQuestions||{})){
+      const ids=new Map();
+      for(const field of fields||[]){
+        const old=String(field.id||'');if(!old)continue;
+        let next=old;
+        if(seen.has(next)){const prefix=String(stage.id||'etapa')+'-'+String(group.id||'secao');next=prefix+'-'+old;let suffix=2;while(seen.has(next))next=prefix+'-'+old+'-'+suffix++;field.id=next;changed=true}
+        seen.add(next);if(!ids.has(old))ids.set(old,next);
+      }
+      for(const field of fields||[])for(const prop of ['relatedQuestions','dependsOn','refs'])if(Array.isArray(field[prop]))field[prop]=field[prop].map(id=>ids.get(id)||id);
+    }
+  }
+  return changed;
+}
 function ensureExpositoryGenreSetup(structure){
   if(!structure||!Array.isArray(structure.stages))return false;
   let changed=false;
   const previousGenres=JSON.stringify(structure.genres||{}),previousQuestions=JSON.stringify(structure.genreQuestions||{});
   structure.genres={...expositorySermonOutline.genres,...(structure.genres||{})};
-  const defaults=expositorySermonOutline.genreQuestions||{},saved=structure.genreQuestions||{};
-  structure.genreQuestions=Object.fromEntries([...new Set([...Object.keys(defaults),...Object.keys(saved)])].map(block=>[block,{...(defaults[block]||{}),...(saved[block]||{})}]));
+  const saved=structure.genreQuestions||{};
+  structure.genreQuestions={...saved};
   if(JSON.stringify(structure.genres)!==previousGenres||JSON.stringify(structure.genreQuestions)!==previousQuestions)changed=true;
   const exegesis=structure.stages.find(stage=>stage.id==='exegese');
   if(!exegesis)return true;
   exegesis.groups||=[];
   let genreGroup=exegesis.groups.find(group=>group.id==='leituraGenero');
   const defaultGroup=expositorySermonOutline.stages.find(stage=>stage.id==='exegese')?.groups.find(group=>group.id==='leituraGenero');
-  if(!genreGroup&&defaultGroup){genreGroup=JSON.parse(JSON.stringify(defaultGroup));exegesis.groups.push(genreGroup);changed=true}
-  else if(genreGroup&&!Object.hasOwn(genreGroup,'genreBlock')){genreGroup.genreBlock='passagem';changed=true}
+  if(!genreGroup&&defaultGroup){genreGroup=JSON.parse(JSON.stringify(defaultGroup));genreGroup.genreQuestions={};exegesis.groups.push(genreGroup);changed=true}
+  else if(genreGroup&&!Object.hasOwn(genreGroup,'genreBlock')){genreGroup.genreBlock='passagem';genreGroup.genreQuestions={};changed=true}
+  else if(genreGroup&&genreGroup.genreBlock&&!Object.hasOwn(genreGroup,'genreQuestions')){genreGroup.genreQuestions={};changed=true}
   return changed;
 }
 function getStructureProfiles(){
@@ -1933,6 +1959,7 @@ function getStructureProfiles(){
   const expository=state.profiles.find(profile=>profile.id==='pregacao-expositiva');
   if(!expository){state.profiles.push({id:'pregacao-expositiva',name:'Prega\u00e7\u00e3o Expositiva',structure:JSON.parse(JSON.stringify(expositorySermonOutline))});modified=true}
   else {if(migrateExpositoryStructure(expository.structure))modified=true;if(ensureExpositoryGenreSetup(expository.structure))modified=true}
+  for(const profile of state.profiles)if(ensureGenreSectionBanks(profile.structure))modified=true;
   if(modified)try{localStorage.setItem(sermonStructureProfilesKey,JSON.stringify(state))}catch{}
   sermonStructureProfiles=state;
   return state;
