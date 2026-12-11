@@ -2249,6 +2249,7 @@ function createXrefPanel(){
     // Renderiza a tabela
     resultEl.replaceChildren();
     const list=document.createElement('div');list.className='xref-list';
+    const maxRelevance=xrefs.reduce((max,{votes})=>Math.max(max,Number(votes)||0),1);
     for(const {partner,votes} of xrefs){
       const ref=globalIndexToRef(partner);if(!ref)continue;
       const bookRow=bibleReferenceBooks[ref.book0];if(!bookRow)continue;
@@ -2256,9 +2257,10 @@ function createXrefPanel(){
       const refLabel=`${bookRow.name} ${ref.chapter1}:${ref.verse1}`;
       const item=document.createElement('article');item.className='xref-item';
       const isNT=ref.book0>=39;
-      item.innerHTML=`<header class="xref-item-header"><strong class="xref-ref ${isNT?'xref-nt':'xref-at'}">${escapeHtml(refLabel)}</strong><span class="xref-relevance" title="Indicador de relevância: ${votes>0?'+':''}${votes}">${votes>0?'+':''}${votes}</span></header>${text?`<p class="xref-text">${escapeHtml(text)}</p>`:'<p class="xref-text xref-text--missing">Versão selecionada não inclui este versículo.</p>'}`;
-      const relevanceIndicator=item.querySelector('.xref-relevance');
-      relevanceIndicator.setAttribute('aria-label',relevanceIndicator.title);
+      const relevance=Number(votes)||0;
+      const relevanceLabel=`Indicador de relevância: ${relevance>0?'+':''}${relevance}`;
+      const relevanceWidth=Math.max(4,Math.round(Math.max(0,relevance)/maxRelevance*100));
+      item.innerHTML=`<header class="xref-item-header"><strong class="xref-ref ${isNT?'xref-nt':'xref-at'}">${escapeHtml(refLabel)}</strong><span class="xref-relevance" role="img" title="${relevanceLabel}" aria-label="${relevanceLabel}"><span class="xref-relevance-fill" style="width:${relevanceWidth}%"></span></span></header>${text?`<p class="xref-text">${escapeHtml(text)}</p>`:'<p class="xref-text xref-text--missing">Versão selecionada não inclui este versículo.</p>'}`;
       // Clique: navega para a passagem na janela de leitura
       item.querySelector('.xref-ref').addEventListener('click',()=>{
         const bookId_=apiBooks.find(a=>normalizeRef(a.name)===normalizeRef(bookRow.name))?.abbrev?.pt;
