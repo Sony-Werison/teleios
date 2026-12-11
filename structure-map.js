@@ -47,17 +47,17 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function toast(m){const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(t.t);t.t=setTimeout(()=>t.style.opacity=0,2200)}
 function load(d){D=d;P=D.profiles.find(p=>p.id===D.activeId)||D.profiles[0];S=P.structure;gsel={};
  for(const stage of S.stages)for(const group of stage.groups){
-  const fields=[...(group.fields||[]),...Object.values(S.genreQuestions?.[group.genreBlock]||{}).flat()];
+  const bank=group.genreQuestions||S.genreQuestions?.[group.genreBlock]||{};const fields=[...(group.fields||[]),...Object.values(bank).flat()];
   for(const field of fields){field.relatedQuestions=[...new Set([...(field.relatedQuestions||[]),...(field.dependsOn||[]),...(field.refs||[])])];delete field.dependsOn;delete field.refs}
  }
- for(const b in S.genreQuestions){const q=S.genreQuestions[b];gsel[b]=q.nar?'nar':Object.keys(q)[0]}
+ for(const stage of S.stages)for(const group of stage.groups||[])if(group.genreBlock){const q=group.genreQuestions||S.genreQuestions?.[group.genreBlock]||{};gsel[group.id]=q.nar?'nar':Object.keys(q)[0]||(S.genres?.nar?'nar':Object.keys(S.genres||{})[0])}
  sel=null;render()}
 function build(){nodes=[];map=Object.create(null);
  const add=(f,arr,si,g,k)=>{const n={f,arr,si,g,k,o:nodes.length,id:f.id};nodes.push(n);map[f.id]=n};
  S.stages.forEach((st,si)=>st.groups.forEach(g=>{
-  if(g.genreBlock){const q=S.genreQuestions?.[g.genreBlock]||{};for(const k in q)q[k].forEach(f=>add(f,q[k],si,g,k));(g.fields||[]).forEach(f=>add(f,g.fields,si,g))}
+  if(g.genreBlock){const q=g.genreQuestions||S.genreQuestions?.[g.genreBlock]||{};for(const k in q)q[k].forEach(f=>add(f,q[k],si,g,k));(g.fields||[]).forEach(f=>add(f,g.fields,si,g))}
   else(g.fields||(g.fields=[])).forEach(f=>add(f,g.fields,si,g))}))}
-const vis=n=>!n.k||n.k===gsel[n.g.genreBlock];
+const vis=n=>!n.k||n.k===gsel[n.g.id];
 const res=r=>map[r]||map[r.replace('*','{n}')];
 const pi=n=>{const i=(S.parts||[]).findIndex(p=>p.id===S.stages[n.si].part);return i<0?n.si%3:i%3};
 function edges(){const E=[];nodes.forEach(n=>(n.f.relatedQuestions||[]).forEach(r=>{const t=res(r);
@@ -66,7 +66,7 @@ function render(updateInspector=true){build();
  $('#cols').innerHTML=S.stages.map((st,si)=>{const partIndex=(S.parts||[]).findIndex(x=>x.id===st.part),p=partIndex<0?si%3:partIndex%3;
   return `<section class="col p${p}"><div class="ch"><div><b>${esc(st.title)}</b><small>${esc(((S.parts||[])[partIndex]||{}).title||'')}</small></div><button type="button" class="stage-edit" data-edit-stage="${si}" aria-label="Editar etapa ${esc(st.title)}" title="Editar etapa">⋯</button></div>`+
   st.groups.map((g,gi)=>`<div class="g"><div class="gh"><button type="button" class="group-edit" data-edit-group="${si}.${gi}" title="Editar seção">${esc(g.title)}${g.repeat?' (repete)':''}</button>`+
-  (g.genreBlock?`<select data-b="${esc(g.genreBlock)}" aria-label="Gênero">${Object.entries(S.genres||{}).map(([k,v])=>`<option value="${esc(k)}"${k===gsel[g.genreBlock]?' selected':''}>${esc(v)}</option>`).join('')}</select>`:'')+
+  (g.genreBlock?`<select data-b="${esc(g.id)}" aria-label="Gênero">${Object.entries(S.genres||{}).map(([k,v])=>`<option value="${esc(k)}"${k===gsel[g.id]?' selected':''}>${esc(v)}</option>`).join('')}</select>`:'')+
   `<button data-add="${si}.${gi}">+ item</button></div>`+
   nodes.filter(n=>n.g===g&&vis(n)).map(n=>`<div class="n" role="button" tabindex="0" data-id="${esc(n.id)}"><div class="t">${n.f.type==='checkbox'?'☐ ':''}${esc(n.f.label)}</div><i class="h" title="Arraste até outro item para ligar"></i></div>`).join('')+'</div>').join('')+`<button type="button" class="add-group" data-add-group="${si}">+ Seção</button></section>`}).join('');
  if(updateInspector)sync();else{draw();onChange(S)}}
@@ -95,7 +95,7 @@ function insp(){const a=$('#ins'),n=sel&&sel.id&&map[sel.id],E=lastE;armed=false
   `<h4>Depende de</h4>${list(E.filter(e=>e.n===n),'t')}<h4>Alimenta</h4>${list(E.filter(e=>e.t===n),'n')}<button id="idl" class="dg">Excluir item</button>`}
  else if(sel&&sel.e){const e=E.find(x=>x.k===sel.e);a.innerHTML=e?`<h3>Ligação</h3><p><b>${esc(e.n.f.label)}</b></p><p class="mu">depende de</p><p><b>${esc(e.t.f.label)}</b></p><button data-rm="${esc(e.k)}" class="dg">Remover ligação</button>`:''}
  else a.replaceChildren();
- if(group){const genreLabel=document.createElement('label'),blocks=Object.keys(S.genreQuestions||{});genreLabel.innerHTML='<span>Perguntas por gênero literário</span><select data-meta="genreBlock"><option value="">Nenhuma</option>'+blocks.map(block=>'<option value="'+esc(block)+'" '+(group.genreBlock===block?'selected':'')+'>'+(block==='livro'?'Livro':block==='passagem'?'Passagem':esc(block))+'</option>').join('')+'</select>';a.querySelector('[data-meta="hint"]')?.closest('label')?.after(genreLabel)}
+ if(group){const genreLabel=document.createElement('label');genreLabel.className='ins-check';genreLabel.innerHTML='<input type="checkbox" data-genre-related '+(group.genreBlock?'checked':'')+'>Perguntas relacionadas ao g&ecirc;nero liter&aacute;rio';a.querySelector('[data-meta="hint"]')?.closest('label')?.after(genreLabel)}
  if(!a.hidden)a.insertAdjacentHTML('afterbegin','<button type="button" id="close-inspector" aria-label="Fechar painel de edição" title="Fechar painel de edição">×</button>');
 }
 function sync(){draw();insp();onChange(S)}
@@ -108,7 +108,7 @@ function link(a,b,tog){if(a===b)return;
  let raw=t.id;if(raw.includes('{n}')&&t.g!==n.g)raw=raw.replace('{n}','*');
  q.push(raw);pick({e:n.id+'>'+raw});toast('Ligação criada')}
 function addNode(si,gi){const g=S.stages[si].groups[gi];let arr;
- if(g.genreBlock){const q=S.genreQuestions[g.genreBlock],k=gsel[g.genreBlock];arr=q[k]||(q[k]=[])}else arr=g.fields||(g.fields=[]);
+ if(g.genreBlock){if(!g.genreQuestions)g.genreQuestions=JSON.parse(JSON.stringify(S.genreQuestions?.[g.genreBlock]||{}));const q=g.genreQuestions,k=gsel[g.id]||Object.keys(q)[0]||(S.genres?.nar?'nar':Object.keys(S.genres||{})[0]||'nar');arr=q[k]||(q[k]=[])}else arr=g.fields||(g.fields=[]);
  let i=1,id;do id='novoItem'+i++;while(map[id]);
  arr.push(g.genreBlock?{id,label:'Novo item',relatedQuestions:[]}:{id,type:'text',label:'Novo item',relatedQuestions:[]});
  render();sel={id};sync();const el=root.querySelector(`.n[data-id="${id}"]`);el&&el.scrollIntoView({block:'center'});
@@ -138,6 +138,7 @@ $('#ins').addEventListener('input',e=>{
  n.f.label=e.target.value;const t=root.querySelector(`.n[data-id="${CSS.escape(n.id)}"] .t`);
  if(t)t.textContent=(n.f.type==='checkbox'?'☐ ':'')+n.f.label;draw()});
 $('#ins').addEventListener('change',e=>{
+ if(e.target.matches('[data-genre-related]')&&sel?.group!==undefined){const group=S.stages[sel.stage].groups[sel.group];if(e.target.checked){group.genreBlock||=Object.keys(S.genreQuestions||{})[0]||'passagem';group.genreQuestions||={};gsel[group.id]||=(S.genres?.nar?'nar':Object.keys(S.genres||{})[0])}else group.genreBlock='';render();return}
  if(e.target.id==='repeat-add-button'&&sel?.group!==undefined){const repeat=S.stages[sel.stage].groups[sel.group].repeat;if(repeat)repeat.showAddButton=e.target.checked;onChange(S);return}
  const n=sel&&map[sel.id];if(!n)return;
  if(e.target.id==='it'){n.f.type=e.target.value;render()}

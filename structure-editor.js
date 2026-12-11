@@ -10,7 +10,7 @@ function fieldEntries(draft) {
   for (const stage of draft.stages) {
     for (const group of stage.groups) {
       for (const field of group.fields) entries.push({stage,group,field});
-      const bank = draft.genreQuestions?.[group.genreBlock] || {};
+      const bank = group.genreQuestions || draft.genreQuestions?.[group.genreBlock] || {};
       for (const [genre, fields] of Object.entries(bank)) {
         for (const field of fields) entries.push({stage,group,field,genre});
       }
@@ -270,7 +270,7 @@ function fieldCard(draft,group,fields,index,genre,rerender) {
 }
 
 function renderStructureFields(host, draft, group, selection, rerender) {
-  const bank = draft.genreQuestions?.[group.genreBlock] || {};
+  const bank = group.genreQuestions || draft.genreQuestions?.[group.genreBlock] || {};
   const genres = group.genreBlock ? {...draft.genres,...Object.fromEntries(Object.keys(bank).filter(key=>!draft.genres?.[key]).map(key=>[key,key]))} : {};
   if (!Object.hasOwn(genres,selection.genre)) selection.genre = Object.keys(genres)[0];
 
@@ -285,7 +285,7 @@ function renderStructureFields(host, draft, group, selection, rerender) {
   }
   function addField(genre) {
     draft.genreQuestions ||= {};
-    const fields = genre ? ((draft.genreQuestions[group.genreBlock] ||= {})[genre] ||= []) : group.fields;
+    const fields = genre ? (((group.genreQuestions ||= {})[genre] ||= [])) : group.fields;
     const prefix = genre ? `genero-${group.genreBlock}-${genre}-` : 'item-';
     const id = prefix + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36));
     fields.push({id,type:'text',label:genre?'Nova pergunta':'Novo item'});
@@ -318,7 +318,7 @@ function renderStructureFields(host, draft, group, selection, rerender) {
 
 function removeStructureSectionLinks(draft, groups) {
   for (const group of groups) {
-    const bank = draft.genreQuestions?.[group.genreBlock] || {};
+    const bank = group.genreQuestions || draft.genreQuestions?.[group.genreBlock] || {};
     for (const field of [...group.fields,...Object.values(bank).flat()]) rewriteLinks(draft,field.id,null);
   }
 }
@@ -357,7 +357,7 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
       <nav class="structure-groups" aria-label="Seções da etapa">
         <div class="structure-subheading"><strong>Seções</strong><button type="button" data-action="add-group" aria-label="Nova seção">＋</button></div>
         ${stage.groups.map((item,index)=>{
-          const count = item.fields.length + Object.values(draft.genreQuestions?.[item.genreBlock] || {}).flat().length;
+          const count = item.fields.length + Object.values(item.genreQuestions || draft.genreQuestions?.[item.genreBlock] || {}).flat().length;
           return `<button type="button" class="structure-group-option ${index===selection.group?'active':''}" data-group-index="${index}">
             <span>${esc(item.title||item.id)}</span><small>${count} ${count===1?'item':'itens'}</small></button>`;
         }).join('')}
@@ -371,7 +371,7 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
           </div>
           <div class="structure-meta-grid" data-structure-details hidden>
             <label>Identificador<input data-group-prop="id" value="${esc(group.id)}"></label>
-            <label>Perguntas por gênero literário<select data-group-prop="genreBlock"><option value="">Nenhuma</option>${Object.keys(draft.genreQuestions||{}).map(block=>`<option value="${esc(block)}" ${group.genreBlock===block?'selected':''}>${block==='livro'?'Livro':block==='passagem'?'Passagem':esc(block)}</option>`).join('')}</select></label>
+            <label class="structure-wide structure-repeat-setting"><input type="checkbox" data-group-genre-related ${group.genreBlock?'checked':''}> Perguntas relacionadas ao g&ecirc;nero liter&aacute;rio</label>
             ${stage.passageTabMode&&stage.passageTabMode!=='none'?`<p class="structure-empty-note structure-wide">A etapa já define a referência por ${stage.passageTabMode==='books'?'livro':'passagem'}. Desative essa opção na etapa para configurar seções separadamente.</p>`:`<label>Esta seção se refere a<select data-group-prop="passageTabMode"><option value="none" ${!group.passageTabMode||group.passageTabMode==='none'?'selected':''}>Indiferente</option><option value="books" ${group.passageTabMode==='books'?'selected':''}>Livro</option><option value="passages" ${group.passageTabMode==='passages'?'selected':''}>Passagem</option></select></label>`}
             <label class="structure-wide">Descrição<textarea rows="2" data-group-prop="hint">${esc(group.hint)}</textarea></label>
             <label class="structure-wide structure-repeat-setting"><input type="checkbox" data-repeat-add-button ${group.repeat?.key&&group.repeat.showAddButton!==false?'checked':''} ${!group.repeat?.key?'disabled':''}> Exibir botão Adicionar nesta seção</label>
@@ -413,6 +413,8 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
   const stagePassageMode=host.querySelector('[data-stage-prop="passageTabMode"]');
   if(stagePassageMode)stagePassageMode.onchange=()=>{stage.passageTabMode=stagePassageMode.value;if(stage.passageTabMode!=='none')for(const section of stage.groups)section.passageTabMode='none';rerender()};
   if (group) bindStructureDisclosure(host.querySelector('.structure-section-settings'));
+  const genreRelated=host.querySelector('[data-group-genre-related]');
+  if(genreRelated)genreRelated.onchange=()=>{if(genreRelated.checked){group.genreBlock||=Object.keys(draft.genreQuestions||{})[0]||'passagem';group.genreQuestions||={}}else group.genreBlock='';selection.genre=undefined;rerender()};
   const repeatButton=host.querySelector('[data-repeat-add-button]');
   if(repeatButton)repeatButton.onchange=()=>{if(group.repeat)group.repeat.showAddButton=repeatButton.checked};
   for (const input of host.querySelectorAll('[data-group-prop]')) input.oninput = () => {
