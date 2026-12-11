@@ -4525,6 +4525,7 @@ body.dark-theme .comparison-verse-text mark { background:#c8913666; }
 .flow-map>structure-map,.flow-map>* { min-width:0;min-height:0;flex:1; }
 .flow-empty,.structure-empty-state { display:grid;align-content:center;justify-items:center;gap:8px;width:100%;padding:28px;text-align:center;color:var(--muted-foreground); }
 .flow-empty strong,.structure-empty-state h3 { margin:0;color:var(--foreground);font-size:15px; }
+.flow-empty-actions { display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px; }
 .structure-empty-state p { margin:0 0 4px;font-size:13px; }
 .stage-bible-pane .verse-text.is-selected { border:1px solid #777a73!important;border-radius:3px;outline:none!important;-webkit-box-decoration-break:clone;box-decoration-break:clone; }
 body.dark-theme .stage-bible-pane .verse-text.is-selected { border-color:#8d948a!important;background:#303030!important; }
@@ -4535,7 +4536,7 @@ body.dark-theme .stage-bible-pane .verse-text.is-selected { border-color:#8d948a
 .sermon-stage[data-stage="flow"]>.flow-profile-picker select { width:min(320px,calc(100vw - 110px));min-height:28px;padding:3px 8px; }
 .sermon-stage[data-stage="flow"]>.flow-map { display:flex;flex:1 1 0;width:100%;height:0;min-width:0;min-height:0;overflow:hidden;border:0;border-radius:0; }
 
-.structure-editor-map .structure-empty-state{display:none}
+.structure-editor-map .structure-empty-state{display:grid!important;grid-column:1/-1;grid-row:3;align-content:center}
 
 .viewer-progress-track { position:relative;overflow:visible; }
 .viewer-progress-markers { position:absolute;z-index:2;inset:0;pointer-events:none; }
@@ -4619,3 +4620,25 @@ body.dark-theme .bible-rights-consent-dialog { border-color:#454545;background:#
 .diagram-note-context-menu[hidden] { display:none; }
 .diagram-note-context-menu button { min-height:32px;justify-content:flex-start;padding:6px 9px;border:0;background:transparent;text-align:left;font-size:12px; }
 .diagram-note-context-menu button:hover { background:var(--surface-muted); }
+
+/* ── Painel de referências cruzadas (Bíblia Conectada) ─────────────────────── */
+.xref-panel { display:flex;flex-direction:column;min-height:0;height:100%;padding:16px;gap:10px;overflow:hidden; }
+.xref-controls { display:flex;flex-wrap:wrap;gap:10px;align-items:end; }
+.xref-controls label { display:grid;gap:4px;min-width:140px;flex:1;color:var(--muted-foreground);font-size:11px;font-weight:600; }
+.xref-controls select { min-height:34px;padding:5px 8px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface);color:var(--foreground);font-size:12px; }
+.xref-status { min-height:16px;color:var(--muted-foreground);font-size:11px; }
+.xref-result { flex:1;overflow-y:auto;overflow-x:hidden;min-height:0; }
+.xref-list { display:grid;gap:7px;padding-bottom:8px; }
+.xref-item { border:1px solid var(--border);border-radius:8px;background:var(--surface);overflow:hidden; }
+.xref-item-header { display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:7px 10px 5px; }
+.xref-ref { font-size:12px;font-weight:600;cursor:pointer;text-decoration:none;color:var(--foreground); }
+.xref-ref:hover { color:var(--primary); }
+.xref-ref.xref-at { border-left:3px solid #3b6ea5;padding-left:6px; }
+.xref-ref.xref-nt { border-left:3px solid #7c5c9a;padding-left:6px; }
+.xref-relevance { flex:0 0 auto;font-size:10px;font-weight:600;color:var(--muted-foreground);white-space:nowrap; }
+.xref-text { margin:0;padding:4px 10px 8px;font-size:12px;line-height:1.5;color:var(--foreground); }
+.xref-text--missing { color:var(--muted-foreground);font-style:italic; }
+.xref-credit { margin:0;padding-top:4px;border-top:1px solid var(--border);font-size:10px;color:var(--muted-foreground); }
+.xref-credit a { color:inherit;text-decoration:underline; }
+body.dark-theme .xref-ref.xref-at { border-color:#5b8ec5; }
+body.dark-theme .xref-ref.xref-nt { border-color:#9d7cba; }

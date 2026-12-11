@@ -25,7 +25,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg?v=20261208-13">
   <link rel="apple-touch-icon" href="./assets/teleios-app-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261210-58">
+  <link rel="stylesheet" href="./style.css?v=20261210-60">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -414,6 +414,31 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261210-80"></script>
+  <script>
+    // A module dependency or the browser's auth storage lock can stall startup
+    // before the app code gets a chance to update the loading gate.
+    window.__teleiosStartupTimer = setTimeout(() => {
+      if (!document.body.classList.contains('auth-pending')) return;
+      const gate = document.getElementById('auth-gate');
+      const status = document.getElementById('auth-gate-status');
+      const retry = document.getElementById('auth-sync-retry');
+      document.body.classList.remove('auth-pending');
+      if (gate) {
+        delete gate.dataset.loading;
+        gate.removeAttribute('aria-busy');
+      }
+      const title = document.getElementById('auth-gate-title');
+      if (title) title.textContent = 'A inicialização está demorando';
+      if (status) {
+        status.textContent = 'Não foi possível verificar a sessão. Tente novamente.';
+        status.dataset.error = 'true';
+      }
+      if (retry) {
+        retry.hidden = false;
+        retry.addEventListener('click', () => location.reload(), { once: true });
+      }
+    }, 20000);
+  </script>
+  <script type="module" src="./app.bundle.js?v=20261211-87"></script>
 </body>
 </html>
