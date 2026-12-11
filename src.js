@@ -2113,8 +2113,8 @@ function createXrefPanel(){
   panel.innerHTML='<header class="comparison-header"><div><span class="eyebrow">BÍBLIA CONECTADA</span><h2 id="xref-panel-title">Referências cruzadas</h2><p data-xref-reference></p></div><div class="comparison-header-actions"><button type="button" data-xref-close aria-label="Fechar referências cruzadas">×</button></div></header><div class="xref-controls"><label>Versão do texto<select data-xref-version></select></label></div><div class="xref-status" data-xref-status role="status"></div><div class="xref-result" data-xref-result aria-live="polite"></div><p class="xref-credit">Referências cruzadas: <a href="https://www.openbible.info/labs/cross-references/" target="_blank" rel="noreferrer">OpenBible.info</a> (CC BY) · via <a href="https://github.com/alexpiraginet-bot/biblia-conectada" target="_blank" rel="noreferrer">Bíblia Conectada</a> (CC BY-SA 4.0)</p>';
   let xrefPane=null,activeSnapshot=null;
   const q=s=>panel.querySelector(s);
-  q('.xref-controls').insertAdjacentHTML('beforeend','<label>Filtrar por livro<select data-xref-book disabled><option value="all">Todos os livros</option></select></label><label>Ordenar livros por<select data-xref-book-sort><option value="count">Quantidade (maior primeiro)</option><option value="relevance">Relevância (maior primeiro)</option></select></label>');
-  let xrefBookFilter='all',xrefBookSort='count';
+  q('.xref-controls').insertAdjacentHTML('beforeend','<label>Filtrar por livro<select data-xref-book disabled><option value="all">Todos os livros</option></select></label>');
+  let xrefBookFilter='all';
   const close=()=>{if(xrefPane?.element.isConnected)xrefPane.element.querySelector('.dock-pane-close')?.click();else panel.remove();xrefPane=null;activeSnapshot=null};
   q('[data-xref-close]').onclick=close;
 
@@ -2170,14 +2170,14 @@ function createXrefPanel(){
     const bookStats=new Map();
     for(const {partner,votes} of xrefs){
       const ref=globalIndexToRef(partner);if(!ref)continue;
-      const stats=bookStats.get(ref.book0)||{book0:ref.book0,count:0,relevance:0};
-      stats.count++;stats.relevance+=Number(votes)||0;bookStats.set(ref.book0,stats);
+      const stats=bookStats.get(ref.book0)||{book0:ref.book0,count:0};
+      stats.count++;bookStats.set(ref.book0,stats);
     }
-    const sortBooks=q('[data-xref-book-sort]').value||xrefBookSort;
-    const books=[...bookStats.values()].sort((a,b)=>(sortBooks==='count'?b.count-a.count:b.relevance-a.relevance)||(sortBooks==='count'?b.relevance-a.relevance:b.count-a.count)||a.book0-b.book0);
+    const books=[...bookStats.values()].sort((a,b)=>b.count-a.count||a.book0-b.book0);
     const bookSelect=q('[data-xref-book]');
     if(xrefBookFilter!=='all'&&!bookStats.has(Number(xrefBookFilter)))xrefBookFilter='all';
-    bookSelect.replaceChildren(new Option(`Todos os livros (${xrefs.length})`,'all'),...books.map(book=>new Option(`${bibleReferenceBooks[book.book0].name} (${book.count} referências · relevância ${book.relevance})`,String(book.book0))));
+    const occurrenceLabel=count=>`${count} ocorrência${count===1?'':'s'}`;
+    bookSelect.replaceChildren(new Option(`Todos os livros (${occurrenceLabel(xrefs.length)})`,'all'),...books.map(book=>new Option(`${bibleReferenceBooks[book.book0].name} (${occurrenceLabel(book.count)})`,String(book.book0))));
     bookSelect.value=xrefBookFilter;bookSelect.disabled=false;
     xrefs=xrefs.filter(({partner})=>xrefBookFilter==='all'||globalIndexToRef(partner)?.book0===Number(xrefBookFilter));
 
@@ -2210,7 +2210,6 @@ function createXrefPanel(){
 
   q('[data-xref-version]').onchange=()=>{if(activeSnapshot)run(activeSnapshot)};
   q('[data-xref-book]').onchange=()=>{xrefBookFilter=q('[data-xref-book]').value;if(activeSnapshot)run(activeSnapshot)};
-  q('[data-xref-book-sort]').onchange=()=>{xrefBookSort=q('[data-xref-book-sort]').value;if(activeSnapshot)run(activeSnapshot)};
 
   function openXref(snapshot,root){
     if(!snapshot?.verses?.length){report('Selecione um ou mais versículos antes de buscar referências cruzadas.');return}

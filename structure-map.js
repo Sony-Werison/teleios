@@ -37,7 +37,7 @@ else if(hideTransfer)root.querySelector('style').textContent+=`#imp,#exp,.bar .b
 `;
 let D,P,S,nodes,map,sel=null,highlightId=null,gsel={},drag=null,lastE=[],armed=false,panDrag=null;
 const $=s=>root.querySelector(s),NS='http://www.w3.org/2000/svg';
-$('#st').insertAdjacentHTML('afterend','<button type="button" id="add-stage" class="pri">+ Etapa</button>');
+$('.bar').insertAdjacentHTML('beforeend','<button type="button" id="add-stage" class="pri">+ Etapa</button>');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(t.t);t.t=setTimeout(()=>t.style.opacity=0,2200)}
 function load(d){D=d;P=D.profiles.find(p=>p.id===D.activeId)||D.profiles[0];S=P.structure;gsel={};
