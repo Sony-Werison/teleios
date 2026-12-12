@@ -2194,7 +2194,17 @@ async function syncOfflineBibleLibrary(){let codes=[];try{codes=JSON.parse(local
 function appendBibleManagementActions(menu){const separator=document.createElement('div');separator.className='translation-menu-separator';menu.append(separator);const choose=document.createElement('button');choose.type='button';choose.className='translation-menu-action';choose.textContent='Escolher vers\u00f5es do reposit\u00f3rio...';choose.onclick=()=>{menu.remove();showBibleRepositoryPicker()};menu.append(choose)}
 
 function normalizeRef(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');}
-function inferSermonGenre(book,verses=[]){const id=normalizeRef(book),personal=new Set(['1tm','2tm','tt','fm','2jo','3jo']),epistles=new Set(['rm','1co','2co','gl','ef','fp','cl','1ts','2ts','hb','tg','1pe','2pe','1jo','jd']),law=new Set(['gn','ex','lv','nm','dt']),wisdom=new Set(['job','sl','pv','ec','ct']),prophets=new Set(['is','jr','lm','ez','dn','os','jl','am','ob','jn','mq','na','hc','sf','ag','zc','ml']);if(personal.has(id))return 'cp';if(epistles.has(id))return 'ep';if(law.has(id))return 'lei';if(wisdom.has(id))return 'poe';if(prophets.has(id))return 'pro';if(/par[aá]bol/.test(verses.map(item=>item.text).join(' ').toLowerCase()))return 'par';return 'nar';}
+function inferSermonGenre(book,verses=[]){
+ const id=normalizeRef(book);
+ const matches=aliases=>aliases.some(alias=>normalizeRef(alias)===id);
+ if(matches(['1tm','2tm','tt','fm','2jo','3jo','1 Timothy','2 Timothy','Titus','Philemon','2 John','3 John']))return 'cp';
+ if(matches(['rm','1co','2co','gl','ef','fp','cl','1ts','2ts','hb','tg','1pe','2pe','1jo','jd','Romans','1 Corinthians','2 Corinthians','Galatians','Ephesians','Philippians','Colossians','1 Thessalonians','2 Thessalonians','Hebrews','James','1 Peter','2 Peter','1 John','Jude']))return 'ep';
+ if(matches(['gn','ex','lv','nm','dt','Genesis','Exodus','Leviticus','Numbers','Deuteronomy']))return 'lei';
+ if(matches(['job','sl','pv','ec','ct','Job','Psalms','Psalm','Proverbs','Ecclesiastes','Song of Solomon','Song of Songs']))return 'poe';
+ if(matches(['is','jr','lm','ez','dn','os','jl','am','ob','jn','mq','na','hc','sf','ag','zc','ml','ap','Isaiah','Jeremiah','Lamentations','Ezekiel','Daniel','Hosea','Joel','Amos','Obadiah','Jonah','Micah','Nahum','Habakkuk','Zephaniah','Haggai','Zechariah','Malachi','Revelation']))return 'pro';
+ if(/par[aá]bol/.test(verses.map(item=>item.text).join(' ').toLowerCase()))return 'par';
+ return 'nar';
+}
 function restoreBoardWorkspace(){const board=$('production-workspace');board.hidden=false;$('viewport').hidden=false;}
 function showInlineBoard(){restoreBoardWorkspace();syncDiagramViewport();}
 function setMode(mode){restoreBoardWorkspace();document.body.classList.remove('canvas-mode','reader-view');document.body.classList.add('workflow-view');$('workflow-layout').hidden=false;$('ppt').hidden=true;$('workspace-title').textContent=$('document-title').value.trim()||'Estudo bíblico';if(mode==='canvas')$('production-workspace').scrollIntoView({block:'nearest'});syncDiagramViewport();}
