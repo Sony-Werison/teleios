@@ -705,8 +705,8 @@ body { background:var(--background); color:var(--foreground); }
 .form-section>header { display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;padding:18px 0 9px;border-bottom:1px solid #e2e7e3; }
 .form-section>header h2 { color:#26332b;font-size:14px;font-weight:650;letter-spacing:-.035em; }
 .form-section>header p,.form-help { margin:0;color:#78847c;font-size:10px;line-height:1.5; }
-.form-section>header .genre-selection { display:flex;flex:0 0 auto;align-items:center;gap:8px;margin:0;color:#68756d;font-size:11px;font-weight:600;white-space:nowrap; }
-.form-section>header .genre-selection select { min-width:150px;min-height:32px;max-width:240px;padding:6px 9px;border:1px solid #dfe4e0;border-radius:6px;background:#fff;color:#26312a;font-size:12px; }
+.form-section>header .genre-selection { display:grid;grid-template-columns:max-content minmax(150px,240px);flex:0 1 auto;align-items:center;gap:8px;margin:0;color:#68756d;font-size:11px;font-weight:600;white-space:nowrap; }
+.form-section>header .genre-selection select { width:100%;min-width:0;min-height:32px;max-width:240px;padding:6px 9px;border:1px solid #dfe4e0;border-radius:6px;background:#fff;color:#26312a;font-size:12px; }
 .genre-questions-empty { grid-column:1/-1;margin:12px 0;color:#78847c;font-size:12px; }
 .form-section-fields { display:grid;grid-template-columns:minmax(0,1fr)!important;gap:0; }
 .form-section-fields>.application-point,.form-section-fields>.sermon-field,.form-section-fields>.sermon-check,.form-section-fields>.genre-questions { grid-column:1; }
