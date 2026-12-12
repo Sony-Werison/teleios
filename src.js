@@ -1913,11 +1913,15 @@ function ensureGenreSectionBanks(structure){
   for(const stage of structure.stages)for(const group of stage.groups||[])for(const field of group.fields||[])if(field.id)seen.add(field.id);
   for(const stage of structure.stages)for(const group of stage.groups||[]){
     if(!group.genreBlock)continue;
+    const canonicalSection=['leituraGenero','generoLivro','generoPassagem'].includes(group.id);
     if(!Object.hasOwn(group,'genreQuestions')){
       const titleKey=String(group.title||'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR');
-      const isNewSection=/^nova-secao(?:-|$)/i.test(String(group.id||''))||['leituraGenero','generoLivro','generoPassagem'].includes(group.id)||titleKey==='nova secao';
+      const isNewSection=/^nova-secao(?:-|$)/i.test(String(group.id||''))||titleKey==='nova secao';
       group.genreQuestions=isNewSection?{}:JSON.parse(JSON.stringify(structure.genreQuestions?.[group.genreBlock]||{}));
       changed=true;
+    }else if(canonicalSection&&!Object.values(group.genreQuestions||{}).some(fields=>Array.isArray(fields)&&fields.length)){
+      const legacy=structure.genreQuestions?.[group.genreBlock]||{};
+      if(Object.values(legacy).some(fields=>Array.isArray(fields)&&fields.length)){group.genreQuestions=JSON.parse(JSON.stringify(legacy));changed=true}
     }
     for(const [genre,fields] of Object.entries(group.genreQuestions||{})){
       const ids=new Map();
@@ -1945,9 +1949,8 @@ function ensureExpositoryGenreSetup(structure){
   exegesis.groups||=[];
   let genreGroup=exegesis.groups.find(group=>group.id==='leituraGenero');
   const defaultGroup=expositorySermonOutline.stages.find(stage=>stage.id==='exegese')?.groups.find(group=>group.id==='leituraGenero');
-  if(!genreGroup&&defaultGroup){genreGroup=JSON.parse(JSON.stringify(defaultGroup));genreGroup.genreQuestions={};exegesis.groups.push(genreGroup);changed=true}
-  else if(genreGroup&&!Object.hasOwn(genreGroup,'genreBlock')){genreGroup.genreBlock='passagem';genreGroup.genreQuestions={};changed=true}
-  else if(genreGroup&&genreGroup.genreBlock&&!Object.hasOwn(genreGroup,'genreQuestions')){genreGroup.genreQuestions={};changed=true}
+  if(!genreGroup&&defaultGroup){genreGroup=JSON.parse(JSON.stringify(defaultGroup));exegesis.groups.push(genreGroup);changed=true}
+  else if(genreGroup&&!Object.hasOwn(genreGroup,'genreBlock')){genreGroup.genreBlock='passagem';changed=true}
   return changed;
 }
 function getStructureProfiles(){
