@@ -107,9 +107,10 @@ function link(a,b,tog){if(a===b)return;
  if(i>=0){if(tog){q.splice(i,1);sel={id:a.id};sync()}else{toast('Essa ligação já existe');pick({e:n.id+'>'+q[i]})}return}
  let raw=t.id;if(raw.includes('{n}')&&t.g!==n.g)raw=raw.replace('{n}','*');
  q.push(raw);pick({e:n.id+'>'+raw});toast('Ligação criada')}
+const manuallyNamedNodeIds=new Set();
 function addNode(si,gi){const g=S.stages[si].groups[gi];let arr;
  if(g.genreBlock){if(!g.genreQuestions)g.genreQuestions=JSON.parse(JSON.stringify(S.genreQuestions?.[g.genreBlock]||{}));const q=g.genreQuestions,k=gsel[g.id]||Object.keys(q)[0]||(S.genres?.nar?'nar':Object.keys(S.genres||{})[0]||'nar');arr=q[k]||(q[k]=[])}else arr=g.fields||(g.fields=[]);
- let i=1,id;do id='novoItem'+i++;while(map[id]);
+ let i=1,id;do id='novo-item-'+i++;while(map[id]);
  arr.push(g.genreBlock?{id,label:'Novo item',relatedQuestions:[]}:{id,type:'text',label:'Novo item',relatedQuestions:[]});
  render();sel={id};sync();const el=root.querySelector(`.n[data-id="${id}"]`);el&&el.scrollIntoView({block:'center'});
  const l=$('#il');l&&(l.focus(),l.select())}
@@ -135,7 +136,22 @@ $('#ins').addEventListener('input',e=>{
   if(e.target.dataset.meta==='passageTabMode'&&sel.group===undefined&&e.target.value!=='none')for(const section of stage.groups)section.passageTabMode='none';
   render(false);$('#wrap').scrollTop=position;return}
  const n=sel&&map[sel.id];if(!n||e.target.id!=='il')return;
- n.f.label=e.target.value;const t=root.querySelector(`.n[data-id="${CSS.escape(n.id)}"] .t`);
+ n.f.label=e.target.value;
+ if(!manuallyNamedNodeIds.has(n.id)){
+  const base=(n.f.label||'Novo item').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'novo-item';
+  let candidate=base,suffix=2;
+  while(map[candidate]&&map[candidate].id!==n.id)candidate=`${base}-${suffix++}`;
+  if(candidate!==n.id){
+   const old=n.id;
+   nodes.forEach(m=>{if(m.f.relatedQuestions)m.f.relatedQuestions=m.f.relatedQuestions.map(r=>r===old?candidate:r===old.replace('{n}','*')?candidate.replace('{n}','*'):r)});
+   n.f.id=candidate;n.id=candidate;sel={id:candidate};
+   n.arr[n.arr.indexOf(n.f)].id=candidate;
+   delete map[old];map[candidate]=n;
+   const idInput=$('#ii');if(idInput)idInput.value=candidate;
+   root.querySelectorAll('.n').forEach(node=>{if(node.dataset.id===old)node.dataset.id=candidate});
+  }
+ }
+ const t=root.querySelector(`.n[data-id="${CSS.escape(n.id)}"] .t`);
  if(t)t.textContent=(n.f.type==='checkbox'?'☐ ':'')+n.f.label;draw()});
 $('#ins').addEventListener('change',e=>{
  if(e.target.matches('[data-genre-related]')&&sel?.group!==undefined){const group=S.stages[sel.stage].groups[sel.group];if(e.target.checked){group.genreBlock||=Object.keys(S.genreQuestions||{})[0]||'passagem';group.genreQuestions||={};gsel[group.id]||=(S.genres?.nar?'nar':Object.keys(S.genres||{})[0])}else group.genreBlock='';render();return}
@@ -144,6 +160,7 @@ $('#ins').addEventListener('change',e=>{
  if(e.target.id==='it'){n.f.type=e.target.value;render()}
  if(e.target.id==='ii'){const nw=e.target.value.trim(),old=n.id;
   if(!nw||/[\s"'\\]/.test(nw)||(nw!==old&&map[nw])){toast('Id inválido ou já usado');e.target.value=old;return}
+  manuallyNamedNodeIds.add(nw);
   nodes.forEach(m=>{if(m.f.relatedQuestions)m.f.relatedQuestions=m.f.relatedQuestions.map(r=>r===old?nw:r===old.replace('{n}','*')?nw.replace('{n}','*'):r)});
   n.f.id=nw;sel={id:nw};render()}});
 $('#ins').addEventListener('click',e=>{const t=e.target,n=sel&&map[sel.id];

@@ -208,6 +208,22 @@ function fieldCard(draft,group,fields,index,genre,rerender) {
   card.className = 'structure-field-card';
   card.dataset.fieldId = field.id;
   const options = field.options || [];
+  let idManuallyEdited = false;
+  const uniqueFieldId = (label) => {
+    const base = (label || '')
+      .normalize('NFD')
+      .replace(/\p{M}/gu,'')
+      .toLocaleLowerCase('pt-BR')
+      .replace(/[^a-z0-9]+/g,'-')
+      .replace(/^-|-$/g,'')
+      || (genre ? 'nova-pergunta' : 'novo-item');
+    let candidate = base;
+    let suffix = 2;
+    while (fieldEntries(draft).some(entry => entry.field !== field && entry.field.id === candidate)) {
+      candidate = `${base}-${suffix++}`;
+    }
+    return candidate;
+  };
   card.innerHTML = `
     <header class="structure-editor-row">
       <button type="button" data-structure-disclosure aria-expanded="false" aria-label="Detalhes da pergunta" title="Detalhes da pergunta"></button>
@@ -247,10 +263,22 @@ function fieldCard(draft,group,fields,index,genre,rerender) {
         }
         if (id!==field.id) rewriteLinks(draft,field.id,id);
         field.id = id;
+        idManuallyEdited = true;
+        card.dataset.fieldId = id;
         rerender();
       };
     } else input.oninput = () => {
       field[prop] = input.value;
+      if (prop === 'label' && !idManuallyEdited) {
+        const nextId = uniqueFieldId(input.value);
+        if (nextId !== field.id) {
+          rewriteLinks(draft,field.id,nextId);
+          field.id = nextId;
+          card.dataset.fieldId = nextId;
+          const idInput = card.querySelector('[data-prop="id"]');
+          if (idInput) idInput.value = nextId;
+        }
+      }
       if (prop === 'type' && input.value === 'select') {
         const optionsPanel = card.querySelector('.structure-options');
         if (optionsPanel) optionsPanel.open = true;
@@ -286,9 +314,13 @@ function renderStructureFields(host, draft, group, selection, rerender) {
   function addField(genre) {
     draft.genreQuestions ||= {};
     const fields = genre ? (((group.genreQuestions ||= {})[genre] ||= [])) : group.fields;
-    const prefix = genre ? `genero-${group.genreBlock}-${genre}-` : 'item-';
-    const id = prefix + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36));
-    fields.push({id,type:'text',label:genre?'Nova pergunta':'Novo item'});
+    const label = genre ? 'Nova pergunta' : 'Novo item';
+    const prefix = genre ? 'nova-pergunta' : 'novo-item';
+    const used = new Set(fieldEntries(draft).map(entry => entry.field.id));
+    let id = prefix;
+    let suffix = 2;
+    while (used.has(id)) id = `${prefix}-${suffix++}`;
+    fields.push({id,type:'text',label});
     rerender();
     const input = host.ownerDocument.querySelector(`[data-field-id="${CSS.escape(id)}"] [data-prop="label"]`);
     input?.focus();

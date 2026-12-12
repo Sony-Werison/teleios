@@ -1058,6 +1058,33 @@ function sermonFieldKey(key){
  if(!Object.hasOwn(sermonData,owner)){sermonData[owner]=scope;if(Object.hasOwn(sermonData,'form_'+key))sermonData[scoped]=sermonData['form_'+key]}
  return scoped;
 }
+function sermonGenreSelectionKey(group){
+ const stage=sermonOutlineSource.stages?.find(item=>(item.groups||[]).includes(group));
+ const stageId=sermonStageAliases[stage?.id]||stage?.id;
+ const stageMode=sermonStageMeta[stageId]?.passageTabMode;
+ const groupMode=group.passageTabMode;
+ const mode=['books','passages'].includes(stageMode)?stageMode:['books','passages'].includes(groupMode)?groupMode:null;
+ if(!mode)return 'form_genre';
+ const sectionContext=['books','passages'].includes(groupMode)&&!['books','passages'].includes(stageMode)
+  ?sermonData.sectionPassageContexts?.[group.id]:null;
+ const tabs=window._passageTabs||[];
+ const entry=tabs.find(tab=>tab.id===sectionContext)||tabs.find(tab=>tab.id===currentPassageId)||tabs[0];
+ if(!entry)return 'form_genre';
+ const scope=mode==='books'?entry.book:entry.book+':'+(entry.range?.chapter||entry.chapter)+':'+(entry.range?.start||'')+':'+(entry.range?.end||'');
+ const key='form_genre::'+scope;
+ const overrides=sermonData.genreSelectionOverrides||{};
+ if(!overrides[key])sermonData[key]=inferSermonGenre(entry.book);
+ else if(!Object.hasOwn(sermonData,key))sermonData[key]=inferSermonGenre(entry.book);
+ return key;
+}
+function sermonGenreBlock(group){
+ if(group?.genreBlock)return group.genreBlock;
+ const title=normalizeRef(group?.title);
+ if(title!=='perguntasdoseugenero')return '';
+ const stage=sermonOutlineSource.stages?.find(item=>(item.groups||[]).includes(group));
+ const stageId=sermonStageAliases[stage?.id]||stage?.id||'';
+ return /livro/i.test(stageId)||/livro/i.test(group?.id||'')?'livro':'passagem';
+}
 function expandSermonRelations(field, occurrence) {
   return [...new Set([...(field.relatedQuestions || []), ...(field.dependsOn || []), ...(field.refs || [])])].flatMap(id => {
     if (occurrence && id.includes('{n}')) return [id.replaceAll('{n}',String(occurrence))];
@@ -1070,7 +1097,7 @@ function expandSermonRelations(field, occurrence) {
   });
 }
 function v2RepeatCount(group){if(!group?.repeat)return 1;if(group.repeat.sameAs){const parent=sermonOutlineSource.stages.flatMap(stage=>stage.groups||[]).find(item=>item.repeat?.key===group.repeat.sameAs);return v2RepeatCount(parent)}const repeat=group.repeat,key='repeat_'+group.id,min=Number(repeat.min)||1,max=Number(repeat.max)||12,fallback=Number(repeat.default)||min;return Math.max(min,Math.min(max,Number(sermonData[key])||fallback))}
-function sermonGenreBank(group){return group?.genreBlock?(group.genreQuestions||sermonOutlineSource.genreQuestions?.[group.genreBlock]||{}):{}}
+function sermonGenreBank(group){const block=sermonGenreBlock(group);return block?(group.genreQuestions||sermonOutlineSource.genreQuestions?.[block]||{}):{}}
 function hasSermonGenreQuestions(){return sermonOutlineSource.stages?.some(stage=>(stage.groups||[]).some(group=>group.genreBlock&&Object.values(sermonGenreBank(group)).some(fields=>fields.length)))||false}
 function sermonGenrePromptStage(){if(!hasSermonGenreQuestions())return '';const focused=Object.keys(sermonStageMeta).filter(stage=>['books','passages'].includes(sermonStageMeta[stage]?.passageTabMode));const hasQuestions=stage=>{const entry=sermonOutlineSource.stages?.find(item=>(sermonStageAliases[item.id]||item.id)===stage);return entry?.groups?.some(group=>group.genreBlock&&Object.values(sermonGenreBank(group)).some(fields=>fields.length))||false};return focused.find(hasQuestions)||focused[0]||''}
 function renderV2SectionPassageTabs(group){
@@ -1094,6 +1121,7 @@ function renderV2SectionPassageTabs(group){
 }
 function renderV2Section(section){
   const group=section._group;if(group.id==='registroPregacao')return '';
+  const genreBlock=sermonGenreBlock(group);
   const repeat=group.repeat,count=v2RepeatCount(group),fields=group.fields||[];
   const repeated=Array.from({length:count},(_,index)=>{
     const n=index+1,replace=value=>String(value||'').split('{n}').join(String(n));
@@ -1104,7 +1132,7 @@ function renderV2Section(section){
       if(field.type==='genre'&&field!==firstGenreField)return '';
       const deps=expandSermonRelations(field,repeat?n:null);
       const options=field.type==='genre'?Object.entries(sermonGenres).map(([value,label])=>({value,label})):field.dynamicOptions==='points'?Array.from({length:pointCount()},(_,i)=>({value:String(i+1),label:'Ponto '+(i+1)})):field.options||[];
-      const normalized={k:field.type==='genre'?'form_genre':replace(field.id),q:replace(field.label||(field.type==='genre'?'Gênero literário':'' )).replace(group.id==='pontos'?/^Ponto \d+:\s*/:'').replace(/^./u,letter=>letter.toLocaleUpperCase('pt-BR')),h:[field.hint,field.help,field.example?'Exemplo: '+field.example:''].filter(Boolean).map(replace).join(' \u00b7 '),d:deps,c:field.type==='checkbox',options};
+      const normalized={k:field.type==='genre'?'form_genre':replace(field.id),...(field.type==='genre'?{storageKey:sermonGenreSelectionKey(group),genreSelector:true}:{}),q:replace(field.label||(field.type==='genre'?'Gênero literário':'' )).replace(group.id==='pontos'?/^Ponto \d+:\s*/:'').replace(/^./u,letter=>letter.toLocaleUpperCase('pt-BR')),h:[field.hint,field.help,field.example?'Exemplo: '+field.example:''].filter(Boolean).map(replace).join(' \u00b7 '),d:deps,c:field.type==='checkbox',options};
       sermonV2FieldSources[normalized.k]=field;
       if(group.id==='aplicacoes'&&sermonData[sermonFieldKey(normalized.k)]===undefined){const legacyKey=sermonFieldKey(normalized.k.replace('aplicacao1','ponto1'));if(sermonData[legacyKey]!==undefined)sermonData[sermonFieldKey(normalized.k)]=sermonData[legacyKey]}
       const markup=renderFormField(normalized,fieldIndex);
@@ -1113,11 +1141,14 @@ function renderV2Section(section){
     }).join('');
     return repeat?'<div class="repeat-item" data-repeat-group="'+group.id+'" data-repeat-index="'+n+'"><div class="repeat-item-heading"><h3 class="repeat-item-title">'+title+'</h3>'+applicationPointMarkup+(count>Number(repeat.min||1)?'<button type="button" class="repeat-item-remove" data-remove-repeat-item="'+group.id+'" data-index="'+n+'" aria-label="Remover '+title+'">Remover</button>':'')+'</div>'+rows+'</div>':rows;
   }).join('');
-  const genre=group.genreBlock?sermonGenreBank(group)[sermonData.form_genre]||[]:[];
+  const genreKey=genreBlock?sermonGenreSelectionKey(group):null;
+  const genre=genreBlock?sermonGenreBank(group)[sermonData[genreKey]]||[]:[];
   const genreFields=genre.map((field,index)=>{sermonV2FieldSources[field.id]=field;return renderFormField({k:field.id,q:field.label,h:[field.hint,field.help,field.example?'Exemplo: '+field.example:''].filter(Boolean).join(' · '),d:expandSermonRelations(field),c:field.type==='checkbox',options:field.options||[]},index)}).join('');
+  const genreSelector=genreBlock?`<label class="genre-selection">Gênero do texto<select data-sermon-field="${escapeHtml(genreKey)}" data-sermon-genre-selector aria-label="Gênero do texto"><option value="">Escolha um gênero</option>${Object.entries(sermonGenres).map(([value,label])=>`<option value="${escapeHtml(value)}" ${sermonData[genreKey]===value?'selected':''}>${escapeHtml(label)}</option>`).join('')}</select></label>`:'';
+  const genreEmpty=genreBlock&&!genreFields?`<p class="genre-questions-empty">${sermonData[genreKey]?'Não há perguntas cadastradas para este gênero.':'Escolha um gênero para ver as perguntas correspondentes.'}</p>`:'';
   const controls=repeat?.key&&repeat.showAddButton!==false?'<div class="point-controls v2-repeat-controls"><button type="button" class="primary" data-v2-repeat="'+group.id+'" data-delta="1" '+(count>=Number(repeat.max||12)?'disabled':'')+'>+ Adicionar</button></div>':'';
   const passageTabs=renderV2SectionPassageTabs(group);
-  return '<section class="form-section" data-form-section="'+escapeHtml(group.id)+'"><header><h2>'+section.t+'</h2>'+(section.s?'<p>'+section.s+'</p>':'')+controls+'</header>'+passageTabs+'<div class="form-section-fields">'+repeated+(genreFields?'<div class="genre-questions"><h3>Perguntas do g&ecirc;nero</h3>'+genreFields+'</div>':'')+'</div></section>';
+  return '<section class="form-section" data-form-section="'+escapeHtml(group.id)+'"><header><h2>'+section.t+'</h2>'+genreSelector+(section.s?'<p>'+section.s+'</p>':'')+controls+'</header>'+passageTabs+'<div class="form-section-fields">'+repeated+(genreFields?'<div class="genre-questions"><h3>Perguntas do g&ecirc;nero</h3>'+genreFields+'</div>':genreEmpty)+'</div></section>';
 }
 function removeV2RepeatItem(groupId,index,target){const group=sermonOutlineSource.stages.flatMap(stage=>stage.groups||[]).find(item=>item.id===groupId),repeat=group?.repeat;if(!repeat?.key)return;const count=v2RepeatCount(group),min=Number(repeat.min)||1;if(count<=min||index<1||index>count)return;saveSermon();for(const field of group.fields||[]){for(let n=index;n<count;n++){const to=sermonFieldKey(String(field.id).replace('{n}',String(n))),from=sermonFieldKey(String(field.id).replace('{n}',String(n+1)));if(Object.prototype.hasOwnProperty.call(sermonData,from))sermonData[to]=sermonData[from];else delete sermonData[to]}delete sermonData[sermonFieldKey(String(field.id).replace('{n}',String(count)))]}if(groupId==='pontos'){for(const key of Object.keys(sermonData)){if(/^form_aplicacao\d+Ponto$/.test(key)){const selected=Number(sermonData[key]);if(selected===index)sermonData[key]='';else if(selected>index)sermonData[key]=String(selected-1)}}}sermonData['repeat_'+group.id]=count-1;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));renderStage(target.dataset.stage||currentStage,target)}function renderV2Repeat(groupId,delta,target){const group=sermonOutlineSource.stages.flatMap(stage=>stage.groups||[]).find(item=>item.id===groupId);if(!group?.repeat?.key)return;const key='repeat_'+group.id,min=Number(group.repeat.min)||1,max=Number(group.repeat.max)||12,next=Math.max(min,Math.min(max,v2RepeatCount(group)+delta));if(next===v2RepeatCount(group))return;saveSermon();sermonData[key]=next;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));renderStage(target.dataset.stage||currentStage,target)}
 function relatedQuestion(id) {
@@ -1352,7 +1383,7 @@ document.addEventListener('input', event => {
 });
 
 function renderFormField(field,index=0) {
-  const key = sermonFieldKey(field.k);
+  const key = field.storageKey||sermonFieldKey(field.k);
   const value = field.value ?? sermonData[key];
   const question = String(field.q || '').replace(/^undefined(?=[\p{L}])/iu,'');
   const related = renderRelatedQuestions(field.d, field.k);
@@ -1363,13 +1394,26 @@ function renderFormField(field,index=0) {
   const guidance = key === 'form_esbocoTexto' ? '' : field.h || '';
   const limits = guidance.match(/(\d+)\s*a\s*(\d+)\s+palavras/i);
   const label = question.replace(/^\s*\d+(?:\.\d+)*\s*/,'').replace(/^./u,letter=>letter.toLocaleUpperCase('pt-BR'));
-  const input = field.options?.length ? `<select data-sermon-field="${key}"><option value="">Escolha uma opção</option>${field.options.map(option=>{
+  const input = field.options?.length ? `<select data-sermon-field="${key}" ${field.genreSelector?'data-sermon-genre-selector aria-label="Gênero do texto"':''}><option value="">Escolha uma opção</option>${field.options.map(option=>{
     const {value:optionValue,label:optionLabel} = typeof option === 'string' ? {value:option,label:option} : option;
     return `<option value="${escapeHtml(optionValue)}" ${String(value||'')===String(optionValue)?'selected':''}>${escapeHtml(optionLabel)}</option>`;
   }).join('')}</select>` : `<textarea data-sermon-field="${key}" rows="1" placeholder="Registre sua resposta…">${escapeHtml(value||'')}</textarea>`;
   return `<div class="sermon-field form-question"><span class="field-index">${String(index+1).padStart(2,'0')}</span><div class="form-question-body">
     <strong>${label}</strong>${guidance?`<p class="form-help">${guidance}</p>`:''}\n    ${related}${input}${limits?`<span class="word-count" data-word-count-for="${key}" data-min-words="${limits[1]}" data-max-words="${limits[2]}"></span>`:''}\n  </div></div>`;
 }
+document.addEventListener('change',event=>{
+  const input=event.target.closest('[data-sermon-genre-selector]');
+  if(!input)return;
+  const key=input.dataset.sermonField;
+  sermonData[key]=input.value;
+  sermonData.genreSelectionOverrides||={};
+  sermonData.genreSelectionOverrides[key]=true;
+  document.querySelectorAll(`[data-sermon-field="${key}"]`).forEach(other=>{if(other!==input)other.value=input.value});
+  saveSermon();
+  const openStages=(dockPanes||[]).filter(pane=>pane.view==='stage'&&sermonStageMeta[pane.stage]);
+  if(openStages.length)for(const pane of openStages)renderStage(pane.stage,pane.root);
+  else renderStage(currentStage,stageRoot);
+});
 function renderFormSection(index,stage){const section=sermonFormSections[index];if(section._v2)return renderV2Section(section);let fields=(section.f||[]).filter(field=>!field.g);if(index===4){const base=fields.filter(field=>!/^d[2-9]\d*s?$/.test(field.k));const pointFields=Array.from({length:pointCount()},(_,i)=>{const n=i+1,key=`d${n+1}`,sub=`${key}s`;return [{k:key,q:`4.2 Ponto ${n}: senten&#231;a-&#226;ncora.`},{k:sub,q:`4.2 Ponto ${n}: subpontos.`,h:'Paralelismo, propor&#231;&#227;o e progress&#227;o.'}] }).flat();fields=[...base,...pointFields]}if(index===6){const groups={introducao:['e3','e3b','e3c','e3d','e3e'],corpo:['e1','e1b'],conclusao:['e2','e2b','e2c','e2d']};fields=fields.filter(field=>groups[stage]?.includes(field.k))}let body='';if(section.ap)body=Array.from({length:applicationCount()},(_,i)=>i+1).map(app=>{const storedPoint=sermonData[sermonFieldKey(`applicationPoint${app}`)],point=storedPoint===undefined?Math.min(app,pointCount()):Number(storedPoint);return `<div class="application-point"><header><h3>Aplica&ccedil;&atilde;o ${app}</h3><label class="application-link">Relacionada ao ponto<select data-sermon-field="applicationPoint${app}"><option value="0" ${!point?'selected':''}>Sem v&iacute;nculo</option>${Array.from({length:pointCount()},(_,i)=>`<option value="${i+1}" ${point===i+1?'selected':''}>Ponto ${i+1}</option>`).join('')}</select></label></header>${sermonApplicationQuestions.map(([key,q,dependencies,h],questionIndex)=>renderFormField({k:`ap${app}${key}`,q,h,d:dependencies.map(dep=>dep==='d@'?(point?`d${point+1}`:null):dep).filter(Boolean)},questionIndex)).join('')}</div>`}).join('');else body=fields.map(renderFormField).join('');let extra='';if(index===1||index===2){const genreQuestions=sermonGenreQuestions[index===1?1:2]?.[sermonData.form_genre]||[];if(genreQuestions.length)extra=`<div class="genre-questions"><h3>${index===1?'1.8 Perguntas do g&#234;nero':'2.10 Perguntas do g&#234;nero'}</h3>${genreQuestions.map((q,i)=>renderFormField({k:`genre_${index}_${i}`,q},i)).join('')}</div>`}const pointControls=index===4?renderPointControls():section.ap?`<div class="point-controls application-controls"><span>${applicationCount()} ${applicationCount()===1?'aplica&ccedil;&atilde;o':'aplica&ccedil;&otilde;es'}</span><button type="button" data-remove-application ${applicationCount()<=1?'disabled':''}>Remover &uacute;ltima</button><button type="button" class="primary" data-add-application>+ Adicionar aplica&ccedil;&atilde;o</button></div>`:'';return `<section class="form-section"><header><h2>${section.t}</h2>${section.s?`<p>${section.s}</p>`:''}${pointControls}</header><div class="form-section-fields">${body}${extra}</div></section>`}
 function changePointCount(delta,target=stageRoot){saveSermon();const next=pointCount()+delta;if(next<1||next>12)return;if(delta<0){const n=next+1;for(const key of Object.keys(sermonData))if(key.startsWith(sermonFieldKey(`ap${n}`))||key===sermonFieldKey(`d${n+1}`)||key===sermonFieldKey(`d${n+1}s`))delete sermonData[key]}sermonData.pointCount=next;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));renderStage(target.dataset.stage||currentStage,target)}
 function changeApplicationCount(delta,target=stageRoot){saveSermon();const next=applicationCount()+delta;if(next<1||next>12)return;if(delta<0){const n=next+1;for(const key of Object.keys(sermonData))if(key.startsWith(sermonFieldKey(`ap${n}`))||key===sermonFieldKey(`applicationPoint${n}`))delete sermonData[key]}sermonData.applicationCount=next;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));renderStage(currentStage,target)}
@@ -2917,6 +2961,13 @@ function renderStudyNotebookSidebar(sidebar,context){
   sidebar.querySelector('[data-study-notebook-rename-input]').value=active?.name||'';
   sidebar.querySelector('[data-study-notebook-reference]').textContent=context.reference;
 }
+function canonicalBibleBookName(bookId){
+  const normalizedId=String(bookId).trim().toLocaleLowerCase('pt-BR');
+  return apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookId)?.name
+    ||bibleReferenceBooks.find(item=>String(item.id).toLocaleLowerCase('pt-BR')===normalizedId)?.name
+    ||bibleReferenceBooks.find(item=>normalizeRef(item.id)===normalizeRef(bookId))?.name
+    ||String(bookId).toUpperCase();
+}
 function studyNotebookLibraryEntries(){
   const entries=[],caches=[{source:'sermon',data:passageCache||{}}];
   for(let index=0;index<localStorage.length;index++){const key=localStorage.key(index);if(!key?.startsWith('canvas-biblico-independent-reader-v1:'))continue;try{const readerState=JSON.parse(localStorage.getItem(key)||'null');if(readerState?.cache&&typeof readerState.cache==='object')caches.push({source:key,data:readerState.cache})}catch{}}
@@ -2931,11 +2982,11 @@ function studyNotebookLibraryEntries(){
       const markCount=Object.keys(content.marks||{}).length;
       const hasNotes=!!String(content.chapterNote||'').trim()||noteCount>0||markCount>0;
       if(!hasNotes)continue;
-      const book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookId)?.name||bibleReferenceBooks.find(item=>item.id===bookId)?.name||bookId.toUpperCase();
+      const book=canonicalBibleBookName(bookId);
       entries.push({id,source:cache.source,version,bookId,chapter,book,profileId:profile.id,name:profile.name||'Caderno principal',noteCount,markCount,chapterNote:!!String(content.chapterNote||'').trim()});
     }
     if(!profiles.length&&(String(data.chapterNote||'').trim()||Object.keys(data.notes||{}).length||Object.keys(data.marks||{}).length)){
-      const book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookId)?.name||bibleReferenceBooks.find(item=>item.id===bookId)?.name||bookId.toUpperCase();
+      const book=canonicalBibleBookName(bookId);
       entries.push({id,source:cache.source,version,bookId,chapter,book,profileId:'study-default',name:'Caderno principal',noteCount:Object.keys(data.notes||{}).length,markCount:Object.keys(data.marks||{}).length,chapterNote:!!String(data.chapterNote||'').trim()});
     }
   }
