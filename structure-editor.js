@@ -220,7 +220,7 @@ function fieldCard(draft,group,fields,index,genre,rerender) {
     <div class="structure-field-grid" data-structure-details hidden>
       ${genre ? '' : `<label>Identificador<input data-prop="id" value="${esc(field.id)}"></label>`}
       <label>Tipo<select data-prop="type">
-        ${[['text','Texto'],['checkbox','Caixa de seleção'],['select','Lista de opções']].map(([key,name]) =>
+        ${[['text','Texto'],['checkbox','Caixa de seleção'],['select','Lista de opções'],...(!genre?[['genre','Gênero literário']]:[])].map(([key,name]) =>
           `<option value="${key}" ${(field.type || 'text')===key?'selected':''}>${name}</option>`).join('')}
       </select></label>
       <label class="structure-wide">Orientação<textarea rows="2" data-prop="hint">${esc(field.hint)}</textarea></label>
