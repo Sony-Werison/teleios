@@ -43,7 +43,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg?v=20261208-13">
   <link rel="apple-touch-icon" href="./assets/teleios-app-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261211-64">
+  <link rel="stylesheet" href="./style.css?v=20261214-01">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -132,7 +132,7 @@
       </div>
       <p class="cloud-account-status" id="cloud-account-status" role="status">Escolha uma forma de entrar para sincronizar seus sermões e estudos.</p>
       <details id="bible-source-settings" class="bible-source-settings"><summary>B&iacute;blias offline e sincroniza&ccedil;&atilde;o</summary><div class="bible-source-settings-body"><p>Escolha as vers&otilde;es do reposit&oacute;rio <a href="https://github.com/damarals/biblias" target="_blank" rel="noreferrer">damarals/biblias</a> para baix&aacute;-las neste dispositivo. A conta sincroniza a lista de vers&otilde;es escolhidas; cada dispositivo baixa os textos diretamente do reposit&oacute;rio, sem ocupar a cota de arquivos do Supabase.</p><p>O reposit&oacute;rio declara licen&ccedil;a MIT para seu software e arquivos de cat&aacute;logo (Copyright &copy; 2022&ndash;2026 Daniel Amaral); preserve o aviso de copyright e a permiss&atilde;o. Isso n&atilde;o altera os direitos das tradu&ccedil;&otilde;es b&iacute;blicas, que podem pertencer &agrave;s editoras. <a href="https://github.com/damarals/biblias/blob/main/LICENSE" target="_blank" rel="noreferrer">Ler o arquivo LICENSE</a>.</p><div class="bible-source-actions"><button id="download-repository-bibles" type="button">Escolher vers&otilde;es</button></div><ul id="offline-bible-list" aria-label="Vers&otilde;es baixadas neste dispositivo"></ul><span id="offline-bible-status" role="status"></span></div></details>
-      <details id="bible-rights-settings" class="bible-rights-settings"><summary>Direitos autorais das Bíblias</summary><p>O Téleios não concede direitos sobre os textos bíblicos. Você é responsável por verificar os direitos e termos de uso de cada tradução. Os textos permanecem neste dispositivo; a conta sincroniza somente os códigos das versões escolhidas. O repositório declara licença MIT para seu software e catálogo, mas essa licença não concede direitos sobre as traduções.</p><div><span id="bible-rights-consent-status" role="status"></span><button id="review-bible-rights" type="button">Ler e aceitar o aviso</button><button id="revoke-bible-rights" type="button">Revogar aceite</button></div></details>
+      <details id="bible-rights-settings" class="bible-rights-settings"><summary>Direitos autorais das Bíblias</summary><p>O Téleios não concede direitos sobre os textos bíblicos. Você é responsável por verificar os direitos e termos de uso de cada tradução. Os textos permanecem neste dispositivo; a conta sincroniza somente os códigos das versões escolhidas. O repositório declara licença MIT para seu software e catálogo, mas essa licença não concede direitos sobre as traduções.</p></details>
       <footer><button type="button" data-cloud-cancel>Fechar</button><button type="submit" class="primary" id="cloud-connect" hidden>Salvar projeto</button></footer>
     </form>
   </dialog>
@@ -457,6 +457,6 @@
       }
     }, 20000);
   </script>
-  <script type="module" src="./app.bundle.js?v=20261214-03"></script>
+  <script type="module" src="./app.bundle.js?v=20261214-05"></script>
 </body>
 </html>

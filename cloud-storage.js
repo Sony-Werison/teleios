@@ -286,6 +286,8 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}stopRealtime();for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}window.location.reload()};
   const state=()=>({configured:!!client,session});
   window.addEventListener?.('online',()=>{if(queued.size){retryBlocked=false;retryCount=0;retryAt=0;queueFlush(0)}});
+  globalThis.document?.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden'&&queued.size&&session&&!retryBlocked)void flush()});
+  window.addEventListener?.('pagehide',()=>{if(queued.size&&session&&!retryBlocked)void flush()});
   const sync=async()=>{
     // On entry the cloud is authoritative; after entry, an explicit retry must
     // save pending user edits before reading remote data, never erase them.
