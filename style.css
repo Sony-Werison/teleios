@@ -3082,6 +3082,8 @@ body.dark-theme .stage-passage-tabs button { background:transparent!important; }
 
 /* Structure profiles and readable genre-question editor */
 .structure-profile-toolbar { display:flex;align-items:end;justify-content:space-between;gap:12px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--surface) 88%,var(--foreground)); }
+.structure-profile-reorder { display:flex;gap:4px; }
+.structure-profile-reorder button { min-width:36px; }
 .structure-profile-toolbar>label { display:grid;min-width:min(100%,260px);gap:5px;color:var(--muted-foreground);font-size:11px;font-weight:600; }
 .structure-profile-toolbar select { min-height:36px;padding:7px 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--foreground);font:500 12px/1.4 var(--font-sans); }
 .structure-profile-actions { display:flex;flex-wrap:wrap;gap:6px; }
@@ -3225,6 +3227,7 @@ body.dark-theme .diagram-ribbon .tool-actions button:hover,body.dark-theme .diag
 /* Ajustes finais da biblioteca e do cabe?alho persistente do serm?o */
 .app-header .workspace-context { position:relative;display:flex;min-width:0;gap:0;justify-content:center;overflow:visible; }
 .app-header-left { display:flex;min-width:0;align-items:center;gap:12px; }
+.app-header-left .header-notebook-library-button { width:30px;min-width:30px;min-height:30px;padding:4px; }
 .app-header-left .history-actions button { width:30px;min-width:30px;min-height:30px;padding:4px; }
 .app-header .workspace-context>.pulpit-record-fields { flex:0 1 auto;width:calc(100% - 128px);max-width:660px;margin-inline:auto;grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr)); }
 .app-header .pulpit-record-fields label:first-child { grid-column:auto; }
@@ -4059,6 +4062,7 @@ body.dark-theme .scripture-note-sidebar>header { border-color:#343434; }
 .study-notebook-actions-menu[open]>summary::after { margin-top:5px;margin-bottom:0;transform:rotate(225deg); }
 .study-notebook-actions-options { display:grid;gap:4px;margin-top:5px;padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--surface); }
 .study-notebook-actions-options button { min-height:32px;padding:6px 9px;text-align:left;font-size:11px; }
+.study-notebook-content>[data-study-notebook-move] { width:100%;min-height:34px;white-space:normal;line-height:1.35; }
 .study-notebook-actions-options .study-notebook-delete { color:var(--destructive); }
 .study-notebook-content form { display:grid;gap:9px;padding-top:12px;border-top:1px solid var(--border); }
 .study-notebook-actions { display:flex;gap:6px; }
