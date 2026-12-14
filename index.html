@@ -66,9 +66,6 @@
       </form>
       <div class="auth-email-links"><button type="button" data-auth-mode="signup">Criar conta</button><button type="button" data-auth-mode="recovery">Esqueci minha senha</button></div>
       <p id="auth-gate-status" class="auth-gate-status" role="status" aria-live="polite">Verificando sua sessão…</p>
-      <button id="auth-sync-retry" class="auth-sync-retry" type="button" hidden>Tentar sincronizar novamente</button>
-      <button id="auth-reset-session" type="button">Voltar ao login</button>
-      <small>Reinicia apenas a sessão neste dispositivo. Seus estudos locais são preservados.</small>
     </section>
   </main>
   <header class="app-header">
@@ -432,31 +429,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script>
-    // A module dependency or the browser's auth storage lock can stall startup
-    // before the app code gets a chance to update the loading gate.
-    window.__teleiosStartupTimer = setTimeout(() => {
-      if (!document.body.classList.contains('auth-pending')) return;
-      const gate = document.getElementById('auth-gate');
-      const status = document.getElementById('auth-gate-status');
-      const retry = document.getElementById('auth-sync-retry');
-      document.body.classList.remove('auth-pending');
-      if (gate) {
-        delete gate.dataset.loading;
-        gate.removeAttribute('aria-busy');
-      }
-      const title = document.getElementById('auth-gate-title');
-      if (title) title.textContent = 'A inicialização está demorando';
-      if (status) {
-        status.textContent = 'Não foi possível verificar a sessão. Tente novamente.';
-        status.dataset.error = 'true';
-      }
-      if (retry) {
-        retry.hidden = false;
-        retry.addEventListener('click', () => location.reload(), { once: true });
-      }
-    }, 20000);
-  </script>
-  <script type="module" src="./app.bundle.js?v=20261214-05"></script>
+  <script type="module" src="./app.bundle.js?v=20261214-16"></script>
 </body>
 </html>

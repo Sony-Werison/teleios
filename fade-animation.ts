@@ -61,6 +61,13 @@ export function fadeAnimation(xml:string,elements:any[],layoutsFor:(owners:strin
     for(const match of xml.matchAll(/<p:cNvPr\b[^>]*\bid="(\d+)"[^>]*\bname="([^"]+)"/g)){
         const ids=shapes.get(match[2])||[];ids.push(match[1]);shapes.set(match[2],ids);
     }
+    for(const e of elements.filter(item=>metadata(item).role==='highlight'&&metadata(item).bgStyle==='realistic')){
+        const name=`!!cb-${e.id}`,rawColor=String(metadata(e).backgroundColor||'#fff3bf').replace('#',''),color=rawColor.slice(0,6).toUpperCase();
+        const shape=[...xml.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)].find(match=>match[0].includes(`name="${name}"`));if(!shape)continue;
+        const opacity=/^[\da-f]{8}$/i.test(rawColor)?Math.round(parseInt(rawColor.slice(6),16)/255*100000):100000,gradient=`<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="${color}"><a:alpha val="0"/></a:srgbClr></a:gs><a:gs pos="10000"><a:srgbClr val="${color}"><a:alpha val="0"/></a:srgbClr></a:gs><a:gs pos="16000"><a:srgbClr val="${color}"><a:alpha val="${opacity}"/></a:srgbClr></a:gs><a:gs pos="85000"><a:srgbClr val="${color}"><a:alpha val="${opacity}"/></a:srgbClr></a:gs><a:gs pos="92000"><a:srgbClr val="${color}"><a:alpha val="0"/></a:srgbClr></a:gs><a:gs pos="100000"><a:srgbClr val="${color}"><a:alpha val="0"/></a:srgbClr></a:gs></a:gsLst><a:lin ang="5400000" scaled="1"/></a:gradFill>`;
+        const spPr=shape[0].replace(/(<p:spPr\b[^>]*>)([\s\S]*?)(<\/p:spPr>)/,(_,open,body,close)=>`${open}${body.replace(/<a:solidFill>[\s\S]*?<\/a:solidFill>/,gradient)}${close}`);
+        xml=xml.replace(shape[0],spPr);
+    }
     const batches=new Map<string,{ids:Set<string>;anchors:any[];fallbacks:any[]}>();
     for(const e of candidates){
         const m=metadata(e),identity=m.kind==='styled-text'?`format-${m.highlightFor}`:e.id;
@@ -73,12 +80,13 @@ export function fadeAnimation(xml:string,elements:any[],layoutsFor:(owners:strin
             .map(id=>byId.get(id)).filter(target=>target && target.type==='text'&&!metadata(target).highlightFor&&metadata(target).role!=='note');
         batch.anchors.push(...(noteRoots.has(key)?[]:anchors));batch.fallbacks.push(e);batches.set(key,batch);
     }
+    const hasAnimationPlan=[...batches.values()].some(batch=>batch.fallbacks.some(e=>Number.isFinite(metadata(e).animationOrder)));
     const steps=inReadingOrder([...batches.values()].map(batch=>({...batch,
         anchor:batch.fallbacks.find(e=>metadata(e).role==='note')||
             inReadingOrder(batch.anchors.length?batch.anchors:batch.fallbacks,e=>e)[0],
         reverse:batch.fallbacks.find(e=>metadata(e).role==='reverse-label'),
         animation:batch.fallbacks.find(e=>Number.isFinite(metadata(e).animationOrder))||batch.fallbacks[0]
-    })),batch=>batch.anchor).map((batch,index)=>({...batch,animationOrder:Number.isFinite(metadata(batch.animation).animationOrder)?metadata(batch.animation).animationOrder:index,animationWithPrevious:!!metadata(batch.animation).animationWithPrevious,animationAtStart:!!metadata(batch.animation).animationAtStart})).sort((a,b)=>Number(b.animationAtStart)-Number(a.animationAtStart)||a.animationOrder-b.animationOrder);
+    })),batch=>batch.anchor).map((batch,index)=>({...batch,animationOrder:Number.isFinite(metadata(batch.animation).animationOrder)?metadata(batch.animation).animationOrder:hasAnimationPlan?Number.MAX_SAFE_INTEGER+index:index,animationWithPrevious:!!metadata(batch.animation).animationWithPrevious,animationAtStart:!!metadata(batch.animation).animationAtStart})).sort((a,b)=>Number(b.animationAtStart)-Number(a.animationAtStart)||a.animationOrder-b.animationOrder);
     if(!steps.length)return xml;
     // Animate one native group per logical element, keeping the animation pane
     // as concise as the click sequence while preserving every editable child.
@@ -134,9 +142,11 @@ export function fadeAnimation(xml:string,elements:any[],layoutsFor:(owners:strin
         if(reverseOwner&&layoutGeometry.has(reverseOwner))revealedGeometry=layoutGeometry.get(reverseOwner)!;
         const entryGeometry=revealedGeometry;
         const words=inReadingOrder([...new Map(batch.anchors.map(e=>[e.id,e])).values()],e=>e).map(e=>e.text).join(' ');
-        const caption=object?(object.text||metadata(object).label):`Realce: ${words||batch.anchor.text||''}`;
+        const textFormat=members.find(e=>metadata(e).role==='text-format');
+        const caption=object?(object.text||metadata(object).label):textFormat?`Formatação: ${words||batch.anchor.text||''}`:`Realce: ${words||batch.anchor.text||''}`;
         const label=(note?'Nota':reverse?`Verso: ${reverse.text}`:caption).slice(0,90).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
         const ids=new Set<string>(),groups:string[]=[];
+        const marker=`<!--cb-animation-group-${stepIndex}-->`;let markerPlaced=false;
         for(const children of partitions.values()){
             const id=String(++shapeId),frames=children.map(child=>frameAt(child,entryGeometry)).filter((f):f is Frame=>!!f);
             const x=frames.length?Math.min(...frames.map(f=>f.x)):0,y=frames.length?Math.min(...frames.map(f=>f.y)):0;
@@ -148,10 +158,11 @@ export function fadeAnimation(xml:string,elements:any[],layoutsFor:(owners:strin
                     .replace(/<a:ext cx="\d+" cy="\d+"\/>/,`<a:ext cx="${Math.max(1,emu(frame.width))}" cy="${Math.max(1,emu(frame.height))}"/>`);
             }).join('');
             groups.push(`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${id}" name="${label}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="${emu(x)}" y="${emu(y)}"/><a:ext cx="${cx}" cy="${cy}"/><a:chOff x="${emu(x)}" y="${emu(y)}"/><a:chExt cx="${cx}" cy="${cy}"/></a:xfrm></p:grpSpPr>${content}</p:grpSp>`);
-            for(const child of children){motionTargets.delete(child);const part=shapeXml.get(child);if(part)xml=xml.replace(part,'');}
+            for(const child of children){motionTargets.delete(child);const part=shapeXml.get(child);if(part){xml=xml.replace(part,markerPlaced?'':marker);markerPlaced=true}}
             const representative=children.find(child=>shapeGeometry.has(child));if(representative){motionTargets.set(id,representative);motionEntry.set(id,{step:stepIndex,transform:transformAt(representative,entryGeometry)});}
             ids.add(id);
         }
+        if(markerPlaced)xml=xml.replace(marker,groups.join(''));
         const replaceIds=new Set<string>(),fadeIds=new Set<string>();
         for(const e of members){const m=metadata(e);
             if(['formatted-text','styled-text'].includes(m.kind))fadeIds.add(m.highlightFor);
@@ -164,7 +175,6 @@ export function fadeAnimation(xml:string,elements:any[],layoutsFor:(owners:strin
         const faded=[...fadeIds].filter(wordId=>!replaceIds.has(wordId)).flatMap(wordId=>shapes.get(`!!cb-${wordId}`)||[]);
         return {ids,group:groups.join(''),hidden,faded,duration:fadeIds.size?250:500,reverseOwner};
     });
-    xml=xml.replace('</p:spTree>',grouped.map(g=>g.group).join('')+'</p:spTree>');
     let nodeId=2;
     const next=()=>++nodeId;
     let currentGeometry=initialGeometry;

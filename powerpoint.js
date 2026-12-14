@@ -205,31 +205,35 @@ function measureMarkedWord(word,widthOf){
 
 function drawWordMarks(slide,ppt,scene,project,zoom,options,elements,mode='all'){
   const widthOf=word=>measureMarkedWord(word,options.widthOf);
-  if(mode!=='underlines')for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,word=>word.highlight)){
-    const id='highlight-'+first.id,width=right-first.x,height=35;
-    const ink=options.highlightColor(key).replace('#','');
-    const transparency=ink.length===8?Math.round(100*(1-parseInt(ink.slice(6),16)/255)):45;
-    slide.addShape(ppt.ShapeType.rect,{...project(first),w:width*pixel*zoom,h:height*pixel*zoom,
-      objectName:'!!cb-'+id,line:{transparency:100},fill:{color:ink.slice(0,6),transparency}});
+  const highlightStyleOf=word=>word.highlight||word.highlightBorder?JSON.stringify({backgroundColor:word.highlight,bgStyle:word.highlightStyle,...word.highlightBorder}):null;
+  if(mode!=='underlines')for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,highlightStyleOf)){
+    const id='highlight-'+first.id,width=last.x+Math.ceil(options.widthOf(last)*.9375)+2-first.x,height=35;
+    let style={};try{style=JSON.parse(key)}catch{}
+    const sourceColor=style.backgroundColor||style.borderColor||'#fff3bf',ink=options.highlightColor(sourceColor).replace('#','');
+    const transparency=style.backgroundColor?(ink.length===8?Math.round(100*(1-parseInt(ink.slice(6),16)/255)):0):100;
+    const shape=style.bgStyle==='rounded'?ppt.ShapeType.roundRect:ppt.ShapeType.rect;
+    const borderEnabled=style.borderEnabled??!!style.borderColor;
+    slide.addShape(shape,{...project(first),w:width*pixel*zoom,h:height*pixel*zoom,
+      objectName:'!!cb-'+id,line:borderEnabled?{color:(style.borderColor||sourceColor).replace('#',''),transparency:100-(style.borderOpacity??100),width:Math.max(.5,(style.borderWidth||1)*.65)}:{transparency:100},
+      fill:transparency===100?{color:'FFFFFF',transparency:100}:{color:ink.slice(0,6),transparency}});
     elements.push({id,type:'rectangle',x:first.x,y:first.y,width,height,opacity:100,
-      customData:{canvasBiblico:{role:'highlight',highlightFor:first.id,kind:'highlight',markFirstId:first.id,markLastId:last.id,markOffset:0,animationOrder:first.highlightAnimationOrder,animationWithPrevious:first.highlightAnimationWithPrevious,animationAtStart:first.highlightAnimationOrderAtStart}}});
+      customData:{canvasBiblico:{role:'highlight',highlightFor:first.id,kind:'highlight',bgStyle:style.bgStyle,backgroundColor:sourceColor,borderColor:style.borderColor,borderEnabled,borderOpacity:style.borderOpacity,borderWidth:style.borderWidth,markFirstId:first.id,markLastId:last.id,markOffset:0,animationOrder:first.highlightAnimationOrder,animationWithPrevious:first.highlightAnimationWithPrevious,animationAtStart:first.highlightAnimationOrderAtStart}}});
   }
   const styleOf=word=>word.underline?word.underline+'|'+(word.underlineColor||options.textColor(word.color)):null;
   if(mode!=='highlights')for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,styleOf)){
     const [style,ink]=key.split('|'),id='underline-'+first.id,y=first.y+33;
     const dashType={dotted:'sysDot',dashed:'dash'}[style];
     let segment=0;
-    for(const points of underlinePaths(first.x,right,y,style)){
-      for(let i=1;i<points.length;i++){
-        const [[x1,y1],[x2,y2]]=points.slice(i-1,i+1);
-        const start=project({x:x1,y:Math.min(y1,y2)});
-        slide.addShape(ppt.ShapeType.line,{...start,w:(x2-x1)*pixel*zoom,h:Math.abs(y2-y1)*pixel*zoom,
-          flipV:y2<y1,objectName:`!!cb-${id}-segment-${++segment}`,
-          line:{color:ink.slice(1),width:style==='double'?.65:1,...(dashType?{dashType}:{})}});
-      }
+    // On a 90px/in slide, 21pt renders as 26.25px versus the canvas font's 28px.
+    const lastRight=last.x+Math.ceil(options.widthOf(last)*.9375)+2;
+    for(const points of underlinePaths(first.x,lastRight,y,style))for(let i=1;i<points.length;i++){
+      const [[x1,y1],[x2,y2]]=points.slice(i-1,i+1),start=project({x:x1,y:Math.min(y1,y2)});
+      slide.addShape(ppt.ShapeType.line,{...start,w:(x2-x1)*pixel*zoom,h:Math.abs(y2-y1)*pixel*zoom,
+        flipV:y2<y1,objectName:`!!cb-${id}-segment-${++segment}`,
+        line:{color:ink.slice(1),width:style==='double'?.65:1,...(dashType?{dashType}:{})}});
     }
-    elements.push({id,type:'line',x:first.x,y,width:right-first.x,height:1,opacity:100,
-      customData:{canvasBiblico:{role:'underline',markFirstId:first.id,markLastId:last.id,markOffset:33}}});
+    elements.push({id,type:'line',x:first.x,y,width:right-first.x,height:1,opacity:100,groupIds:[`underline-${first.id}`],
+      customData:{canvasBiblico:{role:'underline',kind:'underline',highlightFor:first.id,animationOrder:first.underlineAnimationOrder,animationWithPrevious:first.underlineAnimationWithPrevious,animationAtStart:first.underlineAnimationOrderAtStart,markFirstId:first.id,markLastId:last.id,markOffset:33}}});
   }
 }
 
@@ -292,6 +296,13 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
     const yOffset=pageMargin-minY*zoom;
     const project=({x,y})=>({x:(xOffset+x*zoom)*pixel,y:(yOffset+y*zoom)*pixel});
     const elements=[];
+    const styleWidth=word=>measureMarkedWord(word,options.widthOf);
+    const underlineRuns=wordDecorationRuns(pageItems,styleWidth,word=>word.underline?JSON.stringify({underline:word.underline,color:word.underlineColor||word.color}):null);
+    const formatRuns=wordDecorationRuns(pageItems,styleWidth,word=>{
+      const base=word.verseNumber?'#b77935':'#202b38',color=word.color&&word.color.toLowerCase()!==base?word.color:null;
+      return word.bold||word.italic||color?JSON.stringify({bold:!!word.bold,italic:!!word.italic,color}):null;
+    });
+    const runFor=(runs,id)=>runs.find(run=>run.first.id===id||pageItems.some(word=>word.id===id&&word.x>=run.first.x&&word.x<=run.right&&Math.abs(word.y-run.first.y)<1));
     const anchors=connections.map(connection=>({...connection,
       bend:Number.isFinite(connection.bend)?connection.bend-page.offset:undefined
     }));
@@ -311,12 +322,27 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
       const height=itemHeight(item);
       const noteStyle=note?options.noteStyle(item,ppt):null;
       const meta=(role,extra)=>({canvasBiblico:{role,...extra}});
-      arranged.addText(item.text,{
-        ...textStyle(item,{zoom}),...noteStyle,x,y,w:width*pixel*zoom,h:height*pixel*zoom,
-        fontSize:(noteStyle?.fontSize||21)*zoom
+      const formatRun=!note&&runFor(formatRuns,item.id),formatFirst=formatRun?.first,formatGroup=formatFirst?`format-${formatFirst.id}`:null;
+      const addPassageText=(word,objectName)=>arranged.addText(word.text,{
+        ...textStyle(word,{zoom}),x,y,w:width*pixel*zoom,h:height*pixel*zoom,objectName,
+        fontSize:21*zoom,wrap:false,fit:'shrink'
       });
-      elements.push({id:item.id,type:'text',text:item.text,x:item.x,y:item.y,width,height,opacity:100,
-        customData:meta(note?'note':'passage',{reversePlacement:item.reverse?.placement,animationOrder:item.animationOrder,animationWithPrevious:item.animationWithPrevious,animationAtStart:item.animationOrderAtStart})});
+      if(formatRun){
+        const plain={...item,bold:false,italic:false,color:item.verseNumber?'#b77935':'#202b38'};
+        addPassageText(plain,`!!cb-${item.id}`);
+        addPassageText(item,`!!cb-format-${item.id}`);
+        elements.push({id:item.id,type:'text',text:item.text,x:item.x,y:item.y,width,height,opacity:100,
+          customData:meta('passage',{reversePlacement:item.reverse?.placement})});
+        elements.push({id:`format-${item.id}`,type:'text',text:item.text,x:item.x,y:item.y,width,height,opacity:100,groupIds:[formatGroup],
+          customData:meta('text-format',{kind:'styled-text',highlightFor:item.id,animationOrder:formatFirst.formatAnimationOrder,animationWithPrevious:formatFirst.formatAnimationWithPrevious,animationAtStart:formatFirst.formatAnimationOrderAtStart})});
+      }else{
+        arranged.addText(item.text,{
+          ...textStyle(item,{zoom}),...noteStyle,x,y,w:width*pixel*zoom,h:height*pixel*zoom,objectName:`!!cb-${item.id}`,
+          fontSize:(noteStyle?.fontSize||21)*zoom,wrap:note,fit:'shrink'
+        });
+        elements.push({id:item.id,type:'text',text:item.text,x:item.x,y:item.y,width,height,opacity:100,
+          customData:meta(note?'note':'passage',{reversePlacement:item.reverse?.placement,animationOrder:item.animationOrder,animationWithPrevious:item.animationWithPrevious,animationAtStart:item.animationOrderAtStart})});
+      }
       if(item.reverse){
         const reverse=item.reverse,id='reverse-'+item.id;
         const labelY=item.y+({above:-32,below:37,replace:0}[reverse.placement]||0);
