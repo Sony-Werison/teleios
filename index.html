@@ -4,6 +4,24 @@
   <meta charset="utf-8">
   <script>
     (() => {
+      if (
+        window.opener &&
+        !window.opener.closed &&
+        (/[?&](code|error|error_description)=/.test(window.location.search) ||
+          /[#&](access_token|refresh_token|error|error_description)=/.test(window.location.hash))
+      ) {
+        try {
+          window.opener.postMessage(
+            {
+              type: 'TELEIOS_OAUTH_CALLBACK',
+              search: window.location.search || '',
+              hash: window.location.hash || ''
+            },
+            window.location.origin
+          );
+          window.close();
+        } catch {}
+      }
       let theme = 'light';
       try {
         const saved = localStorage.getItem('teleios-theme-v1') || localStorage.getItem('canvas-biblico-theme');
@@ -439,6 +457,6 @@
       }
     }, 20000);
   </script>
-  <script type="module" src="./app.bundle.js?v=20261211-96"></script>
+  <script type="module" src="./app.bundle.js?v=20261214-03"></script>
 </body>
 </html>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autenticação — Téleios</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f5f6f3;
+      color: #1f2922;
+      text-align: center;
+    }
+    main {
+      max-width: 380px;
+      padding: 28px 24px;
+      background: #fff;
+      border: 1px solid #d9dfd6;
+      border-radius: 14px;
+    }
+    h1 { margin: 0 0 8px; font-size: 18px; }
+    p { margin: 0; font-size: 14px; line-height: 1.5; color: #556158; }
+    button {
+      margin-top: 16px;
+      padding: 9px 16px;
+      border: 0;
+      border-radius: 8px;
+      background: #2f5b48;
+      color: #fff;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="title">Concluindo login…</h1>
+    <p id="message">Aguarde enquanto enviamos sua sessão de volta para o Téleios.</p>
+    <button id="close" type="button" hidden>Fechar janela</button>
+  </main>
+  <script>
+    (async () => {
+      const search = window.location.search || '';
+      const hash = window.location.hash || '';
+      const searchParams = new URLSearchParams(search);
+      const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
+      const relay = (searchParams.get('relay') || '').trim();
+      const payload = { type: 'TELEIOS_OAUTH_CALLBACK', relay, search, hash };
+
+      const title = document.getElementById('title');
+      const message = document.getElementById('message');
+      const closeButton = document.getElementById('close');
+      closeButton.addEventListener('click', () => window.close());
+
+      let delivered = false;
+      if (window.opener && !window.opener.closed) {
+        try {
+          window.opener.postMessage(payload, window.location.origin);
+          delivered = true;
+        } catch {}
+      }
+
+      if (relay) {
+        try {
+          const response = await fetch('./api/oauth-relay', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: relay, search, hash })
+          });
+          if (response.ok) delivered = true;
+        } catch {}
+      }
+
+      const oauthError =
+        searchParams.get('error_description') ||
+        hashParams.get('error_description') ||
+        searchParams.get('error') ||
+        hashParams.get('error');
+
+      if (oauthError && !delivered) {
+        title.textContent = 'Não foi possível entrar';
+        message.textContent = oauthError;
+        closeButton.hidden = false;
+        return;
+      }
+
+      if (delivered) {
+        title.textContent = 'Login concluído';
+        message.textContent = 'Você já pode fechar esta janela e voltar ao Téleios.';
+        window.close();
+        setTimeout(() => { closeButton.hidden = false; }, 350);
+        return;
+      }
+
+      if (!search && !hash) {
+        window.location.replace('./');
+        return;
+      }
+
+      title.textContent = 'Autenticação recebida';
+      message.textContent = 'Feche esta janela e volte para a aba principal do Téleios.';
+      closeButton.hidden = false;
+    })();
+  </script>
+</body>
+</html>

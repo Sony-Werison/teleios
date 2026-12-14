@@ -175,7 +175,8 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     const url=String(config?.url||'').trim(),key=String(config?.publishableKey||config?.anonKey||'').trim();
     if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key||isServiceRoleKey(key)){onStatus('not-configured');throw new Error('Use somente uma chave publicável do Supabase.')}
     try{native.set.call(localStorage,CONFIG_KEY,JSON.stringify({url,publishableKey:key}))}catch{}
-    stopRealtime();authSubscription?.unsubscribe();client=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    let inIframe=false;try{inIframe=window.self!==window.top}catch{inIframe=true}
+    stopRealtime();authSubscription?.unsubscribe();client=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,...(inIframe?{flowType:'pkce'}:{})}});
     const {data,error}=await client.auth.getSession();if(error)throw error;
     session=data.session||null;onSession(session);if(session){loadCache();const changed=await syncFromCloud();if(changed)reloadRestoredSnapshot();else startRealtime()}else onStatus('signed-out');
     authSubscription=client.auth.onAuthStateChange((event,nextSession)=>{
@@ -192,7 +193,73 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   };
   const configure=async({url,publishableKey,anonKey})=>connect({url,publishableKey:publishableKey||anonKey});
   const start=async()=>{const config=readConfig();if(config?.url&&config?.publishableKey){try{return await connect(config)}catch(error){onStatus('error',error);return false}}onStatus('not-configured');return false};
-  const signIn=async(provider='google')=>{if(!client){onStatus('not-configured');return false}if(provider!=='google'){onStatus('error',new Error('Provedor de login inválido.'));return false}const {error}=await client.auth.signInWithOAuth({provider,options:{redirectTo:window.location.origin+window.location.pathname}});if(error){onStatus('error',error);throw error}return true};
+  let cancelPendingOAuth=null;
+  const signIn=async(provider='google')=>{
+    if(!client){onStatus('not-configured');return false}
+    if(provider!=='google'){onStatus('error',new Error('Provedor de login inválido.'));return false}
+    let inIframe=false;try{inIframe=window.self!==window.top}catch{inIframe=true}
+    if(!inIframe){
+      const {error}=await client.auth.signInWithOAuth({provider,options:{redirectTo:window.location.origin+window.location.pathname}});
+      if(error){onStatus('error',error);throw error}
+      return true;
+    }
+    cancelPendingOAuth?.();cancelPendingOAuth=null;
+    const popup=window.open('','teleios-google-oauth','width=520,height=680,menubar=no,toolbar=no,status=no');
+    if(!popup||popup.closed)throw new Error('O navegador bloqueou a janela de login. Permita pop-ups para este site ou entre com e-mail.');
+    try{popup.document.title='Conectando ao Google…';popup.document.body.innerHTML='<p style="font-family:system-ui,sans-serif;padding:24px">Abrindo autenticação com o Google…</p>'}catch{}
+    const relayId=(globalThis.crypto?.randomUUID?.()||`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`).replace(/[^a-zA-Z0-9_-]/g,'');
+    const redirectTo=new URL('./auth-callback.html?relay='+encodeURIComponent(relayId),window.location.href).href;
+    const {data,error}=await client.auth.signInWithOAuth({provider,options:{redirectTo,skipBrowserRedirect:true}});
+    if(error||!data?.url){try{popup.close()}catch{}onStatus('error',error);throw error||new Error('Não foi possível iniciar o login com Google.')}
+    const callback=await new Promise((resolve,reject)=>{
+      let settled=false,pollTimer=0,timeoutTimer=0,polling=false;
+      const cleanup=()=>{settled=true;clearInterval(pollTimer);clearTimeout(timeoutTimer);window.removeEventListener('message',onMessage);if(cancelPendingOAuth===cancel)cancelPendingOAuth=null};
+      const cancel=()=>{if(settled)return;cleanup();resolve(null)};
+      cancelPendingOAuth=cancel;
+      const onMessage=event=>{
+        if(settled||event.origin!==window.location.origin||event.data?.type!=='TELEIOS_OAUTH_CALLBACK')return;
+        if(event.data?.relay&&event.data.relay!==relayId)return;
+        if(event.source&&event.source!==popup)return;
+        cleanup();try{popup.close()}catch{}
+        resolve(event.data);
+      };
+      window.addEventListener('message',onMessage);
+      pollTimer=setInterval(async()=>{
+        if(settled||polling)return;
+        polling=true;
+        try{
+          const response=await fetch('./api/oauth-relay?id='+encodeURIComponent(relayId),{cache:'no-store'});
+          if(!settled&&response.ok){
+            const result=await response.json();
+            if(result?.found){cleanup();try{popup.close()}catch{}resolve(result)}
+          }
+        }catch{}
+        finally{polling=false}
+      },750);
+      timeoutTimer=setTimeout(()=>{
+        if(settled)return;
+        cleanup();
+        reject(new Error('O tempo para concluir o login com Google expirou. Tente novamente ou entre com e-mail.'));
+      },240000);
+      try{popup.location.replace(data.url)}catch{popup.location.href=data.url}
+    });
+    if(!callback)return true;
+    const searchParams=new URLSearchParams(String(callback.search||''));
+    const hashParams=new URLSearchParams(String(callback.hash||'').replace(/^#/,''));
+    const oauthError=searchParams.get('error_description')||hashParams.get('error_description')||searchParams.get('error')||hashParams.get('error');
+    if(oauthError)throw new Error(oauthError);
+    const code=searchParams.get('code');
+    const flowId=searchParams.get('sb_flow_id');
+    const accessToken=hashParams.get('access_token'),refreshToken=hashParams.get('refresh_token');
+    if(code){
+      const {error:exchangeError}=await client.auth.exchangeCodeForSession(code,flowId?{flowId}:undefined);
+      if(exchangeError)throw exchangeError;
+    }else if(accessToken&&refreshToken){
+      const {error:sessionError}=await client.auth.setSession({access_token:accessToken,refresh_token:refreshToken});
+      if(sessionError)throw sessionError;
+    }else throw new Error('O login não retornou uma sessão válida.');
+    return true;
+  };
   const signInWithPassword=async({email,password})=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {data,error}=await client.auth.signInWithPassword({email,password});if(error)throw error;return data};
   const signUp=async({email,password})=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin+window.location.pathname}});if(error)throw error;return data};
   const resetPassword=async(email)=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});if(error)throw error;return true};

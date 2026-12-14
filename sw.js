@@ -1,9 +1,9 @@
-const CACHE_NAME = 'teleios-shell-v93';
+const CACHE_NAME = 'teleios-shell-v95';
 const APP_SHELL = [
   './',
   './index.html',
   './style.css?v=20261211-64',
-  './app.bundle.js?v=20261211-96',
+  './app.bundle.js?v=20261214-02',
   './manifest.webmanifest',
   './assets/fonts/libre-baskerville-latin-400-italic.woff2',
   './assets/fonts/libre-baskerville-latin-400-normal.woff2',
@@ -40,6 +40,7 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/auth-callback.html')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(fetch(request).catch(() => caches.match('./index.html')));
@@ -47,5 +48,14 @@ self.addEventListener('fetch', event => {
   }
 
   if (!APP_SHELL.some(path => new URL(path, self.location.href).pathname === url.pathname)) return;
+  if (url.pathname.endsWith('/app.bundle.js') || url.pathname.endsWith('/style.css')) {
+    event.respondWith(
+      fetch(request).then(response => {
+        if (response.ok) caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone())).catch(() => {});
+        return response;
+      }).catch(() => caches.match(request))
+    );
+    return;
+  }
   event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
 });
