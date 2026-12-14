@@ -6,6 +6,7 @@ import {defaultDiagramNotePresets,normalizeDiagramNotePreset,renderDiagramNotePr
 import {renderPresetEditor,openPresetEditor,paintPreset} from './highlight-preset-editor.js';
 import {createCloudStorage} from './cloud-storage.js';
 import bundledSermonOutline from './sermon-outline.json';
+import bundledSermonStructureProfiles from './sermon-outline-profiles.json';
 import expositorySermonOutline from './sermon-outline-expositiva.js';
 let sermonOutlineSource=(()=>{try{const profiles=JSON.parse(localStorage.getItem('canvas-biblico-sermon-structure-profiles-v1')||'null'),active=profiles?.profiles?.find(item=>item.id===profiles.activeId)?.structure;if(profiles?.activeId==='none')return {...JSON.parse(JSON.stringify(bundledSermonOutline)),parts:[],stages:[]};if(active?.schemaVersion===2&&Array.isArray(active.stages))return active;const saved=JSON.parse(localStorage.getItem('canvas-biblico-sermon-structure-v1')||'null');if(saved?.schemaVersion===2&&Array.isArray(saved.stages))return saved}catch{}return bundledSermonOutline})();
 const sermonStageAliases={};
@@ -2043,8 +2044,14 @@ function getStructureProfiles(){
   if(sermonStructureProfiles)return sermonStructureProfiles;
   let saved=null;
   try{saved=JSON.parse(localStorage.getItem(sermonStructureProfilesKey)||'null')}catch{}
-  const state=saved&&Array.isArray(saved.profiles)&&saved.profiles.length?saved:{activeId:'principal',profiles:[{id:'principal',name:'Estrutura principal',structure:JSON.parse(JSON.stringify(sermonOutlineSource))}]};
-  let modified=false;
+  const hasSavedProfiles=saved&&Array.isArray(saved.profiles)&&saved.profiles.length;
+  const defaults=(bundledSermonStructureProfiles.profiles||[]).map(profile=>JSON.parse(JSON.stringify(profile)));
+  const state=hasSavedProfiles?saved:{activeId:bundledSermonStructureProfiles.activeId||'principal',profiles:[{id:'principal',name:'Estrutura principal',structure:JSON.parse(JSON.stringify(sermonOutlineSource))},...defaults]};
+  let modified=!hasSavedProfiles;
+  if(hasSavedProfiles)for(const profile of defaults){
+    if(state.profiles.some(existing=>existing.id===profile.id||normalizeRef(existing.name)===normalizeRef(profile.name)))continue;
+    state.profiles.push(profile);modified=true;
+  }
   const expository=state.profiles.find(profile=>profile.id==='pregacao-expositiva');
   if(!expository){state.profiles.push({id:'pregacao-expositiva',name:'Prega\u00e7\u00e3o Expositiva',structure:JSON.parse(JSON.stringify(expositorySermonOutline))});modified=true}
   else {if(migrateExpositoryStructure(expository.structure))modified=true;if(ensureExpositoryGenreSetup(expository.structure))modified=true}
