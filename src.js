@@ -2051,8 +2051,10 @@ window.addEventListener('resize',repositionOpenSermonMenu);
 function showSermonLibrary(){closeDiagramTools();saveActiveDiagramToSermon();saveSermon();renderSermonLibrary();document.querySelector('#sermon-library-screen').hidden=false;document.body.classList.add('sermon-library-open')}
 function openStandaloneBible(showPicker=true){saveActiveDiagramToSermon();saveSermon();activeDiagramSermonId='';selectSermon(null);switchDiagramWorkspace(standaloneDiagramStorageKey,true);setPassageWorkspace(true,false);document.querySelector('#sermon-library-screen').hidden=true;document.body.classList.remove('sermon-library-open');document.body.classList.add('standalone-bible-mode');window.openStandaloneBiblePane();if(showPicker&&!passageTabs.length)showPassagePicker();}
 const resumeSermonKey='canvas-biblico-resume-sermon-v1';
-function applySermonProfile(profileId,{preserveFlowRoot=null}={}){
+let currentAppliedProfileId='';
+function applySermonProfile(profileId,{preserveFlowRoot=null,persistGlobalActive=true}={}){
  const state=getStructureProfiles(),profile=profileId==='none'?{id:'none',name:'Nenhuma',structure:{...JSON.parse(JSON.stringify(bundledSermonOutline)),parts:[],stages:[]}}:state.profiles.find(item=>item.id===profileId);if(!profile)return;
+ currentAppliedProfileId=profileId;
  sermonOutlineSource=JSON.parse(JSON.stringify(profile.structure));
  for(const key of Object.keys(sermonV2FieldSources))delete sermonV2FieldSources[key];
  sermonOutline=normalizeSermonOutline(sermonOutlineSource);
@@ -2061,7 +2063,7 @@ function applySermonProfile(profileId,{preserveFlowRoot=null}={}){
  sermonStageSections=Object.fromEntries(Object.entries(sermonOutline.stages).map(([key,value])=>[key,value.sections]));
  sermonStageMeta=Object.fromEntries(Object.entries(sermonOutline.stages).map(([key,value])=>[key,{...value,passageTabMode:sermonOutlineSource.stages.find(item=>item.id===key)?.passageTabMode||(/livro/i.test(value.title)?'books':/passagem|ouvintes/i.test(value.title)?'passages':'none')}]));
  preparationStages=Object.keys(sermonStageMeta).filter(key=>!['esboco','pulpito'].includes(key)&&!sermonOutlineSource.stages.find(item=>item.id===key)?.preliminary);
- state.activeId=profileId;persistStructureProfiles();
+ if(persistGlobalActive){state.activeId=profileId;persistStructureProfiles()}
  const nav=document.querySelector('.sermon-steps');nav.querySelectorAll('[data-stage]').forEach(button=>button.remove());
  for(const key of [...new Set([...Object.keys(sermonStageMeta),'esboco','pulpito'])]){
   const button=document.createElement('button');button.type='button';button.className='sermon-step';button.dataset.stage=key;
@@ -2075,9 +2077,12 @@ function applySermonProfile(profileId,{preserveFlowRoot=null}={}){
 }
 function openSermon(record) {
   saveActiveDiagramToSermon();
-  const profileId=record?.data?.structureProfileId;
-  if(profileId){const profiles=getStructureProfiles(),profile=profiles.profiles.find(item=>item.id===profileId);if(profileId==='none'||profile&&profiles.activeId!==profileId){profiles.activeId=profileId;persistStructureProfiles();applySermonProfile(profileId)}}
   selectSermon(record);
+  const profiles=getStructureProfiles(),fallbackProfileId=profiles.activeId||profiles.profiles[0]?.id||'principal';
+  let profileId=record?.data?.structureProfileId;
+  if(!profileId||(profileId!=='none'&&!profiles.profiles.some(item=>item.id===profileId)))profileId=fallbackProfileId;
+  if(record?.data&&!record.data.structureProfileId){record.data.structureProfileId=profileId;sermonData.structureProfileId=profileId;try{localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary))}catch{}}
+  if(profileId!==currentAppliedProfileId)applySermonProfile(profileId,{persistGlobalActive:false});
   activeDiagramSermonId=record?.id||'';
   const sermonDiagram=record?.data?.diagram;
   if(sermonDiagram?.version===1&&Array.isArray(sermonDiagram.items))switchDiagramWorkspace(diagramStorageKey,false,sermonDiagram);
@@ -2216,11 +2221,11 @@ function renderFlowStage(root){
   root.dataset.stage='flow';root.innerHTML='<section class="flow-profile-picker"><label for="flow-profile-select">Perfil de fluxo exegético</label><select id="flow-profile-select" aria-label="Perfil de fluxo exegético"></select><div class="flow-profile-actions" aria-label="Ações do perfil"><button type="button" data-flow-profile-action="rename">Renomear</button><button type="button" data-flow-profile-action="duplicate">Duplicar</button><button type="button" data-flow-profile-action="delete">Excluir</button></div></section><section class="flow-map" aria-label="Mapa da estrutura"></section>';
   const selectOptions='<option value="none">Nenhuma</option>'+state.profiles.map(item=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.name)+'</option>').join('');root.querySelector('#flow-profile-select').innerHTML=selectOptions;
   const select=root.querySelector('#flow-profile-select');select.value=selected;
-  select.onchange=()=>{const next=select.value;sermonData.structureProfileId=next;const profiles=getStructureProfiles();profiles.activeId=next;persistStructureProfiles();saveSermon();applySermonProfile(next)};
+  select.onchange=()=>{const next=select.value;sermonData.structureProfileId=next;saveSermon();applySermonProfile(next,{persistGlobalActive:false})};
   const profileActions=root.querySelector('.flow-profile-actions');
    const syncProfileActionState=()=>{for(const button of profileActions?.querySelectorAll('button')||[])button.disabled=select.value==='none'||(button.dataset.flowProfileAction==='delete'&&getStructureProfiles().profiles.length<=1)};
   syncProfileActionState();select.addEventListener('change',syncProfileActionState);
-   profileActions?.addEventListener('click',event=>{const button=event.target.closest('[data-flow-profile-action]');if(!button||button.disabled)return;const action=button.dataset.flowProfileAction,profiles=getStructureProfiles(),active=profiles.profiles.find(item=>item.id===select.value);if(!active)return;if(action==='rename'){const name=prompt('Nome do perfil',active.name);if(name===null)return;const clean=name.trim();if(!clean)return;if(profiles.profiles.some(item=>item!==active&&normalizeRef(item.name)===normalizeRef(clean))){report('J\u00e1 existe um perfil com esse nome.');return}active.name=clean;persistStructureProfiles();renderFlowStage(root);saveSermon();return}if(action==='duplicate'){const defaultName=active.name+' - c\u00f3pia',name=prompt('Nome do perfil duplicado',defaultName);if(name===null)return;const clean=name.trim()||defaultName;if(profiles.profiles.some(item=>normalizeRef(item.name)===normalizeRef(clean))){report('J\u00e1 existe um perfil com esse nome.');return}const copy={id:globalThis.crypto?.randomUUID?.()||String(Date.now()),name:clean,structure:JSON.parse(JSON.stringify(active.structure))};profiles.profiles.push(copy);profiles.activeId=copy.id;sermonData.structureProfileId=copy.id;persistStructureProfiles();renderFlowStage(root);saveSermon();return}if(action==='delete'&&profiles.profiles.length>1&&confirm('Excluir o perfil '+String.fromCharCode(34)+active.name+String.fromCharCode(34)+'?')){profiles.profiles=profiles.profiles.filter(item=>item!==active);const fallback=profiles.profiles[0];profiles.activeId=fallback.id;sermonData.structureProfileId=fallback.id;persistStructureProfiles();applySermonProfile(fallback.id);saveSermon()}});
+   profileActions?.addEventListener('click',event=>{const button=event.target.closest('[data-flow-profile-action]');if(!button||button.disabled)return;const action=button.dataset.flowProfileAction,profiles=getStructureProfiles(),active=profiles.profiles.find(item=>item.id===select.value);if(!active)return;if(action==='rename'){const name=prompt('Nome do perfil',active.name);if(name===null)return;const clean=name.trim();if(!clean)return;if(profiles.profiles.some(item=>item!==active&&normalizeRef(item.name)===normalizeRef(clean))){report('J\u00e1 existe um perfil com esse nome.');return}active.name=clean;persistStructureProfiles();renderFlowStage(root);saveSermon();return}if(action==='duplicate'){const defaultName=active.name+' - c\u00f3pia',name=prompt('Nome do perfil duplicado',defaultName);if(name===null)return;const clean=name.trim()||defaultName;if(profiles.profiles.some(item=>normalizeRef(item.name)===normalizeRef(clean))){report('J\u00e1 existe um perfil com esse nome.');return}const copy={id:globalThis.crypto?.randomUUID?.()||String(Date.now()),name:clean,structure:JSON.parse(JSON.stringify(active.structure))};profiles.profiles.push(copy);sermonData.structureProfileId=copy.id;persistStructureProfiles();renderFlowStage(root);saveSermon();return}if(action==='delete'&&profiles.profiles.length>1&&confirm('Excluir o perfil '+String.fromCharCode(34)+active.name+String.fromCharCode(34)+'?')){profiles.profiles=profiles.profiles.filter(item=>item!==active);const fallback=profiles.profiles[0];if(profiles.activeId===active.id)profiles.activeId=fallback.id;sermonData.structureProfileId=fallback.id;persistStructureProfiles();applySermonProfile(fallback.id,{persistGlobalActive:false});saveSermon()}});
   const mapHost=root.querySelector('.flow-map');
   if(!structure?.stages?.length){
     const canAddStage=selected!=='none'&&!!profile;
@@ -2234,14 +2239,14 @@ function renderFlowStage(root){
       while(usedIds.has(`nova-etapa-${index}`))index++;
       currentProfile.structure={...currentProfile.structure,stages:[...currentStages,{id:`nova-etapa-${index}`,title:'Nova etapa',navLabel:'Nova etapa',intro:'',groups:[]}]};
       sermonData.structureProfileId=currentProfile.id;
-      applySermonProfile(currentProfile.id,{preserveFlowRoot:root});
+      applySermonProfile(currentProfile.id,{preserveFlowRoot:root,persistGlobalActive:false});
       renderFlowStage(root);saveSermon();
     });
     mapHost.querySelector('[data-flow-edit-structure]')?.addEventListener('click',openStructureManager);
     return;
   }
   let lastFlowStructure=JSON.stringify(structure);
-  flowMapInstance=mountStructureMap(mapHost,{structure:JSON.parse(lastFlowStructure),profile,dark:document.body.classList.contains('dark-theme'),hideTransfer:true,onChange:updated=>{const serialized=JSON.stringify(updated);if(serialized===lastFlowStructure)return;lastFlowStructure=serialized;const profiles=getStructureProfiles(),activeProfile=profiles.profiles.find(item=>item.id===profile.id);if(!activeProfile)return;activeProfile.structure=JSON.parse(serialized);profiles.activeId=profile.id;sermonData.structureProfileId=profile.id;persistStructureProfiles();clearTimeout(flowProfileSaveTimer);flowProfileSaveTimer=setTimeout(()=>{applySermonProfile(profile.id,{preserveFlowRoot:root});saveSermon()},350)}});
+  flowMapInstance=mountStructureMap(mapHost,{structure:JSON.parse(lastFlowStructure),profile,dark:document.body.classList.contains('dark-theme'),hideTransfer:true,onChange:updated=>{const serialized=JSON.stringify(updated);if(serialized===lastFlowStructure)return;lastFlowStructure=serialized;const profiles=getStructureProfiles(),activeProfile=profiles.profiles.find(item=>item.id===profile.id);if(!activeProfile)return;activeProfile.structure=JSON.parse(serialized);sermonData.structureProfileId=profile.id;persistStructureProfiles();clearTimeout(flowProfileSaveTimer);flowProfileSaveTimer=setTimeout(()=>{applySermonProfile(profile.id,{preserveFlowRoot:root,persistGlobalActive:false});saveSermon()},350)}});
 }
 function bindStructureProfileTransfer(host){
   let menu=host.querySelector('.structure-profile-menu>div');
