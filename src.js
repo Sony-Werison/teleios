@@ -1071,7 +1071,8 @@ const numberPreparationStage=stage=>{
 };
 const pointCount=()=>sermonOutline._v2?v2RepeatCount(sermonOutlineSource.stages.flatMap(stage=>stage.groups||[]).find(group=>group.repeat?.key==='ponto')):Math.max(1,Math.min(12,Number(sermonData.pointCount)||1));const applicationCount=()=>sermonOutline._v2?v2RepeatCount(sermonOutlineSource.stages.flatMap(stage=>stage.groups||[]).find(group=>group.id==='aplicacoes')):Math.max(1,Math.min(12,Number(sermonData.applicationCount)||1));
 function sermonFieldKey(key){
- const matchesField=field=>field.id===key||String(field.id).includes('{n}')&&new RegExp('^'+String(field.id).replace('{n}','\\d+')+'$').test(key);
+ const baseKey=String(key).replace(/__\d+$/,'');
+ const matchesField=field=>field.id===key||field.id===baseKey||(String(field.id).includes('{n}')&&new RegExp('^'+String(field.id).replace('{n}','\\d+')+'$').test(key));
  const matchesGroup=group=>[...(group.fields||[]),...Object.values(sermonGenreBank(group)).flat()].some(matchesField);
  const stageEntry=sermonOutlineSource.stages?.find(stage=>(stage.groups||[]).some(matchesGroup));
  const groupEntry=stageEntry?.groups?.find(matchesGroup);
@@ -1113,13 +1114,18 @@ function sermonGenreBlock(group){
  const stageId=sermonStageAliases[stage?.id]||stage?.id||'';
  return /livro/i.test(stageId)||/livro/i.test(group?.id||'')?'livro':'passagem';
 }
-function expandSermonRelations(field, occurrence) {
+function expandSermonRelations(field, occurrence, ownerGroup = null) {
   return [...new Set([...(field.relatedQuestions || []), ...(field.dependsOn || []), ...(field.refs || [])])].flatMap(id => {
     if (occurrence && id.includes('{n}')) return [id.replaceAll('{n}',String(occurrence))];
-    if (!id.includes('*') && !id.includes('{n}')) return [id];
     const template = id.replaceAll('*','{n}');
-    const group = sermonOutlineSource.stages.flatMap(stage=>stage.groups)
-      .find(group=>group.fields.some(candidate=>candidate.id===template));
+    const group = (sermonOutlineSource.stages || []).flatMap(stage=>stage.groups || [])
+      .find(candidate=>(candidate.fields || []).some(item=>item.id===template||item.id===id));
+    if (group?.repeat?.key) {
+      if (occurrence && ownerGroup === group && !id.includes('*')) return [repeatFieldId(template, occurrence)];
+      const count = v2RepeatCount(group);
+      return Array.from({length:count},(_,index)=>repeatFieldId(template, index+1));
+    }
+    if (!id.includes('*') && !id.includes('{n}')) return [id];
     const count = group?.repeat ? v2RepeatCount(group) : pointCount();
     return Array.from({length:count},(_,index)=>template.replaceAll('{n}',String(index+1)));
   });
@@ -1147,27 +1153,29 @@ function renderV2SectionPassageTabs(group){
     return '<button type="button" role="tab" data-section-passage-tab="'+escapeHtml(group.id)+'" data-passage-id="'+escapeHtml(entry.id)+'" aria-selected="'+active+'" class="'+(active?'active':'')+'">'+escapeHtml(labelFor(entry))+'</button>';
   }).join('')+'</nav>';
 }
+function repeatFieldId(id,n){const raw=String(id||'');return raw.includes('{n}')?raw.split('{n}').join(String(n)):(n===1?raw:raw+'__'+n)}
 function renderV2Section(section){
   const group=section._group;if(group.id==='registroPregacao')return '';
   const genreBlock=sermonGenreBlock(group);
   const repeat=group.repeat,count=v2RepeatCount(group),fields=group.fields||[];
   const repeated=Array.from({length:count},(_,index)=>{
     const n=index+1,replace=value=>String(value||'').split('{n}').join(String(n));
-    const title=group.id==='aplicacoes'?'Aplicação '+n:group.id==='oracaoPonto'?'Oração '+n:'Ponto '+n;
+    const unit=repeat?.itemLabel?.trim()||(group.id==='aplicacoes'?'Aplicação':group.id==='oracaoPonto'?'Oração':group.id==='pontos'?'Ponto':(group.title||group.id));
+    const title=`${unit} ${n}`;
     let applicationPointMarkup='';
     const rows=fields.map((field,fieldIndex)=>{
       const firstGenreField=sermonOutlineSource.stages.flatMap(stage=>stage.groups||[]).flatMap(item=>item.fields||[]).find(item=>item.type==='genre');
       if(field.type==='genre'&&field!==firstGenreField)return '';
-      const deps=expandSermonRelations(field,repeat?n:null);
+      const deps=expandSermonRelations(field,repeat?n:null,group);
       const options=field.type==='genre'?Object.entries(sermonGenres).map(([value,label])=>({value,label})):field.dynamicOptions==='points'?Array.from({length:pointCount()},(_,i)=>({value:String(i+1),label:'Ponto '+(i+1)})):field.options||[];
-      const normalized={k:field.type==='genre'?'form_genre':replace(field.id),...(field.type==='genre'?{storageKey:sermonGenreSelectionKey(group),genreSelector:true}:{}),q:replace(field.label||(field.type==='genre'?'Gênero literário':'' )).replace(group.id==='pontos'?/^Ponto \d+:\s*/:'').replace(/^./u,letter=>letter.toLocaleUpperCase('pt-BR')),h:[field.hint,field.help,field.example?'Exemplo: '+field.example:''].filter(Boolean).map(replace).join(' \u00b7 '),d:deps,c:field.type==='checkbox',options};
+      const normalized={k:field.type==='genre'?'form_genre':(repeat?repeatFieldId(field.id,n):replace(field.id)),...(field.type==='genre'?{storageKey:sermonGenreSelectionKey(group),genreSelector:true}:{}),q:replace(field.label||(field.type==='genre'?'Gênero literário':'' )).replace(group.id==='pontos'?/^Ponto \d+:\s*/:'').replace(/^./u,letter=>letter.toLocaleUpperCase('pt-BR')),h:[field.hint,field.help,field.example?'Exemplo: '+field.example:''].filter(Boolean).map(replace).join(' \u00b7 '),d:deps,c:field.type==='checkbox',options};
       sermonV2FieldSources[normalized.k]=field;
       if(group.id==='aplicacoes'&&sermonData[sermonFieldKey(normalized.k)]===undefined){const legacyKey=sermonFieldKey(normalized.k.replace('aplicacao1','ponto1'));if(sermonData[legacyKey]!==undefined)sermonData[sermonFieldKey(normalized.k)]=sermonData[legacyKey]}
       const markup=renderFormField(normalized,fieldIndex);
       if(group.id==='aplicacoes'&&field.dynamicOptions==='points'){applicationPointMarkup=markup;return ''}
       return markup;
     }).join('');
-    return repeat?'<div class="repeat-item" data-repeat-group="'+group.id+'" data-repeat-index="'+n+'"><div class="repeat-item-heading"><h3 class="repeat-item-title">'+title+'</h3>'+applicationPointMarkup+(count>Number(repeat.min||1)?'<button type="button" class="repeat-item-remove" data-remove-repeat-item="'+group.id+'" data-index="'+n+'" aria-label="Remover '+title+'">Remover</button>':'')+'</div>'+rows+'</div>':rows;
+    return repeat?'<div class="repeat-item" data-repeat-group="'+group.id+'" data-repeat-index="'+n+'"><div class="repeat-item-heading"><h3 class="repeat-item-title">'+title+'</h3>'+applicationPointMarkup+(count>Number(repeat.min||1)?'<button type="button" class="repeat-item-remove" data-remove-repeat-item="'+group.id+'" data-index="'+n+'" aria-label="Remover '+title+'">Remover</button>':'')+'</div><div class="repeat-item-fields">'+rows+'</div></div>':rows;
   }).join('');
   const genreKey=genreBlock?sermonGenreSelectionKey(group):null;
   const genre=genreBlock?sermonGenreBank(group)[sermonData[genreKey]]||[]:[];
@@ -1176,17 +1184,23 @@ function renderV2Section(section){
   const genreEmpty=genreBlock&&!genreFields?`<p class="genre-questions-empty">${sermonData[genreKey]?'Não há perguntas cadastradas para este gênero.':'Escolha um gênero para ver as perguntas correspondentes.'}</p>`:'';
   const controls=repeat?.key&&repeat.showAddButton!==false?'<div class="point-controls v2-repeat-controls"><button type="button" class="primary" data-v2-repeat="'+group.id+'" data-delta="1" '+(count>=Number(repeat.max||12)?'disabled':'')+'>+ Adicionar</button></div>':'';
   const passageTabs=renderV2SectionPassageTabs(group);
-  return '<section class="form-section" data-form-section="'+escapeHtml(group.id)+'"><header><h2>'+section.t+'</h2>'+genreSelector+(section.s?'<p>'+section.s+'</p>':'')+controls+'</header>'+passageTabs+'<div class="form-section-fields">'+repeated+(genreFields?'<div class="genre-questions"><h3>Perguntas do g&ecirc;nero</h3>'+genreFields+'</div>':genreEmpty)+'</div></section>';
+  return '<section class="form-section" data-form-section="'+escapeHtml(group.id)+'"><header><h2>'+section.t+'</h2>'+genreSelector+(section.s?'<p>'+section.s+'</p>':'')+controls+'</header>'+passageTabs+'<div class="form-section-fields">'+repeated+'</div>'+(genreFields?'<div class="genre-questions"><h3>Perguntas do g&ecirc;nero</h3>'+genreFields+'</div>':genreEmpty)+'</section>';
 }
-function removeV2RepeatItem(groupId,index,target){const group=sermonOutlineSource.stages.flatMap(stage=>stage.groups||[]).find(item=>item.id===groupId),repeat=group?.repeat;if(!repeat?.key)return;const count=v2RepeatCount(group),min=Number(repeat.min)||1;if(count<=min||index<1||index>count)return;saveSermon();for(const field of group.fields||[]){for(let n=index;n<count;n++){const to=sermonFieldKey(String(field.id).replace('{n}',String(n))),from=sermonFieldKey(String(field.id).replace('{n}',String(n+1)));if(Object.prototype.hasOwnProperty.call(sermonData,from))sermonData[to]=sermonData[from];else delete sermonData[to]}delete sermonData[sermonFieldKey(String(field.id).replace('{n}',String(count)))]}if(groupId==='pontos'){for(const key of Object.keys(sermonData)){if(/^form_aplicacao\d+Ponto$/.test(key)){const selected=Number(sermonData[key]);if(selected===index)sermonData[key]='';else if(selected>index)sermonData[key]=String(selected-1)}}}sermonData['repeat_'+group.id]=count-1;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));renderStage(target.dataset.stage||currentStage,target)}function renderV2Repeat(groupId,delta,target){const group=sermonOutlineSource.stages.flatMap(stage=>stage.groups||[]).find(item=>item.id===groupId);if(!group?.repeat?.key)return;const key='repeat_'+group.id,min=Number(group.repeat.min)||1,max=Number(group.repeat.max)||12,next=Math.max(min,Math.min(max,v2RepeatCount(group)+delta));if(next===v2RepeatCount(group))return;saveSermon();sermonData[key]=next;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));renderStage(target.dataset.stage||currentStage,target)}
+function removeV2RepeatItem(groupId,index,target){const group=sermonOutlineSource.stages.flatMap(stage=>stage.groups||[]).find(item=>item.id===groupId),repeat=group?.repeat;if(!repeat?.key)return;const count=v2RepeatCount(group),min=Number(repeat.min)||1;if(count<=min||index<1||index>count)return;saveSermon();for(const field of group.fields||[]){for(let n=index;n<count;n++){const to=sermonFieldKey(repeatFieldId(field.id,n)),from=sermonFieldKey(repeatFieldId(field.id,n+1));if(Object.prototype.hasOwnProperty.call(sermonData,from))sermonData[to]=sermonData[from];else delete sermonData[to]}delete sermonData[sermonFieldKey(repeatFieldId(field.id,count))]}if(groupId==='pontos'){for(const key of Object.keys(sermonData)){if(/^form_aplicacao\d+Ponto$/.test(key)){const selected=Number(sermonData[key]);if(selected===index)sermonData[key]='';else if(selected>index)sermonData[key]=String(selected-1)}}}sermonData['repeat_'+group.id]=count-1;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));renderStage(target.dataset.stage||currentStage,target)}function renderV2Repeat(groupId,delta,target){const group=sermonOutlineSource.stages.flatMap(stage=>stage.groups||[]).find(item=>item.id===groupId);if(!group?.repeat?.key)return;const key='repeat_'+group.id,min=Number(group.repeat.min)||1,max=Number(group.repeat.max)||12,next=Math.max(min,Math.min(max,v2RepeatCount(group)+delta));if(next===v2RepeatCount(group))return;saveSermon();sermonData[key]=next;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));renderStage(target.dataset.stage||currentStage,target)}
 function relatedQuestion(id) {
-  const match = id.match(/^(.*?)(\d+)(\D*)$/);
-  const template = match && sermonV2FieldSources[match[1] + '{n}' + match[3]];
-  const source = template || sermonV2FieldSources[id]
+  const suffixMatch = id.match(/^(.*?)__(\d+)$/);
+  const match = suffixMatch ? null : id.match(/^(.*?)(\d+)(\D*)$/);
+  const baseId = suffixMatch ? suffixMatch[1] : null;
+  const template = (match && sermonV2FieldSources[match[1] + '{n}' + match[3]]) || (baseId && sermonV2FieldSources[baseId]);
+  const fallbackField = !template && !sermonV2FieldSources[id]
+    ? (sermonOutlineSource.stages || []).flatMap(s => s.groups || []).flatMap(g => [...(g.fields || []), ...Object.values(sermonGenreBank(g)).flat()]).find(f => f.id === (baseId || id) || (match && f.id === match[1] + '{n}' + match[3]))
+    : null;
+  const source = template || sermonV2FieldSources[id] || fallbackField
     || sermonFormSections.flatMap(section => section.f || []).find(field => field.k === id);
   const value = sermonData[sermonFieldKey(id)];
   if (!source && value === undefined) return null;
-  const label = String(source?.label || source?.q || id).replaceAll('{n}', match?.[2] || '');
+  const baseLabel = String(source?.label || source?.q || id).replaceAll('{n}', match?.[2] || '');
+  const label = suffixMatch ? `${baseLabel} (${suffixMatch[2]})` : baseLabel;
   const option = source?.options?.find(entry => typeof entry === 'object' && String(entry.value) === String(value));
   const answer = value === true ? 'Marcada' : value === false ? 'Não marcada' : option?.label ?? value;
   return {label,value,type:source?.type||(source?.c?'checkbox':'text'),options:source?.options||[],answer: String(answer ?? '').trim() || 'Sem resposta registrada.'};
@@ -1222,7 +1236,7 @@ function relatedQuestionStage(id) {
     const genreFields = sermonGenreBank(group)[sermonData.form_genre] || [];
     if (genreFields.some(field => field.id === id)) return true;
     const count = v2RepeatCount(group);
-    return group.fields.some(field => Array.from({length:count}, (_, i) => field.id.replaceAll('{n}', String(i+1))).includes(id));
+    return group.fields.some(field => Array.from({length:count}, (_, i) => repeatFieldId(field.id, i+1)).includes(id));
   }));
 }
 
@@ -1231,7 +1245,7 @@ function relatedQuestionOrder(id) {
   for (const stage of Object.keys(sermonStageSections)) for (const index of sermonStageSections[stage]) {
     const section = sermonFormSections[index], group = section._group;
     let ids = group
-      ? group.fields.flatMap(field => Array.from({length:field.id.includes('{n}')?v2RepeatCount(group):1},(_,i)=>field.id.replaceAll('{n}',String(i+1))))
+      ? group.fields.flatMap(field => Array.from({length:(group.repeat||field.id.includes('{n}'))?v2RepeatCount(group):1},(_,i)=>repeatFieldId(field.id,i+1)))
       : (section.f || []).map(field=>field.k);
     if (group?.genreBlock) ids.push(...(sermonGenreBank(group)[sermonData.form_genre] || []).map(field=>field.id));
     const found = ids.indexOf(id);
@@ -1244,18 +1258,18 @@ function relatedQuestionOrder(id) {
 
 function relatedQuestionIds(currentId, directIds = []) {
   const related = new Set(directIds);
-  const addIncoming = (field, occurrence = null) => {
-    const sourceId = occurrence ? field.id.replaceAll('{n}',String(occurrence)) : field.id;
+  const addIncoming = (field, occurrence = null, ownerGroup = null) => {
+    const sourceId = occurrence ? repeatFieldId(field.id, occurrence) : field.id;
     if (sourceId === currentId) return;
-    if (expandSermonRelations(field,occurrence).includes(currentId)) related.add(sourceId);
+    if (expandSermonRelations(field,occurrence,ownerGroup).includes(currentId)) related.add(sourceId);
   };
   for (const stage of sermonOutlineSource.stages || []) for (const group of stage.groups || []) {
     const count = group.repeat ? v2RepeatCount(group) : 1;
     for (const field of group.fields || []) {
-      if (field.id.includes('{n}')) for (let n=1;n<=count;n++) addIncoming(field,n);
-      else addIncoming(field);
+      if (group.repeat || field.id.includes('{n}')) for (let n=1;n<=count;n++) addIncoming(field,n,group);
+      else addIncoming(field,null,group);
     }
-    if (group.genreBlock) for (const field of sermonGenreBank(group)[sermonData.form_genre] || []) addIncoming(field);
+    if (group.genreBlock) for (const field of sermonGenreBank(group)[sermonData.form_genre] || []) addIncoming(field,null,group);
   }
   return [...related].filter(id=>id!==currentId);
 }
@@ -1534,7 +1548,128 @@ function saveSermon() {
 }
 function escapeHtml(value){return String(value||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
 function maskBrDateInput(input){const caret=input.selectionStart??input.value.length,digitsBefore=(input.value.slice(0,caret).match(/\d/g)||[]).length,digits=input.value.replace(/\D/g,'').slice(0,8);input.value=digits.length>4?`${digits.slice(0,2)}/${digits.slice(2,4)}/${digits.slice(4)}`:digits.length>2?`${digits.slice(0,2)}/${digits.slice(2)}`:digits;const nextCaret=Math.min(input.value.length,digitsBefore+(digitsBefore>2?1:0)+(digitsBefore>4?1:0));input.setSelectionRange(nextCaret,nextCaret)}
-function ensurePulpitRecordFields(){const context=document.querySelector('.workspace-context');if(!context)return;let fields=context.querySelector('.pulpit-record-fields');if(!fields){fields=document.createElement('div');fields.className='pulpit-record-fields';fields.setAttribute('aria-label','Identifica\u00e7\u00e3o e registro do serm\u00e3o');fields.innerHTML='<label>Nome do serm\u00e3o<input id="pulpit-sermon-title" placeholder="Nome do serm\u00e3o"></label><label>Passagem / tema<input data-pulpit-record="h_texto" placeholder="Texto b\u00edblico ou tema"></label><label>Local de prega\u00e7\u00e3o<input data-pulpit-record="form_locais" placeholder="Onde ser\u00e1 pregado?"></label><label>Data de prega\u00e7\u00e3o<input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" aria-label="Data de prega\u00e7\u00e3o no formato dia, m\u00eas e ano" data-pulpit-record="form_dataPregacao"></label>';context.append(fields);fields.querySelector('#pulpit-sermon-title').addEventListener('input',event=>{sermonData.sermonTitle=event.target.value;document.querySelectorAll('[data-sermon-property="sermonTitle"]').forEach(input=>{if(input!==event.target)input.value=event.target.value});window._syncPulpitViewerTitle?.();saveSermon()});fields.querySelectorAll('[data-pulpit-record]').forEach(input=>input.addEventListener('input',()=>{const key=input.dataset.pulpitRecord;if(key==='form_dataPregacao'){maskBrDateInput(input);const iso=brToIsoDate(input.value);input.setCustomValidity(input.value.trim()&&!iso?'Use o formato dd/mm/aaaa.':'');if(input.value.trim()&&!iso)return;sermonData[key]=iso}else sermonData[key]=input.value;saveSermon()}))}fields.querySelector('#pulpit-sermon-title').value=sermonData.sermonTitle||'';fields.querySelector('[data-pulpit-record="h_texto"]').value=sermonData.h_texto||sermonData.texto||'';fields.querySelector('[data-pulpit-record="form_locais"]').value=sermonData.form_locais||'';fields.querySelector('[data-pulpit-record="form_dataPregacao"]').value=isoToBrDate(sermonData.form_dataPregacao)||sermonData.form_dataPregacao||''}function renderStage(stage,targetRoot=stageRoot){const root=targetRoot;if(stage==='flow'||(!sermonStageMeta[stage]&&!['sermon-properties','esboco','pulpito'].includes(stage))){renderFlowStage(root);return}if(relatedPreviewLink && root.contains(relatedPreviewLink))relatedQuestionPreview.hidePopover();root.parentElement?.querySelector(':scope > .related-questions-pane')?.remove();ensurePulpitRecordFields();if(root.querySelector('.sermon-viewer')&&stage!=='pulpito')stopPulpitViewer();currentStage=stage;setMode('reader');if(!dockPanes?.length||dockPanes.some(item=>item.root===root&&item.element.classList.contains('dock-pane-focused'))){document.querySelectorAll('.sermon-step[data-stage]').forEach(button=>{const active=button.dataset.stage===stage;button.classList.toggle('active',active);active?button.setAttribute('aria-current','step'):button.removeAttribute('aria-current')});}if(stage==='esboco'){renderPulpit(root);return;}if(stage==='pulpito'){renderPulpitViewer(root);return;}const stageNumber=numberPreparationStage(stage),meta=sermonStageMeta[stage];const sections=(sermonStageSections[stage]||[]).map(index=>renderFormSection(index,stage)).join('');const stagePassages=window._passageTabs||[],passageBookLabel=entry=>displayBookName(apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===entry.book)?.name||entry.bookLabel||entry.label.replace(/\s+\d+$/,''));const configuredPassageMode=sermonStageMeta[stage]?.passageTabMode,passageMode=configuredPassageMode&&configuredPassageMode!=='none'?configuredPassageMode:(!configuredPassageMode&&['leitura-livro','passagem','ouvintes'].includes(stage)?(['passagem','ouvintes'].includes(stage)?'passages':'books'):'none'),passageTabStage=passageMode!=='none',showEveryPassage=passageMode==='passages',stageBooks=showEveryPassage?stagePassages:[...new Map(stagePassages.map(entry=>[entry.book,entry])).values()];const passageTabsMarkup=passageTabStage&&stageBooks.length>1?'<nav class="stage-passage-tabs" role="tablist" aria-label="'+(showEveryPassage?'Passagens abertas':'Livros das passagens do serm&atilde;o')+'">'+stageBooks.map(entry=>'<button type="button" role="tab" title="'+escapeHtml(showEveryPassage?readableReference(passageBookLabel(entry),entry.range?.chapter||entry.chapter,entry.range?.start,entry.range?.end,entry.range?.endChapter||entry.range?.chapter||entry.chapter):passageBookLabel(entry))+'" aria-label="'+(showEveryPassage?'Passagem ':'Livro ')+escapeHtml(showEveryPassage?readableReference(passageBookLabel(entry),entry.range?.chapter||entry.chapter,entry.range?.start,entry.range?.end,entry.range?.endChapter||entry.range?.chapter||entry.chapter):passageBookLabel(entry))+'" aria-selected="'+(showEveryPassage?entry.id===currentPassageId:entry.book===bookSelect.value)+'" class="'+((showEveryPassage?entry.id===currentPassageId:entry.book===bookSelect.value)?'active':'')+'" '+(showEveryPassage?'data-stage-passage="'+escapeHtml(entry.id)+'"':'data-stage-book="'+escapeHtml(entry.book)+'"')+'>' + escapeHtml(showEveryPassage?readableReference(passageBookLabel(entry),entry.range?.chapter||entry.chapter,entry.range?.start,entry.range?.end,entry.range?.endChapter||entry.range?.chapter||entry.chapter):passageBookLabel(entry))+'</button>').join('')+'</nav>':'';const metaFields=stage==='observacao'?`<div class="stage-meta"><label>Texto b&#237;blico ou tema<input data-sermon-field="h_texto" value="${escapeHtml(sermonData.h_texto||sermonData.texto||'')}" placeholder="Ex.: Jo 3:16-18 ou A gra&#231;a de Deus"></label><label>Autor<input data-sermon-field="h_livro" value="${escapeHtml(sermonData.h_livro||sermonData.autor||'')}"></label><label>Data<input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" aria-label="Data no formato dia, m?s e ano" data-sermon-field="h_data" value="${escapeHtml(isoToBrDate(sermonData.h_data)||sermonData.h_data||'')}"></label></div>`:'';root.dataset.stage=stage;const dockRecord=dockPanes?.find(item=>item.root===root);if(dockRecord){dockRecord.stage=stage;dockRecord.tab.textContent=stage==='pulpito'?'P\u00falpito':stage==='esboco'?'Esbo\u00e7o':meta.title;const close=dockRecord.element.querySelector('.dock-pane-close');if(close)close.setAttribute('aria-label','Fechar aba '+meta.title);document.querySelectorAll('.sermon-step[data-stage]').forEach(button=>button.classList.toggle('is-open',dockPanes.some(item=>item.view==='stage'&&item.stage===button.dataset.stage)))}root.innerHTML=`${passageTabsMarkup}<header class="stage-heading"><div>${stageNumber?`<span class="eyebrow">ETAPA ${stageNumber}</span>`:''}<h1>${meta.title}</h1><p>${meta.intro}</p></div><div class="stage-heading-actions"><span class="stage-save">Salvo neste navegador</span><button id="toggle-stage-fullscreen" class="quiet-button" type="button" aria-label="Abrir etapa em tela cheia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>Tela cheia</button></div></header>${metaFields}<div class="stage-fields form-sections">${sections}</div>`;const profileSelect=root.querySelector('[data-stage-structure-profile]');profileSelect?.addEventListener('change',()=>{const profiles=getStructureProfiles(),profile=profiles.profiles.find(item=>item.id===profileSelect.value);if(!profile)return;sermonData.structureProfileId=profile.id;sermonData.lastWorkspaceTab=stage;profiles.activeId=profile.id;persistStructureProfiles();saveSermon();applySermonProfile(profile.id)});root.querySelectorAll('[data-stage-passage]').forEach(button=>button.onclick=()=>{const entry=(window._passageTabs||[]).find(item=>item.id===button.dataset.stagePassage);if(entry){saveSermon();translationSelect.value=entry.version;bookSelect.value=entry.book;chapterInput.value=entry.chapter;selectedRange=entry.range||null;currentPassageId=entry.id;loadPassage()}});root.querySelectorAll('[data-stage-book]').forEach(button=>button.onclick=()=>{const entry=[...(window._passageTabs||[])].reverse().find(item=>item.book===button.dataset.stageBook);if(entry){saveSermon();translationSelect.value=entry.version;bookSelect.value=entry.book;chapterInput.value=entry.chapter;selectedRange=entry.range||null;currentPassageId=entry.id;loadPassage()}});root.querySelectorAll('[data-section-passage-tab]').forEach(button=>button.onclick=()=>{const id=button.dataset.sectionPassageTab,entry=(window._passageTabs||[]).find(item=>item.id===button.dataset.passageId);if(!entry)return;sermonData.sectionPassageContexts||={};sermonData.sectionPassageContexts[id]=entry.id;saveSermon();renderStage(stage,root)});root.querySelectorAll('textarea[data-sermon-field]').forEach(input=>{const resize=()=>{input.style.height='auto';input.style.height=Math.max(42,input.scrollHeight)+'px'};resize();input.addEventListener('input',resize)});root.querySelectorAll('[data-sermon-field]').forEach(input=>input.addEventListener('input',()=>{document.querySelectorAll('[data-sermon-field="'+input.dataset.sermonField+'"]').forEach(other=>{if(other!==input){if(other.type==='checkbox')other.checked=input.checked;else other.value=input.value}});const key=input.dataset.sermonField;sermonData[key]=input.type==='checkbox'?input.checked:key==='h_data'?(brToIsoDate(input.value)||input.value):input.value;saveSermon();if(key==='form_genre'){const openStages=(dockPanes||[]).filter(pane=>pane.view==='stage'&&sermonStageMeta[pane.stage]);if(openStages.length)for(const pane of openStages)renderStage(pane.stage,pane.root);else renderStage(stage,root)}}));root.querySelectorAll('[data-word-count-for]').forEach(counter=>{const field=root.querySelector('[data-sermon-field="'+counter.dataset.wordCountFor+'"]');const update=()=>{const count=(field.value.trim().match(/\S+/g)||[]).length,min=Number(counter.dataset.minWords),max=Number(counter.dataset.maxWords);counter.textContent=count+' / '+max+' palavras'+(count<min?' · mínimo '+min:'');counter.classList.toggle('in-range',count>=min&&count<=max)};field.addEventListener('input',update);update()});root.querySelectorAll('[data-add-point]').forEach(button=>button.onclick=()=>changePointCount(1,root));root.querySelectorAll('[data-remove-point]').forEach(button=>button.onclick=()=>changePointCount(-1,root));root.querySelectorAll('[data-add-application]').forEach(button=>button.onclick=()=>changeApplicationCount(1,root));root.querySelectorAll('[data-remove-application]').forEach(button=>button.onclick=()=>changeApplicationCount(-1,root));root.querySelectorAll('[data-v2-repeat]').forEach(button=>button.onclick=()=>renderV2Repeat(button.dataset.v2Repeat,Number(button.dataset.delta),root));root.querySelectorAll('[data-remove-repeat-item]').forEach(button=>button.onclick=()=>removeV2RepeatItem(button.dataset.removeRepeatItem,Number(button.dataset.index),root));root.querySelector('#toggle-stage-fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await (root.closest('.dock-pane-body')||root).requestFullscreen()}catch{report('Tela cheia indispon&iacute;vel neste navegador.')}};}
+function ensurePulpitRecordFields(){const context=document.querySelector('.workspace-context');if(!context)return;let fields=context.querySelector('.pulpit-record-fields');if(!fields){fields=document.createElement('div');fields.className='pulpit-record-fields';fields.setAttribute('aria-label','Identifica\u00e7\u00e3o e registro do serm\u00e3o');fields.innerHTML='<label>Nome do serm\u00e3o<input id="pulpit-sermon-title" placeholder="Nome do serm\u00e3o"></label><label>Passagem / tema<input data-pulpit-record="h_texto" placeholder="Texto b\u00edblico ou tema"></label><label>Local de prega\u00e7\u00e3o<input data-pulpit-record="form_locais" placeholder="Onde ser\u00e1 pregado?"></label><label>Data de prega\u00e7\u00e3o<input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" aria-label="Data de prega\u00e7\u00e3o no formato dia, m\u00eas e ano" data-pulpit-record="form_dataPregacao"></label>';context.append(fields);fields.querySelector('#pulpit-sermon-title').addEventListener('input',event=>{sermonData.sermonTitle=event.target.value;document.querySelectorAll('[data-sermon-property="sermonTitle"]').forEach(input=>{if(input!==event.target)input.value=event.target.value});window._syncPulpitViewerTitle?.();saveSermon()});fields.querySelectorAll('[data-pulpit-record]').forEach(input=>input.addEventListener('input',()=>{const key=input.dataset.pulpitRecord;if(key==='form_dataPregacao'){maskBrDateInput(input);const iso=brToIsoDate(input.value);input.setCustomValidity(input.value.trim()&&!iso?'Use o formato dd/mm/aaaa.':'');if(input.value.trim()&&!iso)return;sermonData[key]=iso}else sermonData[key]=input.value;saveSermon()}))}fields.querySelector('#pulpit-sermon-title').value=sermonData.sermonTitle||'';fields.querySelector('[data-pulpit-record="h_texto"]').value=sermonData.h_texto||sermonData.texto||'';fields.querySelector('[data-pulpit-record="form_locais"]').value=sermonData.form_locais||'';fields.querySelector('[data-pulpit-record="form_dataPregacao"]').value=isoToBrDate(sermonData.form_dataPregacao)||sermonData.form_dataPregacao||''}function bookScopedGroups(){
+  const groups=[];
+  for(const stage of sermonOutlineSource.stages||[]){
+    const stageKey=sermonStageAliases[stage.id]||stage.id;
+    const stageMode=sermonStageMeta[stageKey]?.passageTabMode||stage.passageTabMode;
+    if(stageMode==='passages')continue;
+    for(const group of stage.groups||[]){
+      if(stageMode==='books'||group.passageTabMode==='books')groups.push({stage,group});
+    }
+  }
+  return groups;
+}
+function extractBookDataFromRecord(data,book){
+  const entries={},repeatCounts={};
+  if(!data||!book)return {entries,repeatCounts,filledCount:0};
+  let filledCount=0;
+  const isFilled=val=>val!==undefined&&val!==null&&val!==''&&val!==false;
+  const recordField=(key,val)=>{if(!isFilled(val))return;if(!Object.hasOwn(entries,key))filledCount++;entries[key]=val};
+  for(const {group} of bookScopedGroups()){
+    const allFields=[...(group.fields||[]),...Object.values(sermonGenreBank(group)).flat()];
+    for(const field of allFields){
+      if(!field?.id)continue;
+      const rawId=String(field.id);
+      if(rawId.includes('{n}')){
+        const re=new RegExp('^form_'+rawId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace('\\{n\\}','\\d+')+'::'+book.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$');
+        for(const k of Object.keys(data))if(re.test(k))recordField(k,data[k]);
+      }else{
+        const escId=rawId.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+        const escBook=book.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+        const re=new RegExp('^form_'+escId+'(?:__\\d+)?::'+escBook+'$');
+        for(const k of Object.keys(data))if(re.test(k))recordField(k,data[k]);
+        if(data['fieldContext_'+rawId]===book&&Object.hasOwn(data,'form_'+rawId)){
+          recordField('form_'+rawId+'::'+book,data['form_'+rawId]);
+        }
+      }
+    }
+    if(group.genreBlock){
+      const gk='form_genre::'+book;
+      if(isFilled(data[gk]))recordField(gk,data[gk]);
+    }
+    if(group.repeat?.key){
+      const rk='repeat_'+group.id;
+      if(Number(data[rk])>1)repeatCounts[rk]=Number(data[rk]);
+    }
+  }
+  return {entries,repeatCounts,filledCount};
+}
+function bookImportSources(book){
+  if(!book)return [];
+  return (sermonLibrary||[]).filter(record=>record.id!==activeSermonId).map(record=>{
+    const {entries,repeatCounts,filledCount}=extractBookDataFromRecord(record.data||{},book);
+    return {id:record.id,title:record.title||record.data?.sermonTitle||'Sermão sem título',updatedAt:record.updatedAt||'',entries,repeatCounts,filledCount};
+  }).filter(item=>item.filledCount>0).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
+}
+function openBookImportDialog(book,currentStageName,targetRoot){
+  const sources=bookImportSources(book);
+  if(!sources.length)return;
+  let dialog=document.querySelector('#book-import-dialog');
+  if(!dialog){
+    document.body.insertAdjacentHTML('beforeend','<dialog id="book-import-dialog" class="structure-manager-dialog" style="max-width:480px;width:calc(100vw - 24px);height:auto;max-height:85dvh;margin:auto;border-radius:12px;"><form method="dialog" class="structure-manager-form" style="padding:20px;gap:14px;"><header style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;"><div><span class="library-eyebrow">IMPORTAR DADOS DO LIVRO</span><h2 id="book-import-title" style="margin:4px 0 0;"></h2></div><button type="button" class="dialog-close" aria-label="Fechar">×</button></header><p id="book-import-desc" style="margin:0;color:var(--muted-foreground);font-size:13px;"></p><label style="display:grid;gap:6px;font-size:13px;font-weight:600;">Sermão de origem<select id="book-import-source" style="min-height:38px;padding:6px 10px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface);color:var(--foreground);"></select></label><footer style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;"><button type="button" class="quiet-button" id="cancel-book-import">Cancelar</button><button type="button" class="primary" id="confirm-book-import">Importar</button></footer></form></dialog>');
+    dialog=document.querySelector('#book-import-dialog');
+    dialog.querySelector('.dialog-close').onclick=()=>dialog.close();
+    dialog.querySelector('#cancel-book-import').onclick=()=>dialog.close();
+  }
+  const bookObj=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===book);
+  const bookName=displayBookName(bookObj?.name||book);
+  dialog.querySelector('#book-import-title').textContent='Importar dados de '+bookName;
+  dialog.querySelector('#book-import-desc').textContent=`Escolha o sermão salvo para copiar as respostas de todas as seções referentes a ${bookName}.`;
+  const select=dialog.querySelector('#book-import-source');
+  select.innerHTML=sources.map(src=>`<option value="${escapeHtml(src.id)}">${escapeHtml(src.title)} (${src.filledCount} ${src.filledCount===1?'campo preenchido':'campos preenchidos'})</option>`).join('');
+  dialog.querySelector('#confirm-book-import').onclick=()=>{
+    const chosen=sources.find(src=>src.id===select.value)||sources[0];
+    if(!chosen)return;
+    for(const [k,v] of Object.entries(chosen.entries)){
+      sermonData[k]=v;
+      if(k==='form_genre::'+book){sermonData.genreSelectionOverrides||={};sermonData.genreSelectionOverrides[k]=true}
+    }
+    for(const [rk,cnt] of Object.entries(chosen.repeatCounts)){
+      sermonData[rk]=Math.max(Number(sermonData[rk])||1,cnt);
+    }
+    saveSermon();
+    const openStages=(dockPanes||[]).filter(pane=>pane.view==='stage'&&sermonStageMeta[pane.stage]);
+    if(openStages.length)for(const pane of openStages)renderStage(pane.stage,pane.root);
+    else renderStage(currentStageName,targetRoot);
+    dialog.close();
+    report(`Dados de ${bookName} importados de "${chosen.title}".`);
+  };
+  dialog.showModal();
+}
+function alignFormQuestionInputs(root){
+  for(const grid of root.querySelectorAll('.form-section-fields, .repeat-item-fields, .genre-questions')){
+    const cards=[...grid.children].filter(el=>el.classList?.contains('form-question'));
+    for(const card of cards){const ctrl=card.querySelector('.form-question-body > textarea, .form-question-body > select');if(ctrl)ctrl.style.marginTop=''}
+    const rows=[];
+    for(const card of cards){
+      const ctrl=card.querySelector('.form-question-body > textarea, .form-question-body > select');
+      if(!ctrl)continue;
+      const top=Math.round(card.getBoundingClientRect().top);
+      let row=rows.find(r=>Math.abs(r.top-top)<=6);
+      if(!row){row={top,entries:[]};rows.push(row)}
+      row.entries.push({ctrl,ctrlTop:ctrl.getBoundingClientRect().top});
+    }
+    for(const row of rows){
+      if(row.entries.length<2)continue;
+      const maxTop=Math.max(...row.entries.map(e=>e.ctrlTop));
+      for(const entry of row.entries){
+        const delta=maxTop-entry.ctrlTop;
+        if(delta>0.5)entry.ctrl.style.marginTop=`${delta}px`;
+      }
+    }
+  }
+}
+function renderStage(stage,targetRoot=stageRoot){const root=targetRoot;if(stage==='flow'||(!sermonStageMeta[stage]&&!['sermon-properties','esboco','pulpito'].includes(stage))){renderFlowStage(root);return}if(relatedPreviewLink && root.contains(relatedPreviewLink))relatedQuestionPreview.hidePopover();root.parentElement?.querySelector(':scope > .related-questions-pane')?.remove();ensurePulpitRecordFields();if(root.querySelector('.sermon-viewer')&&stage!=='pulpito')stopPulpitViewer();currentStage=stage;setMode('reader');if(!dockPanes?.length||dockPanes.some(item=>item.root===root&&item.element.classList.contains('dock-pane-focused'))){document.querySelectorAll('.sermon-step[data-stage]').forEach(button=>{const active=button.dataset.stage===stage;button.classList.toggle('active',active);active?button.setAttribute('aria-current','step'):button.removeAttribute('aria-current')});}if(stage==='esboco'){renderPulpit(root);return;}if(stage==='pulpito'){renderPulpitViewer(root);return;}const stageNumber=numberPreparationStage(stage),meta=sermonStageMeta[stage];const sections=(sermonStageSections[stage]||[]).map(index=>renderFormSection(index,stage)).join('');const stagePassages=window._passageTabs||[],passageBookLabel=entry=>displayBookName(apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===entry.book)?.name||entry.bookLabel||entry.label.replace(/\s+\d+$/,''));const configuredPassageMode=sermonStageMeta[stage]?.passageTabMode,passageMode=configuredPassageMode&&configuredPassageMode!=='none'?configuredPassageMode:(!configuredPassageMode&&['leitura-livro','passagem','ouvintes'].includes(stage)?(['passagem','ouvintes'].includes(stage)?'passages':'books'):'none'),passageTabStage=passageMode!=='none',showEveryPassage=passageMode==='passages',stageBooks=showEveryPassage?stagePassages:[...new Map(stagePassages.map(entry=>[entry.book,entry])).values()];const passageTabsMarkup=passageTabStage&&stageBooks.length>1?'<nav class="stage-passage-tabs" role="tablist" aria-label="'+(showEveryPassage?'Passagens abertas':'Livros das passagens do serm&atilde;o')+'">'+stageBooks.map(entry=>'<button type="button" role="tab" title="'+escapeHtml(showEveryPassage?readableReference(passageBookLabel(entry),entry.range?.chapter||entry.chapter,entry.range?.start,entry.range?.end,entry.range?.endChapter||entry.range?.chapter||entry.chapter):passageBookLabel(entry))+'" aria-label="'+(showEveryPassage?'Passagem ':'Livro ')+escapeHtml(showEveryPassage?readableReference(passageBookLabel(entry),entry.range?.chapter||entry.chapter,entry.range?.start,entry.range?.end,entry.range?.endChapter||entry.range?.chapter||entry.chapter):passageBookLabel(entry))+'" aria-selected="'+(showEveryPassage?entry.id===currentPassageId:entry.book===bookSelect.value)+'" class="'+((showEveryPassage?entry.id===currentPassageId:entry.book===bookSelect.value)?'active':'')+'" '+(showEveryPassage?'data-stage-passage="'+escapeHtml(entry.id)+'"':'data-stage-book="'+escapeHtml(entry.book)+'"')+'>' + escapeHtml(showEveryPassage?readableReference(passageBookLabel(entry),entry.range?.chapter||entry.chapter,entry.range?.start,entry.range?.end,entry.range?.endChapter||entry.range?.chapter||entry.chapter):passageBookLabel(entry))+'</button>').join('')+'</nav>':'';const metaFields=stage==='observacao'?`<div class="stage-meta"><label>Texto b&#237;blico ou tema<input data-sermon-field="h_texto" value="${escapeHtml(sermonData.h_texto||sermonData.texto||'')}" placeholder="Ex.: Jo 3:16-18 ou A gra&#231;a de Deus"></label><label>Autor<input data-sermon-field="h_livro" value="${escapeHtml(sermonData.h_livro||sermonData.autor||'')}"></label><label>Data<input type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" aria-label="Data no formato dia, m?s e ano" data-sermon-field="h_data" value="${escapeHtml(isoToBrDate(sermonData.h_data)||sermonData.h_data||'')}"></label></div>`:'';root.dataset.stage=stage;const dockRecord=dockPanes?.find(item=>item.root===root);if(dockRecord){dockRecord.stage=stage;dockRecord.tab.textContent=stage==='pulpito'?'P\u00falpito':stage==='esboco'?'Esbo\u00e7o':meta.title;const close=dockRecord.element.querySelector('.dock-pane-close');if(close)close.setAttribute('aria-label','Fechar aba '+meta.title);document.querySelectorAll('.sermon-step[data-stage]').forEach(button=>button.classList.toggle('is-open',dockPanes.some(item=>item.view==='stage'&&item.stage===button.dataset.stage)))}const stageHasBookGroup=bookScopedGroups().some(({stage:s})=>(sermonStageAliases[s.id]||s.id)===stage);const activeTab=(window._passageTabs||[]).find(tab=>tab.id===currentPassageId)||(window._passageTabs||[])[0];const activeBook=activeTab?.book||bookSelect?.value||'';const bookImportButton=stageHasBookGroup&&activeBook&&bookImportSources(activeBook).length?`<button type="button" class="quiet-button" data-import-book-data="${escapeHtml(activeBook)}">Importar dados do livro</button>`:'';root.innerHTML=`${passageTabsMarkup}<header class="stage-heading"><div>${stageNumber?`<span class="eyebrow">ETAPA ${stageNumber}</span>`:''}<h1>${meta.title}</h1><p>${meta.intro}</p></div><div class="stage-heading-actions"><span class="stage-save">Salvo neste navegador</span>${bookImportButton}<button id="toggle-stage-fullscreen" class="quiet-button" type="button" aria-label="Abrir etapa em tela cheia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>Tela cheia</button></div></header>${metaFields}<div class="stage-fields form-sections">${sections}</div>`;root.querySelector('[data-import-book-data]')?.addEventListener('click',event=>openBookImportDialog(event.currentTarget.dataset.importBookData,stage,root));const profileSelect=root.querySelector('[data-stage-structure-profile]');profileSelect?.addEventListener('change',()=>{const profiles=getStructureProfiles(),profile=profiles.profiles.find(item=>item.id===profileSelect.value);if(!profile)return;sermonData.structureProfileId=profile.id;sermonData.lastWorkspaceTab=stage;profiles.activeId=profile.id;persistStructureProfiles();saveSermon();applySermonProfile(profile.id)});root.querySelectorAll('[data-stage-passage]').forEach(button=>button.onclick=()=>{const entry=(window._passageTabs||[]).find(item=>item.id===button.dataset.stagePassage);if(entry){saveSermon();translationSelect.value=entry.version;bookSelect.value=entry.book;chapterInput.value=entry.chapter;selectedRange=entry.range||null;currentPassageId=entry.id;loadPassage()}});root.querySelectorAll('[data-stage-book]').forEach(button=>button.onclick=()=>{const entry=[...(window._passageTabs||[])].reverse().find(item=>item.book===button.dataset.stageBook);if(entry){saveSermon();translationSelect.value=entry.version;bookSelect.value=entry.book;chapterInput.value=entry.chapter;selectedRange=entry.range||null;currentPassageId=entry.id;loadPassage()}});root.querySelectorAll('[data-section-passage-tab]').forEach(button=>button.onclick=()=>{const id=button.dataset.sectionPassageTab,entry=(window._passageTabs||[]).find(item=>item.id===button.dataset.passageId);if(!entry)return;sermonData.sectionPassageContexts||={};sermonData.sectionPassageContexts[id]=entry.id;saveSermon();renderStage(stage,root)});root.querySelectorAll('textarea[data-sermon-field]').forEach(input=>{const resize=()=>{input.style.height='auto';input.style.height=Math.max(42,input.scrollHeight)+'px'};resize();input.addEventListener('input',resize)});root.querySelectorAll('[data-sermon-field]').forEach(input=>input.addEventListener('input',()=>{document.querySelectorAll('[data-sermon-field="'+input.dataset.sermonField+'"]').forEach(other=>{if(other!==input){if(other.type==='checkbox')other.checked=input.checked;else other.value=input.value}});const key=input.dataset.sermonField;sermonData[key]=input.type==='checkbox'?input.checked:key==='h_data'?(brToIsoDate(input.value)||input.value):input.value;saveSermon();if(key==='form_genre'){const openStages=(dockPanes||[]).filter(pane=>pane.view==='stage'&&sermonStageMeta[pane.stage]);if(openStages.length)for(const pane of openStages)renderStage(pane.stage,pane.root);else renderStage(stage,root)}}));root.querySelectorAll('[data-word-count-for]').forEach(counter=>{const field=root.querySelector('[data-sermon-field="'+counter.dataset.wordCountFor+'"]');const update=()=>{const count=(field.value.trim().match(/\S+/g)||[]).length,min=Number(counter.dataset.minWords),max=Number(counter.dataset.maxWords);counter.textContent=count+' / '+max+' palavras'+(count<min?' · mínimo '+min:'');counter.classList.toggle('in-range',count>=min&&count<=max)};field.addEventListener('input',update);update()});root.querySelectorAll('[data-add-point]').forEach(button=>button.onclick=()=>changePointCount(1,root));root.querySelectorAll('[data-remove-point]').forEach(button=>button.onclick=()=>changePointCount(-1,root));root.querySelectorAll('[data-add-application]').forEach(button=>button.onclick=()=>changeApplicationCount(1,root));root.querySelectorAll('[data-remove-application]').forEach(button=>button.onclick=()=>changeApplicationCount(-1,root));root.querySelectorAll('[data-v2-repeat]').forEach(button=>button.onclick=()=>renderV2Repeat(button.dataset.v2Repeat,Number(button.dataset.delta),root));root.querySelectorAll('[data-remove-repeat-item]').forEach(button=>button.onclick=()=>removeV2RepeatItem(button.dataset.removeRepeatItem,Number(button.dataset.index),root));root.querySelector('#toggle-stage-fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await (root.closest('.dock-pane-body')||root).requestFullscreen()}catch{report('Tela cheia indispon&iacute;vel neste navegador.')}};
+  const sectionsRoot=root.querySelector('.stage-fields.form-sections');
+  if(sectionsRoot){
+    alignFormQuestionInputs(root);
+    requestAnimationFrame(()=>alignFormQuestionInputs(root));
+    root._alignObserver?.disconnect();
+    root._alignObserver=new ResizeObserver(()=>alignFormQuestionInputs(root));
+    root._alignObserver.observe(sectionsRoot);
+  }
+}
 
 function v2PulpitOutline(){const chosen=[['Introdução','introducao'],['Proposição e esboço','esboco'],['Aplicação','aplicacao'],['Corpo do sermão','corpo'],['Conclusão','conclusao'],['Orações','oracao']];return chosen.map(([title,stageId])=>{const stage=sermonOutlineSource.stages.find(item=>item.id===stageId);if(!stage)return null;const lines=[];for(const group of stage.groups||[]){const count=v2RepeatCount(group);for(let i=1;i<=count;i++){for(const field of group.fields||[]){const id=String(field.id).split('{n}').join(String(i)),value=sermonData[sermonFieldKey(id)];if(value===undefined||value===null||value===''||value===false)continue;const label=String(field.label||id).split('{n}').join(String(i));lines.push((field.type==='checkbox'?'☑ ':'')+label+(field.type==='checkbox'?'':'\n'+String(value)))}}}return lines.length?{title,text:lines.join('\n\n')}:null}).filter(Boolean)}
 function initialOutlineDraft(){const outline=sermonOutline._v2?v2PulpitOutline():[];return outline.map(item=>`## ${item.title}\n${item.text}`).join('\n\n')}
@@ -2162,9 +2297,36 @@ function bindStructureProfileTransfer(host){
     finally{input.value=''}
   };
 }
+let structureAutoSaveTimer=null;
+function setStructureAutoSaveStatus(text){const el=document.querySelector('#structure-autosave-status');if(el)el.textContent=text}
+async function persistStructureDraft({flushCloud=false}={}){
+  const dialog=document.querySelector('#structure-manager-dialog'),error=dialog.querySelector('.structure-editor-error');
+  try{
+    validateSermonStructure(structureDraft);
+    localStorage.setItem('canvas-biblico-sermon-structure-v1',JSON.stringify(structureDraft));
+    const profiles=getStructureProfiles(),activeProfile=profiles.profiles.find(item=>item.id===selectedStructureProfileId);
+    if(activeProfile)activeProfile.structure=JSON.parse(JSON.stringify(structureDraft));
+    profiles.activeId=selectedStructureProfileId;persistStructureProfiles();
+    applySermonProfile(selectedStructureProfileId);
+    error.hidden=true;
+    if(flushCloud)await cloudStorage.flush().catch(()=>{});
+    setStructureAutoSaveStatus('Alterações salvas automaticamente');
+    return true;
+  }catch(problem){
+    error.textContent=problem.message;error.hidden=false;
+    setStructureAutoSaveStatus('Aguardando correção para salvar');
+    return false;
+  }
+}
+function scheduleStructureAutoSave(){
+  clearTimeout(structureAutoSaveTimer);
+  setStructureAutoSaveStatus('Salvando…');
+  structureAutoSaveTimer=setTimeout(()=>{structureAutoSaveTimer=null;persistStructureDraft()},250);
+}
 function renderStructureEditor() {
   structureMapInstance?.destroy();structureMapInstance=null;
   const host=document.querySelector('#structure-editor-app');
+  if(!host._autoSaveBound){host._autoSaveBound=true;host.addEventListener('input',scheduleStructureAutoSave);host.addEventListener('change',scheduleStructureAutoSave)}
   renderStructureLayout(host,structureDraft,structureSelection,renderStructureEditor,structureProfilesMarkup());
   bindStructureProfiles(host);
   bindStructureProfileTransfer(host);
@@ -2182,34 +2344,24 @@ function renderStructureEditor() {
     const profile=getStructureProfiles().profiles.find(item=>item.id===selectedStructureProfileId)||getStructureProfiles().profiles[0];
     structureMapInstance=mountStructureMap(mapHost,{
       structure:structureDraft,profile,dark:document.body.classList.contains('dark-theme'),
-      onChange:draft=>{structureDraft=draft},
+      onChange:draft=>{structureDraft=draft;scheduleStructureAutoSave()},
       onExport:()=>host.querySelector('[data-profile-transfer="export"]').click(),
       onImport:file=>{const transfer=new DataTransfer();transfer.items.add(file);const input=host.querySelector('[data-profile-import]');input.files=transfer.files;input.dispatchEvent(new Event('change'))}
     });
   }
+  if(dialog.open)scheduleStructureAutoSave();
   if(!dialog._mapCleanupBound){dialog._mapCleanupBound=true;dialog.addEventListener('close',()=>{structureMapInstance?.destroy();structureMapInstance=null})}
 }
-function openStructureManager(){const dialog=document.querySelector('#structure-manager-dialog');structureDraft=JSON.parse(JSON.stringify(sermonOutlineSource));structureSelection={stage:0,group:0};renderStructureEditor();dialog.showModal()}
-document.body.insertAdjacentHTML('beforeend','<section id="sermon-library-screen" class="sermon-library-screen" aria-labelledby="sermon-library-title"><div class="sermon-library-shell"><header class="library-header"><a class="library-brand" href="#"><span class="library-brand-mark" aria-hidden="true">✦</span> Arquitexto</a><div class="library-header-actions"><button type="button" id="open-library-bible">Ler Bíblia</button><button type="button" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button><button type="button" id="create-sermon" class="primary">＋ Novo sermão</button><div class="account-menu-wrap"><span class="library-account-name" data-library-account-name hidden></span><button type="button" id="cloud-library-account-button" class="account-avatar-button" data-account-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Abrir opções da conta" title="Conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg></button><div class="account-context-menu" role="menu" hidden><span class="account-email" data-account-email></span><button type="button" role="menuitem" data-account-details>Dados e sincronização</button><button type="button" role="menuitem" data-account-sign-out hidden>Sair da conta</button></div></div></div></header><main class="sermon-library-main"><h1 id="sermon-library-title">Biblioteca de sermões</h1><div id="sermon-library-list" class="sermon-library-list"></div><footer class="library-footer"><span>Seus sermões ficam salvos neste navegador.</span><button type="button" id="library-structure-link">Etapas, itens e relações</button></footer></main></div></section><dialog id="structure-manager-dialog" class="structure-manager-dialog"><form method="dialog" class="structure-manager-form"><header><div><span class="library-eyebrow">CONFIGURAÇÃO DO MÉTODO</span><h2>Gerenciar etapas e itens</h2><p>Selecione uma etapa e seção para editar os campos, suas opções e as respostas relacionadas.</p></div><button type="button" class="dialog-close" aria-label="Fechar">×</button></header><div id="structure-editor-app" class="structure-editor-app"></div><div class="structure-editor-error" role="alert" hidden></div><footer><button type="button" class="quiet-button" id="cancel-structure-edit">Cancelar</button><button type="button" class="primary" id="save-structure-edit">Validar e salvar alterações</button></footer></form></dialog>');
+async function requestCloseStructureManager(){clearTimeout(structureAutoSaveTimer);structureAutoSaveTimer=null;if(await persistStructureDraft({flushCloud:true}))document.querySelector('#structure-manager-dialog').close()}
+function openStructureManager(){const dialog=document.querySelector('#structure-manager-dialog');structureDraft=JSON.parse(JSON.stringify(sermonOutlineSource));structureSelection={stage:0,group:0};renderStructureEditor();setStructureAutoSaveStatus('Alterações salvas automaticamente');dialog.showModal()}
+document.body.insertAdjacentHTML('beforeend','<section id="sermon-library-screen" class="sermon-library-screen" aria-labelledby="sermon-library-title"><div class="sermon-library-shell"><header class="library-header"><a class="library-brand" href="#"><span class="library-brand-mark" aria-hidden="true">✦</span> Arquitexto</a><div class="library-header-actions"><button type="button" id="open-library-bible">Ler Bíblia</button><button type="button" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button><button type="button" id="create-sermon" class="primary">＋ Novo sermão</button><div class="account-menu-wrap"><span class="library-account-name" data-library-account-name hidden></span><button type="button" id="cloud-library-account-button" class="account-avatar-button" data-account-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Abrir opções da conta" title="Conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg></button><div class="account-context-menu" role="menu" hidden><span class="account-email" data-account-email></span><button type="button" role="menuitem" data-account-details>Dados e sincronização</button><button type="button" role="menuitem" data-account-sign-out hidden>Sair da conta</button></div></div></div></header><main class="sermon-library-main"><h1 id="sermon-library-title">Biblioteca de sermões</h1><div id="sermon-library-list" class="sermon-library-list"></div><footer class="library-footer"><span>Seus sermões ficam salvos neste navegador.</span><button type="button" id="library-structure-link">Etapas, itens e relações</button></footer></main></div></section><dialog id="structure-manager-dialog" class="structure-manager-dialog" closedby="none"><form method="dialog" class="structure-manager-form"><header><div><span class="library-eyebrow">CONFIGURAÇÃO DO MÉTODO</span><h2>Gerenciar etapas e itens</h2><p>Selecione uma etapa e seção para editar os campos, suas opções e as respostas relacionadas.</p></div><button type="button" class="dialog-close" aria-label="Fechar">×</button></header><div id="structure-editor-app" class="structure-editor-app"></div><div class="structure-editor-error" role="alert" hidden></div><footer><span class="structure-autosave-status" id="structure-autosave-status" role="status">Alterações salvas automaticamente</span><button type="button" class="primary" id="close-structure-edit">Fechar</button></footer></form></dialog>');
 document.querySelectorAll('.account-context-menu').forEach(menu=>{const settings=menu.querySelector('[data-account-settings]');if(settings&&!menu.querySelector('[data-notebook-library-open]'))settings.insertAdjacentHTML('beforebegin','<button type="button" role="menuitem" data-notebook-library-open>Biblioteca de cadernos</button>')});
 document.querySelectorAll('[data-notebook-library-open]').forEach(button=>button.addEventListener('click',()=>{button.closest('.account-context-menu').hidden=true;button.closest('.account-menu-wrap')?.querySelector('[data-account-trigger]')?.setAttribute('aria-expanded','false');openStudyNotebookLibrary()}));
 document.querySelector('[data-header-notebook-library-open]')?.addEventListener('click',openStudyNotebookLibrary);
 document.querySelector('.library-header-actions')?.append(document.querySelector('.library-header-actions .theme-button'));document.querySelector('.library-header-actions')?.append(document.querySelector('#cloud-library-account-button')?.closest('.account-menu-wrap'));document.querySelector('.library-brand').onclick=event=>{event.preventDefault();showSermonLibrary()};document.querySelector('#open-library-bible').onclick=openStandaloneBible;document.querySelector('#create-sermon').onclick=createSermon;document.querySelector('#library-structure-link').onclick=openStructureManager;document.querySelector('#structure-manager-dialog form').onsubmit=event=>event.preventDefault();
-for(const button of document.querySelectorAll('#structure-manager-dialog .dialog-close, #cancel-structure-edit'))button.onclick=()=>document.querySelector('#structure-manager-dialog').close();
-document.querySelector('#save-structure-edit').onclick=async event=>{
-  const dialog=document.querySelector('#structure-manager-dialog'),error=dialog.querySelector('.structure-editor-error'),button=event.currentTarget;
-  try{
-    validateSermonStructure(structureDraft);
-    localStorage.setItem('canvas-biblico-sermon-structure-v1',JSON.stringify(structureDraft));
-    const profiles=getStructureProfiles(),activeProfile=profiles.profiles.find(item=>item.id===selectedStructureProfileId);
-    if(activeProfile)activeProfile.structure=JSON.parse(JSON.stringify(structureDraft));
-    profiles.activeId=selectedStructureProfileId;persistStructureProfiles();
-    button.disabled=true;button.textContent='Salvando…';
-    if(!await cloudStorage.flush())throw new Error('Não foi possível concluir a sincronização. Aguarde e tente salvar novamente.');
-    error.hidden=true;dialog.close();location.reload();
-  }catch(problem){error.textContent=problem.message;error.hidden=false}
-  finally{button.disabled=false;button.textContent='Validar e salvar alterações'}
-};
+for(const button of document.querySelectorAll('#structure-manager-dialog .dialog-close, #close-structure-edit'))button.onclick=requestCloseStructureManager;
+document.querySelector('#structure-manager-dialog').addEventListener('cancel',event=>event.preventDefault());
+document.querySelector('#structure-manager-dialog').addEventListener('keydown',event=>{if(event.key==='Escape')event.preventDefault()});
 document.querySelector('.brand')?.addEventListener('click',event=>{event.preventDefault();showSermonLibrary()});document.body.classList.add('sermon-library-open');
 const libraryBrand=document.querySelector('.library-brand');if(libraryBrand){libraryBrand.replaceChildren(Object.assign(document.createElement('img'),{src:'./assets/teleios-icon.png',alt:'',className:'library-brand-icon'}),document.createTextNode(' Téleios'));libraryBrand.setAttribute('aria-label','Téleios - início')}
 document.querySelector('#open-library-bible').textContent='Bíblia';
@@ -2699,7 +2851,7 @@ document.addEventListener('focusin',updateScriptureNoteTooltip,true);
 function closeEscapeSurface(event){
   if(event.key!=='Escape')return;
   const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
-  if(dialog){event.preventDefault();event.stopImmediatePropagation();dialog.close();return}
+  if(dialog){if(dialog.id==='structure-manager-dialog')return;event.preventDefault();event.stopImmediatePropagation();dialog.close();return}
   const footnoteEditor=[...document.querySelectorAll('.footnote-editor:not([hidden])')].at(-1);
   if(footnoteEditor){event.preventDefault();event.stopImmediatePropagation();footnoteEditor.querySelector('button')?.click();return}
   const floatingMenu=[...document.querySelectorAll('.translation-version-menu,.independent-reader-presets')].at(-1);

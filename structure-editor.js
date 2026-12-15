@@ -414,8 +414,9 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
             <label class="structure-wide structure-repeat-setting"><input type="checkbox" data-group-genre-related ${group.genreBlock?'checked':''}> Perguntas relacionadas ao g&ecirc;nero liter&aacute;rio</label>
             ${stage.passageTabMode&&stage.passageTabMode!=='none'?`<p class="structure-empty-note structure-wide">A etapa já define a referência por ${stage.passageTabMode==='books'?'livro':'passagem'}. Desative essa opção na etapa para configurar seções separadamente.</p>`:`<label>Esta seção se refere a<select data-group-prop="passageTabMode"><option value="none" ${!group.passageTabMode||group.passageTabMode==='none'?'selected':''}>Indiferente</option><option value="books" ${group.passageTabMode==='books'?'selected':''}>Livro</option><option value="passages" ${group.passageTabMode==='passages'?'selected':''}>Passagem</option></select></label>`}
             <label class="structure-wide">Descrição<textarea rows="2" data-group-prop="hint">${esc(group.hint)}</textarea></label>
-            <label class="structure-wide structure-repeat-setting"><input type="checkbox" data-repeat-add-button ${group.repeat?.key&&group.repeat.showAddButton!==false?'checked':''} ${!group.repeat?.key?'disabled':''}> Exibir botão Adicionar nesta seção</label>
-            ${!group.repeat?.key?'<p class="structure-empty-note">O botão Adicionar pertence às seções repetíveis, como Pontos e Aplicações.</p>':''}
+            <label class="structure-wide structure-repeat-setting"><input type="checkbox" data-repeat-add-button ${group.repeat?.key&&group.repeat.showAddButton!==false?'checked':''} ${group.repeat?.sameAs&&!group.repeat?.key?'disabled':''}> Exibir botão Adicionar nesta seção</label>
+            <label class="structure-wide" data-repeat-item-label-wrap ${group.repeat?.key?'':'hidden'}>Nome da unidade que se repete<input data-repeat-item-label value="${esc(group.repeat?.itemLabel??(group.id==='aplicacoes'?'Aplicação':group.id==='oracaoPonto'?'Oração':group.id==='pontos'?'Ponto':''))}" placeholder="Ex.: Ponto, Aplicação"></label>
+            ${group.repeat?.sameAs&&!group.repeat?.key?'<p class="structure-empty-note">Esta seção segue a repetição de outra seção.</p>':''}
           </div>
         </div>
         <div id="structure-field-container" class="structure-field-list"></div>` :
@@ -449,14 +450,36 @@ export function renderStructureLayout(host, draft, selection, rerender, profileT
     selection.genre = undefined;
     rerender();
   };
-  for (const input of host.querySelectorAll('[data-stage-prop]')) input.oninput = () => {stage[input.dataset.stageProp]=input.value;};
+  for (const input of host.querySelectorAll('[data-stage-prop]')) input.oninput = () => {
+    const prop = input.dataset.stageProp, previousTitle = stage.title;
+    stage[prop] = input.value;
+    if (prop === 'title' && (!stage.navLabel || stage.navLabel === previousTitle)) {
+      stage.navLabel = input.value;
+      const navInput = host.querySelector('[data-stage-prop="navLabel"]');
+      if (navInput) navInput.value = input.value;
+    }
+  };
   const stagePassageMode=host.querySelector('[data-stage-prop="passageTabMode"]');
   if(stagePassageMode)stagePassageMode.onchange=()=>{stage.passageTabMode=stagePassageMode.value;if(stage.passageTabMode!=='none')for(const section of stage.groups)section.passageTabMode='none';rerender()};
   if (group) bindStructureDisclosure(host.querySelector('.structure-section-settings'));
   const genreRelated=host.querySelector('[data-group-genre-related]');
   if(genreRelated)genreRelated.onchange=()=>{if(genreRelated.checked){group.genreBlock||=Object.keys(draft.genreQuestions||{})[0]||'passagem';group.genreQuestions||={}}else group.genreBlock='';selection.genre=undefined;rerender()};
   const repeatButton=host.querySelector('[data-repeat-add-button]');
-  if(repeatButton)repeatButton.onchange=()=>{if(group.repeat)group.repeat.showAddButton=repeatButton.checked};
+  const repeatItemLabelWrap=host.querySelector('[data-repeat-item-label-wrap]');
+  const repeatItemLabelInput=host.querySelector('[data-repeat-item-label]');
+  if(repeatItemLabelInput)repeatItemLabelInput.oninput=()=>{if(group.repeat)group.repeat.itemLabel=repeatItemLabelInput.value};
+  if(repeatButton)repeatButton.onchange=()=>{
+    if(repeatButton.checked){
+      if(!group.repeat)group.repeat={key:group.id||'item',min:1,max:12,default:1,as:'n',showAddButton:true};
+      else{group.repeat.key||=group.id||'item';group.repeat.min??=1;group.repeat.max??=12;group.repeat.default??=1;group.repeat.as||='n';group.repeat.showAddButton=true;}
+    }else if(group.repeat){
+      group.repeat.showAddButton=false;
+    }
+    if(repeatItemLabelWrap){
+      repeatItemLabelWrap.hidden=!group.repeat?.key;
+      if(repeatButton.checked&&!group.repeat?.itemLabel)repeatItemLabelInput?.focus();
+    }
+  };
   for (const input of host.querySelectorAll('[data-group-prop]')) input.oninput = () => {
     group[input.dataset.groupProp]=input.value;
     if (input.dataset.groupProp==='title') {

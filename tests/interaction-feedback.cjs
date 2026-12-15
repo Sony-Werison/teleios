@@ -194,7 +194,8 @@ const server=http.createServer(async(req,res)=>{
   await manager.locator('[data-profile-import]').setInputFiles({name:'estrutura-avulsa.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(singleExport.profiles[0].structure))});
   await manager.locator('.structure-transfer-status').filter({hasText:'1 perfil importado'}).waitFor();assert.equal(await profileOptions.count(),profileCount*2+1);
   await page.screenshot({path:path.join(os.tmpdir(),'teleios-profile-transfer.png')});
-  await Promise.all([page.waitForEvent('framenavigated'),manager.locator('#save-structure-edit').click()]);
+  await manager.locator('#close-structure-edit').click();
+  await manager.waitFor({state:'hidden'});
   await page.locator('.library-row-open').filter({hasText:'Estudo de teste'}).waitFor();
   const savedProfiles=JSON.parse(logicalCloudValue('canvas-biblico-sermon-structure-profiles-v1'));
   const savedAuthor=savedProfiles.profiles.find(profile=>profile.id===savedProfiles.activeId).structure.stages.flatMap(stage=>stage.groups.flatMap(group=>group.fields)).find(field=>field.id==='autoria');
