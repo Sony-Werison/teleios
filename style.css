@@ -1590,9 +1590,9 @@ body.dark-theme .sermon-field { border-bottom-color:#3b433d!important; }
 .form-section>.stage-passage-tabs { min-height:32px;margin:12px 0 0; }
 .stage-fields.form-sections .form-section-fields { grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr))!important;gap:0 22px; }
 .stage-fields.form-sections .form-section-fields>.form-question { grid-column:auto!important; }
-.stage-fields.form-sections .genre-questions { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:0 22px; }
-.stage-fields.form-sections .genre-questions>h3 { grid-column:1/-1; }
-.stage-fields.form-sections .genre-questions>.form-question { grid-column:auto!important; }
+.stage-fields.form-sections .genre-questions { display:block; }
+.stage-fields.form-sections .genre-questions-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));align-items:start;gap:0 clamp(18px,2.4vw,36px); }
+.stage-fields.form-sections .genre-questions-fields>.form-question { grid-column:auto!important; }
 .stage-fields.form-sections .form-question { grid-template-columns:30px minmax(0,1fr);gap:8px;padding:16px 0; }
 .stage-fields.form-sections .form-question-body { gap:8px; }
 .stage-fields.form-sections .form-question-body>strong { font-size:15px;line-height:1.45; }
@@ -1873,9 +1873,8 @@ th,td { padding:10px 12px;border-bottom:1px solid var(--border); }
   .stage-heading h1 { font-size:22px; }
   .stage-fields.form-sections { gap:0; }
   .stage-fields.form-sections>.form-section { padding-bottom:18px; }
-  .stage-fields.form-sections .form-section-fields,.stage-fields.form-sections .genre-questions { grid-template-columns:minmax(0,1fr)!important; }
-  .stage-fields.form-sections .genre-questions>h3 { grid-column:1; }
-  .stage-fields.form-sections .form-section-fields>.form-question,.stage-fields.form-sections .genre-questions>.form-question { grid-column:1!important; }
+  .stage-fields.form-sections .form-section-fields,.stage-fields.form-sections .genre-questions-fields { grid-template-columns:minmax(0,1fr)!important; }
+  .stage-fields.form-sections .form-section-fields>.form-question,.stage-fields.form-sections .genre-questions-fields>.form-question { grid-column:1!important; }
 }
 @media(max-width:480px) {
   .app-header { gap:8px; }
@@ -2777,11 +2776,8 @@ body.dark-theme .related-question-links a { color:#88bfff; }
 .related-questions-group>h3 { position:sticky;top:0;margin:0;padding:9px 15px;background:var(--surface);border-bottom:1px solid var(--border);font-size:12px; }
 .related-questions-group>.related-question-empty { margin:10px 15px;color:var(--muted-foreground);font-size:11px; }
 .related-questions-list {
-  min-height:0;
   margin:0;
   padding:0 15px 12px 36px;
-  overflow:auto;
-  overscroll-behavior:contain;
 }
 .related-questions-list li { padding:12px 0;overflow-wrap:anywhere; }
 .related-questions-list li + li { border-top:1px solid var(--border); }
@@ -2840,7 +2836,7 @@ body:not(.dark-theme) .passage-picker-chapters button:hover { background:#f1f5f0
 .stage-fields.form-sections .v2-repeat-controls { display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-left:auto; }
 .stage-fields.form-sections .v2-repeat-controls button { min-height:30px;padding:5px 10px;font-size:11px; }
 .stage-fields.form-sections .form-section-fields>.repeat-item:only-child .repeat-item-remove { display:none; }
-.dock-pane,.dock-pane-body,.sermon-stage,.stage-fields,.stage-fields.form-sections,.stage-fields.form-sections .form-section-fields,.stage-fields.form-sections .repeat-item,.sermon-field,.form-question-body { min-width:0;max-width:100%; }
+.dock-pane,.dock-pane-body,.sermon-stage,.stage-fields,.stage-fields.form-sections,.stage-fields.form-sections .form-section-fields,.stage-fields.form-sections .genre-questions-fields,.stage-fields.form-sections .repeat-item,.sermon-field,.form-question-body { min-width:0;max-width:100%; }
 .dock-pane-body>.sermon-stage { overflow-x:hidden; }
 .stage-heading,.stage-heading>div,.form-section,.form-section>header,.form-question-body { overflow-wrap:anywhere; }
 .stage-fields.form-sections .form-section-fields { grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))!important; }
@@ -3081,7 +3077,7 @@ body.dark-theme .stage-passage-tabs button { background:transparent!important; }
 
 /* Keep each docked stage responsive to its own pane width. */
 .dock-pane-body { container-type:inline-size; }
-@container (max-width:760px) { .stage-fields.form-sections { grid-template-columns:minmax(0,1fr)!important; } .stage-fields.form-sections .form-section-fields { grid-template-columns:minmax(0,1fr)!important; } .stage-fields.form-sections .repeat-item-fields,.stage-fields.form-sections .form-section-fields>.repeat-item { grid-template-columns:minmax(0,1fr)!important; } }
+@container (max-width:760px) { .stage-fields.form-sections { grid-template-columns:minmax(0,1fr)!important; } .stage-fields.form-sections .form-section-fields,.stage-fields.form-sections .genre-questions-fields { grid-template-columns:minmax(0,1fr)!important; } .stage-fields.form-sections .repeat-item-fields,.stage-fields.form-sections .form-section-fields>.repeat-item { grid-template-columns:minmax(0,1fr)!important; } }
 
 
 /* Structure profiles and readable genre-question editor */
