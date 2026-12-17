@@ -5,6 +5,7 @@ const DATA_PREFIX='canvas-biblico-';
 const CONFIG_KEY='teleios-supabase-public-config-v1';
 const DEFAULT_CONFIG={url:'https://jddepijzyaiufsaaazxn.supabase.co',publishableKey:'sb_publishable_LCKqt6KJBJqflERIra0w4w_VvtJCPQn'};
 const TABLE='user_app_state';
+const SHARED_PROFILES_TABLE='shared_structure_profiles';
 const AVATAR_BUCKET='teleios-profile-avatars';
 const RESTORE_KEY='teleios-cloud-restore-v1';
 const native={
@@ -294,5 +295,27 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(queued.size&&restoredUserId===session?.user?.id){retryBlocked=false;retryAt=0;if(!await flush())return false}
     return syncFromCloud();
   };
-  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,updateProfile,signOut,state,flush,sync};
+  const listSharedStructureProfiles=async()=>{
+    if(!client)throw new Error('O serviço de nuvem não está configurado.');
+    const {data,error}=await client.from(SHARED_PROFILES_TABLE).select('id,author_id,author_name,name,structure,created_at,updated_at').order('updated_at',{ascending:false});
+    if(error)throw error;
+    return Array.isArray(data)?data:[];
+  };
+  const publishSharedStructureProfile=async({id,name,structure})=>{
+    if(!client||!session?.user)throw new Error('Entre na sua conta para compartilhar perfis.');
+    const cleanName=String(name||'').trim();
+    if(!cleanName)throw new Error('Informe um nome para o perfil.');
+    const authorName=String(session.user.user_metadata?.full_name||[session.user.user_metadata?.first_name,session.user.user_metadata?.last_name].filter(Boolean).join(' ')||session.user.email?.split('@')[0]||'').trim();
+    const payload={id:String(id),author_id:session.user.id,author_name:authorName,name:cleanName,structure,updated_at:new Date().toISOString()};
+    const {data,error}=await client.from(SHARED_PROFILES_TABLE).upsert(payload,{onConflict:'id'}).select('id,author_id,author_name,name,structure,created_at,updated_at').single();
+    if(error)throw error;
+    return data;
+  };
+  const deleteSharedStructureProfile=async id=>{
+    if(!client||!session?.user)throw new Error('Entre na sua conta para remover perfis do catálogo.');
+    const {error}=await client.from(SHARED_PROFILES_TABLE).delete().eq('id',String(id)).eq('author_id',session.user.id);
+    if(error)throw error;
+    return true;
+  };
+  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,updateProfile,signOut,state,flush,sync,listSharedStructureProfiles,publishSharedStructureProfile,deleteSharedStructureProfile};
 }

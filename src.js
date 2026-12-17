@@ -2218,14 +2218,14 @@ function renderFlowStage(root){
   }
   const selected=state.profiles.some(item=>item.id===requestedProfileId)||requestedProfileId==='none'?requestedProfileId:state.activeId||state.profiles[0]?.id||'none';
   const profile=state.profiles.find(item=>item.id===selected),structure=selected==='none'?null:profile?.structure;
-  root.dataset.stage='flow';root.innerHTML='<section class="flow-profile-picker"><label for="flow-profile-select">Perfil de fluxo exegético</label><select id="flow-profile-select" aria-label="Perfil de fluxo exegético"></select><div class="flow-profile-actions" aria-label="Ações do perfil"><button type="button" data-flow-profile-action="rename">Renomear</button><button type="button" data-flow-profile-action="duplicate">Duplicar</button><button type="button" data-flow-profile-action="delete">Excluir</button></div></section><section class="flow-map" aria-label="Mapa da estrutura"></section>';
+  root.dataset.stage='flow';root.innerHTML='<section class="flow-profile-picker"><label for="flow-profile-select">Perfil de fluxo exegético</label><select id="flow-profile-select" aria-label="Perfil de fluxo exegético"></select><div class="flow-profile-actions" aria-label="Ações do perfil"><button type="button" data-flow-profile-action="rename">Renomear</button><button type="button" data-flow-profile-action="duplicate">Duplicar</button><button type="button" data-flow-profile-action="delete">Excluir</button><button type="button" data-flow-profile-action="share">Compartilhar</button><button type="button" data-flow-profile-action="catalog">Perfis compartilhados…</button></div></section><section class="flow-map" aria-label="Mapa da estrutura"></section>';
   const selectOptions='<option value="none">Nenhuma</option>'+state.profiles.map(item=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.name)+'</option>').join('');root.querySelector('#flow-profile-select').innerHTML=selectOptions;
   const select=root.querySelector('#flow-profile-select');select.value=selected;
   select.onchange=()=>{const next=select.value;sermonData.structureProfileId=next;saveSermon();applySermonProfile(next,{persistGlobalActive:false})};
   const profileActions=root.querySelector('.flow-profile-actions');
-   const syncProfileActionState=()=>{for(const button of profileActions?.querySelectorAll('button')||[])button.disabled=select.value==='none'||(button.dataset.flowProfileAction==='delete'&&getStructureProfiles().profiles.length<=1)};
+   const syncProfileActionState=()=>{for(const button of profileActions?.querySelectorAll('button')||[]){const action=button.dataset.flowProfileAction;button.disabled=action==='catalog'?false:(select.value==='none'||(action==='delete'&&getStructureProfiles().profiles.length<=1))}};
   syncProfileActionState();select.addEventListener('change',syncProfileActionState);
-   profileActions?.addEventListener('click',event=>{const button=event.target.closest('[data-flow-profile-action]');if(!button||button.disabled)return;const action=button.dataset.flowProfileAction,profiles=getStructureProfiles(),active=profiles.profiles.find(item=>item.id===select.value);if(!active)return;if(action==='rename'){const name=prompt('Nome do perfil',active.name);if(name===null)return;const clean=name.trim();if(!clean)return;if(profiles.profiles.some(item=>item!==active&&normalizeRef(item.name)===normalizeRef(clean))){report('J\u00e1 existe um perfil com esse nome.');return}active.name=clean;persistStructureProfiles();renderFlowStage(root);saveSermon();return}if(action==='duplicate'){const defaultName=active.name+' - c\u00f3pia',name=prompt('Nome do perfil duplicado',defaultName);if(name===null)return;const clean=name.trim()||defaultName;if(profiles.profiles.some(item=>normalizeRef(item.name)===normalizeRef(clean))){report('J\u00e1 existe um perfil com esse nome.');return}const copy={id:globalThis.crypto?.randomUUID?.()||String(Date.now()),name:clean,structure:JSON.parse(JSON.stringify(active.structure))};profiles.profiles.push(copy);sermonData.structureProfileId=copy.id;persistStructureProfiles();renderFlowStage(root);saveSermon();return}if(action==='delete'&&profiles.profiles.length>1&&confirm('Excluir o perfil '+String.fromCharCode(34)+active.name+String.fromCharCode(34)+'?')){profiles.profiles=profiles.profiles.filter(item=>item!==active);const fallback=profiles.profiles[0];if(profiles.activeId===active.id)profiles.activeId=fallback.id;sermonData.structureProfileId=fallback.id;persistStructureProfiles();applySermonProfile(fallback.id,{persistGlobalActive:false});saveSermon()}});
+   profileActions?.addEventListener('click',event=>{const button=event.target.closest('[data-flow-profile-action]');if(!button||button.disabled)return;const action=button.dataset.flowProfileAction;if(action==='catalog'){showSharedProfilesPicker();return}const profiles=getStructureProfiles(),active=profiles.profiles.find(item=>item.id===select.value);if(!active)return;if(action==='share'){void publishStructureProfileToCatalog(active,{button});return}if(action==='rename'){const name=prompt('Nome do perfil',active.name);if(name===null)return;const clean=name.trim();if(!clean)return;if(profiles.profiles.some(item=>item!==active&&normalizeRef(item.name)===normalizeRef(clean))){report('J\u00e1 existe um perfil com esse nome.');return}active.name=clean;persistStructureProfiles();renderFlowStage(root);saveSermon();return}if(action==='duplicate'){const defaultName=active.name+' - c\u00f3pia',name=prompt('Nome do perfil duplicado',defaultName);if(name===null)return;const clean=name.trim()||defaultName;if(profiles.profiles.some(item=>normalizeRef(item.name)===normalizeRef(clean))){report('J\u00e1 existe um perfil com esse nome.');return}const copy={id:globalThis.crypto?.randomUUID?.()||String(Date.now()),name:clean,structure:JSON.parse(JSON.stringify(active.structure))};profiles.profiles.push(copy);sermonData.structureProfileId=copy.id;persistStructureProfiles();renderFlowStage(root);saveSermon();return}if(action==='delete'&&profiles.profiles.length>1&&confirm('Excluir o perfil '+String.fromCharCode(34)+active.name+String.fromCharCode(34)+'?')){profiles.profiles=profiles.profiles.filter(item=>item!==active);const fallback=profiles.profiles[0];if(profiles.activeId===active.id)profiles.activeId=fallback.id;sermonData.structureProfileId=fallback.id;persistStructureProfiles();applySermonProfile(fallback.id,{persistGlobalActive:false});saveSermon()}});
   const mapHost=root.querySelector('.flow-map');
   if(!structure?.stages?.length){
     const canAddStage=selected!=='none'&&!!profile;
@@ -2260,13 +2260,21 @@ function bindStructureProfileTransfer(host){
     menu.append(...actions.children);
     actions.replaceWith(profileMenu);
   }
-  menu.insertAdjacentHTML('beforeend','<button type="button" data-profile-transfer="export">Exportar este perfil</button><button type="button" data-profile-transfer="export-all">Exportar todos os perfis</button><button type="button" data-profile-transfer="import">Importar perfis…</button>');
+  menu.insertAdjacentHTML('beforeend','<button type="button" data-profile-transfer="share">Compartilhar este perfil</button><button type="button" data-profile-transfer="catalog">Perfis compartilhados…</button><button type="button" data-profile-transfer="export">Exportar este perfil</button><button type="button" data-profile-transfer="export-all">Exportar todos os perfis</button><button type="button" data-profile-transfer="import">Importar perfis…</button>');
   const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.hidden=true;input.dataset.profileImport='';host.append(input);
   const status=document.createElement('p');status.className='structure-transfer-status';status.setAttribute('role','status');status.hidden=true;host.querySelector('.structure-profile-toolbar').after(status);
   const message=(text,error=false)=>{const current=host.querySelector('.structure-transfer-status');current.textContent=text;current.hidden=false;current.dataset.error=String(error)};
   menu.querySelectorAll('[data-profile-transfer]').forEach(button=>button.onclick=()=>{
     host.querySelector('.structure-profile-menu').open=false;
     if(button.dataset.profileTransfer==='import'){input.click();return}
+    if(button.dataset.profileTransfer==='catalog'){showSharedProfilesPicker();return}
+    if(button.dataset.profileTransfer==='share'){
+      const state=getStructureProfiles(),profile=state.profiles.find(item=>item.id===selectedStructureProfileId);
+      if(!profile){message('Selecione um perfil para compartilhar.',true);return}
+      const target={...profile,structure:JSON.parse(JSON.stringify(structureDraft||profile.structure))};
+      void publishStructureProfileToCatalog(target,{onSuccess:text=>message(text,false),onError:text=>message(text,true)});
+      return;
+    }
     try{
       const state=getStructureProfiles(),all=button.dataset.profileTransfer==='export-all';
       const profiles=state.profiles.filter(profile=>all||profile.id===selectedStructureProfileId).map(profile=>({id:profile.id,name:profile.name,structure:JSON.parse(JSON.stringify(profile.id===selectedStructureProfileId?structureDraft:profile.structure))}));
@@ -2301,6 +2309,186 @@ function bindStructureProfileTransfer(host){
     }catch(error){message('Não foi possível importar: '+error.message,true)}
     finally{input.value=''}
   };
+}
+let sharedProfilesCatalog=[];
+function refreshStructureProfileViews(){
+  const flowPanes=(dockPanes||[]).filter(pane=>pane.view==='stage'&&pane.stage==='flow');
+  if(flowPanes.length)for(const pane of flowPanes)renderFlowStage(pane.root);
+  else if(currentStage==='flow'&&stageRoot)renderFlowStage(stageRoot);
+  if(document.querySelector('#structure-manager-dialog[open]'))renderStructureEditor();
+}
+function findInstalledSharedProfile(state,sharedId){
+  return state.profiles.find(item=>item.sharedSourceId===sharedId||item.id===sharedId);
+}
+async function publishStructureProfileToCatalog(profile,{button,onSuccess,onError}={}){
+  const user=cloudStorage?.state?.()?.session?.user;
+  if(!user){
+    const msg='Entre na sua conta para compartilhar perfis no catálogo.';
+    onError?onError(msg):report(msg);
+    return false;
+  }
+  if(button)button.disabled=true;
+  try{
+    const structure=JSON.parse(JSON.stringify(profile.structure));
+    validateSermonStructure(structure);
+    const ownShared=profile.sharedSourceId&&(!profile.sharedAuthorId||profile.sharedAuthorId===user.id);
+    const sharedId=ownShared?profile.sharedSourceId:(globalThis.crypto?.randomUUID?.()||`shared-${Date.now()}-${Math.random().toString(36).slice(2,8)}`);
+    const saved=await cloudStorage.publishSharedStructureProfile({id:sharedId,name:profile.name,structure});
+    const state=getStructureProfiles(),local=state.profiles.find(item=>item.id===profile.id);
+    if(local){
+      local.sharedSourceId=saved.id;
+      local.sharedAuthorId=saved.author_id;
+      persistStructureProfiles();
+    }
+    const msg=`Perfil "${saved.name}" compartilhado no catálogo.`;
+    onSuccess?onSuccess(msg):report(msg);
+    return true;
+  }catch(error){
+    const msg=error?.message||'Não foi possível compartilhar o perfil.';
+    onError?onError(msg):report(msg);
+    return false;
+  }finally{
+    if(button)button.disabled=false;
+  }
+}
+function ensureSharedProfilesPicker(){
+  let dialog=$('shared-profiles-picker');
+  if(dialog)return dialog;
+  dialog=document.createElement('dialog');
+  dialog.id='shared-profiles-picker';
+  dialog.className='bible-repository-picker shared-profiles-picker';
+  dialog.setAttribute('aria-labelledby','shared-profiles-picker-title');
+  dialog.innerHTML='<form method="dialog"><header><div><span class="library-eyebrow">PERFIS COMPARTILHADOS</span><h2 id="shared-profiles-picker-title">Escolha perfis de fluxo exegético</h2><p>Os perfis selecionados serão baixados do catálogo compartilhado para este dispositivo.</p></div><button type="button" data-shared-profiles-close aria-label="Fechar">&times;</button></header><div class="repository-edition-list" data-shared-profiles-list></div><p data-repository-status data-shared-profiles-status role="status"></p><footer><button type="button" data-shared-profiles-cancel>Cancelar</button><button type="button" class="primary" data-shared-profiles-download>Baixar selecionados</button></footer></form>';
+  document.body.append(dialog);
+  dialog.querySelector('[data-shared-profiles-close]').onclick=()=>dialog.close();
+  dialog.querySelector('[data-shared-profiles-cancel]').onclick=()=>dialog.close();
+  dialog.querySelector('[data-shared-profiles-download]').onclick=downloadSelectedSharedProfiles;
+  return dialog;
+}
+function renderSharedProfilesPickerList(dialog){
+  const list=dialog.querySelector('[data-shared-profiles-list]');
+  if(!list)return;
+  list.replaceChildren();
+  const state=getStructureProfiles(),userId=cloudStorage?.state?.()?.session?.user?.id||'';
+  if(!sharedProfilesCatalog.length){
+    const empty=document.createElement('p');
+    empty.className='shared-profiles-empty';
+    empty.textContent='Nenhum perfil compartilhado no catálogo ainda.';
+    list.append(empty);
+    return;
+  }
+  for(const item of sharedProfilesCatalog){
+    const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),description=document.createElement('span');
+    const installed=findInstalledSharedProfile(state,item.id);
+    const stageCount=Array.isArray(item.structure?.stages)?item.structure.stages.length:0;
+    const meta=[item.author_name?`por ${item.author_name}`:'',`${stageCount} ${stageCount===1?'etapa':'etapas'}`].filter(Boolean).join(' · ');
+    row.className='repository-edition-row';
+    row.dataset.sharedProfileId=item.id;
+    input.type='checkbox';
+    input.value=item.id;
+    input.checked=!!installed;
+    description.textContent=item.name+(meta?` (${meta})`:'');
+    label.append(input,description);
+    row.append(label);
+    if(installed){
+      const remove=document.createElement('button');
+      remove.type='button';
+      remove.textContent='Excluir';
+      remove.setAttribute('aria-label',`Excluir ${item.name} deste dispositivo`);
+      remove.onclick=()=>{
+        const current=getStructureProfiles();
+        if(current.profiles.length<=1){
+          dialog.querySelector('[data-shared-profiles-status]').textContent='Mantenha ao menos um perfil neste dispositivo.';
+          return;
+        }
+        current.profiles=current.profiles.filter(entry=>entry!==installed);
+        const fallback=current.profiles[0];
+        if(current.activeId===installed.id)current.activeId=fallback.id;
+        if(sermonData.structureProfileId===installed.id){sermonData.structureProfileId=fallback.id;saveSermon()}
+        persistStructureProfiles();
+        refreshStructureProfileViews();
+        dialog.querySelector('[data-shared-profiles-status]').textContent=`"${item.name}" removido deste dispositivo.`;
+        renderSharedProfilesPickerList(dialog);
+      };
+      row.append(remove);
+    }
+    if(userId&&item.author_id===userId){
+      const unpublish=document.createElement('button');
+      unpublish.type='button';
+      unpublish.textContent='Despublicar';
+      unpublish.setAttribute('aria-label',`Remover ${item.name} do catálogo compartilhado`);
+      unpublish.onclick=async()=>{
+        if(!confirm(`Remover "${item.name}" do catálogo compartilhado para todos os usuários?`))return;
+        unpublish.disabled=true;
+        try{
+          await cloudStorage.deleteSharedStructureProfile(item.id);
+          sharedProfilesCatalog=sharedProfilesCatalog.filter(entry=>entry.id!==item.id);
+          dialog.querySelector('[data-shared-profiles-status]').textContent=`"${item.name}" removido do catálogo compartilhado.`;
+          renderSharedProfilesPickerList(dialog);
+        }catch(error){
+          dialog.querySelector('[data-shared-profiles-status]').textContent=error?.message||'Não foi possível remover do catálogo.';
+        }finally{
+          unpublish.disabled=false;
+        }
+      };
+      row.append(unpublish);
+    }
+    list.append(row);
+  }
+}
+async function loadSharedProfilesCatalog(dialog){
+  const status=dialog.querySelector('[data-shared-profiles-status]'),downloadButton=dialog.querySelector('[data-shared-profiles-download]');
+  status.textContent='Consultando catálogo compartilhado…';
+  if(downloadButton)downloadButton.disabled=true;
+  try{
+    sharedProfilesCatalog=await cloudStorage.listSharedStructureProfiles();
+    renderSharedProfilesPickerList(dialog);
+    status.textContent=sharedProfilesCatalog.length?`${sharedProfilesCatalog.length} ${sharedProfilesCatalog.length===1?'perfil disponível':'perfis disponíveis'} no catálogo.`:'';
+  }catch(error){
+    sharedProfilesCatalog=[];
+    renderSharedProfilesPickerList(dialog);
+    status.textContent=error?.message||'Não foi possível consultar os perfis compartilhados.';
+  }finally{
+    if(downloadButton)downloadButton.disabled=!sharedProfilesCatalog.length;
+  }
+}
+function showSharedProfilesPicker(){
+  const dialog=ensureSharedProfilesPicker();
+  renderSharedProfilesPickerList(dialog);
+  dialog.showModal();
+  void loadSharedProfilesCatalog(dialog);
+  return dialog;
+}
+function downloadSelectedSharedProfiles(){
+  const dialog=ensureSharedProfilesPicker(),status=dialog.querySelector('[data-shared-profiles-status]');
+  const selectedIds=[...dialog.querySelectorAll('[data-shared-profiles-list] input:checked')].map(input=>input.value);
+  if(!selectedIds.length){status.textContent='Selecione pelo menos um perfil.';return}
+  const state=getStructureProfiles();
+  const toDownload=selectedIds.map(id=>sharedProfilesCatalog.find(item=>item.id===id)).filter(item=>item&&!findInstalledSharedProfile(state,item.id));
+  if(!toDownload.length){status.textContent='Todos os perfis selecionados já estão disponíveis neste dispositivo.';return}
+  try{
+    const names=new Set(state.profiles.map(item=>normalizeRef(item.name))),ids=new Set(state.profiles.map(item=>item.id));
+    const additions=toDownload.map(item=>{
+      const structure=JSON.parse(JSON.stringify(item.structure));
+      validateSermonStructure(structure);
+      const base=String(item.name||'Perfil compartilhado').trim();
+      let name=base,index=1;
+      while(names.has(normalizeRef(name)))name=base+(index++===1?' (compartilhado)':` (compartilhado ${index-1})`);
+      names.add(normalizeRef(name));
+      let id=ids.has(item.id)?'':item.id;
+      while(!id||ids.has(id))id=globalThis.crypto?.randomUUID?.()||`shared-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
+      ids.add(id);
+      return {id,name,structure,sharedSourceId:item.id,sharedAuthorId:item.author_id};
+    });
+    state.profiles.push(...additions);
+    persistStructureProfiles();
+    refreshStructureProfileViews();
+    status.textContent=`${additions.length} ${additions.length===1?'perfil baixado':'perfis baixados'} para este dispositivo.`;
+    dialog.close();
+    report(status.textContent);
+  }catch(error){
+    status.textContent=error?.message||'Não foi possível baixar os perfis selecionados.';
+  }
 }
 let structureAutoSaveTimer=null;
 function setStructureAutoSaveStatus(text){const el=document.querySelector('#structure-autosave-status');if(el)el.textContent=text}

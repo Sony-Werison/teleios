@@ -4588,6 +4588,8 @@ body.dark-theme .stage-bible-pane .verse-text.is-selected { border-color:#8d948a
 .repository-edition-row>button { min-height:28px;padding:4px 8px;font-size:10px; }
 .bible-repository-picker [data-repository-status] { min-height:18px;margin:8px 0;color:var(--muted-foreground);font-size:11px; }
 .bible-repository-picker footer { display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:12px; }
+.shared-profiles-empty { grid-column:1/-1;margin:8px 0;color:var(--muted-foreground);font-size:12px; }
+.shared-profiles-picker .repository-edition-row { flex-wrap:wrap; }
 .translation-version-menu { max-height:min(60vh,520px);overflow:auto; }
 .translation-version-menu .translation-menu-separator { height:1px;margin:6px 2px;background:var(--border); }
 .translation-version-menu .translation-menu-heading { display:block;padding:5px 8px 2px;color:var(--muted-foreground);font-size:10px; }

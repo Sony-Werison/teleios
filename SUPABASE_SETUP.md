@@ -7,7 +7,7 @@ O app usa Supabase Auth com GitHub e sincroniza as chaves `canvas-biblico-*` do 
 1. Crie ou abra o projeto no Supabase.
 2. No Dashboard, abra **Project Settings → Integrations → GitHub Integration**, autorize o GitHub e conecte `Sony-Werison/teleios`.
 3. Defina o diretório de trabalho como `.` (a pasta `supabase/` está na raiz) e habilite a integração/branching desejada.
-4. Aplique as migrations `supabase/migrations/20261208000000_user_app_state.sql` e `supabase/migrations/20261210000000_private_bible_library.sql` no SQL Editor do Supabase ou via Supabase CLI (`supabase link` e `supabase db push`). A segunda cria o bucket privado de Bíblias e políticas que restringem objetos à pasta do usuário autenticado.
+4. Aplique as migrations `supabase/migrations/20261208000000_user_app_state.sql`, `supabase/migrations/20261210000000_private_bible_library.sql` e `supabase/migrations/20261217000000_shared_structure_profiles.sql` no SQL Editor do Supabase ou via Supabase CLI (`supabase link` e `supabase db push`). A última cria o catálogo compartilhado de perfis de fluxo exegético com leitura pública e escrita restrita ao autor.
 
 O workflow existente publica o app pelo GitHub Pages quando há push em `main`. A integração do repositório no Supabase é separada desse deploy do site.
 
