@@ -2971,7 +2971,8 @@ body.dark-theme .library-row-menu .library-menu-danger { color:#d58c87; }
 #structure-json-editor { width:100%;min-height:min(58vh,620px);resize:vertical;padding:14px;border:1px solid var(--border-strong);border-radius:9px;background:var(--background);color:var(--foreground);font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2; }
 .structure-editor-help { color:var(--muted-foreground);font-size:11px; }
 .structure-editor-error { padding:9px 11px;border:1px solid #a63c36;border-radius:8px;background:color-mix(in srgb,#a63c36 14%,transparent);color:#e98780;font-size:12px; }
-.structure-manager-form>footer { display:flex;justify-content:flex-end;gap:9px;padding-top:8px; }
+.structure-manager-form>footer { display:flex;align-items:center;justify-content:space-between;gap:9px;padding-top:8px; }
+.structure-autosave-status { flex:1;min-width:0;color:var(--muted-foreground);font-size:12px;line-height:1.35; }
 .structure-manager-form>footer button { min-height:36px; }
 body.dark-theme .sermon-library-screen { background:#191919; }
 body.dark-theme .sermon-library-card { background:#202020; }
@@ -3158,7 +3159,7 @@ body.dark-theme .structure-profile-toolbar { background:#242424; }
 .structure-editor-map>.structure-transfer-status { grid-column:1/-1;grid-row:2;padding:4px 8px; }
 .structure-editor-map>.structure-map-host { grid-column:1/-1;grid-row:3; }
 .structure-editor-map>.structure-toolbar,.structure-editor-map>#structure-stage-details,.structure-editor-map>.structure-workspace { display:none!important; }
-.structure-map-host { flex:1;min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:9px; }
+.structure-map-host { flex:1;min-width:0;min-height:0;overflow:auto;border:1px solid var(--border);border-radius:9px; }
 .structure-editor-app.structure-editor-list { display:grid;flex:1;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto auto minmax(0,1fr);min-height:0;gap:6px; }
 .structure-editor-list>.structure-profile-toolbar { grid-column:1;grid-row:1;min-height:40px;padding:4px 8px; }
 .structure-editor-list>.structure-view-switch { grid-column:2;grid-row:1;align-items:center; }
@@ -4633,10 +4634,16 @@ body.dark-theme .stage-bible-pane .verse-text.is-selected { border-color:#8d948a
 
 
 /* Flow/profile controls, translation-comparison fullscreen, and source settings in account preferences. */
-.flow-profile-picker .flow-profile-actions { display:flex;flex:0 0 auto;gap:4px;margin-left:0; }
-.flow-profile-picker .flow-profile-actions button { min-height:28px;padding:4px 8px;font-size:11px; }
+.sermon-stage[data-stage="flow"]>.flow-profile-picker { position:relative;z-index:10; }
+.flow-profile-menu { position:relative;flex:none; }
+.flow-profile-menu[open] { z-index:40; }
+.flow-profile-menu>summary { display:grid;width:32px;height:28px;place-items:center;list-style:none;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface);color:var(--foreground);font-size:20px;line-height:1;cursor:pointer!important; }
+.flow-profile-menu>summary::-webkit-details-marker { display:none; }
+.flow-profile-picker .flow-profile-actions { position:absolute;top:calc(100% + 5px);right:0;z-index:40;display:none;min-width:220px;flex-direction:column;gap:3px;margin:0;padding:6px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);box-shadow:0 10px 28px #0005; }
+.flow-profile-menu[open]>.flow-profile-actions { display:flex; }
+.flow-profile-picker .flow-profile-actions button { width:100%;min-height:32px;justify-content:flex-start;padding:6px 9px;font-size:12px;text-align:left; }
 .flow-profile-picker .flow-profile-actions button:disabled { opacity:.45;cursor:not-allowed; }
-@media(max-width:760px) { .sermon-stage[data-stage="flow"]>.flow-profile-picker { height:auto;min-height:30px;flex-wrap:wrap; } .flow-profile-picker .flow-profile-actions { margin-left:0; } }
+@media(max-width:760px) { .sermon-stage[data-stage="flow"]>.flow-profile-picker { height:auto;min-height:30px;flex-wrap:wrap; } }
 .comparison-header-actions { display:flex;flex:0 0 auto;align-items:center;gap:6px; }
 .comparison-header-actions button { min-width:34px;min-height:32px;padding:4px 8px; }
 #translation-comparison-dialog:fullscreen { width:100vw;height:100dvh;max-width:none;max-height:none;padding:clamp(12px,2vw,28px);overflow:hidden;background:var(--surface); }

@@ -13,18 +13,18 @@ root.querySelector('style').textContent+=`
  :host{display:flex;flex-direction:column;width:100%;height:100%;max-width:none;min-width:0}
  .map-shell{display:flex;flex:1 1 auto;width:100%;height:100%;min-width:0;min-height:0;flex-direction:column}
  main{display:flex;flex:1 1 auto;width:100%;min-width:0;min-height:0}
- #wrap{display:block;flex:1 1 auto;width:100%;min-width:0;min-height:0;overflow:auto}
+ #wrap{display:block;flex:1 1 auto;width:100%;min-width:0;min-height:0;overflow:auto;overflow-x:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
  main{min-width:0}
  #wrap{min-width:0}
  #wrap{scrollbar-width:thin;scrollbar-color:var(--mu) transparent}
  #wrap::-webkit-scrollbar{width:10px;height:10px}
  #wrap::-webkit-scrollbar-thumb{border:2px solid var(--bg);border-radius:8px;background:var(--mu)}
  #cv{width:max-content;min-width:100%}
- #cols{width:max-content;min-width:100%;justify-content:flex-start}
- #cols{gap:64px;padding:0 20px 30px}
+ #cols{width:max-content;min-width:100%;justify-content:flex-start;padding-right:64px}
+ #cols{gap:64px;padding:0 112px 30px 20px}
  .ch{margin-inline:0;padding-inline:0}
  aside[hidden],[hidden]{display:none!important}
- #ins{position:relative;min-width:0;overflow-x:hidden;width:min(300px,40%)}#ins h3{padding-right:32px}
+ #ins{position:relative;min-width:0;overflow-x:auto;width:min(300px,40%)}#ins h3{padding-right:32px}
  #close-inspector{position:absolute;top:8px;right:8px;width:28px;height:28px;padding:0}
  .gh .group-edit{flex:1;text-align:left;white-space:normal;border:0;padding:2px 0;background:transparent;font-weight:600;color:var(--mu)}
  .add-group{margin-top:12px;width:100%;text-align:left}
