@@ -6,9 +6,9 @@ if errorlevel 1 (echo ERRO: npm ci falhou && pause && exit /b 1)
 echo Gerando bundle...
 call npm run build
 if errorlevel 1 (echo ERRO: build falhou && pause && exit /b 1)
-echo Commitando bundle...
+echo Commitando bundle atualizado...
 git add app.bundle.js
-git commit -m "Update bundle for annotation sidebar changes"
+git commit -m "Update bundle"
 git push
-echo Pronto!
+echo Pronto! Deploy iniciado na Vercel.
 pause
