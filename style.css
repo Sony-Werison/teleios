@@ -4127,6 +4127,12 @@ body.dark-theme .chapter-annotation-tab-count,body.dark-theme .chapter-annotatio
 .verse-annotation-note { margin:0;color:#1a6abf;font-size:12px;font-style:italic;line-height:1.5; }
 body.dark-theme .verse-annotation-note { color:#7bbfff; }
 .verse-annotation-edit-form { display:flex;flex-direction:column;gap:6px; }
+.verse-annotation-reference-editor { display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-muted); }
+.verse-annotation-reference-editor>strong { color:var(--foreground);font-size:11px; }
+.verse-annotation-reference-row { display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding-top:5px;border-top:1px solid var(--border); }
+.verse-annotation-reference-row>span { min-width:0;color:var(--muted-foreground);font-size:11px;overflow-wrap:anywhere; }
+.verse-annotation-reference-status { margin:0;color:var(--muted-foreground);font-size:10px; }
+.verse-annotation-reference-editor .verse-annotation-cancel { align-self:flex-start;flex:none; }
 .verse-annotation-edit-textarea { width:100%;padding:7px 9px;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface);color:var(--foreground);font:inherit;font-size:12px;line-height:1.5;resize:vertical; }
 .verse-annotation-edit-textarea:focus { outline:2px solid var(--primary);outline-offset:1px; }
 .verse-annotation-edit-actions { display:flex;gap:6px; }
@@ -4134,6 +4140,8 @@ body.dark-theme .verse-annotation-note { color:#7bbfff; }
 .verse-annotation-cancel { min-height:28px;padding:4px 10px;font-size:11px;border-color:var(--border);background:transparent; }
 /* Highlighted ref icon in text */
 .inline-footnote-ref.is-highlighted { background:#ffbf00!important;border-color:#fff!important;color:#30280f!important;outline:3px solid #2f80ed;outline-offset:2px;box-shadow:0 0 0 2px var(--surface),0 0 0 5px #2f80ed,0 2px 8px #0009; }
+.verse-multi-selected { border-radius:2px;background:color-mix(in srgb,var(--primary) 32%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--primary) 18%,transparent); }
+body.dark-theme .verse-multi-selected { background:color-mix(in srgb,#6ea8ff 48%,transparent);box-shadow:0 0 0 1px #6ea8ff55; }
 body.dark-theme .inline-footnote-ref.is-highlighted { border-color:#202020!important; }
 .inline-footnote-popover:not(.is-positioned) { display:none!important; }
 .inline-footnote-popover.is-positioned { display:block!important; }
