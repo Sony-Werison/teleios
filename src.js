@@ -2804,7 +2804,7 @@ function showPickerChapters(entry){const book=apiBooks.find(item=>normalizeRef(i
 function showPassagePicker(target='bible'){passagePickerTarget=target;const dialog=$('passage-picker-dialog');dialog.classList.toggle('diagram-passage-picker',target==='diagram');const title=$('passage-picker-title');if(title)title.textContent=target==='diagram'?'Adicionar passagem ao diagrama':target==='notebook'?`Novo capítulo · ${passagePickerNotebookName}`:'Selecionar passagem';const description=dialog.querySelector('header p');if(description)description.textContent=target==='diagram'?'Busque uma referência completa ou escolha livro, capítulo e intervalo de versículos.':target==='notebook'?'Escolha uma referência bíblica para abrir no caderno selecionado.':'Busque pelo nome ou abreviação, ou escolha um livro e capítulo.';const picker=$('picker-translation');if(picker){picker.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));picker.value=target==='parallel'?parallelPassagePicker?.version||translationSelect.value:translationSelect.value;}$('passage-picker-books').hidden=false;$('passage-picker-chapters').hidden=true;$('passage-picker-chapters').classList.remove('picker-range-step');$('passage-picker-search').value='';renderPassagePicker();dialog.showModal();$('close-passage-picker').focus({preventScroll:true})}
 function renderReferenceOptions(){const list=$('bible-reference-options');list.replaceChildren();for(const entry of bibleReferenceBooks){const option=document.createElement('option');option.value=`${entry.id} 1`;option.label=entry.name;list.append(option)}}
 function readableReference(book,chapter,start,end,endChapter=chapter){const title=`${book} ${chapter}`;if(!start)return title;if(endChapter!==chapter)return `${title}:${start}-${endChapter}:${end}`;if(start===end)return `${title}:${start}`;return `${title}:${start}-${end}`;}
-const passageTabsRoot=$('passage-tabs'),sermonPassageStateKey='canvas-biblico-passages-v1',standalonePassageStateKey='canvas-biblico-reader-passages-v1';let passageStateKey=sermonPassageStateKey,passageTabs=[],standaloneBibleWorkspace=false;try{const storedPassageTabs=JSON.parse(localStorage.getItem(passageStateKey)||'[]');if(Array.isArray(storedPassageTabs))passageTabs=storedPassageTabs}catch{}let currentPassageId='';let passageCache={};renderSermonLibrary();try{passageCache=JSON.parse(localStorage.getItem('canvas-biblico-scripture-notes-v1')||'{}')}catch{}
+const passageTabsRoot=$('passage-tabs'),sermonPassageStateKey='canvas-biblico-passages-v1',standalonePassageStateKey='canvas-biblico-reader-passages-v1';let passageStateKey=sermonPassageStateKey,passageTabs=[],standaloneBibleWorkspace=false;try{const storedPassageTabs=JSON.parse(localStorage.getItem(passageStateKey)||'[]');if(Array.isArray(storedPassageTabs))passageTabs=storedPassageTabs}catch{}let currentPassageId='';let passageCache={};renderSermonLibrary();try{passageCache=JSON.parse(localStorage.getItem('canvas-biblico-scripture-notes-v1')||'{}');let _deduped=false;for(const data of Object.values(passageCache)){if(data?.notes&&typeof data.notes==='object')if(deduplicateLinkedNotes(data.notes))_deduped=true}if(_deduped)localStorage.setItem('canvas-biblico-scripture-notes-v1',JSON.stringify(passageCache))}catch{}
 function passageId(version,book,chapter){return `${version}:${book}:${chapter}`}
 function copyStudyNotebookContent(content){return {breaks:Array.isArray(content.breaks)?[...content.breaks]:[],marks:content.marks&&typeof content.marks==='object'?JSON.parse(JSON.stringify(content.marks)): {},notes:content.notes&&typeof content.notes==='object'?JSON.parse(JSON.stringify(content.notes)): {},chapterNote:typeof content.chapterNote==='string'?content.chapterNote:''}}
 function studyNotebookContent(data){return copyStudyNotebookContent(data)}
@@ -2957,6 +2957,7 @@ function refreshOpenChapterAnnotationSidebar(reader,context){
   if(previous?.trigger&&previous.trigger!==context.trigger)previous.trigger.setAttribute('aria-expanded','false');
   sidebar.dataset.noteKey=context.noteKey;sidebar._chapterNoteContext=context;sidebar._savedNoteValue=context.value||'';
   sidebar.querySelector('header span').textContent=context.title;sidebar.querySelector('textarea').value=context.value||'';sidebar.querySelector('.chapter-note-status').textContent='';
+  const activeTab=sidebar.querySelector('.chapter-annotation-tab.is-active');if(activeTab?.dataset.tab==='verses')renderVerseAnnotationsTab(sidebar);
   context.trigger?.setAttribute('aria-expanded','true');
 }
 function refreshOpenStudyNotebookSidebar(reader,context){
@@ -2968,15 +2969,158 @@ function refreshOpenStudyNotebookSidebar(reader,context){
   renderStudyNotebookSidebar(sidebar,context);
   context.trigger?.setAttribute('aria-expanded','true');
 }
+function noteItemKey(verseNumber,noteIndex,linkedId){return linkedId||`${verseNumber}:${noteIndex}`}
+function openVersesTabAndHighlight(sidebar,noteKey){
+  if(!sidebar||sidebar.hidden)return;
+  // Switch to verses tab
+  const versesTab=sidebar.querySelector('.chapter-annotation-tab[data-tab="verses"]');
+  if(versesTab&&!versesTab.classList.contains('is-active')){
+    sidebar.querySelectorAll('.chapter-annotation-tab').forEach(t=>{t.classList.toggle('is-active',t===versesTab);t.setAttribute('aria-selected',String(t===versesTab))});
+    sidebar.querySelectorAll('.chapter-annotation-panel').forEach(panel=>{panel.hidden=panel.dataset.panel!=='verses'});
+    renderVerseAnnotationsTab(sidebar,noteKey);
+  }else{
+    // Already on verses tab — just highlight
+    highlightVerseAnnotationItem(sidebar,noteKey);
+  }
+}
+function highlightVerseAnnotationItem(sidebar,noteKey){
+  if(!sidebar)return;
+  sidebar.querySelectorAll('.verse-annotation-item').forEach(el=>{
+    el.classList.toggle('is-highlighted',el.dataset.noteKey===noteKey);
+  });
+  const target=sidebar.querySelector(`.verse-annotation-item[data-note-key="${CSS.escape(noteKey)}"]`);
+  if(target)target.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function highlightNoteRefInText(passageRoot,noteKey){
+  if(!passageRoot)return;
+  passageRoot.querySelectorAll('.inline-footnote-ref').forEach(btn=>{
+    btn.classList.toggle('is-highlighted',btn.dataset.noteKey===noteKey);
+  });
+}
+function renderVerseAnnotationsTab(sidebar,highlightKey){
+  const list=sidebar.querySelector('.verse-annotations-list');if(!list)return;
+  list.replaceChildren();
+  const noteContext=sidebar._chapterNoteContext;
+  if(!noteContext){list.innerHTML='<p class="verse-annotations-empty">Nenhuma passagem carregada.</p>';return}
+  const getVerseData=noteContext.getVerseData?.();
+  if(!getVerseData){list.innerHTML='<p class="verse-annotations-empty">Nenhuma passagem carregada.</p>';return}
+  const {verses,notes,bookName,chapter,passageRoot,saveNotes}=getVerseData;
+  // Build groups: linked notes merged, standalone notes individual
+  const groups=[];
+  const seenLinked=new Set();
+  for(const verse of verses){
+    const key=String(verse.number),text=String(verse.text),verseNotesArr=verseNotes(notes[key],text.length).filter(n=>n.text);
+    for(let ni=0;ni<verseNotesArr.length;ni++){
+      const note=verseNotesArr[ni];
+      if(note.linkedId){
+        if(seenLinked.has(note.linkedId))continue;
+        seenLinked.add(note.linkedId);
+        const excerpts=[];
+        for(const v of verses){
+          const k=String(v.number),t=String(v.text),vn=verseNotes(notes[k],t.length).filter(n=>n.linkedId===note.linkedId);
+          for(const ln of vn){
+            const s=Math.max(0,Math.min(t.length,Number(ln.start)||0)),e=Math.max(s,Math.min(t.length,Number(ln.end??t.length)));
+            excerpts.push({verseNumber:v.number,start:s,end:e,excerpt:t.slice(s,e).trim(),isWholeVerse:s===0&&e>=t.length});
+          }
+        }
+        groups.push({noteKey:note.linkedId,linkedId:note.linkedId,noteText:note.text,excerpts});
+      }else{
+        const s=Math.max(0,Math.min(text.length,Number(note.start)||0)),e=Math.max(s,Math.min(text.length,Number(note.end??text.length)));
+        groups.push({noteKey:`${verse.number}:${ni}`,linkedId:null,verseNumber:verse.number,noteIndex:ni,noteText:note.text,excerpts:[{verseNumber:verse.number,start:s,end:e,excerpt:text.slice(s,e).trim(),isWholeVerse:s===0&&e>=text.length}]});
+      }
+    }
+  }
+  if(!groups.length){list.innerHTML='<p class="verse-annotations-empty">Nenhuma anotação de versículo neste capítulo.</p>';return}
+  for(const group of groups){
+    const item=document.createElement('div');
+    item.className='verse-annotation-item'+(group.noteKey===highlightKey?' is-highlighted':'');
+    item.dataset.noteKey=group.noteKey;
+    // Header badges
+    const headerEl=document.createElement('div');headerEl.className='verse-annotation-refs';
+    for(const ex of group.excerpts){
+      const badge=document.createElement('span');badge.className='verse-annotation-ref';
+      badge.textContent=`${bookName} ${chapter}:${ex.verseNumber}${ex.isWholeVerse?'':' · trecho'}`;
+      headerEl.append(badge);
+    }
+    // Action buttons
+    const actions=document.createElement('div');actions.className='verse-annotation-actions';
+    const editBtn=document.createElement('button');editBtn.type='button';editBtn.className='verse-annotation-action';editBtn.dataset.action='edit';editBtn.setAttribute('aria-label','Editar nota');editBtn.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2l3 3-8 8H3v-3L11 2Z"/></svg>';
+    const delBtn=document.createElement('button');delBtn.type='button';delBtn.className='verse-annotation-action';delBtn.dataset.action='delete';delBtn.setAttribute('aria-label','Excluir nota');delBtn.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2h4v2M5 4v8h6V4"/></svg>';
+    actions.append(editBtn,delBtn);
+    headerEl.append(actions);
+    item.append(headerEl);
+    // Excerpts
+    for(const ex of group.excerpts){
+      const excerptEl=document.createElement('blockquote');excerptEl.className='verse-annotation-excerpt';excerptEl.textContent=ex.excerpt;
+      item.append(excerptEl);
+    }
+    // Note display / edit area
+    const noteDisplay=document.createElement('p');noteDisplay.className='verse-annotation-note';noteDisplay.textContent=group.noteText;
+    const editForm=document.createElement('div');editForm.className='verse-annotation-edit-form';editForm.hidden=true;
+    const editArea=document.createElement('textarea');editArea.className='verse-annotation-edit-textarea';editArea.value=group.noteText;editArea.rows=3;
+    const editActions=document.createElement('div');editActions.className='verse-annotation-edit-actions';
+    const saveBtn=document.createElement('button');saveBtn.type='button';saveBtn.className='primary verse-annotation-save';saveBtn.textContent='Salvar';
+    const cancelBtn=document.createElement('button');cancelBtn.type='button';cancelBtn.className='verse-annotation-cancel';cancelBtn.textContent='Cancelar';
+    editActions.append(saveBtn,cancelBtn);editForm.append(editArea,editActions);
+    item.append(noteDisplay,editForm);
+    // Edit handler
+    editBtn.onclick=()=>{
+      noteDisplay.hidden=true;editForm.hidden=false;editArea.value=group.noteText;
+      editBtn.hidden=true;delBtn.hidden=true;editArea.focus();
+    };
+    cancelBtn.onclick=()=>{noteDisplay.hidden=false;editForm.hidden=true;editBtn.hidden=false;delBtn.hidden=false};
+    saveBtn.onclick=()=>{
+      const newText=editArea.value.trim();if(!newText){editArea.focus();return}
+      if(group.linkedId){
+        propagateLinkedNoteText(notes,group.linkedId,newText);
+      }else{
+        const arr=verseNotes(notes[String(group.verseNumber)],0);
+        const target=arr.filter(n=>n.text)[group.noteIndex];
+        if(target)target.text=newText;
+        notes[String(group.verseNumber)]=arr;
+      }
+      saveNotes();
+      group.noteText=newText;noteDisplay.textContent=newText;
+      noteDisplay.hidden=false;editForm.hidden=true;editBtn.hidden=false;delBtn.hidden=false;
+    };
+    // Delete handler
+    delBtn.onclick=()=>{
+      if(!confirm('Excluir esta anotação?'))return;
+      if(group.linkedId){
+        for(const v of verses){
+          const k=String(v.number),arr=verseNotes(notes[k],0).filter(n=>n.linkedId!==group.linkedId);
+          if(arr.length)notes[k]=arr;else delete notes[k];
+        }
+      }else{
+        const arr=verseNotes(notes[String(group.verseNumber)],0);
+        const withText=arr.filter(n=>n.text);
+        withText.splice(group.noteIndex,1);
+        const remaining=arr.filter(n=>!n.text).concat(withText);
+        if(remaining.length)notes[String(group.verseNumber)]=remaining;else delete notes[String(group.verseNumber)];
+      }
+      saveNotes();
+      item.remove();
+      if(!list.querySelector('.verse-annotation-item'))list.innerHTML='<p class="verse-annotations-empty">Nenhuma anotação de versículo neste capítulo.</p>';
+    };
+    // Click on item (not on buttons) highlights ref in text
+    item.addEventListener('click',event=>{
+      if(event.target.closest('button,textarea'))return;
+      if(passageRoot)highlightNoteRefInText(passageRoot,group.noteKey);
+    });
+    list.append(item);
+  }
+  if(highlightKey)requestAnimationFrame(()=>highlightVerseAnnotationItem(sidebar,highlightKey));
+}
 function openChapterAnnotationSidebar(reader,context){
   const body=reader.closest('.dock-pane-body');if(!body)return;
   let sidebar=[...body.children].find(child=>child.classList.contains('chapter-annotation-sidebar'));
   if(!sidebar){
     sidebar=document.createElement('aside');sidebar.className='chapter-annotation-sidebar';sidebar.hidden=true;sidebar.setAttribute('aria-label','Anotações do capítulo');
-    sidebar.innerHTML='<header><div><strong>Anotações do capítulo</strong><span></span></div><button type="button" data-note-close aria-label="Fechar anotações">×</button></header><label class="chapter-note-field"><span>Suas anotações</span><textarea rows="8" placeholder="Escreva suas observações sobre este capítulo..."></textarea></label><p class="chapter-note-status" role="status" aria-live="polite">Salvo automaticamente</p>';
+    sidebar.innerHTML='<header><div><strong>Anotações do capítulo</strong><span></span></div><button type="button" data-note-close aria-label="Fechar anotações">×</button></header><nav class="chapter-annotation-tabs" role="tablist" aria-label="Abas de anotações"><button type="button" role="tab" class="chapter-annotation-tab is-active" data-tab="chapter" aria-selected="true">Capítulo</button><button type="button" role="tab" class="chapter-annotation-tab" data-tab="verses" aria-selected="false">Versículos</button></nav><div class="chapter-annotation-panel" data-panel="chapter" role="tabpanel"><label class="chapter-note-field"><span>Suas anotações</span><textarea rows="8" placeholder="Escreva suas observações sobre este capítulo..."></textarea></label><p class="chapter-note-status" role="status" aria-live="polite">Salvo automaticamente</p></div><div class="chapter-annotation-panel" data-panel="verses" role="tabpanel" hidden><div class="verse-annotations-list"></div></div>';
     body.append(sidebar);
     sidebar.querySelector('[data-note-close]').onclick=()=>{sidebar.hidden=true;sidebar._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false')};
     sidebar.querySelector('textarea').addEventListener('input',event=>{const noteContext=sidebar._chapterNoteContext;if(!noteContext)return;sidebar.querySelector('.chapter-note-status').textContent='Salvando…';noteContext.save(event.currentTarget.value);sidebar._savedNoteValue=event.currentTarget.value;sidebar.querySelector('.chapter-note-status').textContent='Salvo automaticamente'});
+    sidebar.querySelectorAll('.chapter-annotation-tab').forEach(tab=>{tab.onclick=()=>{sidebar.querySelectorAll('.chapter-annotation-tab').forEach(t=>{t.classList.toggle('is-active',t===tab);t.setAttribute('aria-selected',String(t===tab))});sidebar.querySelectorAll('.chapter-annotation-panel').forEach(panel=>{panel.hidden=panel.dataset.panel!==tab.dataset.tab});if(tab.dataset.tab==='verses')renderVerseAnnotationsTab(sidebar)}});
   }
   hideStudyNotebookSidebar(body);
   const sameOpenNote=!sidebar.hidden&&sidebar.dataset.noteKey===context.noteKey;
@@ -3014,7 +3158,18 @@ function openScriptureNoteSidebar(reader,context){
   context.trigger?.setAttribute('aria-expanded','true');
   sidebar.querySelector('[data-scripture-note-close]').focus();
 }
-function scriptureNoteContext(bookName,chapter,number,text,note,noteIndex,noteKey,trigger){
+function updateAnnotationBadge(button,state,verses){
+  if(!button)return;
+  const verseCount=verses?verses.reduce((n,v)=>{const notes=verseNotes(state?.notes?.[String(v.number)],String(v.text).length).filter(n=>n.text);return n+notes.length},0):0;
+  const hasChapter=hasNotebookNoteText(state?.chapterNote);
+  let badge=button.querySelector('.annotation-badge');
+  if(!verseCount&&!hasChapter){if(badge)badge.remove();return}
+  if(!badge){badge=document.createElement('span');badge.className='annotation-badge';badge.setAttribute('aria-hidden','true');button.append(badge)}
+  const parts=[];
+  if(hasChapter)parts.push('<span class="annotation-badge-chapter" title="Nota do capítulo">C</span>');
+  if(verseCount)parts.push(`<span class="annotation-badge-verses" title="${verseCount} nota${verseCount!==1?'s':''} de versículo">${verseCount}</span>`);
+  badge.innerHTML=parts.join('');
+}
   const start=Math.max(0,Math.min(text.length,Number(note.start)||0)),end=Math.max(start,Math.min(text.length,Number(note.end??text.length)));
   const isWholeVerse=start===0&&end>=text.length;
   return {noteKey,trigger,reference:`${bookName} ${chapter}:${number} · ${isWholeVerse?'versículo completo':'trecho selecionado'}`,excerpt:text.slice(start,end).trim(),value:String(note.text||'')};
@@ -3028,19 +3183,58 @@ function mainScriptureNoteContext(button){
   return scriptureNoteContext(bookName,Number(chapterInput.value),number,text,note,noteIndex,`${currentPassageId}:${key}:${note.start}:${note.end}:${noteIndex}`,button);
 }
 function renderScriptureNoteTooltip(popover,context){
-  if(popover)popover.textContent=`${context.reference}
-Trecho: ${context.excerpt}
-Anotação: ${context.value}`;
+  if(!popover)return;
+  popover.innerHTML='';
+  const ref=document.createElement('span');ref.className='popover-reference';ref.textContent=context.reference;
+  const excerptLabel=document.createElement('span');excerptLabel.className='popover-label';excerptLabel.textContent='Trecho: ';
+  const excerptText=document.createElement('span');excerptText.className='popover-excerpt';excerptText.textContent=context.excerpt;
+  const noteLabel=document.createElement('span');noteLabel.className='popover-label';noteLabel.textContent='Anotação: ';
+  const noteText=document.createElement('span');noteText.className='popover-note';noteText.textContent=context.value;
+  const excerptLine=document.createElement('span');excerptLine.className='popover-line';excerptLine.append(excerptLabel,excerptText);
+  const noteLine=document.createElement('span');noteLine.className='popover-line';noteLine.append(noteLabel,noteText);
+  popover.append(ref,excerptLine,noteLine);
+}
+function repositionPopover(pop){
+  if(!pop)return;
+  const anchor=pop.closest('.footnote-anchor');
+  if(!anchor)return;
+  const ar=anchor.getBoundingClientRect();
+  const vw=document.documentElement.clientWidth;
+  const vh=document.documentElement.clientHeight;
+  // Apply fixed positioning with temporary placement to measure
+  pop.style.cssText='position:fixed;top:0;left:0;bottom:auto;max-width:min(320px,'+(vw-12)+'px);visibility:hidden;display:block';
+  const popWidth=pop.offsetWidth||220;
+  const popHeight=pop.offsetHeight||80;
+  pop.style.visibility='';pop.style.display='';
+  // Vertical: prefer above anchor, fall back to below
+  const above=ar.top-popHeight-6;
+  const topPos=above>=4?above:Math.min(ar.bottom+6,vh-popHeight-4);
+  // Horizontal: align with anchor left edge, clamp to viewport
+  let left=ar.left;
+  if(left+popWidth>vw-6)left=vw-6-popWidth;
+  if(left<6)left=6;
+  pop.style.cssText=`position:fixed;top:${topPos}px;left:${left}px;bottom:auto;max-width:min(320px,${vw-12}px)`;
+}
+function clearPopoverPosition(pop){
+  if(!pop)return;
+  pop.style.cssText='';
 }
 function updateScriptureNoteTooltip(event){
   const button=event.target instanceof Element?event.target.closest('.inline-footnote-ref'):null;
   if(!button||(event.type==='pointerover'&&event.relatedTarget instanceof Node&&button.contains(event.relatedTarget)))return;
   const reader=button.closest('.independent-reader-pane');
   const context=reader?._getScriptureNoteContext?.(button)||(passageRoot.contains(button)?mainScriptureNoteContext(button):null);
-  if(context)renderScriptureNoteTooltip(button.nextElementSibling,context);
+  if(context){renderScriptureNoteTooltip(button.nextElementSibling,context);requestAnimationFrame(()=>repositionPopover(button.nextElementSibling))}
+}
+function clearHoverPopover(event){
+  const anchor=event.target instanceof Element?event.target.closest('.footnote-anchor'):null;
+  if(!anchor)return;
+  const pop=anchor.querySelector('.inline-footnote-popover');
+  if(pop&&!anchor.classList.contains('open'))clearPopoverPosition(pop);
 }
 document.addEventListener('pointerover',updateScriptureNoteTooltip,true);
 document.addEventListener('focusin',updateScriptureNoteTooltip,true);
+document.addEventListener('pointerout',clearHoverPopover,true);
 function closeEscapeSurface(event){
   if(event.key!=='Escape')return;
   const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
@@ -3050,7 +3244,7 @@ function closeEscapeSurface(event){
   const floatingMenu=[...document.querySelectorAll('.translation-version-menu,.independent-reader-presets')].at(-1);
   if(floatingMenu){event.preventDefault();event.stopImmediatePropagation();floatingMenu.remove();return}
   const openFootnote=[...document.querySelectorAll('.footnote-anchor.open')].at(-1);
-  if(openFootnote){event.preventDefault();event.stopImmediatePropagation();openFootnote.classList.remove('open');return}
+  if(openFootnote){event.preventDefault();event.stopImmediatePropagation();openFootnote.classList.remove('open');const pop=openFootnote.querySelector('.inline-footnote-popover');if(pop)clearPopoverPosition(pop);return}
   const selector='.chapter-annotation-sidebar,.shared-highlight-preset-sidebar,.scripture-note-sidebar,.study-notebook-sidebar,.pulpit-bible-reference-sidebar,.related-questions-pane,.diagram-animation-pane';
   const sidebars=[...document.querySelectorAll(selector)].filter(sidebar=>!sidebar.hidden&&sidebar.getClientRects().length);
   const focused=document.activeElement instanceof Element?document.activeElement.closest(selector):null;
@@ -3065,11 +3259,21 @@ document.addEventListener('click',event=>{
   const target=event.target instanceof Element?event.target.closest('.inline-footnote-ref'):null;
   if(!target)return;
   const independentReader=target.closest('.independent-reader-pane');
-  if(independentReader?._openScriptureNoteFromRef?.(target)){event.preventDefault();event.stopImmediatePropagation();return}
+  if(independentReader?._openVerseAnnotationFromRef?.(target)){event.preventDefault();event.stopImmediatePropagation();return}
   if(!passageRoot.contains(target))return;
-  const context=mainScriptureNoteContext(target);
-  if(!context)return;
-  openScriptureNoteSidebar($('stage-bible-pane'),context);
+  const noteKey=target.dataset.noteKey;
+  if(!noteKey)return;
+  const body=$('stage-bible-pane').closest('.dock-pane-body');
+  const sidebar=body&&[...body.children].find(c=>c.classList.contains('chapter-annotation-sidebar'));
+  if(sidebar&&!sidebar.hidden){
+    openVersesTabAndHighlight(sidebar,noteKey);
+  }else{
+    openMainChapterNote();
+    requestAnimationFrame(()=>{
+      const s=body&&[...body.children].find(c=>c.classList.contains('chapter-annotation-sidebar'));
+      if(s)openVersesTabAndHighlight(s,noteKey);
+    });
+  }
   event.preventDefault();event.stopImmediatePropagation();
 },true);
 function passageCacheEntry(id){return passageCache[id]||(passageCache[id]={breaks:[],marks:{},notes:{},selected:[],chapterNote:''})}
@@ -3173,7 +3377,7 @@ function setupMainPassageTabDrag(){
   $('chapter-annotation-button').onclick=()=>openMainChapterNote();
   root.querySelector('[data-reader-study-notebooks]').onclick=event=>{event.preventDefault();openMainStudyNotebooks()};
   const noteButton=$('chapter-annotation-button'),readerStatus=root.querySelector('[data-reader-status]');
-  new MutationObserver(()=>{noteButton.setAttribute('aria-pressed',String(!!passageCache[currentPassageId]?.chapterNote));if(readerStatus)readerStatus.textContent=activeVerses.length?`${activeVerses.length} versículos · ${translationSelect.selectedOptions[0]?.textContent||translationSelect.value}`:''}).observe(passageRoot,{childList:true});
+  new MutationObserver(()=>{const state=passageCache[currentPassageId];noteButton.setAttribute('aria-pressed',String(!!state?.chapterNote));updateAnnotationBadge(noteButton,state,activeVerses);if(readerStatus)readerStatus.textContent=activeVerses.length?`${activeVerses.length} versículos · ${translationSelect.selectedOptions[0]?.textContent||translationSelect.value}`:''}).observe(passageRoot,{childList:true});
 }
 function handlePassageTabAction(event){
   const action=event.target instanceof Element?event.target.closest('.passage-tab-split,.remove-passage-tab'):null;
@@ -3210,7 +3414,8 @@ document.addEventListener('auxclick',event=>{
 function openMainChapterNote(){
   const root=$('stage-bible-pane'),button=$('chapter-annotation-button'),state=currentPassageData(),book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookSelect.value),chapter=Number(chapterInput.value),id=passageId(translationSelect.value,bookSelect.value,chapter),sourceId=root.closest('.dock-pane')?.dataset.paneId||root.id;
   button.setAttribute('aria-pressed',String(!!state.chapterNote));
-  openChapterAnnotationSidebar(root,{noteKey:`${sourceId}:${id}`,title:`${book?.name||bookSelect.value} ${chapter}`,value:state.chapterNote||'',trigger:button,save(value){state.chapterNote=value;persistPassageData();button.setAttribute('aria-pressed',String(!!value))}});
+  updateAnnotationBadge(button,state,activeVerses);
+  openChapterAnnotationSidebar(root,{noteKey:`${sourceId}:${id}`,title:`${book?.name||bookSelect.value} ${chapter}`,value:state.chapterNote||'',trigger:button,getVerseData(){return {verses:activeVerses,notes:currentPassageData().notes,bookName:book?.name||bookSelect.value,chapter,passageRoot,saveNotes(){persistPassageData();updateAnnotationBadge(button,currentPassageData(),activeVerses);renderScriptureVerses(bookSelect.value,Number(chapterInput.value))}}},save(value){state.chapterNote=value;persistPassageData();button.setAttribute('aria-pressed',String(!!value));updateAnnotationBadge(button,currentPassageData(),activeVerses)}});
 }
 const lastStudyNotebookKey='canvas-biblico-last-study-notebook-v1';
 function applyRememberedStudyNotebook(state){ensureStudyNotebooks(state);const profiles=state.studyNotebooks,hasContent=profile=>hasStudyNotebookContent(profile?.content);let profile=profiles.find(item=>item.id===state.activeStudyNotebookId);if(!hasContent(profile)){profile=[...profiles].reverse().find(hasContent)||profile;if(profile&&profile.id!==state.activeStudyNotebookId)switchStudyNotebook(state,profile.id)}if(!hasContent(profile)){let name='';try{name=localStorage.getItem(lastStudyNotebookKey)||''}catch{}const remembered=profiles.find(item=>item.name===name);if(remembered&&remembered.id!==state.activeStudyNotebookId){switchStudyNotebook(state,remembered.id);profile=remembered}}return profile?.name||''}
@@ -3255,6 +3460,7 @@ function renderParallelPassage(root,entry){
   let saved=null;try{saved=JSON.parse(localStorage.getItem(storageKey)||'null')}catch{}
   root._translationComparisonContext=()=>({version:versionSelect.value,book:bookSelect.value,chapter:Number(chapterInput.value),range:selectedRange,verses:activeVerses.map(item=>({number:Number(item.number),text:String(item.text||'')}))});
   let localTabs=Array.isArray(saved?.tabs)?saved.tabs:[],activeId=saved?.activeId||'',localCache=saved?.cache&&typeof saved.cache==='object'?saved.cache:{},activeVerses=[],selectedRange=null,requestSerial=0,pendingRanges=[],undoStack=[],redoStack=[],footnoteTargets=[];
+  {let _deduped=false;for(const data of Object.values(localCache)){if(data?.notes&&typeof data.notes==='object')if(deduplicateLinkedNotes(data.notes))_deduped=true}if(_deduped)try{localStorage.setItem(storageKey,JSON.stringify({tabs:localTabs,activeId,cache:localCache,zoom:rangeInput?.value}))}catch{}}
   if(!localTabs.length){const initial=seed?{...seed}:{version:translationSelect.value,book:bookSelect.value,chapter:Number(chapterInput.value)||3,label:`${bookSelect.selectedOptions[0]?.textContent||'João'} ${chapterInput.value||3}`};initial.version=initial.version||versionSelect.value||'nvi';initial.book=initial.book||bookSelect.value||'jo';initial.chapter=Number(initial.chapter)||Number(chapterInput.value)||3;initial.id=passageId(initial.version,initial.book,initial.chapter);localTabs=[initial];activeId=initial.id}
   if(seed){const savedSeed=localTabs.find(tab=>tab.id===seed.id);if(savedSeed)Object.assign(savedSeed,{...seed,range:seed.range||null});else localTabs.push({...seed,range:seed.range||null});activeId=seed.id}
   if(!localTabs.some(tab=>tab.id===activeId))activeId=localTabs[0]?.id||'';
@@ -3263,7 +3469,7 @@ function renderParallelPassage(root,entry){
   function persistLocal(){for(const data of Object.values(localCache))syncStudyNotebookContent(data);try{localStorage.setItem(storageKey,JSON.stringify({tabs:localTabs,activeId,cache:localCache,zoom:rangeInput.value}))}catch{}}
   function setStatus(message){status.textContent=message}
   function bookFor(id){return apiBooks.find(book=>(book.abbrev?.pt||book.abbrev)===id)}
-  function updateHeader(){const book=bookFor(bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value)||1,option=versionSelect.selectedOptions[0],noteState=currentData(),id=passageId(versionSelect.value,bookSelect.value,chapter);title.textContent=`${bookName} ${chapter}`;badge.textContent=(option?.textContent||versionSelect.value);referenceInput.value=readableReference(bookShortName(book||{name:bookName}),chapter,selectedRange?.start,selectedRange?.end,selectedRange?.endChapter||chapter);$reader('chapter-prev').disabled=chapter<=1;$reader('chapter-next').disabled=!!book?.chapters&&chapter>=book.chapters;noteButton.setAttribute('aria-pressed',String(!!noteState.chapterNote));refreshOpenChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,save(value){noteState.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));persistLocal()}});root.querySelector('.passage-heading-reference')?.classList.toggle('passage-heading-empty',!localTabs.length);refreshOpenStudyNotebookSidebar(root,localStudyNotebookContext(root.querySelector('[data-reader-study-notebooks]')))}
+  function updateHeader(){const book=bookFor(bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value)||1,option=versionSelect.selectedOptions[0],noteState=currentData(),id=passageId(versionSelect.value,bookSelect.value,chapter);title.textContent=`${bookName} ${chapter}`;badge.textContent=(option?.textContent||versionSelect.value);referenceInput.value=readableReference(bookShortName(book||{name:bookName}),chapter,selectedRange?.start,selectedRange?.end,selectedRange?.endChapter||chapter);$reader('chapter-prev').disabled=chapter<=1;$reader('chapter-next').disabled=!!book?.chapters&&chapter>=book.chapters;noteButton.setAttribute('aria-pressed',String(!!noteState.chapterNote));updateAnnotationBadge(noteButton,noteState,activeVerses);refreshOpenChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentData().notes,bookName,chapter,passageRoot,saveNotes(){persistLocal();updateAnnotationBadge(noteButton,currentData(),activeVerses);renderVerses()}}},save(value){noteState.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));updateAnnotationBadge(noteButton,currentData(),activeVerses);persistLocal()}});root.querySelector('.passage-heading-reference')?.classList.toggle('passage-heading-empty',!localTabs.length);refreshOpenStudyNotebookSidebar(root,localStudyNotebookContext(root.querySelector('[data-reader-study-notebooks]')))}
   root._getScriptureNoteContext=button=>{
     const number=Number(button.closest('.verse-text')?.dataset.verse),verse=activeVerses.find(item=>Number(item.number)===number);
     if(!verse)return null;
@@ -3272,15 +3478,20 @@ function renderParallelPassage(root,entry){
     const bookName=bookFor(bookSelect.value)?.name||bookSelect.value;
     return scriptureNoteContext(bookName,Number(chapterInput.value),number,text,note,noteIndex,`${panelId}:${activeId}:${key}:${note.start}:${note.end}:${noteIndex}`,button);
   };
-  root._openScriptureNoteFromRef=button=>{
-    const context=root._getScriptureNoteContext(button);
-    if(!context)return false;
-    openScriptureNoteSidebar(root,context);
+  root._openVerseAnnotationFromRef=button=>{
+    const noteKey=button.dataset.noteKey;if(!noteKey)return false;
+    const body=root.closest('.dock-pane-body');
+    const sidebar=body&&[...body.children].find(c=>c.classList.contains('chapter-annotation-sidebar'));
+    if(sidebar&&!sidebar.hidden){openVersesTabAndHighlight(sidebar,noteKey)}
+    else{
+      openLocalChapterNote();
+      requestAnimationFrame(()=>{const s=body&&[...body.children].find(c=>c.classList.contains('chapter-annotation-sidebar'));if(s)openVersesTabAndHighlight(s,noteKey)});
+    }
     return true;
   };
   function renderTabs(){tabsRoot.querySelectorAll('.passage-tab').forEach(tab=>tab.remove());for(const item of localTabs){const bookName=bookFor(item.book)?.name||item.bookLabel||item.book,label=`${bookName} ${item.chapter}`,button=document.createElement('button');button.type='button';button.draggable=true;button.className=`passage-tab ${item.id===activeId?'active':''}`;button.dataset.passageId=item.id;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(item.id===activeId));button.title='Arraste esta passagem para outro painel';button.innerHTML=`<span>${escapeHtml(label)}</span><span class="passage-tab-split" role="button" aria-label="Abrir ${escapeHtml(label)} em tela dividida" title="Abrir passagem em tela dividida"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5h12v11H2zM8 2.5v11M4.5 5h1M4.5 7h1M10.5 5h1M10.5 7h1"/></svg></span><span class="remove-passage-tab" role="button" aria-label="Fechar ${escapeHtml(label)}" title="Fechar passagem">×</span>`;tabsRoot.insertBefore(button,$reader('add-passage-tab'))}}
   function localParagraphStarts(book,chapter,verses){const starts=new Set(currentData().breaks||[]);if(book==='jo'&&chapter===1)[1,3,6,9,14,19,29,35,43].forEach(value=>starts.add(value));else if(book==='mt'&&chapter===1)[1,18].forEach(value=>starts.add(value));else{if(verses.length)starts.add(verses[0].number);verses.filter(verse=>(verse.number-1)%5===0).forEach(verse=>starts.add(verse.number))}return starts}
-  function renderVerses(){const state=currentData(),book=bookSelect.value,chapter=Number(chapterInput.value),starts=localParagraphStarts(book,chapter,activeVerses);passageRoot.replaceChildren();let paragraph=null;for(const verse of activeVerses){if(starts.has(verse.number)||!paragraph){paragraph=document.createElement('p');paragraph.className='bible-paragraph';passageRoot.append(paragraph)}const key=String(verse.number),text=String(verse.text),span=document.createElement('span');span.className='verse-text';span.dataset.verse=key;if((state.selected||[]).includes(verse.number))span.classList.add('is-selected');const number=document.createElement('span');number.className='verse-number';number.textContent=key;number.tabIndex=0;number.setAttribute('aria-label',`Versículo ${key}`);number.title=`Selecionar versículo ${key}`;span.append(number);const marks=legacyMarkSegments(state.marks[key],text.length),notes=verseNotes(state.notes[key],text.length).filter(note=>note.text),points=new Set([0,text.length]);for(const item of [...marks,...notes]){points.add(Math.max(0,Math.min(text.length,Number(item.start)||0)));points.add(Math.max(0,Math.min(text.length,Number(item.end??text.length)||0)))}const ordered=[...points].sort((a,b)=>a-b);for(let index=0;index<ordered.length-1;index++){const start=ordered[index],end=ordered[index+1];if(end<=start)continue;const mark=marks.filter(item=>Number(item.start)<=start&&Number(item.end??text.length)>=end).at(-1),value=text.slice(start,end);if(mark&&(mark.color||mark.backgroundColor||mark.fontColor||mark.borderEnabled||mark.borderColor||mark.underline||mark.underlineColor||mark.bold||mark.italic||mark.strike)){const marked=document.createElement('span');marked.className='verse-mark';marked.textContent=value;paintPreset(marked,mark,themedHighlight(mark.backgroundColor||mark.color));span.append(marked)}else span.append(document.createTextNode(value));for(const [noteIndex,note] of notes.entries())if(Number(note.end)===end){const anchor=document.createElement('span');anchor.className='footnote-anchor';const button=document.createElement('button');button.type='button';button.className='inline-footnote-ref';button.dataset.noteNumber=String(noteIndex+1);button.setAttribute('aria-label',`Abrir nota ${noteIndex+1} do versículo ${key}`);button.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10v7H7l-3.5 2v-9Z"/></svg>';const popover=document.createElement('span');popover.className='inline-footnote-popover';popover.textContent=note.text;anchor.append(button,popover);span.append(anchor)}}paragraph.append(span,document.createTextNode(' '))}setStatus(`${activeVerses.length} versículos · ${badge.textContent}`)}
+  function renderVerses(){const state=currentData(),book=bookSelect.value,chapter=Number(chapterInput.value),starts=localParagraphStarts(book,chapter,activeVerses);passageRoot.replaceChildren();let paragraph=null;for(const verse of activeVerses){if(starts.has(verse.number)||!paragraph){paragraph=document.createElement('p');paragraph.className='bible-paragraph';passageRoot.append(paragraph)}const key=String(verse.number),text=String(verse.text),span=document.createElement('span');span.className='verse-text';span.dataset.verse=key;if((state.selected||[]).includes(verse.number))span.classList.add('is-selected');const number=document.createElement('span');number.className='verse-number';number.textContent=key;number.tabIndex=0;number.setAttribute('aria-label',`Versículo ${key}`);number.title=`Selecionar versículo ${key}`;span.append(number);const marks=legacyMarkSegments(state.marks[key],text.length),notes=verseNotes(state.notes[key],text.length).filter(note=>note.text),points=new Set([0,text.length]);for(const item of [...marks,...notes]){points.add(Math.max(0,Math.min(text.length,Number(item.start)||0)));points.add(Math.max(0,Math.min(text.length,Number(item.end??text.length)||0)))}const ordered=[...points].sort((a,b)=>a-b);for(let index=0;index<ordered.length-1;index++){const start=ordered[index],end=ordered[index+1];if(end<=start)continue;const mark=marks.filter(item=>Number(item.start)<=start&&Number(item.end??text.length)>=end).at(-1),value=text.slice(start,end);if(mark&&(mark.color||mark.backgroundColor||mark.fontColor||mark.borderEnabled||mark.borderColor||mark.underline||mark.underlineColor||mark.bold||mark.italic||mark.strike)){const marked=document.createElement('span');marked.className='verse-mark';marked.textContent=value;paintPreset(marked,mark,themedHighlight(mark.backgroundColor||mark.color));span.append(marked)}else span.append(document.createTextNode(value));for(const [noteIndex,note] of notes.entries())if(Number(note.end)===end){const anchor=document.createElement('span');anchor.className='footnote-anchor';const button=document.createElement('button');button.type='button';button.className='inline-footnote-ref';button.dataset.noteNumber=String(noteIndex+1);const nk=noteItemKey(verse.number,noteIndex,note.linkedId);button.dataset.noteKey=nk;button.setAttribute('aria-label',`Abrir nota ${noteIndex+1} do versículo ${key}`);button.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10v7H7l-3.5 2v-9Z"/></svg>';const popover=document.createElement('span');popover.className='inline-footnote-popover';popover.textContent=note.text;anchor.append(button,popover);span.append(anchor)}}paragraph.append(span,document.createTextNode(' '))}setStatus(`${activeVerses.length} versículos · ${badge.textContent}`)}
   function selectedRanges(){const state=currentData(),selection=document.getSelection(),native=!!(selection&&!selection.isCollapsed&&selection.rangeCount&&passageRoot.contains(selection.getRangeAt(0).commonAncestorContainer)),ranges=[];if(!native)for(const number of state.selected||[]){const verse=passageRoot.querySelector(`.verse-text[data-verse="${Number(number)}"]`);if(verse)ranges.push({number:Number(number),start:0,end:verseTextLength(verse)})}if(native){const range=selection.getRangeAt(0);for(const verse of passageRoot.querySelectorAll('.verse-text'))try{if(!range.intersectsNode(verse))continue;const length=verseTextLength(verse),startsInside=verse===range.startContainer||verse.contains(range.startContainer),endsInside=verse===range.endContainer||verse.contains(range.endContainer),start=startsInside?verseTextOffset(verse,range.startContainer,range.startOffset):0,end=endsInside?verseTextOffset(verse,range.endContainer,range.endOffset):length;if(end>start)ranges.push({number:Number(verse.dataset.verse),start,end})}catch{}}const merged=new Map();for(const range of ranges){const previous=merged.get(range.number);merged.set(range.number,previous?{number:range.number,start:Math.min(previous.start,range.start),end:Math.max(previous.end,range.end)}:range)}return [...merged.values()].sort((a,b)=>a.number-b.number)}
   function clearSelection(state=currentData()){state.selected=[];const selection=document.getSelection();if(selection&&!selection.isCollapsed&&selection.rangeCount&&passageRoot.contains(selection.getRangeAt(0).commonAncestorContainer))selection.removeAllRanges()}
   function applyFormat(property,value,rangesOverride=null){const ranges=rangesOverride?.length?rangesOverride:selectedRanges();if(!ranges.length){setStatus('Selecione um trecho do texto primeiro.');return}const state=currentData();undoStack.push(JSON.stringify(state.marks||{}));if(undoStack.length>60)undoStack.shift();redoStack=[];for(const range of ranges){const key=String(range.number),length=activeVerses.find(item=>item.number===range.number)?.text.length||range.end,segments=legacyMarkSegments(state.marks[key],length),points=new Set([0,length,range.start,range.end]);for(const mark of segments){points.add(Math.max(0,Math.min(length,Number(mark.start)||0)));points.add(Math.max(0,Math.min(length,Number(mark.end??length)||0)))}const ordered=[...points].sort((a,b)=>a-b),next=[];for(let i=0;i<ordered.length-1;i++){const start=ordered[i],end=ordered[i+1];if(end<=start)continue;const previous=segments.filter(mark=>Number(mark.start)<=start&&Number(mark.end??length)>=end).at(-1),inside=start>=range.start&&end<=range.end;if(!previous&&!inside)continue;const mark={...(previous||{}),start,end};if(inside){if(property==='clear'){for(const name of ['color','backgroundColor','fontColor','bold','italic','underline','underlineColor','strike'])delete mark[name]}else mark[property]=value}if(Object.keys(mark).some(name=>!['start','end'].includes(name)))next.push(mark)}if(next.length)state.marks[key]=next;else delete state.marks[key]}clearSelection(state);persistLocal();renderVerses()}
@@ -3296,7 +3507,7 @@ function renderParallelPassage(root,entry){
   function showVersionMenu(){const host=badge.parentElement,existing=host.querySelector('.translation-version-menu');if(existing){existing.remove();return}const menu=document.createElement('div');menu.className='translation-version-menu';menu.setAttribute('role','listbox');menu.setAttribute('aria-label','Versões bíblicas');for(const option of versionSelect.options){if(!option.value||option.disabled)continue;const button=document.createElement('button');button.type='button';button.setAttribute('role','option');button.setAttribute('aria-selected',String(option.value===versionSelect.value));button.dataset.readerVersion=option.value;button.textContent=option.textContent;menu.append(button)}appendBibleManagementActions(menu);host.append(menu);menu.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'})}
   function clearChapter(){const bookName=bookFor(bookSelect.value)?.name||bookSelect.value,chapter=Number(chapterInput.value);if(!window.confirm(`Apagar todas as formatações e notas de ${bookName} ${chapter} deste painel?`))return;const state=currentData();state.marks={};state.notes={};state.chapterNote='';clearSelection(state);undoStack=[];redoStack=[];noteButton.setAttribute('aria-pressed','false');persistLocal();renderVerses();setStatus(`Formatações e notas de ${bookName} ${chapter} apagadas neste painel.`)}
   function showLocalPresets(button){let menu=root.querySelector('.independent-reader-presets');if(menu){menu.remove();button.setAttribute('aria-expanded','false');return}menu=document.createElement('div');menu.className='independent-reader-presets';menu.setAttribute('role','menu');if(!sharedHighlightPresets.length)menu.textContent='Nenhum realce disponível.';for(const preset of sharedHighlightPresets){const choice=document.createElement('button');choice.type='button';choice.textContent=preset.name;choice.title=preset.description||'';choice.onclick=()=>{const ranges=preset.autoMode==='keywords'||preset.autoMode==='recurring'?automaticLocalRanges(preset):selectedRanges();if(!ranges.length){setStatus('Selecione um trecho do texto primeiro.');return}undoStack.push(JSON.stringify(currentData().marks||{}));redoStack=[];for(const range of ranges){const key=String(range.number);currentData().marks[key]||=[];currentData().marks[key].push({start:range.start,end:range.end,...presetStyle(preset)})}clearSelection();persistLocal();renderVerses();menu.remove();button.setAttribute('aria-expanded','false')};menu.append(choice)}button.parentElement.append(menu);button.setAttribute('aria-expanded','true')}
-  function saveFootnote(){const note=$reader('footnote-input').value.trim();if(!note){setStatus('Escreva o conteúdo da nota.');return}const state=currentData();for(const target of footnoteTargets){const key=String(target.number),length=activeVerses.find(item=>item.number===target.number)?.text.length||target.end,items=verseNotes(state.notes[key],length);items.push({start:target.start,end:target.end,text:note});state.notes[key]=items}clearSelection(state);$reader('footnote-editor').hidden=true;$reader('footnote-input').value='';persistLocal();renderVerses()}
+  function saveFootnote(){const note=$reader('footnote-input').value.trim();if(!note){setStatus('Escreva o conteúdo da nota.');return}const state=currentData();const linkedId=footnoteTargets.length>1?crypto.randomUUID():undefined;for(const target of footnoteTargets){const key=String(target.number),length=activeVerses.find(item=>item.number===target.number)?.text.length||target.end,items=verseNotes(state.notes[key],length);const entry={start:target.start,end:target.end,text:note};if(linkedId)entry.linkedId=linkedId;items.push(entry);state.notes[key]=items}clearSelection(state);$reader('footnote-editor').hidden=true;$reader('footnote-input').value='';persistLocal();updateAnnotationBadge(noteButton,currentData(),activeVerses);renderVerses()}
   function acceptDraggedPassage(payload,index){const tab=payload?.passage;if(payload?.type!=='canvas-biblico-passage'||!tab||typeof tab.version!=='string'||typeof tab.book!=='string'||!Number.isFinite(Number(tab.chapter))||Number(tab.chapter)<1)return false;const moved={...tab,chapter:Number(tab.chapter),id:passageId(tab.version,tab.book,Number(tab.chapter))},existingIndex=localTabs.findIndex(item=>item.id===moved.id);let insertAt=Math.max(0,Math.min(localTabs.length,Number(index)||0));if(existingIndex>=0){const [existing]=localTabs.splice(existingIndex,1);if(existingIndex<insertAt)insertAt--;Object.assign(existing,moved);localTabs.splice(insertAt,0,existing)}else localTabs.splice(insertAt,0,moved);if(payload.data&&typeof payload.data==='object'&&!Array.isArray(payload.data))localCache[moved.id]=JSON.parse(JSON.stringify(payload.data));activeId=moved.id;versionSelect.value=moved.version;bookSelect.value=moved.book;chapterInput.value=moved.chapter;selectedRange=moved.range||null;loadPassage(false);return true}
   function removeDraggedPassage(id){
     const moved=localTabs.find(item=>item.id===id);if(!moved)return;
@@ -3307,7 +3518,7 @@ function renderParallelPassage(root,entry){
       else{activeId='';selectedRange=null;activeVerses=[];requestSerial++;noteButton.setAttribute('aria-pressed','false');passageRoot.innerHTML='<p class="reader-placeholder">Adicione uma passagem para começar.</p>';title.textContent='Selecionar passagem';setStatus('Escolha uma passagem para começar.');renderTabs();persistLocal()}
     }else{renderTabs();persistLocal()}
   }
-  function openLocalChapterNote(){const state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter);openChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${book?.name||bookSelect.value} ${chapter}`,value:state.chapterNote,trigger:noteButton,save(value){state.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));persistLocal()}})}
+  function openLocalChapterNote(){const state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter);openChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${book?.name||bookSelect.value} ${chapter}`,value:state.chapterNote,trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentData().notes,bookName:book?.name||bookSelect.value,chapter}},save(value){state.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));persistLocal()}})}
   function localStudyNotebookContext(trigger){
     const state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter),refresh=()=>{persistLocal();if(currentData()===state){renderVerses();noteButton.setAttribute('aria-pressed',String(!!state.chapterNote))}};
     applyRememberedStudyNotebook(state);
@@ -3352,7 +3563,7 @@ function renderParallelPassage(root,entry){
   root.querySelector('[data-reader-status]')?.remove();status.className='independent-reader-status';status.setAttribute('role','status');root.querySelector('.reader-footer')?.prepend(status);if(rangeInput){rangeInput.value=saved?.zoom||100;root.style.setProperty('--bible-zoom',String(Number(rangeInput.value)/100));if(zoomOutput){zoomOutput.value=`${rangeInput.value}%`;zoomOutput.textContent=`${rangeInput.value}%`}}
   const initial=currentTab();if(initial){versionSelect.value=initial.version;bookSelect.value=initial.book;chapterInput.value=initial.chapter;selectedRange=initial.range||null}
   root.addEventListener('click',event=>{const target=event.target.closest('button,.verse-number');if(!target||!root.contains(target))return;const tab=target.closest('.passage-tab');if(tab){if(target.closest('.passage-tab-split')){event.preventDefault();event.stopPropagation();const item=localTabs.find(value=>value.id===tab.getAttribute('aria-controls'))||localTabs.find(value=>value.label===tab.textContent.trim())||localTabs.find(value=>value.id===activeId);const selected=localTabs.find(value=>value.id===tab.dataset.passageId)||item;if(selected){window._parallelReaderSeed=selected;try{window.openWorkspacePane?.(`passage:${selected.id}`,false,root.closest('.dock-pane'))}finally{delete window._parallelReaderSeed}}return}if(target.closest('.remove-passage-tab')){const item=localTabs.find(value=>value.id===tab.dataset.passageId);if(!item)return;if(!window.confirm(`Fechar a passagem ${item.label||item.id} deste painel?`))return;localTabs=localTabs.filter(value=>value!==item);if(activeId===item.id){const next=localTabs[0];if(next){activeId=next.id;versionSelect.value=next.version;bookSelect.value=next.book;chapterInput.value=next.chapter;selectedRange=next.range||null;loadPassage(false)}else{activeId='';selectedRange=null;activeVerses=[];passageRoot.innerHTML='<p class="reader-placeholder">Adicione uma passagem para começar.</p>';title.textContent='Selecionar passagem';setStatus('Escolha uma passagem para começar.');renderTabs();persistLocal()}}else{renderTabs();persistLocal()}return}const item=localTabs.find(value=>value.id===tab.dataset.passageId);if(item&&item.id!==activeId){activeId=item.id;versionSelect.value=item.version;bookSelect.value=item.book;chapterInput.value=item.chapter;selectedRange=item.range||null;loadPassage(false)}return}
-    if(target===badge){showVersionMenu();return}if(target===$reader('passage-title-trigger')||target===$reader('add-passage-tab')||target===$reader('change-passage')){showReferencePicker();return}if(target===$reader('chapter-prev')||target===$reader('chapter-next')){root._navigateBibleChapter(target===$reader('chapter-next')?1:-1);return}if(target.classList.contains('verse-number')){const state=currentData(),number=Number(target.textContent),chapter=Number(chapterInput.value),anchor=root._verseSelectionAnchor;if(event.shiftKey&&anchor&&anchor.book===bookSelect.value&&anchor.chapter===chapter){const start=Math.min(anchor.number,number),end=Math.max(anchor.number,number);state.selected=activeVerses.filter(verse=>Number(verse.number)>=start&&Number(verse.number)<=end).map(verse=>Number(verse.number))}else{const selected=new Set(state.selected||[]);selected.has(number)?selected.delete(number):selected.add(number);state.selected=[...selected];root._verseSelectionAnchor={book:bookSelect.value,chapter,number}}persistLocal();renderVerses();return}if(target.matches('.inline-footnote-ref')){target.closest('.footnote-anchor')?.classList.toggle('open');return}if(target.matches('[data-open-highlight-presets]')){showLocalPresets(target);return}if(target.matches('[data-scripture-format]')){const format=target.dataset.scriptureFormat;if(format==='bold'||format==='italic'||format==='underline'||format==='strike')applyFormat(format,true);else if(format==='clear')applyFormat('clear',null);return}if(target.matches('[data-scripture-history]')){history(target.dataset.scriptureHistory);return}if(target===$reader('add-footnote')){footnoteTargets=selectedRanges();if(!footnoteTargets.length){setStatus('Selecione um trecho para vincular a nota.');return}$reader('footnote-editor').hidden=false;$reader('footnote-input').value='';$reader('footnote-input').focus();return}if(target===$reader('save-footnote')){saveFootnote();return}if(target===$reader('cancel-footnote')){$reader('footnote-editor').hidden=true;$reader('footnote-input').value='';return}if(target.dataset.readerCopyId==='clear-scripture-chapter')clearChapter()});
+    if(target===badge){showVersionMenu();return}if(target===$reader('passage-title-trigger')||target===$reader('add-passage-tab')||target===$reader('change-passage')){showReferencePicker();return}if(target===$reader('chapter-prev')||target===$reader('chapter-next')){root._navigateBibleChapter(target===$reader('chapter-next')?1:-1);return}if(target.classList.contains('verse-number')){const state=currentData(),number=Number(target.textContent),chapter=Number(chapterInput.value),anchor=root._verseSelectionAnchor;if(event.shiftKey&&anchor&&anchor.book===bookSelect.value&&anchor.chapter===chapter){const start=Math.min(anchor.number,number),end=Math.max(anchor.number,number);state.selected=activeVerses.filter(verse=>Number(verse.number)>=start&&Number(verse.number)<=end).map(verse=>Number(verse.number))}else{const selected=new Set(state.selected||[]);selected.has(number)?selected.delete(number):selected.add(number);state.selected=[...selected];root._verseSelectionAnchor={book:bookSelect.value,chapter,number}}persistLocal();renderVerses();return}if(target.matches('.inline-footnote-ref')){if(root._openVerseAnnotationFromRef?.(target))return;const fa=target.closest('.footnote-anchor');fa?.classList.toggle('open');const p=fa?.querySelector('.inline-footnote-popover');if(fa?.classList.contains('open')&&p)requestAnimationFrame(()=>repositionPopover(p));else if(p)clearPopoverPosition(p);return}if(target.matches('[data-open-highlight-presets]')){showLocalPresets(target);return}if(target.matches('[data-scripture-format]')){const format=target.dataset.scriptureFormat;if(format==='bold'||format==='italic'||format==='underline'||format==='strike')applyFormat(format,true);else if(format==='clear')applyFormat('clear',null);return}if(target.matches('[data-scripture-history]')){history(target.dataset.scriptureHistory);return}if(target===$reader('add-footnote')){footnoteTargets=selectedRanges();if(!footnoteTargets.length){setStatus('Selecione um trecho para vincular a nota.');return}$reader('footnote-editor').hidden=false;$reader('footnote-input').value='';$reader('footnote-input').focus();return}if(target===$reader('save-footnote')){saveFootnote();return}if(target===$reader('cancel-footnote')){$reader('footnote-editor').hidden=true;$reader('footnote-input').value='';return}if(target.dataset.readerCopyId==='clear-scripture-chapter')clearChapter()});
   root.addEventListener('click',event=>{const versionChoice=event.target.closest('.translation-version-menu [data-reader-version]');if(versionChoice){event.preventDefault();event.stopImmediatePropagation();setVersion(versionChoice.dataset.readerVersion);versionChoice.closest('.translation-version-menu').remove();return}const action=event.target.closest('.passage-tab-split,.remove-passage-tab');if(!action)return;event.preventDefault();event.stopImmediatePropagation();const tab=action.closest('.passage-tab'),item=localTabs.find(value=>value.id===tab?.dataset.passageId);if(!item)return;if(action.classList.contains('passage-tab-split')){window._parallelReaderSeed=item;try{window.openWorkspacePane?.(`passage:${item.id}`,false,root.closest('.dock-pane'))}finally{delete window._parallelReaderSeed}return}if(!window.confirm(`Fechar a passagem ${item.label||item.id} deste painel?`))return;localTabs=localTabs.filter(value=>value!==item);if(activeId===item.id){const next=localTabs[0];if(next){activeId=next.id;versionSelect.value=next.version;bookSelect.value=next.book;chapterInput.value=next.chapter;selectedRange=next.range||null;loadPassage(false)}else{activeId='';selectedRange=null;activeVerses=[];requestSerial++;passageRoot.innerHTML='<p class="reader-placeholder">Adicione uma passagem para começar.</p>';title.textContent='Selecionar passagem';setStatus('Escolha uma passagem para começar.');renderTabs();persistLocal()}}else{renderTabs();persistLocal()}},true);
   root.addEventListener('pointerdown',event=>{if(event.target.closest('.scripture-quick-tools button'))event.preventDefault();if(event.target.matches('input[type="color"]'))pendingRanges=selectedRanges()});
   for(const colorInput of root.querySelectorAll('input[type="color"]'))colorInput.addEventListener('input',()=>applyFormat(colorInput.dataset.readerCopyId==='scripture-text-color'?'fontColor':'backgroundColor',colorInput.value,pendingRanges));
@@ -3433,7 +3644,7 @@ function countNotebookNotes(notes){return Object.values(notes||{}).reduce((count
 function hasNotebookMark(value){return Array.isArray(value)?value.some(mark=>mark&&typeof mark==='object'&&Object.keys(mark).some(key=>!['start','end'].includes(key))):Array.isArray(value?.segments)?value.segments.some(mark=>mark&&typeof mark==='object'&&Object.keys(mark).some(key=>!['start','end'].includes(key))):!!(value&&(value.color||value.backgroundColor||value.fontColor||value.borderEnabled||value.borderColor||value.underline||value.underlineColor||value.bold||value.italic||value.strike))}
 function countNotebookMarks(marks){return Object.values(marks||{}).filter(hasNotebookMark).length}
 function countNotebookBreaks(breaks){return Array.isArray(breaks)?new Set(breaks.map(Number).filter(value=>Number.isInteger(value)&&value>0)).size:0}
-function refreshPassageCacheFromStorage(){try{const saved=JSON.parse(localStorage.getItem('canvas-biblico-scripture-notes-v1')||'{}');if(!saved||typeof saved!=='object'||Array.isArray(saved))return;for(const [id,data] of Object.entries(saved)){if(!data||typeof data!=='object')continue;if(passageCache[id])Object.assign(passageCache[id],data);else passageCache[id]=data}}catch{}}
+function refreshPassageCacheFromStorage(){try{const saved=JSON.parse(localStorage.getItem('canvas-biblico-scripture-notes-v1')||'{}');if(!saved||typeof saved!=='object'||Array.isArray(saved))return;let anyChanged=false;for(const [id,data] of Object.entries(saved)){if(!data||typeof data!=='object')continue;if(passageCache[id])Object.assign(passageCache[id],data);else passageCache[id]=data;if(data.notes&&typeof data.notes==='object'){if(deduplicateLinkedNotes(data.notes))anyChanged=true}}if(anyChanged)try{localStorage.setItem('canvas-biblico-scripture-notes-v1',JSON.stringify(passageCache))}catch{}}catch{}}
 function parseNotebookPassageId(id){const parts=String(id||'').split(':');if(parts[0]==='offline'){if(parts.length!==4)return null;return {version:`offline:${parts[1]}`,bookId:parts[2],chapter:Number(parts[3])}}if(parts.length!==3)return null;return {version:parts[0],bookId:parts[1],chapter:Number(parts[2])}}
 function notebookVersionLabel(version){return [...translationSelect.options].find(option=>option.value===version)?.textContent.split(' - ')[0]||offlineVersionId(version).toUpperCase()}
 function studyNotebookLibraryEntries(){
@@ -3571,7 +3782,45 @@ function retainVerseSelection(state,ranges){state.selected=[]}
 function selectedVerseNumbers(){return selectedVerseRanges().map(range=>range.number)}
 function legacyMarkSegments(value,length){if(Array.isArray(value))return value;if(value&&typeof value==='object'){if(Array.isArray(value.segments))return value.segments;if(value.color||value.underline)return [{start:0,end:length,...value}]}return []}
 function verseNotes(value,length){if(Array.isArray(value))return value;if(typeof value==='string'&&value)return [{start:0,end:length,text:value}];if(value&&typeof value==='object'&&value.text)return [{start:value.start||0,end:value.end??length,text:value.text}];return []}
-function renderScriptureVerses(book,chapter){const state=currentPassageData(),starts=paragraphStarts(book,chapter,activeVerses);passageRoot.replaceChildren();let paragraph=null;for(const verse of activeVerses){if(starts.has(Number(verse.number))||!paragraph){paragraph=document.createElement('p');paragraph.className='bible-paragraph';passageRoot.append(paragraph)}const key=String(verse.number),text=String(verse.text),textLength=text.length,span=document.createElement('span');span.className='verse-text';span.dataset.verse=verse.number;if((state.selected||[]).includes(Number(verse.number)))span.classList.add('is-selected');const num=document.createElement('span');num.className='verse-number';num.textContent=verse.number;num.setAttribute('aria-label',`Vers\u00edculo ${verse.number}`);num.title=`Selecionar vers\u00edculo ${verse.number}`;num.tabIndex=0;num.onclick=event=>{event.stopPropagation();const number=Number(verse.number),chapterNumber=Number(chapterInput.value),anchor=passageRoot._verseSelectionAnchor;if(event.shiftKey&&anchor&&anchor.book===book&&anchor.chapter===chapterNumber){const start=Math.min(anchor.number,number),end=Math.max(anchor.number,number);state.selected=activeVerses.filter(item=>Number(item.number)>=start&&Number(item.number)<=end).map(item=>Number(item.number))}else{const selected=new Set(state.selected||[]);selected.has(number)?selected.delete(number):selected.add(number);state.selected=[...selected];passageRoot._verseSelectionAnchor={book,chapter:chapterNumber,number}}persistPassageData();renderScriptureVerses(book,chapter)};num.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();num.click()}};span.append(num);const marks=legacyMarkSegments(state.marks[key],textLength),notes=verseNotes(state.notes[key],textLength).filter(note=>note.text);const points=new Set([0,textLength]);for(const item of [...marks,...notes]){points.add(Math.max(0,Math.min(textLength,Number(item.start)||0)));points.add(Math.max(0,Math.min(textLength,Number(item.end??textLength)||0)))}const ordered=[...points].sort((a,b)=>a-b);for(let index=0;index<ordered.length-1;index++){const start=ordered[index],end=ordered[index+1];if(end<=start)continue;const mark=marks.filter(item=>Number(item.start)<=start&&Number(item.end??textLength)>=end).at(-1);const value=text.slice(start,end);if(mark&&(mark.color||mark.backgroundColor||mark.fontColor||mark.borderEnabled||mark.borderColor||mark.underline||mark.underlineColor||mark.bold||mark.italic||mark.strike)){const marked=document.createElement('span');marked.className='verse-mark';marked.textContent=value;paintPreset(marked,mark,themedHighlight(mark.backgroundColor||mark.color));span.append(marked)}else span.append(document.createTextNode(value));for(const [noteIndex,note] of notes.entries())if(Number(note.end)===end){const anchor=document.createElement('span');anchor.className='footnote-anchor';const ref=document.createElement('button');ref.type='button';ref.className='inline-footnote-ref';ref.dataset.noteNumber=String(noteIndex+1);ref.setAttribute('aria-label',`Abrir nota ${noteIndex+1} do vers\u00edculo ${verse.number}`);ref.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10v7H7l-3.5 2v-9Z"/></svg>';const pop=document.createElement('span');pop.className='inline-footnote-popover';pop.textContent=note.text;ref.onclick=event=>{event.stopPropagation();anchor.classList.toggle('open')};anchor.append(ref,pop);span.append(anchor)}}paragraph.append(span,document.createTextNode(' '))}}
+function collectLinkedNotes(notesMap,linkedId){
+  const linked=[];
+  for(const [verseKey,value] of Object.entries(notesMap)){
+    const arr=verseNotes(value,0);
+    for(const note of arr){if(note.linkedId&&note.linkedId===linkedId)linked.push({verseKey,note})}
+  }
+  return linked;
+}
+function propagateLinkedNoteText(notesMap,linkedId,newText){
+  for(const [verseKey,value] of Object.entries(notesMap)){
+    const arr=verseNotes(value,0);
+    let changed=false;
+    for(const note of arr){if(note.linkedId===linkedId){note.text=newText;changed=true}}
+    if(changed)notesMap[verseKey]=arr;
+  }
+}
+// Detect notes with identical text across multiple verses and assign a shared linkedId.
+// This repairs data imported before linkedId was introduced.
+function deduplicateLinkedNotes(notesMap){
+  // Group note entries by their text content
+  const byText=new Map();// text -> [{verseKey,note,arr}]
+  for(const [verseKey,value] of Object.entries(notesMap)){
+    const arr=Array.isArray(value)?value:verseNotes(value,0);
+    for(const note of arr){
+      if(!note.text||note.linkedId)continue;
+      if(!byText.has(note.text))byText.set(note.text,[]);
+      byText.get(note.text).push({verseKey,note,arr});
+    }
+  }
+  let changed=false;
+  for(const [,entries] of byText){
+    if(entries.length<2)continue;
+    const linkedId=crypto.randomUUID();
+    for(const {note,arr,verseKey} of entries){note.linkedId=linkedId;notesMap[verseKey]=arr}
+    changed=true;
+  }
+  return changed;
+}
+function renderScriptureVerses(book,chapter){const state=currentPassageData(),starts=paragraphStarts(book,chapter,activeVerses);passageRoot.replaceChildren();let paragraph=null;for(const verse of activeVerses){if(starts.has(Number(verse.number))||!paragraph){paragraph=document.createElement('p');paragraph.className='bible-paragraph';passageRoot.append(paragraph)}const key=String(verse.number),text=String(verse.text),textLength=text.length,span=document.createElement('span');span.className='verse-text';span.dataset.verse=verse.number;if((state.selected||[]).includes(Number(verse.number)))span.classList.add('is-selected');const num=document.createElement('span');num.className='verse-number';num.textContent=verse.number;num.setAttribute('aria-label',`Vers\u00edculo ${verse.number}`);num.title=`Selecionar vers\u00edculo ${verse.number}`;num.tabIndex=0;num.onclick=event=>{event.stopPropagation();const number=Number(verse.number),chapterNumber=Number(chapterInput.value),anchor=passageRoot._verseSelectionAnchor;if(event.shiftKey&&anchor&&anchor.book===book&&anchor.chapter===chapterNumber){const start=Math.min(anchor.number,number),end=Math.max(anchor.number,number);state.selected=activeVerses.filter(item=>Number(item.number)>=start&&Number(item.number)<=end).map(item=>Number(item.number))}else{const selected=new Set(state.selected||[]);selected.has(number)?selected.delete(number):selected.add(number);state.selected=[...selected];passageRoot._verseSelectionAnchor={book,chapter:chapterNumber,number}}persistPassageData();renderScriptureVerses(book,chapter)};num.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();num.click()}};span.append(num);const marks=legacyMarkSegments(state.marks[key],textLength),notes=verseNotes(state.notes[key],textLength).filter(note=>note.text);const points=new Set([0,textLength]);for(const item of [...marks,...notes]){points.add(Math.max(0,Math.min(textLength,Number(item.start)||0)));points.add(Math.max(0,Math.min(textLength,Number(item.end??textLength)||0)))}const ordered=[...points].sort((a,b)=>a-b);for(let index=0;index<ordered.length-1;index++){const start=ordered[index],end=ordered[index+1];if(end<=start)continue;const mark=marks.filter(item=>Number(item.start)<=start&&Number(item.end??textLength)>=end).at(-1);const value=text.slice(start,end);if(mark&&(mark.color||mark.backgroundColor||mark.fontColor||mark.borderEnabled||mark.borderColor||mark.underline||mark.underlineColor||mark.bold||mark.italic||mark.strike)){const marked=document.createElement('span');marked.className='verse-mark';marked.textContent=value;paintPreset(marked,mark,themedHighlight(mark.backgroundColor||mark.color));span.append(marked)}else span.append(document.createTextNode(value));for(const [noteIndex,note] of notes.entries())if(Number(note.end)===end){const anchor=document.createElement('span');anchor.className='footnote-anchor';const ref=document.createElement('button');ref.type='button';ref.className='inline-footnote-ref';ref.dataset.noteNumber=String(noteIndex+1);const nk=noteItemKey(verse.number,noteIndex,note.linkedId);ref.dataset.noteKey=nk;ref.setAttribute('aria-label',`Abrir nota ${noteIndex+1} do vers\u00edculo ${verse.number}`);ref.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10v7H7l-3.5 2v-9Z"/></svg>';const pop=document.createElement('span');pop.className='inline-footnote-popover';pop.textContent=note.text;ref.onclick=event=>{event.stopPropagation();anchor.classList.toggle('open');if(anchor.classList.contains('open'))requestAnimationFrame(()=>repositionPopover(pop));else clearPopoverPosition(pop)};anchor.append(ref,pop);span.append(anchor)}}paragraph.append(span,document.createTextNode(' '))}}
 let passageLoadSerial=0;
 function setPassageWorkspace(standalone,loadSaved=true){
   standaloneBibleWorkspace=standalone;clearAllBibleSelections();passageStateKey=standalone?standalonePassageStateKey:sermonPassageStateKey;passageTabs=[];
@@ -3582,7 +3831,7 @@ function setPassageWorkspace(standalone,loadSaved=true){
   if(first){translationSelect.value=first.version;bookSelect.value=first.book;chapterInput.value=first.chapter;selectedRange=first.range||null;currentPassageId=first.id;renderPassageTabs();if(loadSaved&&apiBooks.length)loadPassage()}
   else{renderPassageTabs();$('passage-title').textContent='Selecionar passagem';$('reference-input').value='';$('translation-badge').textContent=translationSelect.selectedOptions[0]?.textContent||'?';passageRoot.removeAttribute('aria-busy');passageRoot.replaceChildren(Object.assign(document.createElement('p'),{className:'reader-placeholder',textContent:standalone?'Escolha uma passagem para come\u00e7ar a leitura.':'Adicione uma passagem para come\u00e7ar.'}))}
 }
-async function loadPassage(replaceActive=false){const sermonAtRequest=sermonData,request=++passageLoadSerial,version=translationSelect.value,book=bookSelect.value,chapter=Math.max(1,Number(chapterInput.value)||1);chapterInput.value=chapter;const chapterBook=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===book),previousButton=$('chapter-prev'),nextButton=$('chapter-next');if(previousButton)previousButton.disabled=chapter<=1;if(nextButton)nextButton.disabled=!!chapterBook?.chapters&&chapter>=chapterBook.chapters;const id=passageId(version,book,chapter),activeTab=passageTabs.find(tab=>tab.id===currentPassageId),existingTab=passageTabs.find(tab=>tab.id===id);if(replaceActive&&activeTab&&activeTab.id!==id){if(existingTab&&existingTab!==activeTab)passageTabs=passageTabs.filter(tab=>tab!==existingTab);activeTab.id=id;activeTab.version=version;activeTab.book=book;activeTab.chapter=chapter;currentPassageId=id;}else currentPassageId=id;const noteState=currentPassageData(),noteButton=$('chapter-annotation-button'),bookName=chapterBook?.name||book;refreshOpenChapterAnnotationSidebar($('stage-bible-pane'),{noteKey:`${$('stage-bible-pane').closest('.dock-pane')?.dataset.paneId||'stage-bible-pane'}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,save(value){noteState.chapterNote=value;persistPassageData();noteButton?.setAttribute('aria-pressed',String(!!value))}});noteButton?.setAttribute('aria-pressed',String(!!noteState.chapterNote));refreshOpenStudyNotebookSidebar($('stage-bible-pane'),mainStudyNotebookContext($('stage-bible-pane')));const currentTab=passageTabs.find(tab=>tab.id===id),shortBook=bookShortName(chapterBook||{name:book}),tabLabel=selectedRange?.book===book?readableReference(shortBook,selectedRange.chapter,selectedRange.start,selectedRange.end,selectedRange.endChapter||chapter):`${shortBook} ${chapter}`;if(!currentTab)passageTabs.push({id,book,chapter,version,range:selectedRange,label:tabLabel});else Object.assign(currentTab,{book,chapter,version,range:selectedRange,label:tabLabel});renderPassageTabs();persistPassageData();passageRoot.innerHTML='';passageRoot.setAttribute('aria-busy','true');try{let data;data=await fetchChapter(version,book,chapter);if(request!==passageLoadSerial)return;passageRoot.removeAttribute('aria-busy');activeVerses=(data.verses||[]).map(item=>({number:Number(item.number??item.verse),text:item.text||''})).filter(item=>item.text);if(!activeVerses.length)throw Error('Conteúdo vazio');if(activeSermonId&&sermonAtRequest===sermonData&&!sermonData.form_genre){
+async function loadPassage(replaceActive=false){const sermonAtRequest=sermonData,request=++passageLoadSerial,version=translationSelect.value,book=bookSelect.value,chapter=Math.max(1,Number(chapterInput.value)||1);chapterInput.value=chapter;const chapterBook=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===book),previousButton=$('chapter-prev'),nextButton=$('chapter-next');if(previousButton)previousButton.disabled=chapter<=1;if(nextButton)nextButton.disabled=!!chapterBook?.chapters&&chapter>=chapterBook.chapters;const id=passageId(version,book,chapter),activeTab=passageTabs.find(tab=>tab.id===currentPassageId),existingTab=passageTabs.find(tab=>tab.id===id);if(replaceActive&&activeTab&&activeTab.id!==id){if(existingTab&&existingTab!==activeTab)passageTabs=passageTabs.filter(tab=>tab!==existingTab);activeTab.id=id;activeTab.version=version;activeTab.book=book;activeTab.chapter=chapter;currentPassageId=id;}else currentPassageId=id;const noteState=currentPassageData(),noteButton=$('chapter-annotation-button'),bookName=chapterBook?.name||book;refreshOpenChapterAnnotationSidebar($('stage-bible-pane'),{noteKey:`${$('stage-bible-pane').closest('.dock-pane')?.dataset.paneId||'stage-bible-pane'}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentPassageData().notes,bookName,chapter,passageRoot,saveNotes(){persistPassageData();updateAnnotationBadge(noteButton,currentPassageData(),activeVerses);renderScriptureVerses(book,chapter)}}},save(value){noteState.chapterNote=value;persistPassageData();noteButton?.setAttribute('aria-pressed',String(!!value))}});noteButton?.setAttribute('aria-pressed',String(!!noteState.chapterNote));refreshOpenStudyNotebookSidebar($('stage-bible-pane'),mainStudyNotebookContext($('stage-bible-pane')));const currentTab=passageTabs.find(tab=>tab.id===id),shortBook=bookShortName(chapterBook||{name:book}),tabLabel=selectedRange?.book===book?readableReference(shortBook,selectedRange.chapter,selectedRange.start,selectedRange.end,selectedRange.endChapter||chapter):`${shortBook} ${chapter}`;if(!currentTab)passageTabs.push({id,book,chapter,version,range:selectedRange,label:tabLabel});else Object.assign(currentTab,{book,chapter,version,range:selectedRange,label:tabLabel});renderPassageTabs();persistPassageData();passageRoot.innerHTML='';passageRoot.setAttribute('aria-busy','true');try{let data;data=await fetchChapter(version,book,chapter);if(request!==passageLoadSerial)return;passageRoot.removeAttribute('aria-busy');activeVerses=(data.verses||[]).map(item=>({number:Number(item.number??item.verse),text:item.text||''})).filter(item=>item.text);if(!activeVerses.length)throw Error('Conteúdo vazio');if(activeSermonId&&sermonAtRequest===sermonData&&!sermonData.form_genre){
   const reference=parseReference(sermonData.h_texto||sermonData.texto);
   if((reference?.book.abbrev?.pt||reference?.book.abbrev)===book&&reference.chapter===chapter){
     sermonData.form_genre=inferSermonGenre(book,activeVerses);
@@ -3717,7 +3966,7 @@ function applySharedHighlightPreset(preset,automatic,selectedRecurringTerms=null
 
 for(const button of document.querySelectorAll('[data-open-highlight-presets]'))button.addEventListener('click',()=>openHighlightPresetSidebar(button.id==='diagram-preset-toggle'?'diagram':'bible',button));
 for(const button of document.querySelectorAll('.scripture-quick-tools button')){button.addEventListener('pointerdown',event=>event.preventDefault());button.addEventListener('click',()=>{const format=button.dataset.scriptureFormat;if(format==='bold')applyScriptureFormat('bold',true);else if(format==='italic')applyScriptureFormat('italic',true);else if(format==='underline')applyScriptureFormat('underline',true);else if(format==='strike')applyScriptureFormat('strike',true);else if(format==='highlight')applyScriptureFormat('backgroundColor',$('scripture-highlight-color').value);else if(format==='clear')applyScriptureFormat('clear',null);else if(button.dataset.scriptureHistory)scriptureHistory(button.dataset.scriptureHistory)})}
-$('scripture-text-color').addEventListener('pointerdown',()=>{pendingScriptureRanges=selectedVerseRanges()});$('scripture-text-color').oninput=event=>applyScriptureFormat('fontColor',event.target.value,pendingScriptureRanges);$('scripture-highlight-color').addEventListener('pointerdown',()=>{pendingScriptureRanges=selectedVerseRanges()});$('scripture-highlight-color').oninput=event=>applyScriptureFormat('backgroundColor',event.target.value,pendingScriptureRanges);let footnoteTargets=[];$('add-footnote').onclick=()=>{footnoteTargets=selectedVerseRanges();if(!footnoteTargets.length)return report('Selecione um trecho para vincular a nota.');$('footnote-editor').hidden=false;$('footnote-input').value='';$('footnote-input').focus()};$('cancel-footnote').onclick=()=>{$('footnote-editor').hidden=true;$('footnote-input').value=''};$('footnote-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();$('save-footnote').click()}};$('save-footnote').onclick=()=>{const note=$('footnote-input').value.trim();if(!note)return report('Escreva o conteúdo da nota.');const state=currentPassageData();for(const target of footnoteTargets){const key=String(target.number),length=activeVerses.find(item=>item.number===target.number)?.text.length||target.end,items=verseNotes(state.notes[key],length);items.push({start:target.start,end:target.end,text:note});state.notes[key]=items;}clearScriptureSelection(state);persistPassageData();$('footnote-editor').hidden=true;$('footnote-input').value='';renderScriptureVerses(bookSelect.value,Number(chapterInput.value))};passageRoot.addEventListener('copy',event=>{const selection=document.getSelection();if(!selection||selection.isCollapsed||!event.clipboardData||!passageRoot.contains(selection.getRangeAt(0).commonAncestorContainer))return;const holder=document.createElement('div');holder.append(selection.getRangeAt(0).cloneContents());holder.querySelectorAll('.verse-number,.inline-footnote-ref,.inline-footnote-popover').forEach(node=>node.remove());event.clipboardData.setData('text/plain',holder.innerText.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim());event.preventDefault()});
+$('scripture-text-color').addEventListener('pointerdown',()=>{pendingScriptureRanges=selectedVerseRanges()});$('scripture-text-color').oninput=event=>applyScriptureFormat('fontColor',event.target.value,pendingScriptureRanges);$('scripture-highlight-color').addEventListener('pointerdown',()=>{pendingScriptureRanges=selectedVerseRanges()});$('scripture-highlight-color').oninput=event=>applyScriptureFormat('backgroundColor',event.target.value,pendingScriptureRanges);let footnoteTargets=[];$('add-footnote').onclick=()=>{footnoteTargets=selectedVerseRanges();if(!footnoteTargets.length)return report('Selecione um trecho para vincular a nota.');$('footnote-editor').hidden=false;$('footnote-input').value='';$('footnote-input').focus()};$('cancel-footnote').onclick=()=>{$('footnote-editor').hidden=true;$('footnote-input').value=''};$('footnote-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();$('save-footnote').click()}};$('save-footnote').onclick=()=>{const note=$('footnote-input').value.trim();if(!note)return report('Escreva o conteúdo da nota.');const state=currentPassageData();const linkedId=footnoteTargets.length>1?crypto.randomUUID():undefined;for(const target of footnoteTargets){const key=String(target.number),length=activeVerses.find(item=>item.number===target.number)?.text.length||target.end,items=verseNotes(state.notes[key],length);const entry={start:target.start,end:target.end,text:note};if(linkedId)entry.linkedId=linkedId;items.push(entry);state.notes[key]=items;}clearScriptureSelection(state);persistPassageData();$('footnote-editor').hidden=true;$('footnote-input').value='';updateAnnotationBadge($('chapter-annotation-button'),currentPassageData(),activeVerses);renderScriptureVerses(bookSelect.value,Number(chapterInput.value))};passageRoot.addEventListener('copy',event=>{const selection=document.getSelection();if(!selection||selection.isCollapsed||!event.clipboardData||!passageRoot.contains(selection.getRangeAt(0).commonAncestorContainer))return;const holder=document.createElement('div');holder.append(selection.getRangeAt(0).cloneContents());holder.querySelectorAll('.verse-number,.inline-footnote-ref,.inline-footnote-popover').forEach(node=>node.remove());event.clipboardData.setData('text/plain',holder.innerText.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim());event.preventDefault()});
 $('download-repository-bibles').onclick=()=>showBibleRepositoryPicker();
 // Opening IndexedDB can be delayed or blocked by another tab. Keep that
 // optional local-library read from blocking the rest of app initialization.
