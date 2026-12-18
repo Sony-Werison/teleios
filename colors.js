@@ -1,12 +1,9 @@
 const presets = [
- ['Branco','#ffffff'],['Preto','#202020'],['Cinza','#9e9e9e'],['Marrom','#8d5524'],
- ['Vermelho','#ef4444'],['Laranja','#fb923c'],['Amarelo','#fde047'],['Verde','#4ade80'],
- ['Azul','#60a5fa'],['Roxo','#a78bfa'],['Rosa','#f472b6'],['Turquesa','#2dd4bf'],
- ['Amarelo claro','#fef08a'],['Verde claro','#bbf7d0'],['Azul claro','#bfdbfe'],['Rosa claro','#fbcfe8'],
+ ['Amarelo','#e9c547'],['Âmbar','#e99a45'],['Coral','#df6969'],['Rosa','#d96c9b'],
+ ['Lima','#a5bd48'],['Verde','#65a96b'],['Menta','#48a995'],['Turquesa','#48a9b8'],
+ ['Azul-claro','#599bcb'],['Azul','#527ac1'],['Índigo','#7775c1'],['Lavanda','#9875c5'],
+ ['Violeta','#a66bb5'],['Magenta','#bd6c9b'],['Terracota','#bd795d'],['Cinza','#89919d'],
 ];
-const favoritesKey='canvas-biblico-favorite-colors-v1';
-function favoriteColors(){try{return JSON.parse(localStorage.getItem(favoritesKey)||'[]').map(color=>/^#[0-9a-f]{6}$/i.test(color)?color:null).slice(0,8)}catch{return []}}
-
 let palette;
 
 function createPalette() {
@@ -16,12 +13,11 @@ function createPalette() {
   panel.setAttribute('aria-label', 'Paleta de cores');
   panel.innerHTML = `
     <div class="app-color-swatches" role="group" aria-label="Cores predefinidas"></div>
-    <div class="app-color-favorites" role="group" aria-label="Cores favoritas"></div>
     <button type="button" data-color-custom>+ Cor personalizada</button>
     <div class="app-color-custom" hidden>
       <label>Seletor <input type="color" data-full-color></label>
       <label>Hexadecimal <input type="text" maxlength="7" placeholder="#RRGGBB" spellcheck="false" data-color-hex></label>
-      <button type="button" data-color-favorite>Salvar como favorita</button><button type="button" data-color-apply>Aplicar</button>
+      <button type="button" data-color-apply>Aplicar</button>
     </div>`;
   for (const [name, color] of presets) {
     const swatch = document.createElement('button');
@@ -77,22 +73,6 @@ export function openColorPalette(input, anchor = input) {
     if (!editable) anchor.focus({preventScroll:true});
   };
 
-  const favorites=palette.querySelector('.app-color-favorites');
-  const renderFavorites=()=>{
-    favorites.replaceChildren();
-    for(let index=0;index<8;index++){
-      const color=favoriteColors()[index],button=document.createElement('button');button.type='button';
-      button.textContent=color?'':'+';button.style.setProperty('--swatch-color',color||'transparent');
-      button.title=color?'Aplicar favorita. Clique direito para remover.':'Salvar a cor personalizada nesta posição';
-      button.setAttribute('aria-label',color?'Favorita '+(index+1)+' '+color:'Definir favorita '+(index+1));
-      button.onclick=()=>{if(color)apply(color);else{const colors=favoriteColors();colors[index]=picker.value;localStorage.setItem(favoritesKey,JSON.stringify(colors));renderFavorites()}};
-      button.oncontextmenu=event=>{event.preventDefault();const colors=favoriteColors();colors.splice(index,1);localStorage.setItem(favoritesKey,JSON.stringify(colors));renderFavorites()};favorites.append(button);
-    }
-  };renderFavorites();
-  palette.querySelector('[data-color-favorite]').onclick=()=>{
-    const color='#'+hex.value.trim().replace(/^#/,'');if(!/^#[\da-f]{6}$/i.test(color))return;
-    const colors=favoriteColors();if(!colors.includes(color)){const empty=colors.indexOf(null);if(empty>=0)colors[empty]=color;else{if(colors.length>=8)colors.shift();colors.push(color)};localStorage.setItem(favoritesKey,JSON.stringify(colors))}renderFavorites();position();
-  };
   for (const swatch of palette.querySelectorAll('[data-color]')) {
     swatch.setAttribute('aria-pressed', String(swatch.dataset.color === input.value));
     swatch.onclick = () => apply(swatch.dataset.color);
