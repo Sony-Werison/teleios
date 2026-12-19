@@ -1,38 +1,1123 @@
 export const mindMapThemes={
+ teleios:{name:'Téleios',accent:'#2f5b48',bg:'#f7f8f5',colors:['#2f5b48','#3d7a64','#b77935','#4a6d7c','#6c5b7b','#2c6e49','#9c6644','#3b6e8c']},
+ pergaminho:{name:'Pergaminho',accent:'#8c5e34',bg:'#faf5eb',colors:['#8c5e34','#6b4f3a','#a47148','#4a635d','#7f4f24','#5c677d','#9b5c42','#405d4f']},
  vibrante:{name:'Vibrante',accent:'#2563eb',bg:'#ffffff',colors:['#2563eb','#06b6d4','#0d9488','#16a34a','#f97316','#e11d48','#7c3aed','#4f46e5']},
- oceano:{name:'Oceano',accent:'#0284c7',bg:'#f8fafc',colors:['#0369a1','#0284c7','#0891b2','#0d9488','#14b8a6','#2563eb','#4f46e5','#06b6d4']},
+ oceano:{name:'Oceano',accent:'#0284c7',bg:'#f4f9fc',colors:['#0369a1','#0284c7','#0891b2','#0d9488','#14b8a6','#2563eb','#4f46e5','#06b6d4']},
  corporativo:{name:'Corporativo',accent:'#1e40af',bg:'#ffffff',colors:['#1e3a8a','#1d4ed8','#334155','#0f766e','#b45309','#991b1b','#4338ca','#475569']},
- sunset:{name:'Pôr do sol',accent:'#ea580c',bg:'#fffbf5',colors:['#dc2626','#ea580c','#d97706','#ca8a04','#e11d48','#be123c','#9333ea','#c2410c']},
- natureza:{name:'Natureza',accent:'#15803d',bg:'#f7fdf9',colors:['#15803d','#16a34a','#0d9488','#65a30d','#059669','#ca8a04','#047857','#4d7c0f']},
- pastel:{name:'Pastel',accent:'#6366f1',bg:'#ffffff',colors:['#60a5fa','#34d399','#fbbf24','#f87171','#a78bfa','#f472b6','#38bdf8','#fb923c']},
+ sunset:{name:'Pôr do sol',accent:'#ea580c',bg:'#fffaf3',colors:['#dc2626','#ea580c','#d97706','#ca8a04','#e11d48','#be123c','#9333ea','#c2410c']},
+ natureza:{name:'Natureza',accent:'#15803d',bg:'#f5fbf6',colors:['#15803d','#16a34a','#0d9488','#65a30d','#059669','#ca8a04','#047857','#4d7c0f']},
+ pastel:{name:'Pastel',accent:'#6366f1',bg:'#fbfbff',colors:['#60a5fa','#34d399','#fbbf24','#f87171','#a78bfa','#f472b6','#38bdf8','#fb923c']},
  monocromatico:{name:'Monocromático',accent:'#334155',bg:'#f8fafc',colors:['#0f172a','#1e293b','#334155','#475569','#64748b','#1e293b','#334155','#0f172a']},
  darkneon:{name:'Dark Neon',accent:'#38bdf8',bg:'#0f172a',colors:['#38bdf8','#22d3ee','#34d399','#a3e635','#fbbf24','#fb7185','#c084fc','#818cf8']}
 };
-export function createMindMap(){return {centerTitle:'Ideia central',centerSubtitle:'MAPA MENTAL',layoutMode:'center',theme:'vibrante',bgColor:'#ffffff',animationEffect:'zoom',animationSpeed:450,animationMode:'click',topics:[
- {title:'Contexto',text:'Cenário histórico e literário',children:['Autor e destinatários','Momento histórico']},
- {title:'Mensagem',text:'A ideia principal do trecho',children:['Tema principal','Palavras-chave']},
- {title:'Estrutura',text:'Como o texto desenvolve a ideia',children:['Movimento do texto','Conexões']},
- {title:'Aplicação',text:'Implicações para a vida e a igreja',children:['Princípio','Resposta']}
-]};}
-export function normalizeMindMap(map={}){const base=createMindMap(),topics=Array.isArray(map.topics)?map.topics:base.topics;return {...base,...map,theme:mindMapThemes[map.theme]?map.theme:'vibrante',layoutMode:['center','radial360','left'].includes(map.layoutMode)?map.layoutMode:'center',topics:topics.slice(0,12).map((item,index)=>({title:String(item.title||`Tópico ${index+1}`).slice(0,80),text:String(item.text||'').slice(0,300),color:/^#[0-9a-f]{6}$/i.test(item.color||'')?item.color:undefined,children:(Array.isArray(item.children)?item.children:[]).slice(0,4).map(child=>typeof child==='string'?child.slice(0,90):{title:String(child.title||'').slice(0,90),children:(child.children||[]).slice(0,3).map(String)} )})),centerTitle:String(map.centerTitle||base.centerTitle).slice(0,80),centerSubtitle:String(map.centerSubtitle||base.centerSubtitle).slice(0,80),bgColor:/^#[0-9a-f]{6}$/i.test(map.bgColor||'')?map.bgColor:base.bgColor,animationEffect:['zoom','fade','slide'].includes(map.animationEffect)?map.animationEffect:'zoom',animationSpeed:[250,450,750].includes(Number(map.animationSpeed))?Number(map.animationSpeed):450,animationMode:['click','auto','none'].includes(map.animationMode)?map.animationMode:'click'};}
-const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-export function mindMapTypography(count,layout='center',children=false){const n=Math.max(1,count),scale=n<=2?1.65:n<=3?1.45:n<=4?1.32:n<=6?1.15:n<=8?1:n<=10?.88:.8;const adjusted=scale*(layout==='left'&&children?.92:1);return {scale:adjusted,node:Math.max(9,11.5*adjusted),title:Math.max(8,11*adjusted),desc:Math.max(7.5,10.5*adjusted),center: n<=3?1.18:n<=5?1.08:1};}
-function wrap(text,maxChars,maxLines){const words=String(text||'').split(/\s+/).filter(Boolean),lines=[];let line='';for(const word of words){const candidate=line?`${line} ${word}`:word;if(candidate.length>maxChars&&line){lines.push(line);line=word;if(lines.length===maxLines-1)break;}else line=candidate;}if(line&&lines.length<maxLines)lines.push(line);if(lines.length&&words.join(' ').length>lines.join(' ').length)lines[lines.length-1]=lines.at(-1).replace(/[.,;:]?$/,'…');return lines;}
-function textLines(text,x,y,width,size,color,anchor='start',maxLines=2){const chars=Math.max(8,Math.floor(width/(size*.56)));return wrap(text,chars,maxLines).map((line,index)=>`<text x="${x}" y="${y+index*size*1.25}" text-anchor="${anchor}" font-family="Inter,Arial,sans-serif" font-size="${size}" fill="${color}">${esc(line)}</text>`).join('');}
-export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#ffffff'}={}){const map=normalizeMindMap(source),theme=mindMapThemes[map.theme],items=map.topics,count=items.length||1,typo=mindMapTypography(count,map.layoutMode,items.some(item=>item.children.length)),cx=500,cy=281.25,centerR=68*typo.center,paper=/^#[0-9a-f]{6}$/i.test(backgroundColor)?backgroundColor:'#ffffff',dark=(()=>{const h=paper.slice(1),rgb=[0,2,4].map(i=>parseInt(h.slice(i,i+2),16));return rgb[0]*.299+rgb[1]*.587+rgb[2]*.114<128})(),ink=dark?'#f8fafc':'#17212b',muted=dark?'#cbd5e1':'#52616b',grid='';let nodes='';
- if(map.layoutMode==='left'){
-  const cx2=130,topicX=360,top=48,step=(466)/(count||1),center={x:cx2,y:cy};
-  items.forEach((item,index)=>{const y=top+step*(index+.5),color=item.color||theme.colors[index%theme.colors.length],hasChildren=item.children.length>0,lines=textLines(item.text,topicX+23,y+27,190,typo.desc,muted,'start',2);nodes+=`<g class="mind-topic" data-mind-topic="${index}" data-side="right"><path d="M ${cx2+centerR} ${cy} C ${cx2+150} ${cy}, ${topicX-80} ${y}, ${topicX-12} ${y}" fill="none" stroke="${color}" stroke-width="3"/><circle cx="${topicX}" cy="${y}" r="${Math.max(11,15*typo.scale)}" fill="${color}" stroke="${paper}" stroke-width="2"/><text x="${topicX}" y="${y+4}" text-anchor="middle" font-family="Inter,Arial" font-size="${typo.node}" font-weight="800" fill="#fff">${String(index+1).padStart(2,'0')}</text><rect x="${topicX+23}" y="${y-15}" width="${Math.max(130,Math.min(210,item.title.length*typo.title*.62+30))}" height="30" rx="15" fill="${color}"/><text x="${topicX+38}" y="${y+4}" font-family="Inter,Arial" font-size="${typo.title}" font-weight="700" fill="#fff">${esc(item.title)}</text>${lines}`;
-   item.children.forEach((child,ci)=>{const title=typeof child==='string'?child:child.title,childY=y-14+ci*27,x=hasChildren?600:570;nodes+=`<path d="M ${topicX+230} ${y} C ${x-32} ${y}, ${x-30} ${childY}, ${x-10} ${childY}" fill="none" stroke="${color}" stroke-width="1.5"/><circle cx="${x-8}" cy="${childY}" r="3" fill="${color}"/><text x="${x}" y="${childY+4}" font-family="Inter,Arial" font-size="9.5" fill="${ink}">${esc(title)}</text>`;if(typeof child==='object')child.children?.slice(0,3).forEach((leaf,li)=>nodes+=`<text x="${x+14}" y="${childY+16+li*13}" font-family="Inter,Arial" font-size="8" fill="${muted}">· ${esc(leaf)}</text>`)});
-   nodes+='</g>';});
-  nodes+=`<g class="mind-center"><circle cx="${cx2}" cy="${cy}" r="${centerR}" fill="none" stroke="${dark?'#475569':'#dbe3ea'}" stroke-width="2.5"/><circle cx="${cx2}" cy="${cy}" r="${centerR-9}" fill="none" stroke="${theme.accent}" stroke-opacity=".25" stroke-width="2"/><text x="${cx2}" y="${cy-5}" text-anchor="middle" font-family="Inter,Arial" font-size="${Math.max(11,16*typo.center)}" font-weight="800" fill="${ink}">${esc(map.centerTitle)}</text><path d="M ${cx2-26} ${cy+5}h52" stroke="${theme.accent}" stroke-width="3"/><text x="${cx2}" y="${cy+25}" text-anchor="middle" font-family="Inter,Arial" font-size="10" font-weight="700" letter-spacing="1" fill="${theme.accent}">${esc(map.centerSubtitle)}</text></g>`;
- }else{
-  const radial=map.layoutMode==='radial360',leftCount=Math.ceil(count/2),rx=radial?235:190,ry=radial?190:215;
-  items.forEach((item,index)=>{const angle=radial?-Math.PI/2+index/count*Math.PI*2:(index<leftCount?Math.PI:0),side=radial?(Math.cos(angle)>=0?'right':'left'):(index<leftCount?'left':'right'),row=radial?index:(index<leftCount?index:index-leftCount),rows=radial?count:(side==='left'?leftCount:count-leftCount),y=radial?cy+Math.sin(angle)*ry:rows===1?cy:54+row*(455/(rows-1)),x=radial?cx+Math.cos(angle)*rx:(side==='right'?690:310),color=item.color||theme.colors[index%theme.colors.length],dir=side==='right'?1:-1,dotR=Math.max(12,16*typo.scale),pillW=Math.min(170,Math.max(102,item.title.length*typo.title*.68+28)),pillH=Math.max(23,24*typo.scale),px=radial?(Math.cos(angle)>.48?x+dotR+9:Math.cos(angle)<-.48?x-dotR-9-pillW:x-pillW/2):side==='right'?x+dotR+9:x-dotR-9-pillW,py=radial&&Math.sin(angle)<-.78?y-dotR-pillH-37:radial&&Math.sin(angle)>.78?y+dotR+8:y-pillH*.75,anchor=radial&&(Math.abs(Math.cos(angle))<.48)?'middle':side==='right'?'start':'end',descX=anchor==='middle'?px+pillW/2:side==='right'?px+3:px+pillW-3,descY=py+pillH+15,textW=anchor==='middle'?160:145,descAnchor=anchor;const startX=cx+Math.cos(angle)*(centerR+4),startY=cy+Math.sin(angle)*(centerR+4),endX=x,endY=y;nodes+=`<g class="mind-topic" data-mind-topic="${index}" data-side="${side}"><path d="M ${startX} ${startY} C ${cx+Math.cos(angle)*105} ${cy+Math.sin(angle)*105}, ${x-Math.cos(angle)*50} ${y-Math.sin(angle)*32}, ${endX} ${endY}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="${dotR}" fill="${color}" stroke="${paper}" stroke-width="2.5"/><text x="${x}" y="${y+typo.node*.34}" text-anchor="middle" font-family="Inter,Arial" font-size="${typo.node}" font-weight="800" fill="#fff">${String(index+1).padStart(2,'0')}</text><rect x="${px}" y="${py}" width="${pillW}" height="${pillH}" rx="${pillH/2}" fill="${color}"/><text x="${px+pillW/2}" y="${py+pillH*.66}" text-anchor="middle" font-family="Inter,Arial" font-size="${typo.title}" font-weight="700" fill="#fff">${esc(item.title.slice(0,25))}</text>${textLines(item.text,descX,descY,textW,typo.desc,muted,descAnchor,2)}`;
-   item.children.forEach((child,ci)=>{const title=typeof child==='string'?child:child.title,sx=side==='right'?Math.min(978,px+pillW+12):Math.max(22,px-118),sy=py+pillH+7+ci*18,sw=side==='right'?Math.max(88,Math.min(120,110)):110;nodes+=`<path d="M ${side==='right'?px+pillW:px} ${py+pillH/2} C ${side==='right'?px+pillW+18:px-18} ${py+pillH/2}, ${side==='right'?sx-10:sx+sw+10} ${sy+7}, ${side==='right'?sx:sx+sw} ${sy+7}" fill="none" stroke="${color}" stroke-width="1.35"/><rect x="${sx}" y="${sy}" width="${sw}" height="14" rx="7" fill="${dark?'#1e293b':'#fff'}" stroke="${color}" stroke-width="1"/><text x="${sx+sw/2}" y="${sy+9.7}" text-anchor="middle" font-family="Inter,Arial" font-size="7.8" font-weight="600" fill="${ink}">${esc(title.slice(0,23))}</text>`;if(typeof child==='object')child.children?.slice(0,3).forEach((leaf,li)=>nodes+=`<text x="${sx+sw/2}" y="${sy+22+li*11}" text-anchor="middle" font-family="Inter,Arial" font-size="7" fill="${muted}">${esc(leaf.slice(0,26))}</text>`)});
-   nodes+='</g>';});
-  nodes+=`<g class="mind-center"><circle cx="${cx}" cy="${cy}" r="${centerR+17}" fill="none" stroke="${dark?'#334155':'#e2e8f0'}" stroke-dasharray="5 5"/><circle cx="${cx}" cy="${cy}" r="${centerR}" fill="none" stroke="${dark?'#475569':'#dbe3ea'}" stroke-width="2.5"/><circle cx="${cx}" cy="${cy}" r="${centerR-9}" fill="none" stroke="${theme.accent}" stroke-opacity=".25" stroke-width="2"/><text x="${cx}" y="${cy-6}" text-anchor="middle" font-family="Inter,Arial" font-size="${Math.max(12,17*typo.center)}" font-weight="800" fill="${ink}">${esc(map.centerTitle)}</text><path d="M ${cx-26} ${cy+5}h52" stroke="${theme.accent}" stroke-width="3"/><text x="${cx}" y="${cy+25}" text-anchor="middle" font-family="Inter,Arial" font-size="10" font-weight="700" letter-spacing="1" fill="${theme.accent}">${esc(map.centerSubtitle)}</text></g>`;
+
+export const mindMapTemplates=[
+ {
+  id:'estudo',
+  label:'Estudo bíblico',
+  data:{
+   centerTitle:'Ideia central',
+   centerSubtitle:'MAPA MENTAL',
+   layoutMode:'center',
+   nodeStyle:'pill',
+   branchStyle:'curve',
+   showNumbers:true,
+   fontScale:'auto',
+   theme:'teleios',
+   useThemeBg:false,
+   topics:[
+    {title:'Contexto',text:'Cenário histórico e literário',children:['Autor e destinatários','Momento histórico']},
+    {title:'Mensagem',text:'A ideia principal do trecho',children:['Tema principal','Palavras-chave']},
+    {title:'Estrutura',text:'Como o texto desenvolve a ideia',children:['Movimento do texto','Conexões']},
+    {title:'Aplicação',text:'Implicações para a vida e a igreja',children:['Princípio','Resposta']}
+   ]
+  }
+ },
+ {
+  id:'sermao',
+  label:'Sermão (3 pontos)',
+  data:{
+   centerTitle:'Tema do sermão',
+   centerSubtitle:'ESBOÇO EXPOSITIVO',
+   layoutMode:'top',
+   nodeStyle:'pill',
+   branchStyle:'curve',
+   showNumbers:true,
+   fontScale:'auto',
+   theme:'pergaminho',
+   useThemeBg:true,
+   topics:[
+    {title:'Introdução',text:'Despertar atenção e apontar o texto',children:['Cenário atual','Tensão central']},
+    {title:'Ponto 1',text:'Primeira verdade do texto',children:['Explicação','Aplicação']},
+    {title:'Ponto 2',text:'Segunda verdade do texto',children:['Explicação','Aplicação']},
+    {title:'Ponto 3',text:'Terceira verdade do texto',children:['Explicação','Aplicação']},
+    {title:'Conclusão',text:'Chamado claro à resposta',children:['Resumo','Oração final']}
+   ]
+  }
+ },
+ {
+  id:'panorama',
+  label:'Panorama do livro',
+  data:{
+   centerTitle:'Livro bíblico',
+   centerSubtitle:'PANORAMA',
+   layoutMode:'left',
+   nodeStyle:'card',
+   branchStyle:'curve',
+   showNumbers:true,
+   fontScale:'auto',
+   theme:'oceano',
+   useThemeBg:false,
+   topics:[
+    {title:'Autoria e data',text:'Quem escreveu e quando',children:['Autor','Período']},
+    {title:'Propósito',text:'Por que o livro foi escrito',children:['Necessidade','Objetivo']},
+    {title:'Divisões',text:'Grandes blocos literários',children:['Abertura','Desenvolvimento','Desfecho']},
+    {title:'Temas-chave',text:'Doutrinas e ênfases centrais',children:['Promessa','Cumprimento']},
+    {title:'Cristo no livro',text:'Como aponta para o evangelho',children:['Sombra ou tipo','Conexão no NT']}
+   ]
+  }
+ },
+ {
+  id:'contraste',
+  label:'Contraste',
+  data:{
+   centerTitle:'Texto central',
+   centerSubtitle:'DUAS PERSPECTIVAS',
+   layoutMode:'center',
+   nodeStyle:'pill',
+   branchStyle:'curve',
+   showNumbers:true,
+   fontScale:'auto',
+   theme:'sunset',
+   useThemeBg:false,
+   topics:[
+    {title:'Sem Deus',text:'Caminho descrito como alerta',children:['Atitudes','Consequência']},
+    {title:'Promessa',text:'O que Deus oferece em graça',children:['Caráter de Deus','Esperança']},
+    {title:'Em Cristo',text:'Nova vida pela fé',children:['Identidade','Fruto']},
+    {title:'Resposta',text:'Passo prático para esta semana',children:['Arrependimento','Obediência']}
+   ]
+  }
+ },
+ {
+  id:'comparacao',
+  label:'AT × NT',
+  data:{
+   centerTitle:'Promessa e\nCumprimento',
+   centerSubtitle:'ANTIGO E NOVO TESTAMENTO',
+   layoutMode:'center',
+   nodeStyle:'card',
+   branchStyle:'straight',
+   showNumbers:false,
+   fontScale:'auto',
+   theme:'corporativo',
+   useThemeBg:true,
+   topics:[
+    {title:'Sombra no AT',text:'Tipos e figuras proféticas',children:['Aliança antiga','Sacrifícios']},
+    {title:'Expectativa',text:'Anúncio dos profetas',children:['Rei vindouro','Nova aliança']},
+    {title:'Realidade em Cristo',text:'Plenitude revelada no NT',children:['Cruz e ressurreição','Reino inaugurado']},
+    {title:'Aplicação hoje',text:'Vida sob a nova aliança',children:['Fé e adoração','Missão da igreja']}
+   ]
+  }
+ },
+ {
+  id:'linha_tempo',
+  label:'Linha do tempo',
+  data:{
+   centerTitle:'História da Redenção',
+   centerSubtitle:'LINHA DO TEMPO BÍBLICA',
+   layoutMode:'top',
+   nodeStyle:'card',
+   branchStyle:'elbow',
+   showNumbers:true,
+   fontScale:'auto',
+   theme:'pergaminho',
+   useThemeBg:true,
+   topics:[
+    {title:'Criação',text:'Deus cria todas as coisas',children:['Ordem e bondade','Imagem de Deus']},
+    {title:'Queda',text:'O pecado rompe a comunhão',children:['Desobediência','Promessa em Gn 3']},
+    {title:'Alianças',text:'Israel como povo escolhido',children:['Abraão e Moisés','Davi e profetas']},
+    {title:'Redenção',text:'Cristo cumpre as Escrituras',children:['Encarnação','Cruz e túmulo vazio']},
+    {title:'Consumação',text:'Novos céus e nova terra',children:['Volta de Cristo','Comunhão eterna']}
+   ]
+  }
  }
- const effectClass=animate?` anim-preview-${effect||map.animationEffect}`:'';return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 562.5" preserveAspectRatio="xMidYMid meet" class="mind-map-svg${effectClass}" style="background:transparent">${grid}${nodes}</svg>`;
+];
+
+const HEX_RE=/^#[0-9a-f]{6}$/i;
+const VIEW_W=1000;
+const VIEW_H=562.5;
+const MARGIN_X=12;
+const MARGIN_Y=12;
+
+export function createMindMap(){
+ return {
+  centerTitle:'Ideia central',
+  centerSubtitle:'MAPA MENTAL',
+  layoutMode:'center',
+  nodeStyle:'pill',
+  branchStyle:'curve',
+  showNumbers:true,
+  fontScale:'auto',
+  theme:'teleios',
+  useThemeBg:false,
+  topics:[{title:'Tópico 1',text:'',children:[]}]
+ };
 }
-export function mindMapSvgParts(source,options){const full=mindMapSvg(source,options),open=full.indexOf('>')+1,close=full.lastIndexOf('</svg>'),body=full.slice(open,close),topics=[...body.matchAll(/<g class="mind-topic"[^>]*>[\s\S]*?<\/g>/g)].map(match=>match[0]),center=body.match(/<g class="mind-center"[^>]*>[\s\S]*?<\/g>/)?.[0]||'';const svg=content=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 562.5" preserveAspectRatio="xMidYMid meet">${content}</svg>`;return {center:svg(center),topics:topics.map(svg)};}
+
+const cleanMultiline=(value,limit)=>String(value??'').replace(/\r\n?/g,'\n').trim().slice(0,limit);
+
+export function normalizeMindMap(map={}){
+ const base={
+  centerTitle:'Ideia central',
+  centerSubtitle:'MAPA MENTAL',
+  layoutMode:'center',
+  nodeStyle:'pill',
+  branchStyle:'curve',
+  showNumbers:true,
+  fontScale:'auto',
+  theme:'vibrante',
+  bgColor:'#ffffff',
+  useThemeBg:false,
+  animationEffect:'zoom',
+  animationSpeed:450,
+  animationMode:'click',
+  topics:[{title:'Tópico 1',text:'',children:[]}]
+ };
+ const topics=Array.isArray(map.topics)?map.topics:base.topics;
+ const theme=mindMapThemes[map.theme]?map.theme:'vibrante';
+ const layoutMode=['center','radial360','left','top'].includes(map.layoutMode)?map.layoutMode:'center';
+ const nodeStyle=['pill','card','minimal'].includes(map.nodeStyle)?map.nodeStyle:'pill';
+ const branchStyle=['curve','straight','elbow'].includes(map.branchStyle)?map.branchStyle:'curve';
+ const fontScale=['auto','compact','large'].includes(map.fontScale)?map.fontScale:'auto';
+ const showNumbers=map.showNumbers!==false;
+ const normalizedTopics=topics.slice(0,12).map((item,index)=>({
+  title:cleanMultiline(item?.title||`Tópico ${index+1}`,120)||`Tópico ${index+1}`,
+  text:cleanMultiline(item?.text||'',300),
+  color:HEX_RE.test(item?.color||'')?item.color:undefined,
+  children:(Array.isArray(item?.children)?item.children:[]).slice(0,6).map(child=>{
+   if(typeof child==='string')return cleanMultiline(child,120);
+   const title=cleanMultiline(child?.title||'',120);
+   const details=(Array.isArray(child?.children)?child.children:[]).map(leaf=>cleanMultiline(leaf,120)).filter(Boolean).slice(0,3);
+   return details.length?{title,children:details}:title;
+  }).filter(child=>typeof child==='string'?child.length>0:child.title.length>0)
+ }));
+ return {
+  ...base,
+  ...map,
+  theme,
+  layoutMode,
+  nodeStyle,
+  branchStyle,
+  fontScale,
+  showNumbers,
+  useThemeBg:!!map.useThemeBg,
+  topics:normalizedTopics,
+  centerTitle:cleanMultiline(map.centerTitle||base.centerTitle,120)||base.centerTitle,
+  centerSubtitle:cleanMultiline(map.centerSubtitle??base.centerSubtitle,120),
+  bgColor:HEX_RE.test(map.bgColor||'')?map.bgColor:base.bgColor,
+  animationEffect:['zoom','fade','slide'].includes(map.animationEffect)?map.animationEffect:'zoom',
+  animationSpeed:[250,450,750].includes(Number(map.animationSpeed))?Number(map.animationSpeed):450,
+  animationMode:['click','auto','none'].includes(map.animationMode)?map.animationMode:'click'
+ };
+}
+
+const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+const isDarkColor=hex=>{
+ if(!HEX_RE.test(hex||''))return false;
+ const h=hex.slice(1);
+ const r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);
+ return r*0.299+g*0.587+b*0.114<148;
+};
+const inkOn=hex=>isDarkColor(hex)?'#ffffff':'#14202b';
+const mixHex=(hex,target,ratio)=>{
+ if(!HEX_RE.test(hex||''))return target;
+ const a=[0,2,4].map(i=>parseInt(hex.slice(1+i,3+i),16));
+ const b=[0,2,4].map(i=>parseInt(target.slice(1+i,3+i),16));
+ return '#'+a.map((v,i)=>Math.round(v*(1-ratio)+b[i]*ratio).toString(16).padStart(2,'0')).join('');
+};
+
+const FONT="Poppins,Inter,Arial,sans-serif";
+
+function scaleToTypo(s){
+ return {
+  scale:s,
+  node:clamp(13.5*s,9,19.5),
+  title:clamp(16.2*s,10.5,24.5),
+  desc:clamp(12.2*s,8.6,18.5),
+  child:clamp(12*s,8.2,18),
+  leaf:clamp(10.6*s,7.6,15.5),
+  center:clamp(1.06*s,0.88,1.48)
+ };
+}
+
+function applyFontScalePref(typo,pref){
+ if(pref==='compact')return scaleToTypo(Math.max(0.58,typo.scale*0.86));
+ if(pref==='large')return scaleToTypo(Math.min(1.5,typo.scale*1.12));
+ return typo;
+}
+
+export function mindMapTypography(count,layout='center',children=false){
+ const n=Math.max(1,count);
+ const base=n<=2?1.32:n<=3?1.2:n<=4?1.1:n<=6?0.94:n<=8?0.84:n<=10?0.74:0.66;
+ const adjusted=base*(layout==='left'&&children?0.96:layout==='top'?0.96:1);
+ return scaleToTypo(adjusted);
+}
+
+function fitScale(fits,maxScale=1.38,minScale=0.58,step=0.04,fontPref='auto'){
+ const cap=fontPref==='large'?maxScale+0.12:fontPref==='compact'?Math.max(minScale,maxScale*0.88):maxScale;
+ for(let s=cap;s>=minScale-1e-6;s-=step){
+  const rounded=Math.round(s*100)/100;
+  if(fits(rounded))return applyFontScalePref(scaleToTypo(rounded),fontPref==='compact'?'compact':'auto');
+ }
+ return scaleToTypo(minScale);
+}
+
+function explicitLineCount(text){
+ return Math.max(1,String(text||'').replace(/\r\n?/g,'\n').split('\n').length);
+}
+
+function estimateTextW(text,fontSize,factor=0.56){
+ return String(text||'').length*fontSize*factor;
+}
+
+function wrapNoEllipsis(text,maxChars){
+ const paragraphs=String(text??'').replace(/\r\n?/g,'\n').split('\n');
+ const out=[];
+ for(const para of paragraphs){
+  const words=para.trim().split(/\s+/).filter(Boolean);
+  if(!words.length){out.push('');continue;}
+  let line='';
+  for(const word of words){
+   const candidate=line?`${line} ${word}`:word;
+   if(candidate.length>maxChars&&line){
+    out.push(line);
+    line=word;
+   }else{
+    line=candidate;
+   }
+  }
+  if(line)out.push(line);
+ }
+ return out.length?out:[''];
+}
+
+function fitTextToBox(text,maxW,maxH,baseSize,{factor=0.56,lineHeight=1.18,minSize=5.5,maxLines=null}={}){
+ const clean=String(text??'').replace(/\r\n?/g,'\n').trim();
+ if(!clean)return {lines:[''],size:baseSize,lineHeight,height:baseSize*lineHeight};
+ const explicit=clean.split('\n').length;
+ const allowedLines=maxLines==null?null:Math.max(maxLines,explicit);
+ const safeW=Math.max(24,maxW);
+ const safeH=maxH==null?Infinity:Math.max(minSize*lineHeight,maxH);
+ for(let size=baseSize;size>=minSize-1e-6;size-=0.5){
+  const sz=Math.max(minSize,Math.round(size*2)/2);
+  const maxChars=Math.max(1,Math.floor(safeW/(sz*factor)));
+  const lines=wrapNoEllipsis(clean,maxChars);
+  const maxLineW=Math.max(...lines.map(l=>estimateTextW(l,sz,factor)),0);
+  const totalH=lines.length*sz*lineHeight;
+  const lineOk=allowedLines==null||lines.length<=allowedLines;
+  if(lineOk&&maxLineW<=safeW+1&&totalH<=safeH+1){
+   return {lines,size:sz,lineHeight,height:totalH};
+  }
+ }
+ const sz=minSize;
+ const maxChars=Math.max(1,Math.floor(safeW/(sz*factor)));
+ const lines=wrapNoEllipsis(clean,maxChars);
+ return {lines,size:sz,lineHeight,height:lines.length*sz*lineHeight};
+}
+
+function renderMultilineText(lines,x,firstY,size,lineHeight,color,anchor='start',weight=400,extraAttrs=''){
+ return lines.map((line,index)=>`<text x="${x.toFixed(1)}" y="${(firstY+index*size*lineHeight).toFixed(1)}" text-anchor="${anchor}" font-family="${FONT}" font-size="${size.toFixed(1)}" font-weight="${weight}" fill="${color}"${extraAttrs}>${esc(line)}</text>`).join('');
+}
+
+function renderFittedLines(text,x,topY,width,maxH,size,color,anchor='start',maxLines=2,weight=400,lineHeight=1.22,factor=0.53){
+ if(!String(text||'').trim())return {svg:'',size,lines:[],height:0};
+ const fit=fitTextToBox(text,width,maxH,size,{factor,lineHeight,minSize:6,maxLines});
+ const firstY=topY+fit.size*0.86;
+ return {svg:renderMultilineText(fit.lines,x,firstY,fit.size,fit.lineHeight,color,anchor,weight),...fit};
+}
+
+// Connector builder supporting curve, straight, and orthogonal elbow styles.
+function branchPath(x1,y1,x2,y2,style='curve',orientation='horizontal'){
+ if(style==='straight'){
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+ }
+ if(style==='elbow'){
+  if(orientation==='vertical'){
+   const midY=(y1+y2)/2;
+   return `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x1.toFixed(1)} ${midY.toFixed(1)} L ${x2.toFixed(1)} ${midY.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+  const midX=(x1+x2)/2;
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${midX.toFixed(1)} ${y1.toFixed(1)} L ${midX.toFixed(1)} ${y2.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+ }
+ // Default smooth Bezier curve
+ if(orientation==='vertical'){
+  const midY=(y1+y2)/2;
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+ }
+ const midX=(x1+x2)/2;
+ return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${midX.toFixed(1)} ${y1.toFixed(1)}, ${midX.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+
+// Topic header renderer supporting pill, card, and minimal node styles.
+function topicHeaderVisual(x,y,w,h,color,paper,dark,nodeStyle,side='right'){
+ const rx=nodeStyle==='pill'?Math.min(h/2,21):nodeStyle==='card'?10:0;
+ const shadowOpacity=dark?0.26:0.09;
+ if(nodeStyle==='card'){
+  const bg=mixHex(paper,color,dark?0.22:0.12);
+  const border=mixHex(paper,color,dark?0.58:0.42);
+  const barX=side==='left'?x+w-5:x;
+  const ink=dark?'#f8fafc':mixHex(color,'#0f172a',0.38);
+  return {
+   svg:`<rect x="${(x+1.5).toFixed(1)}" y="${(y+2.5).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx.toFixed(1)}" fill="#000000" fill-opacity="${shadowOpacity}"/><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx.toFixed(1)}" fill="${bg}" stroke="${border}" stroke-width="1.5"/><rect x="${barX.toFixed(1)}" y="${(y+4).toFixed(1)}" width="5" height="${Math.max(8,h-8).toFixed(1)}" rx="2.5" fill="${color}"/>`,
+   ink,
+   bg,
+   rx,
+   border:color
+  };
+ }
+ if(nodeStyle==='minimal'){
+  const ink=dark?mixHex(color,'#ffffff',0.42):mixHex(color,'#0f172a',0.2);
+  return {
+   svg:`<rect x="${x.toFixed(1)}" y="${(y+h-3.5).toFixed(1)}" width="${w.toFixed(1)}" height="3.5" rx="1.75" fill="${color}"/>`,
+   ink,
+   bg:paper,
+   rx:4,
+   border:color
+  };
+ }
+ // Default 'pill'
+ return {
+  svg:`<rect x="${(x+1.5).toFixed(1)}" y="${(y+2.5).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx.toFixed(1)}" fill="#000000" fill-opacity="${shadowOpacity}"/><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx.toFixed(1)}" fill="${color}"/>`,
+  ink:inkOn(color),
+  bg:color,
+  rx,
+  border:color
+ };
+}
+
+function measureHub(map,{minW=176,maxW=232,minH=92,maxH=172,maxTitleLines=3,maxSubLines=2,prefTitle=22,prefSub=13}={}){
+ const titleStr=String(map.centerTitle||'').trim()||'Ideia central';
+ const subRaw=String(map.centerSubtitle||'').trim().toUpperCase();
+ const hasSub=!!subRaw;
+ const padX=28;
+ const padY=26;
+ const innerMaxW=Math.max(100,maxW-padX);
+ const titleExplicit=explicitLineCount(titleStr);
+ const subExplicit=hasSub?explicitLineCount(subRaw):0;
+ const effectiveMaxH=Math.max(maxH,padY+titleExplicit*16+subExplicit*12+(hasSub?14:0));
+ let chosen=null;
+ for(let ts=prefTitle;ts>=7;ts-=0.5){
+  const tFit=fitTextToBox(titleStr,innerMaxW,null,ts,{factor:0.55,lineHeight:1.16,minSize:6.5,maxLines:Math.max(maxTitleLines,titleExplicit)});
+  if(tFit.size<ts-0.01&&ts>8)continue;
+  const subSize=clamp(ts*0.54,6.5,prefSub);
+  const sFit=hasSub?fitTextToBox(subRaw,innerMaxW,null,subSize,{factor:0.64,lineHeight:1.25,minSize:6,maxLines:Math.max(maxSubLines,subExplicit)}):{lines:[],size:subSize,lineHeight:1.25,height:0};
+  const needH=padY+tFit.height+(hasSub?12+sFit.height:0);
+  const widestT=Math.max(...tFit.lines.map(l=>estimateTextW(l,tFit.size,0.56)),0);
+  const widestS=sFit.lines.length?Math.max(...sFit.lines.map(l=>estimateTextW(l,sFit.size,0.66)),0):0;
+  const candidate={titleSize:tFit.size,titleLines:tFit.lines,titleLineH:tFit.size*1.16,subSize:sFit.size,subLines:sFit.lines,subLineH:sFit.size*1.25,needH,hasSub,widestT,widestS};
+  chosen=candidate;
+  if(needH<=effectiveMaxH&&Math.max(widestT,widestS)<=innerMaxW+1)break;
+ }
+ const w=clamp(Math.max(chosen.widestT,chosen.widestS)+padX+14,minW,maxW);
+ const h=clamp(chosen.needH,minH,Math.max(effectiveMaxH,chosen.needH));
+ return {
+  w,
+  h,
+  innerW:w-padX,
+  titleSize:chosen.titleSize,
+  titleLines:chosen.titleLines,
+  titleLineH:chosen.titleLineH,
+  subSize:chosen.subSize,
+  subLines:chosen.subLines,
+  subLineH:chosen.subLineH,
+  hasSub
+ };
+}
+
+function renderCenterHub(cx,cy,hub,theme,paper,dark,ink,regions=null,bannerMode=false){
+ const {w,h,innerW,titleSize,titleLines,titleLineH,subSize,subLines,subLineH,hasSub}=hub;
+ const totalTitleH=titleLines.length*titleLineH;
+ const totalSubH=subLines.length*subLineH;
+ const divGap=hasSub&&subLines.length?12:0;
+ const blockH=totalTitleH+divGap+totalSubH;
+ const topTextY=cy-blockH/2;
+ const firstTitleY=topTextY+titleSize*0.84;
+ const divY=topTextY+totalTitleH+4;
+ const firstSubY=divY+8+subSize*0.82;
+ const rx=clamp(bannerMode?18:h*0.2,15,24);
+ const ringFill=dark?mixHex(paper,'#ffffff',0.07):'#ffffff';
+ const ringStroke=dark?mixHex(paper,'#ffffff',0.24):theme.accent;
+ const accentText=dark?mixHex(theme.accent,'#ffffff',0.38):theme.accent;
+ const shadowOpacity=dark?0.32:0.1;
+
+ let body='';
+ body+=`<rect x="${(cx-w/2-6).toFixed(1)}" y="${(cy-h/2-6).toFixed(1)}" width="${(w+12).toFixed(1)}" height="${(h+12).toFixed(1)}" rx="${(rx+6).toFixed(1)}" fill="none" stroke="${theme.accent}" stroke-opacity=".18" stroke-width="2" stroke-dasharray="5 5"/>`;
+ body+=`<rect x="${(cx-w/2+2).toFixed(1)}" y="${(cy-h/2+4).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx.toFixed(1)}" fill="#000000" fill-opacity="${shadowOpacity}"/>`;
+ body+=`<rect x="${(cx-w/2).toFixed(1)}" y="${(cy-h/2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx.toFixed(1)}" fill="${ringFill}" stroke="${ringStroke}" stroke-width="2.6"/>`;
+ if(bannerMode){
+  body+=`<rect x="${(cx-w/2+10).toFixed(1)}" y="${(cy-h/2+10).toFixed(1)}" width="5" height="${(h-20).toFixed(1)}" rx="2.5" fill="${theme.accent}"/>`;
+ }else{
+  body+=`<rect x="${(cx-Math.min(44,w*0.22)).toFixed(1)}" y="${(cy-h/2).toFixed(1)}" width="${Math.min(88,w*0.44).toFixed(1)}" height="5" rx="2.5" fill="${theme.accent}"/>`;
+ }
+ titleLines.forEach((line,i)=>{
+  body+=`<text x="${cx.toFixed(1)}" y="${(firstTitleY+i*titleLineH).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="${titleSize.toFixed(1)}" font-weight="700" fill="${ink}">${esc(line)}</text>`;
+ });
+ if(hasSub&&subLines.length){
+  body+=`<path d="M ${(cx-24).toFixed(1)} ${divY.toFixed(1)} h48" stroke="${theme.accent}" stroke-width="2.4" stroke-linecap="round"/>`;
+  subLines.forEach((line,i)=>{
+   body+=`<text x="${cx.toFixed(1)}" y="${(firstSubY+i*subLineH).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="${subSize.toFixed(1)}" font-weight="700" letter-spacing="0.7" fill="${accentText}">${esc(line)}</text>`;
+  });
+ }
+ if(regions){
+  const tBoxW=innerW+12;
+  const tBoxH=Math.max(titleSize*1.55,totalTitleH+6);
+  regions.push({field:'centerTitle',x:cx-tBoxW/2,y:topTextY-2,w:tBoxW,h:tBoxH,size:titleSize,weight:700,align:'center',color:ink,bg:ringFill,multiline:true,maxLength:120,placeholder:'Ideia central',rx:8});
+  const sBoxW=innerW+12;
+  const sBoxY=hasSub&&subLines.length?firstSubY-subSize*0.98:divY+2;
+  const sBoxH=Math.max(20,totalSubH+8);
+  regions.push({field:'centerSubtitle',x:cx-sBoxW/2,y:sBoxY,w:sBoxW,h:sBoxH,size:subSize,weight:700,align:'center',color:accentText,bg:ringFill,multiline:true,maxLength:120,placeholder:'SUBTÍTULO',rx:5});
+ }
+ return `<g class="mind-center">${body}</g>`;
+}
+
+function childMetrics(typo){
+ const chipH=clamp(typo.child*1.78,16,34);
+ const leafStep=typo.leaf*1.36;
+ return {chipH,leafStep};
+}
+
+function childTitleBoxHeight(title,baseChipH,typo){
+ const lines=explicitLineCount(title);
+ return lines>1?Math.max(baseChipH,lines*typo.child*1.2+10):baseChipH;
+}
+
+function leafHeight(leaf,typo){
+ const lines=explicitLineCount(leaf);
+ return Math.max(typo.leaf*1.36,lines*typo.leaf*1.24+2);
+}
+
+function childBlockHeight(child,typo,gap=5,includeLeaves=true){
+ const {chipH}=childMetrics(typo);
+ const title=typeof child==='string'?child:child.title;
+ const ownChipH=childTitleBoxHeight(title,chipH,typo);
+ if(typeof child==='string'||!includeLeaves)return ownChipH+gap;
+ const leaves=(child.children||[]).slice(0,3);
+ const leavesH=leaves.reduce((acc,lf)=>acc+leafHeight(lf,typo),0);
+ return ownChipH+(leavesH?leavesH+3:0)+gap;
+}
+
+function pillHeightForTitle(title,basePillH,typo){
+ const lines=explicitLineCount(title);
+ return lines>1?Math.max(basePillH,lines*typo.title*1.18+12):basePillH;
+}
+
+function allocateSlots(items,weights,top,bottom,minGap=8){
+ const totalH=Math.max(100,bottom-top);
+ const count=items.length;
+ if(!count)return [];
+ if(count===1)return [{y:top+totalH/2,h:Math.min(totalH,Math.max(weights[0]*1.3,totalH*0.72))}];
+ const sum=weights.reduce((acc,w)=>acc+w,0);
+ const usable=Math.max(40,totalH-minGap*(count-1));
+ const scale=sum>0?usable/sum:1;
+ const slots=[];
+ let cursor=top;
+ for(let i=0;i<count;i++){
+  const h=Math.max(24,weights[i]*scale);
+  slots.push({y:cursor+h/2,h});
+  cursor+=h+minGap;
+ }
+ return slots;
+}
+
+export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#ffffff',activeTopic=null,_regions=null}={}){
+ const map=normalizeMindMap(source);
+ const theme=mindMapThemes[map.theme];
+ const items=map.topics;
+ const count=items.length||1;
+ const hasAnyChildren=items.some(item=>item.children.length>0);
+ const cx=VIEW_W/2;
+ const cy=VIEW_H/2;
+ const paper=map.useThemeBg?theme.bg:(HEX_RE.test(backgroundColor)?backgroundColor:'#ffffff');
+ const dark=isDarkColor(paper);
+ const ink=dark?'#f8fafc':'#17212b';
+ const muted=dark?'#cbd5e1':'#4f5e68';
+ const chipFill=dark?mixHex(paper,'#ffffff',0.08):'#ffffff';
+ const activeIdx=Number.isInteger(activeTopic)?activeTopic:-1;
+ const {nodeStyle,branchStyle,showNumbers,fontScale}=map;
+ let bgLayer='';
+ if(map.useThemeBg){
+  const border=dark?mixHex(paper,'#ffffff',0.12):mixHex(theme.accent,'#e2e8f0',0.75);
+  bgLayer=`<rect class="mind-bg" x="0" y="0" width="${VIEW_W}" height="${VIEW_H}" rx="12" fill="${paper}" stroke="${border}" stroke-width="1.5"/>`;
+ }
+ let nodes='';
+ let centerMarkup='';
+
+ const activeHalo=(idx,x,y,w,h,rx,color)=>idx===activeIdx?`<rect x="${(x-4).toFixed(1)}" y="${(y-4).toFixed(1)}" width="${(w+8).toFixed(1)}" height="${(h+8).toFixed(1)}" rx="${(rx+4).toFixed(1)}" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="4 3" opacity=".85"/>`:'';
+
+ if(map.layoutMode==='left'){
+  const hubMaxW=hasAnyChildren?224:268;
+  const hub=measureHub(map,{minW:182,maxW:hubMaxW,minH:96,maxH:196,maxTitleLines:3,maxSubLines:2,prefTitle:count<=3?25:22,prefSub:13});
+  const centerX=MARGIN_X+hub.w/2+6;
+  const dotGap=showNumbers?42:26;
+  const pillW=hasAnyChildren?(showNumbers?268:292):VIEW_W-MARGIN_X-(centerX+hub.w/2+dotGap+(showNumbers?38:10));
+  const availH=VIEW_H-MARGIN_Y*2-4;
+  const gap=count>7?6:count>5?9:14;
+
+  const typo=fitScale(s=>{
+   const t=scaleToTypo(s);
+   const basePillH=clamp(t.title*1.85,22,44);
+   const totalNeed=items.reduce((sum,item)=>{
+    const ownPillH=pillHeightForTitle(item.title,basePillH,t);
+    const dFit=item.text?fitTextToBox(item.text,pillW-14,null,t.desc,{factor:0.52,lineHeight:1.22,minSize:6,maxLines:Math.max(2,explicitLineCount(item.text))}):{height:0};
+    const topicH=ownPillH+(dFit.height?dFit.height+8:0)+4;
+    const childH=item.children.reduce((acc,c)=>acc+childBlockHeight(c,t,4,true),0);
+    return sum+Math.max(topicH,childH,ownPillH+4);
+   },0)+gap*(count-1);
+   return totalNeed<=availH;
+  },1.34,0.58,0.04,fontScale);
+
+  const dotR=showNumbers?clamp(typo.node*0.95,10,18):0;
+  const topicX=centerX+hub.w/2+dotGap;
+  const pillX=showNumbers?topicX+dotR+8:topicX;
+  const basePillH=clamp(typo.title*1.85,22,44);
+  const childGap=28;
+  const childX=pillX+pillW+childGap;
+  const childMaxW=VIEW_W-MARGIN_X-childX;
+  const {chipH}=childMetrics(typo);
+
+  const weights=items.map(item=>{
+   const ownPillH=pillHeightForTitle(item.title,basePillH,typo);
+   const dLines=item.text?Math.max(explicitLineCount(item.text),wrapNoEllipsis(item.text,Math.max(12,Math.floor((pillW-14)/(typo.desc*0.52)))).length):0;
+   const topicH=ownPillH+(dLines?Math.min(3,dLines)*typo.desc*1.22+8:0)+4;
+   const childrenH=item.children.reduce((acc,c)=>acc+childBlockHeight(c,typo,4,true),0);
+   return Math.max(topicH,childrenH,ownPillH+6);
+  });
+  const slots=allocateSlots(items,weights,MARGIN_Y+2,VIEW_H-MARGIN_Y-2,gap);
+
+  items.forEach((item,index)=>{
+   const color=item.color||theme.colors[index%theme.colors.length];
+   const slot=slots[index];
+   const y=slot.y;
+   const pillH=pillHeightForTitle(item.title,basePillH,typo);
+   const hasDesc=!!String(item.text||'').trim();
+   const descMaxH=Math.max(typo.desc*1.6,Math.min(slot.h-pillH+12,typo.desc*3.9));
+   const py=y-pillH/2-(hasDesc?Math.min(2,explicitLineCount(item.text))*typo.desc*0.44:0);
+   const vis=topicHeaderVisual(pillX,py,pillW,pillH,color,paper,dark,nodeStyle,'right');
+   const titleFit=fitTextToBox(item.title,pillW-24,pillH-6,typo.title,{factor:0.55,lineHeight:1.15,minSize:6,maxLines:Math.max(1,explicitLineCount(item.title))});
+   const tFirstY=py+(pillH-titleFit.height)/2+titleFit.size*0.85;
+   let g='';
+   const childGroups=[];
+   const activeCls=index===activeIdx?' is-active':'';
+   const lineEndX=showNumbers?topicX-dotR:pillX;
+   g+=`<path d="${branchPath(centerX+hub.w/2-1,cy,lineEndX,py+pillH/2,branchStyle,'horizontal')}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+   if(showNumbers){
+    const badgeInk=inkOn(color);
+    g+=`<circle cx="${topicX.toFixed(1)}" cy="${(py+pillH/2).toFixed(1)}" r="${dotR.toFixed(1)}" fill="${color}" stroke="${paper}" stroke-width="2"/>`;
+    g+=`<text x="${topicX.toFixed(1)}" y="${(py+pillH/2+typo.node*0.35).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="${(typo.node*0.9).toFixed(1)}" font-weight="700" fill="${badgeInk}">${String(index+1).padStart(2,'0')}</text>`;
+   }
+   g+=activeHalo(index,pillX,py,pillW,pillH,vis.rx,color);
+   g+=vis.svg;
+   g+=renderMultilineText(titleFit.lines,pillX+(nodeStyle==='card'?16:14),tFirstY,titleFit.size,titleFit.lineHeight,vis.ink,'start',700);
+   if(_regions){
+    _regions.push({field:'topicTitle',topicIndex:index,x:pillX,y:py,w:pillW,h:pillH,size:titleFit.size,weight:700,align:'left',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
+    _regions.push({field:'topicText',topicIndex:index,x:pillX+4,y:py+pillH+2,w:pillW-8,h:Math.max(24,descMaxH),size:typo.desc,weight:400,align:'left',color:muted,bg:paper,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
+   }
+   if(hasDesc){
+    const dRes=renderFittedLines(item.text,pillX+10,py+pillH+3,pillW-14,descMaxH,typo.desc,muted,'start',Math.max(2,explicitLineCount(item.text)),400,1.22,0.52);
+    g+=dRes.svg;
+   }
+   if(item.children.length){
+    const cHeights=item.children.map(c=>childBlockHeight(c,typo,4,true));
+    const totalCH=cHeights.reduce((a,b)=>a+b,0)-4;
+    const availScale=totalCH>slot.h+4?(slot.h+4)/totalCH:1;
+    let cyCursor=y-(totalCH*availScale)/2;
+    const pillEdgeY=py+pillH/2;
+    item.children.forEach((child,ci)=>{
+     const ch=cHeights[ci]*availScale;
+     const title=typeof child==='string'?child:child.title;
+     const targetChipH=childTitleBoxHeight(title,chipH,typo);
+     const effChipH=clamp(Math.min(targetChipH,ch-2),14,targetChipH);
+     const chipY=cyCursor+effChipH/2;
+     const longestLine=Math.max(...String(title).split('\n').map(l=>estimateTextW(l,typo.child,0.58)),0);
+     const chipW=clamp(longestLine+24,96,Math.max(120,childMaxW-4));
+     const cFit=fitTextToBox(title,chipW-18,effChipH-4,typo.child,{factor:0.55,lineHeight:1.15,minSize:5.5,maxLines:Math.max(1,explicitLineCount(title))});
+     const cFirstY=chipY-cFit.height/2+cFit.size*0.84;
+     let cSvg='';
+     cSvg+=`<path d="${branchPath(pillX+pillW,pillEdgeY,childX,chipY,branchStyle,'horizontal')}" fill="none" stroke="${color}" stroke-width="1.6" stroke-opacity=".85" stroke-linejoin="round"/>`;
+     cSvg+=`<rect x="${childX.toFixed(1)}" y="${(chipY-effChipH/2).toFixed(1)}" width="${chipW.toFixed(1)}" height="${effChipH.toFixed(1)}" rx="${Math.min(effChipH/2,nodeStyle==='card'?8:14).toFixed(1)}" fill="${chipFill}" stroke="${color}" stroke-width="1.25"/>`;
+     cSvg+=renderMultilineText(cFit.lines,childX+11,cFirstY,cFit.size,cFit.lineHeight,ink,'start',600);
+     childGroups.push(`<g class="mind-subtopic${activeCls}" data-mind-topic="${index}" data-mind-level="2" data-mind-child="${ci}" data-side="right">${cSvg}</g>`);
+     if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:childX,y:chipY-effChipH/2,w:chipW,h:effChipH,size:cFit.size,weight:600,align:'left',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(effChipH/2,14)});
+     if(typeof child==='object'&&child.children?.length){
+      let leafY=chipY+effChipH/2+3;
+      child.children.slice(0,3).forEach((leaf,li)=>{
+       const lBoxH=leafHeight(leaf,typo)*availScale;
+       const lFit=fitTextToBox(leaf,Math.max(60,childMaxW-24),Math.max(11,lBoxH),typo.leaf,{factor:0.53,lineHeight:1.2,minSize:5.5,maxLines:Math.max(1,explicitLineCount(leaf))});
+       const firstLY=leafY+lFit.size*0.86;
+       const lLines=lFit.lines.map((ln,k)=>`<text x="${(childX+12).toFixed(1)}" y="${(firstLY+k*lFit.size*lFit.lineHeight).toFixed(1)}" font-family="${FONT}" font-size="${lFit.size.toFixed(1)}" fill="${muted}">${k===0?'• ':'  '}${esc(ln)}</text>`).join('');
+       childGroups.push(`<g class="mind-leaf${activeCls}" data-mind-topic="${index}" data-mind-level="3" data-mind-child="${ci}" data-mind-leaf="${li}" data-side="right">${lLines}</g>`);
+       if(_regions)_regions.push({field:'leafText',topicIndex:index,childIndex:ci,leafIndex:li,x:childX+10,y:leafY,w:Math.max(100,childMaxW-16),h:Math.max(12,Math.min(lBoxH-1,lFit.height+2)),size:lFit.size,weight:400,align:'left',color:muted,bg:paper,multiline:true,maxLength:120,placeholder:'Detalhe',rx:3});
+       leafY+=lBoxH;
+      });
+     }
+     cyCursor+=ch;
+    });
+   }
+   nodes+=`<g class="mind-topic${activeCls}" data-mind-topic="${index}" data-mind-level="1" data-side="right">${g}</g>`;
+   if(childGroups.length)nodes+=childGroups.join('');
+  });
+  centerMarkup=renderCenterHub(centerX,cy,hub,theme,paper,dark,ink,_regions,false);
+ } else if(map.layoutMode==='top'){
+  const rows=count<=5?1:2;
+  const topRowCount=rows===1?count:Math.ceil(count/2);
+  const botRowCount=count-topRowCount;
+  const hub=measureHub(map,{minW:280,maxW:560,minH:rows===1?82:70,maxH:rows===1?132:106,maxTitleLines:2,maxSubLines:2,prefTitle:rows===1?26:22,prefSub:rows===1?13.5:12});
+  const hubY=MARGIN_Y+hub.h/2+4;
+  const rowGapTop=rows===1?30:22;
+  const firstRowTop=hubY+hub.h/2+rowGapTop;
+  const availCardsH=VIEW_H-MARGIN_Y-firstRowTop;
+  const rowConfigs=rows===1
+   ?[{start:0,len:count,topY:firstRowTop,maxCardH:availCardsH}]
+   :[
+     {start:0,len:topRowCount,topY:firstRowTop,maxCardH:Math.floor((availCardsH-18)/2)},
+     {start:topRowCount,len:botRowCount,topY:firstRowTop+Math.floor((availCardsH-18)/2)+18,maxCardH:Math.floor((availCardsH-18)/2)}
+    ];
+  const minColGap=rows===1&&count<=3?20:rows===1&&count===4?14:10;
+  const maxColW=Math.min(300,(VIEW_W-MARGIN_X*2-minColGap*(Math.max(topRowCount,botRowCount)-1))/Math.max(1,Math.max(topRowCount,botRowCount)));
+
+  const typo=fitScale(s=>{
+   const t=scaleToTypo(s);
+   const baseHeadH=clamp(t.title*1.92,24,44);
+   const {chipH}=childMetrics(t);
+   return rowConfigs.every(row=>{
+    const colItems=items.slice(row.start,row.start+row.len);
+    const maxNeed=Math.max(0,...colItems.map(item=>{
+     const ownHeadH=pillHeightForTitle(item.title,baseHeadH,t);
+     const descW=maxColW-16;
+     const dFit=item.text?fitTextToBox(item.text,descW,null,t.desc,{factor:0.52,lineHeight:1.22,minSize:6,maxLines:Math.max(rows===1?3:2,explicitLineCount(item.text))}):{height:0};
+     let h=ownHeadH+12+(dFit.height?dFit.height+8:0)+12;
+     item.children.forEach(c=>{
+      const cTitle=typeof c==='string'?c:c.title;
+      h+=childTitleBoxHeight(cTitle,chipH,t)+4;
+      if(rows===1&&typeof c==='object'&&c.children?.length){
+       h+=c.children.slice(0,2).reduce((acc,lf)=>acc+leafHeight(lf,t),0)+2;
+      }
+     });
+     return h;
+    }));
+    return maxNeed<=row.maxCardH;
+   });
+  },1.3,0.58,0.04,fontScale);
+
+  const {chipH}=childMetrics(typo);
+  const baseHeadH=clamp(typo.title*1.92,24,44);
+  const badgeR=showNumbers?clamp(typo.node*0.85,9.5,15):0;
+
+  rowConfigs.forEach((row,rowIdx)=>{
+   const gap=row.len>=5?10:row.len===4?14:20;
+   const totalGap=gap*(row.len-1);
+   const colW=Math.min(300,(VIEW_W-MARGIN_X*2-totalGap)/Math.max(1,row.len));
+   const rowW=colW*row.len+totalGap;
+   const startX=cx-rowW/2;
+   for(let k=0;k<row.len;k++){
+    const index=row.start+k;
+    const item=items[index];
+    const color=item.color||theme.colors[index%theme.colors.length];
+    const colX=startX+k*(colW+gap);
+    const colCX=colX+colW/2;
+    const headH=pillHeightForTitle(item.title,baseHeadH,typo);
+    const headY=row.topY+badgeR*0.55;
+    const vis=topicHeaderVisual(colX,headY,colW,headH,color,paper,dark,nodeStyle,'right');
+    const titleFit=fitTextToBox(item.title,colW-20,headH-6,typo.title,{factor:0.55,lineHeight:1.14,minSize:6,maxLines:Math.max(1,explicitLineCount(item.title))});
+    const tFirstY=headY+(headH-titleFit.height)/2+titleFit.size*0.88;
+    const descW=colW-16;
+    const hasDesc=!!String(item.text||'').trim();
+    const descMaxH=typo.desc*(rows===1?3.9:2.8);
+    const dRes=hasDesc?fitTextToBox(item.text,descW,descMaxH,typo.desc,{factor:0.52,lineHeight:1.22,minSize:6,maxLines:Math.max(rows===1?3:2,explicitLineCount(item.text))}):{lines:[],size:typo.desc,lineHeight:1.22,height:0};
+    let g='';
+    const childGroups=[];
+    const side=colCX>=cx?'right':'left';
+    const activeCls=index===activeIdx?' is-active':'';
+    const hubBottomY=hubY+hub.h/2;
+    if(rowIdx===0){
+     g+=`<path d="${branchPath(cx,hubBottomY,colCX,headY-badgeR*0.2,branchStyle,'vertical')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }else{
+     g+=`<path d="${branchPath(cx,hubBottomY,colCX,headY-badgeR*0.2,branchStyle,'vertical')}" fill="none" stroke="${color}" stroke-width="1.8" stroke-opacity=".42" stroke-dasharray="4 4" stroke-linejoin="round"/>`;
+    }
+    let contentNeed=headH+10+(dRes.height?dRes.height+8:0)+10;
+    item.children.forEach(c=>{
+     const cTitle=typeof c==='string'?c:c.title;
+     contentNeed+=childTitleBoxHeight(cTitle,chipH,typo)+4;
+     if(rows===1&&typeof c==='object'&&c.children?.length){
+      contentNeed+=c.children.slice(0,2).reduce((acc,lf)=>acc+leafHeight(lf,typo),0)+2;
+     }
+    });
+    const cardBottom=Math.min(row.topY+row.maxCardH,headY+contentNeed);
+    if(nodeStyle!=='minimal'){
+     g+=`<rect x="${colX.toFixed(1)}" y="${(headY+headH*0.42).toFixed(1)}" width="${colW.toFixed(1)}" height="${Math.max(40,cardBottom-(headY+headH*0.42)).toFixed(1)}" rx="12" fill="${chipFill}" stroke="${color}" stroke-opacity=".35" stroke-width="1.25"/>`;
+    }
+    g+=activeHalo(index,colX,headY,colW,Math.max(40,cardBottom-headY),12,color);
+    g+=vis.svg;
+    if(showNumbers){
+     const badgeInk=inkOn(color);
+     g+=`<circle cx="${colCX.toFixed(1)}" cy="${headY.toFixed(1)}" r="${badgeR.toFixed(1)}" fill="${color}" stroke="${paper}" stroke-width="2"/>`;
+     g+=`<text x="${colCX.toFixed(1)}" y="${(headY+typo.node*0.32).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="${(typo.node*0.86).toFixed(1)}" font-weight="700" fill="${badgeInk}">${String(index+1).padStart(2,'0')}</text>`;
+    }
+    g+=renderMultilineText(titleFit.lines,colCX,tFirstY,titleFit.size,titleFit.lineHeight,vis.ink,'middle',700);
+    let cursorY=headY+headH+6;
+    if(_regions){
+     _regions.push({field:'topicTitle',topicIndex:index,x:colX,y:headY,w:colW,h:headH,size:titleFit.size,weight:700,align:'center',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
+     _regions.push({field:'topicText',topicIndex:index,x:colX+5,y:headY+headH+2,w:colW-10,h:Math.max(24,descMaxH),size:dRes.size,weight:400,align:'center',color:muted,bg:chipFill,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
+    }
+    if(hasDesc){
+     g+=renderMultilineText(dRes.lines,colCX,cursorY+dRes.size*0.86,dRes.size,dRes.lineHeight,muted,'middle',400);
+     cursorY+=dRes.height+6;
+    }else{
+     cursorY=headY+headH+10;
+    }
+    const maxChildY=row.topY+row.maxCardH-8;
+    item.children.forEach((child,ci)=>{
+     const title=typeof child==='string'?child:child.title;
+     const ownChipH=childTitleBoxHeight(title,chipH,typo);
+     if(cursorY+Math.min(ownChipH,16)>maxChildY)return;
+     const cFit=fitTextToBox(title,colW-30,ownChipH-2,typo.child,{factor:0.55,lineHeight:1.15,minSize:5.5,maxLines:Math.max(1,explicitLineCount(title))});
+     const cFirstY=cursorY+(ownChipH-cFit.height)/2+cFit.size*0.84;
+     let cSvg='';
+     cSvg+=`<circle cx="${(colX+13).toFixed(1)}" cy="${(cursorY+ownChipH/2).toFixed(1)}" r="${clamp(typo.child*0.24,2.5,3.8).toFixed(1)}" fill="${color}"/>`;
+     cSvg+=renderMultilineText(cFit.lines,colX+22,cFirstY,cFit.size,cFit.lineHeight,ink,'start',600);
+     childGroups.push(`<g class="mind-subtopic${activeCls}" data-mind-topic="${index}" data-mind-level="2" data-mind-child="${ci}" data-side="${side}">${cSvg}</g>`);
+     if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:colX+18,y:cursorY,w:colW-24,h:ownChipH,size:cFit.size,weight:600,align:'left',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:5});
+     cursorY+=ownChipH+3;
+     if(rows===1&&typeof child==='object'&&child.children?.length){
+      child.children.slice(0,2).forEach((leaf,li)=>{
+       const lBoxH=leafHeight(leaf,typo);
+       if(cursorY+typo.leaf*0.9>maxChildY)return;
+       const lFit=fitTextToBox(leaf,Math.max(50,colW-38),lBoxH,typo.leaf,{factor:0.53,lineHeight:1.2,minSize:5.5,maxLines:Math.max(1,explicitLineCount(leaf))});
+       const firstLY=cursorY+lFit.size*0.86;
+       const lLines=lFit.lines.map((ln,j)=>`<text x="${(colX+26).toFixed(1)}" y="${(firstLY+j*lFit.size*lFit.lineHeight).toFixed(1)}" font-family="${FONT}" font-size="${lFit.size.toFixed(1)}" fill="${muted}">${j===0?'– ':'  '}${esc(ln)}</text>`).join('');
+       childGroups.push(`<g class="mind-leaf${activeCls}" data-mind-topic="${index}" data-mind-level="3" data-mind-child="${ci}" data-mind-leaf="${li}" data-side="${side}">${lLines}</g>`);
+       if(_regions)_regions.push({field:'leafText',topicIndex:index,childIndex:ci,leafIndex:li,x:colX+22,y:cursorY,w:colW-28,h:Math.max(12,Math.min(lBoxH-1,lFit.height+2)),size:lFit.size,weight:400,align:'left',color:muted,bg:chipFill,multiline:true,maxLength:120,placeholder:'Detalhe',rx:3});
+       cursorY+=lBoxH;
+      });
+      cursorY+=2;
+     }
+    });
+    nodes+=`<g class="mind-topic${activeCls}" data-mind-topic="${index}" data-mind-level="1" data-side="${side}">${g}</g>`;
+    if(childGroups.length)nodes+=childGroups.join('');
+   }
+  });
+  centerMarkup=renderCenterHub(cx,hubY,hub,theme,paper,dark,ink,_regions,true);
+ } else if(map.layoutMode==='radial360'){
+  const hub=measureHub(map,{minW:178,maxW:228,minH:92,maxH:152,maxTitleLines:3,maxSubLines:2,prefTitle:count<=4?23:20,prefSub:12.5});
+  const typo=fitScale(s=>{
+   if(count<=3)return s<=1.28;
+   if(count<=4)return s<=1.12;
+   if(count<=6)return s<=0.94;
+   if(count<=8)return s<=0.82;
+   return s<=0.72;
+  },1.28,0.68,0.04,fontScale);
+  const startAngle=count===4?-Math.PI/4:-Math.PI/2;
+  const rx=hasAnyChildren?(count<=4?196:count<=6?198:192):(count<=4?224:218);
+  const ry=hasAnyChildren?(count<=4?148:count<=6?172:188):(count<=4?160:182);
+  const dotR=showNumbers?clamp(typo.node*0.92,10,16.5):0;
+  const basePillH=clamp(typo.title*1.82,22,40);
+  const baseChipH=clamp(typo.child*1.68,16,30);
+
+  items.forEach((item,index)=>{
+   const angle=startAngle+(index/count)*Math.PI*2;
+   const cosA=Math.cos(angle);
+   const sinA=Math.sin(angle);
+   const isTopBottom=Math.abs(cosA)<0.42;
+   const side=cosA>=0?'right':'left';
+   const x=cx+cosA*rx;
+   const y=cy+sinA*ry;
+   const color=item.color||theme.colors[index%theme.colors.length];
+   const hasChildren=item.children.length>0;
+   const longestT=Math.max(...String(item.title).split('\n').map(l=>estimateTextW(l,typo.title,0.6)),0);
+   const pillW=clamp(longestT+30,118,isTopBottom?220:178);
+   const pillH=pillHeightForTitle(item.title,basePillH,typo);
+   const titleFit=fitTextToBox(item.title,pillW-20,pillH-6,typo.title,{factor:0.55,lineHeight:1.14,minSize:6,maxLines:Math.max(1,explicitLineCount(item.title))});
+
+   let px,py,anchor;
+   if(isTopBottom){
+    anchor='middle';
+    px=clamp(x-pillW/2,MARGIN_X,VIEW_W-MARGIN_X-pillW);
+    py=sinA<0?clamp(y-dotR-pillH-10,MARGIN_Y+4,VIEW_H-MARGIN_Y-pillH):clamp(y+dotR+8,MARGIN_Y,VIEW_H-MARGIN_Y-pillH-46);
+   }else{
+    anchor=side==='right'?'start':'end';
+    px=side==='right'?x+dotR+(showNumbers?8:0):x-dotR-(showNumbers?8:0)-pillW;
+    px=clamp(px,MARGIN_X,VIEW_W-MARGIN_X-pillW);
+    py=clamp(y-pillH/2,MARGIN_Y+8,VIEW_H-MARGIN_Y-pillH-34);
+   }
+   const vis=topicHeaderVisual(px,py,pillW,pillH,color,paper,dark,nodeStyle,side);
+   const descX=anchor==='middle'?px+pillW/2:side==='right'?px+6:px+pillW-6;
+   const descW=isTopBottom?220:pillW+16;
+   const hasDesc=!!String(item.text||'').trim();
+   const descMaxH=Math.max(20,typo.desc*(isTopBottom?1.9:2.8));
+   const dRes=hasDesc?fitTextToBox(item.text,descW,descMaxH,typo.desc,{factor:0.52,lineHeight:1.2,minSize:6,maxLines:Math.max(isTopBottom?1:2,explicitLineCount(item.text))}):{lines:[],size:typo.desc,lineHeight:1.2,height:0};
+   const startX=cx+cosA*(hub.w/2-2);
+   const startY=cy+sinA*(hub.h/2-2);
+   let g='';
+   const childGroups=[];
+   const tFirstY=py+(pillH-titleFit.height)/2+titleFit.size*0.84;
+   g+=`<path d="${branchPath(startX,startY,x,y,branchStyle,isTopBottom?'vertical':'horizontal')}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+   if(showNumbers){
+    const badgeInk=inkOn(color);
+    g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${dotR.toFixed(1)}" fill="${color}" stroke="${paper}" stroke-width="2"/>`;
+    g+=`<text x="${x.toFixed(1)}" y="${(y+typo.node*0.33).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="${(typo.node*0.88).toFixed(1)}" font-weight="700" fill="${badgeInk}">${String(index+1).padStart(2,'0')}</text>`;
+   }
+   g+=activeHalo(index,px,py,pillW,pillH,vis.rx,color);
+   g+=vis.svg;
+   g+=renderMultilineText(titleFit.lines,px+pillW/2,tFirstY,titleFit.size,titleFit.lineHeight,vis.ink,'middle',700);
+   if(_regions){
+    _regions.push({field:'topicTitle',topicIndex:index,x:px,y:py,w:pillW,h:pillH,size:titleFit.size,weight:700,align:'center',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
+    const dbx=anchor==='middle'?descX-descW/2:side==='right'?px:px-16;
+    _regions.push({field:'topicText',topicIndex:index,x:dbx,y:py+pillH+2,w:descW,h:descMaxH,size:dRes.size,weight:400,align:anchor==='middle'?'center':anchor==='end'?'right':'left',color:muted,bg:paper,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
+   }
+   if(hasDesc){
+    g+=renderMultilineText(dRes.lines,descX,py+pillH+3+dRes.size*0.85,dRes.size,dRes.lineHeight,muted,anchor,400);
+   }
+   const activeCls=index===activeIdx?' is-active':'';
+   if(hasChildren){
+    const visibleChildren=item.children.slice(0,count>8?2:count>6?3:4);
+    if(isTopBottom){
+     const chipGap=6;
+     const widths=visibleChildren.map(c=>{
+      const t=typeof c==='string'?c:c.title;
+      const longest=Math.max(...String(t).split('\n').map(l=>estimateTextW(l,typo.child,0.58)),0);
+      return clamp(longest+18,70,148);
+     });
+     const totalW=widths.reduce((a,b)=>a+b,0)+chipGap*(visibleChildren.length-1);
+     const rowY=sinA<0?Math.max(MARGIN_Y,py-baseChipH-8):Math.min(VIEW_H-MARGIN_Y-baseChipH,py+pillH+(dRes.height?dRes.height+8:6));
+     let xCur=clamp(px+pillW/2-totalW/2,MARGIN_X,VIEW_W-MARGIN_X-totalW);
+     visibleChildren.forEach((child,ci)=>{
+      const title=typeof child==='string'?child:child.title;
+      const w=widths[ci];
+      const ch=childTitleBoxHeight(title,baseChipH,typo);
+      const yChip=sinA<0?Math.max(MARGIN_Y,py-ch-8):rowY;
+      const cFit=fitTextToBox(title,w-12,ch-4,typo.child,{factor:0.55,lineHeight:1.15,minSize:5.5,maxLines:Math.max(1,explicitLineCount(title))});
+      const cFirstY=yChip+(ch-cFit.height)/2+cFit.size*0.84;
+      let cSvg='';
+      cSvg+=`<path d="${branchPath(px+pillW/2,sinA<0?py:py+pillH,xCur+w/2,sinA<0?yChip+ch:yChip,branchStyle,'vertical')}" fill="none" stroke="${color}" stroke-width="1.25" stroke-opacity=".75" stroke-linejoin="round"/>`;
+      cSvg+=`<rect x="${xCur.toFixed(1)}" y="${yChip.toFixed(1)}" width="${w.toFixed(1)}" height="${ch.toFixed(1)}" rx="${Math.min(ch/2,nodeStyle==='card'?8:14).toFixed(1)}" fill="${chipFill}" stroke="${color}" stroke-width="1.15"/>`;
+      cSvg+=renderMultilineText(cFit.lines,xCur+w/2,cFirstY,cFit.size,cFit.lineHeight,ink,'middle',600);
+      childGroups.push(`<g class="mind-subtopic${activeCls}" data-mind-topic="${index}" data-mind-level="2" data-mind-child="${ci}" data-side="${side}">${cSvg}</g>`);
+      if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:xCur,y:yChip,w,h:ch,size:cFit.size,weight:600,align:'center',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(ch/2,14)});
+      xCur+=w+chipGap;
+     });
+    }else{
+     const availOuter=side==='right'?VIEW_W-MARGIN_X-(px+pillW+12):px-12-MARGIN_X;
+     const chipW=clamp(availOuter,76,144);
+     const heights=visibleChildren.map(c=>childTitleBoxHeight(typeof c==='string'?c:c.title,baseChipH,typo));
+     const totalH=heights.reduce((a,b)=>a+b,0)+4*(visibleChildren.length-1);
+     let cyChip=clamp(py+pillH/2-totalH/2,MARGIN_Y+2,VIEW_H-MARGIN_Y-totalH-2);
+     const chipX=side==='right'?Math.min(VIEW_W-MARGIN_X-chipW,px+pillW+12):Math.max(MARGIN_X,px-12-chipW);
+     const edgeStartX=side==='right'?px+pillW:px;
+     const edgeEndX=side==='right'?chipX:chipX+chipW;
+     visibleChildren.forEach((child,ci)=>{
+      const title=typeof child==='string'?child:child.title;
+      const ch=heights[ci];
+      const cFit=fitTextToBox(title,chipW-12,ch-4,typo.child,{factor:0.55,lineHeight:1.15,minSize:5.5,maxLines:Math.max(1,explicitLineCount(title))});
+      const cFirstY=cyChip+(ch-cFit.height)/2+cFit.size*0.84;
+      let cSvg='';
+      cSvg+=`<path d="${branchPath(edgeStartX,py+pillH/2,edgeEndX,cyChip+ch/2,branchStyle,'horizontal')}" fill="none" stroke="${color}" stroke-width="1.25" stroke-opacity=".8" stroke-linejoin="round"/>`;
+      cSvg+=`<rect x="${chipX.toFixed(1)}" y="${cyChip.toFixed(1)}" width="${chipW.toFixed(1)}" height="${ch.toFixed(1)}" rx="${Math.min(ch/2,nodeStyle==='card'?8:14).toFixed(1)}" fill="${chipFill}" stroke="${color}" stroke-width="1.15"/>`;
+      cSvg+=renderMultilineText(cFit.lines,chipX+chipW/2,cFirstY,cFit.size,cFit.lineHeight,ink,'middle',600);
+      childGroups.push(`<g class="mind-subtopic${activeCls}" data-mind-topic="${index}" data-mind-level="2" data-mind-child="${ci}" data-side="${side}">${cSvg}</g>`);
+      if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:chipX,y:cyChip,w:chipW,h:ch,size:cFit.size,weight:600,align:'center',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(ch/2,14)});
+      cyChip+=ch+4;
+     });
+    }
+   }
+   nodes+=`<g class="mind-topic${activeCls}" data-mind-topic="${index}" data-mind-level="1" data-side="${side}">${g}</g>`;
+   if(childGroups.length)nodes+=childGroups.join('');
+  });
+  centerMarkup=renderCenterHub(cx,cy,hub,theme,paper,dark,ink,_regions,false);
+ } else {
+  // 'center' balanced left & right layout
+  const leftCount=Math.ceil(count/2);
+  const leftItems=items.map((item,index)=>({item,index})).slice(0,leftCount);
+  const rightItems=items.map((item,index)=>({item,index})).slice(leftCount);
+  const leftHasChildren=leftItems.some(e=>e.item.children.length>0);
+  const rightHasChildren=rightItems.some(e=>e.item.children.length>0);
+  const hubMaxW=hasAnyChildren?210:264;
+  const hub=measureHub(map,{minW:178,maxW:hubMaxW,minH:98,maxH:184,maxTitleLines:3,maxSubLines:2,prefTitle:count<=4?25:22,prefSub:13.5});
+  const availH=VIEW_H-MARGIN_Y*2-4;
+  const sideGap=entriesLen=>entriesLen>4?7:entriesLen>3?10:16;
+
+  const sideGeom=(sideHasChildren,dotR)=>{
+   const branch=showNumbers?15:20;
+   const nodeX=hub.w/2+branch+dotR;
+   const pillGap=showNumbers?5:0;
+   const remain=VIEW_W/2-MARGIN_X-nodeX-dotR-pillGap;
+   const subGap=12;
+   const pillW=sideHasChildren?Math.floor((remain-subGap)*0.48):Math.floor(remain);
+   const subW=sideHasChildren?remain-pillW-subGap:0;
+   return {nodeX,pillGap,pillW,subGap,subW};
+  };
+
+  const maxDescLines=entriesLen=>entriesLen<=3?3:2;
+
+  const typo=fitScale(s=>{
+   const t=scaleToTypo(s);
+   const dotR=showNumbers?clamp(t.node*0.92,9.5,17):0;
+   const basePillH=clamp(t.title*1.85,22,44);
+   const checkSide=(entries,hasCh)=>{
+    if(!entries.length)return true;
+    const {pillW}=sideGeom(hasCh,dotR);
+    const gap=sideGap(entries.length);
+    const dMax=maxDescLines(entries.length);
+    const need=entries.reduce((sum,{item})=>{
+     const ownPillH=pillHeightForTitle(item.title,basePillH,t);
+     const dFit=item.text?fitTextToBox(item.text,pillW-8,null,t.desc,{factor:0.52,lineHeight:1.22,minSize:6,maxLines:Math.max(dMax,explicitLineCount(item.text))}):{height:0};
+     const topicH=ownPillH+(dFit.height?dFit.height+8:0)+4;
+     const childH=item.children.reduce((acc,c)=>acc+childBlockHeight(c,t,4,true),0);
+     return sum+Math.max(topicH,childH,ownPillH+6);
+    },0)+gap*(entries.length-1);
+    return need<=availH;
+   };
+   return checkSide(leftItems,leftHasChildren)&&checkSide(rightItems,rightHasChildren);
+  },1.36,0.58,0.04,fontScale);
+
+  const dotR=showNumbers?clamp(typo.node*0.92,9.5,17):0;
+  const basePillH=clamp(typo.title*1.85,22,44);
+  const {chipH}=childMetrics(typo);
+
+  const renderSide=(entries,side)=>{
+   if(!entries.length)return;
+   const sideHasChildren=entries.some(e=>e.item.children.length>0);
+   const geom=sideGeom(sideHasChildren,dotR);
+   const nodeX=side==='right'?cx+geom.nodeX:cx-geom.nodeX;
+   const {pillW,subW,subGap,pillGap}=geom;
+   const pillX=side==='right'?nodeX+dotR+pillGap:nodeX-dotR-pillGap-pillW;
+   const gap=sideGap(entries.length);
+   const dMax=maxDescLines(entries.length);
+   const weights=entries.map(({item})=>{
+    const ownPillH=pillHeightForTitle(item.title,basePillH,typo);
+    const dLines=item.text?Math.max(explicitLineCount(item.text),wrapNoEllipsis(item.text,Math.max(10,Math.floor((pillW-8)/(typo.desc*0.52)))).length):0;
+    const topicH=ownPillH+(dLines?Math.min(dMax,dLines)*typo.desc*1.22+8:0)+4;
+    const childH=item.children.reduce((acc,c)=>acc+childBlockHeight(c,typo,4,true),0);
+    return Math.max(topicH,childH,ownPillH+6);
+   });
+   const slots=allocateSlots(entries,weights,MARGIN_Y+2,VIEW_H-MARGIN_Y-2,gap);
+
+   entries.forEach(({item,index},rowIdx)=>{
+    const color=item.color||theme.colors[index%theme.colors.length];
+    const slot=slots[rowIdx];
+    const y=slot.y;
+    const pillH=pillHeightForTitle(item.title,basePillH,typo);
+    const hasDesc=!!String(item.text||'').trim();
+    const descMaxH=Math.max(typo.desc*1.6,Math.min(slot.h-pillH+10,typo.desc*(dMax*1.28+0.4)));
+    const py=y-pillH/2-(hasDesc?Math.min(dMax,explicitLineCount(item.text))*typo.desc*0.44:0);
+    const pillMidY=py+pillH/2;
+    const vis=topicHeaderVisual(pillX,py,pillW,pillH,color,paper,dark,nodeStyle,side);
+    const titleFit=fitTextToBox(item.title,pillW-18,pillH-6,typo.title,{factor:0.55,lineHeight:1.15,minSize:6,maxLines:Math.max(1,explicitLineCount(item.title))});
+    const tFirstY=py+(pillH-titleFit.height)/2+titleFit.size*0.84;
+    const startX=side==='right'?cx+hub.w/2-2:cx-hub.w/2+2;
+    const startY=cy+clamp((pillMidY-cy)*0.22,-hub.h*0.36,hub.h*0.36);
+    const dir=side==='right'?1:-1;
+    const lineEndX=showNumbers?nodeX-dir*dotR:(side==='right'?pillX:pillX+pillW);
+    let g='';
+    const childGroups=[];
+    const activeCls=index===activeIdx?' is-active':'';
+    g+=`<path d="${branchPath(startX,startY,lineEndX,pillMidY,branchStyle,'horizontal')}" fill="none" stroke="${color}" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>`;
+    if(showNumbers){
+     const badgeInk=inkOn(color);
+     g+=`<circle cx="${nodeX.toFixed(1)}" cy="${pillMidY.toFixed(1)}" r="${dotR.toFixed(1)}" fill="${color}" stroke="${paper}" stroke-width="2"/>`;
+     g+=`<text x="${nodeX.toFixed(1)}" y="${(pillMidY+typo.node*0.33).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="${(typo.node*0.88).toFixed(1)}" font-weight="700" fill="${badgeInk}">${String(index+1).padStart(2,'0')}</text>`;
+    }
+    g+=activeHalo(index,pillX,py,pillW,pillH,vis.rx,color);
+    g+=vis.svg;
+    g+=renderMultilineText(titleFit.lines,pillX+pillW/2,tFirstY,titleFit.size,titleFit.lineHeight,vis.ink,'middle',700);
+    if(_regions){
+     _regions.push({field:'topicTitle',topicIndex:index,x:pillX,y:py,w:pillW,h:pillH,size:titleFit.size,weight:700,align:'center',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
+     _regions.push({field:'topicText',topicIndex:index,x:pillX+2,y:py+pillH+2,w:pillW-4,h:Math.max(24,descMaxH),size:typo.desc,weight:400,align:side==='right'?'left':'right',color:muted,bg:paper,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
+    }
+    if(hasDesc){
+     const descX=side==='right'?pillX+6:pillX+pillW-6;
+     const dRes=renderFittedLines(item.text,descX,py+pillH+3,pillW-8,descMaxH,typo.desc,muted,side==='right'?'start':'end',Math.max(dMax,explicitLineCount(item.text)),400,1.22,0.52);
+     g+=dRes.svg;
+    }
+    if(item.children.length){
+     const cHeights=item.children.map(c=>childBlockHeight(c,typo,4,true));
+     const totalCH=cHeights.reduce((a,b)=>a+b,0)-4;
+     const availScale=totalCH>slot.h+4?(slot.h+4)/totalCH:1;
+     let cursor=y-(totalCH*availScale)/2;
+     const edgeStartX=side==='right'?pillX+pillW:pillX;
+     const subX=side==='right'?Math.min(VIEW_W-MARGIN_X-subW,pillX+pillW+subGap):Math.max(MARGIN_X,pillX-subGap-subW);
+     const edgeEndX=side==='right'?subX:subX+subW;
+     item.children.forEach((child,ci)=>{
+      const ch=cHeights[ci]*availScale;
+      const title=typeof child==='string'?child:child.title;
+      const targetChipH=childTitleBoxHeight(title,chipH,typo);
+      const effChipH=clamp(Math.min(targetChipH,ch-2),14,targetChipH);
+      const chipY=cursor+effChipH/2;
+      const cFit=fitTextToBox(title,subW-14,effChipH-4,typo.child,{factor:0.55,lineHeight:1.15,minSize:5.5,maxLines:Math.max(1,explicitLineCount(title))});
+      const cFirstY=chipY-cFit.height/2+cFit.size*0.84;
+      let cSvg='';
+      cSvg+=`<path d="${branchPath(edgeStartX,pillMidY,edgeEndX,chipY,branchStyle,'horizontal')}" fill="none" stroke="${color}" stroke-width="1.45" stroke-opacity=".85" stroke-linejoin="round"/>`;
+      cSvg+=`<rect x="${subX.toFixed(1)}" y="${(chipY-effChipH/2).toFixed(1)}" width="${subW.toFixed(1)}" height="${effChipH.toFixed(1)}" rx="${Math.min(effChipH/2,nodeStyle==='card'?8:14).toFixed(1)}" fill="${chipFill}" stroke="${color}" stroke-width="1.2"/>`;
+      cSvg+=renderMultilineText(cFit.lines,subX+subW/2,cFirstY,cFit.size,cFit.lineHeight,ink,'middle',600);
+      childGroups.push(`<g class="mind-subtopic${activeCls}" data-mind-topic="${index}" data-mind-level="2" data-mind-child="${ci}" data-side="${side}">${cSvg}</g>`);
+      if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:subX,y:chipY-effChipH/2,w:subW,h:effChipH,size:cFit.size,weight:600,align:'center',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(effChipH/2,14)});
+      if(typeof child==='object'&&child.children?.length){
+       let leafY=chipY+effChipH/2+3;
+       child.children.slice(0,3).forEach((leaf,li)=>{
+        const lBoxH=leafHeight(leaf,typo)*availScale;
+        const lFit=fitTextToBox(leaf,Math.max(40,subW-8),Math.max(11,lBoxH),typo.leaf,{factor:0.53,lineHeight:1.2,minSize:5.5,maxLines:Math.max(1,explicitLineCount(leaf))});
+        const firstLY=leafY+lFit.size*0.86;
+        const lSvg=renderMultilineText(lFit.lines,subX+subW/2,firstLY,lFit.size,lFit.lineHeight,muted,'middle',400);
+        childGroups.push(`<g class="mind-leaf${activeCls}" data-mind-topic="${index}" data-mind-level="3" data-mind-child="${ci}" data-mind-leaf="${li}" data-side="${side}">${lSvg}</g>`);
+        if(_regions)_regions.push({field:'leafText',topicIndex:index,childIndex:ci,leafIndex:li,x:subX+4,y:leafY,w:subW-8,h:Math.max(12,Math.min(lBoxH-1,lFit.height+2)),size:lFit.size,weight:400,align:'center',color:muted,bg:paper,multiline:true,maxLength:120,placeholder:'Detalhe',rx:3});
+        leafY+=lBoxH;
+       });
+      }
+      cursor+=ch;
+     });
+    }
+    nodes+=`<g class="mind-topic${activeCls}" data-mind-topic="${index}" data-mind-level="1" data-side="${side}">${g}</g>`;
+    if(childGroups.length)nodes+=childGroups.join('');
+   });
+  };
+  renderSide(leftItems,'left');
+  renderSide(rightItems,'right');
+  centerMarkup=renderCenterHub(cx,cy,hub,theme,paper,dark,ink,_regions,false);
+ }
+
+ const effectClass=animate?` anim-preview-${effect||map.animationEffect}`:'';
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="xMidYMid meet" class="mind-map-svg${effectClass}" style="background:transparent">${bgLayer}${nodes}${centerMarkup}</svg>`;
+}
+
+export function mindMapEditableRegions(source,options={}){
+ const regions=[];
+ mindMapSvg(source,{...options,_regions:regions});
+ return regions;
+}
+
+export function mindMapSvgParts(source,options){
+ const full=mindMapSvg(source,options);
+ const open=full.indexOf('>')+1;
+ const close=full.lastIndexOf('</svg>');
+ const body=full.slice(open,close);
+ const bg=body.match(/<rect class="mind-bg"[^>]*\/>/)?.[0]||'';
+ const topics=[...body.matchAll(/<g class="mind-topic[^"]*"[^>]*>[\s\S]*?<\/g>/g)].map(match=>match[0]);
+ const subtopics=[...body.matchAll(/<g class="mind-subtopic[^"]*"[^>]*>[\s\S]*?<\/g>/g)].map(match=>match[0]);
+ const leaves=[...body.matchAll(/<g class="mind-leaf[^"]*"[^>]*>[\s\S]*?<\/g>/g)].map(match=>match[0]);
+ const center=body.match(/<g class="mind-center"[^>]*>[\s\S]*?<\/g>/)?.[0]||'';
+ const svg=content=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="xMidYMid meet">${content}</svg>`;
+ const groups=[...body.matchAll(/<g class="mind-(topic|subtopic|leaf)[^"]*"([^>]*)>[\s\S]*?<\/g>/g)].map(match=>{
+  const attrs=match[2]||'';
+  const childMatch=attrs.match(/data-mind-child="(\d+)"/);
+  const leafMatch=attrs.match(/data-mind-leaf="(\d+)"/);
+  return {
+   kind:match[1],
+   level:match[1]==='topic'?1:match[1]==='subtopic'?2:3,
+   topicIndex:Number(attrs.match(/data-mind-topic="(\d+)"/)?.[1]||0),
+   ...(childMatch?{childIndex:Number(childMatch[1])}:{}),
+   ...(leafMatch?{leafIndex:Number(leafMatch[1])}:{}),
+   svg:svg(match[0])
+  };
+ });
+ return {center:svg(bg+center),topics:topics.map(svg),subtopics:subtopics.map(svg),leaves:leaves.map(svg),groups};
+}

@@ -326,11 +326,20 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
       if(item.kind==='mindmap'){
         const parts=mindMapSvgParts(item.map,{backgroundColor:options.paperColor}),position={x,y,w:item.width*pixel*zoom,h:item.height*pixel*zoom},toData=svg=>`data:image/svg+xml;base64,${typeof btoa==='function'?btoa(unescape(encodeURIComponent(svg))):Buffer.from(svg,'utf8').toString('base64')}`;
         arranged.addImage({data:toData(parts.center),...position,objectName:`!!cb-${item.id}-map-center`});
-        parts.topics.forEach((svg,index)=>{
-          const id=`${item.id}-map-topic-${index}`,mode=item.map?.animationMode||'click',order=(Number.isFinite(item.animationOrder)?item.animationOrder:0)+index/100;
-          arranged.addImage({data:toData(svg),...position,objectName:`!!cb-${id}`});
-          elements.push({id,type:'image',text:item.map?.topics?.[index]?.title||'',x:item.x,y:item.y,width:item.width,height:item.height,opacity:100,
-            customData:{canvasBiblico:{role:mode==='none'?'mind-map-static':'mind-map',label:`Mapa mental · ${item.map?.topics?.[index]?.title||`Tópico ${index+1}`}`,animationOrder:order,animationWithPrevious:false,animationAtStart:mode==='auto'}}});
+        const mode=item.map?.animationMode||'click',baseOrder=Number.isFinite(item.animationOrder)?item.animationOrder:0;
+        const steps=parts.groups?.length?parts.groups:parts.topics.map((svg,topicIndex)=>({level:1,topicIndex,svg}));
+        steps.forEach((step,stepIndex)=>{
+          const topic=item.map?.topics?.[step.topicIndex];
+          const topicTitle=String(topic?.title||`Tópico ${step.topicIndex+1}`).replace(/\r?\n/g,' ').trim();
+          const child=Number.isInteger(step.childIndex)?topic?.children?.[step.childIndex]:null;
+          const childTitle=child!=null?String(typeof child==='string'?child:child?.title||'Subtópico').replace(/\r?\n/g,' ').trim():'';
+          const leafTitle=step.level===3&&typeof child==='object'&&Number.isInteger(step.leafIndex)?String(child?.children?.[step.leafIndex]||'Detalhe').replace(/\r?\n/g,' ').trim():'';
+          const suffix=step.level===2?(childTitle?` · ${childTitle}`:' (Subtópico)'):step.level===3?` · ${childTitle?`${childTitle} · `:''}${leafTitle}`:'';
+          const id=step.level===3?`${item.id}-map-topic-${step.topicIndex}-l3-c${step.childIndex}-d${step.leafIndex}`:step.level===2&&Number.isInteger(step.childIndex)?`${item.id}-map-topic-${step.topicIndex}-l2-c${step.childIndex}`:`${item.id}-map-topic-${step.topicIndex}-l${step.level}`;
+          const order=baseOrder+stepIndex/1000;
+          arranged.addImage({data:toData(step.svg),...position,objectName:`!!cb-${id}`});
+          elements.push({id,type:'image',text:`${topicTitle}${suffix}`,x:item.x,y:item.y,width:item.width,height:item.height,opacity:100,
+            customData:{canvasBiblico:{role:mode==='none'?'mind-map-static':'mind-map',label:`Mapa mental · ${topicTitle}${suffix}`,animationOrder:order,animationWithPrevious:false,animationAtStart:mode==='auto'}}});
         });
         continue;
       }

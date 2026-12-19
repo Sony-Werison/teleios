@@ -70,6 +70,7 @@
         try {
           const response = await fetch('./api/oauth-relay', {
             method: 'POST',
+            credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id: relay, search, hash })
           });

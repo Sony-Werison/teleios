@@ -26,7 +26,7 @@ import {createDiagramPowerPoint} from './powerpoint.js';
 import {verseToGlobalIndex,globalIndexToRef,getVerseXrefs,preloadXref} from './bible-xref.js';
 import {enableOutlineMarkdown,markdownOutlineHtml} from './outline-markdown.js';
 import {diagramObjectDefaults,diagramObjectSvg,diagramShapeGroups,diagramShapes,isDiagramObject} from './diagram-objects.js';
-import {createMindMap,normalizeMindMap,mindMapThemes,mindMapSvg} from './mind-map.js';
+import {createMindMap,normalizeMindMap,mindMapThemes,mindMapTemplates,mindMapSvg,mindMapEditableRegions} from './mind-map.js';
 const $ = id => document.getElementById(id);
 const board = $('board'), status = $('status');
 const diagramStorageKey = 'canvas-biblico-web-v1';
@@ -185,7 +185,22 @@ function renderDiagramObject(item,preview=false) {
     element.innerHTML=mindMapSvg(item.map,{backgroundColor:themedPaperColor($('paper-color').value)});
     if(preview)return element;
     element.dataset.itemId=item.id;
-    element.addEventListener('pointerdown',event=>{if(!event.target.closest('[data-mind-edit]'))startDrag(event,items.find(entry=>entry.id===item.id))});
+    element.addEventListener('pointerdown',event=>{
+      if(event.target.closest('.diagram-mindmap-inline-editor,[data-mind-edit]'))return;
+      startDrag(event,items.find(entry=>entry.id===item.id));
+    });
+    element.addEventListener('dblclick',event=>{
+      if(original||connectionMode||diagramAnnotationTool)return;
+      if(event.target.closest('.diagram-mindmap-inline-editor'))return;
+      event.preventDefault();event.stopPropagation();
+    });
+    element.addEventListener('pointermove',event=>{
+      if(original||connectionMode||diagramAnnotationTool||event.buttons!==0||element.querySelector('.diagram-mindmap-inline-editor')||activeMindMapDrag){hideMindMapHover(element);return}
+      const current=items.find(entry=>entry.id===item.id);if(!current){hideMindMapHover(element);return}
+      const region=mindMapHitRegion(element,current,event.clientX,event.clientY,true);
+      if(region)showMindMapHover(element,current,region);else hideMindMapHover(element);
+    });
+    element.addEventListener('pointerleave',()=>hideMindMapHover(element));
     if(isSelected&&selected.size===1&&!connectionMode&&!diagramAnnotationTool){const handle=document.createElement('span');handle.className='diagram-object-resize';handle.title='Redimensionar';handle.addEventListener('pointerdown',event=>resizeDiagramObject(event,item,element));element.append(handle)}
     return element;
   }
@@ -219,47 +234,962 @@ function renderDiagramObject(item,preview=false) {
   return element;
 }
 
+const MIND_MAP_VIEW_W=1000,MIND_MAP_VIEW_H=562.5;
+const mindMapFieldPriority={leafText:6,childTitle:5,topicTitle:4,centerSubtitle:3,centerTitle:2,topicText:1};
+const mindMapFieldLabels={centerTitle:'Editar ideia central',centerSubtitle:'Editar subtítulo',topicTitle:'Editar título do tópico',topicText:'Editar descrição do tópico',childTitle:'Editar subtópico',leafText:'Editar detalhe'};
+let activeInlineMindMapCleanup=null;
+let activeInlineMindMapState=null;
+let activeMindMapDrag=null;
+let lastMindMapTap=null;
+
+function mindMapContentRect(item){
+  const w=item.width,h=item.height,aspect=MIND_MAP_VIEW_W/MIND_MAP_VIEW_H;
+  if(w/h>aspect){const rw=h*aspect;return {left:(w-rw)/2,top:0,width:rw,height:h,scale:rw/MIND_MAP_VIEW_W};}
+  const rh=w/aspect;
+  return {left:0,top:(h-rh)/2,width:w,height:rh,scale:w/MIND_MAP_VIEW_W};
+}
+function mindMapClientToViewBox(svg,clientX,clientY){
+  const rect=svg.getBoundingClientRect();
+  if(!rect.width||!rect.height)return null;
+  const aspect=MIND_MAP_VIEW_W/MIND_MAP_VIEW_H;
+  let rw=rect.width,rh=rect.height,ox=0,oy=0;
+  if(rect.width/rect.height>aspect){rw=rect.height*aspect;ox=(rect.width-rw)/2;}
+  else{rh=rect.width/aspect;oy=(rect.height-rh)/2;}
+  return {x:(clientX-rect.left-ox)/rw*MIND_MAP_VIEW_W,y:(clientY-rect.top-oy)/rh*MIND_MAP_VIEW_H};
+}
+function mindMapRegionKey(region){
+  return `${region.field}:${region.topicIndex??''}:${region.childIndex??''}:${region.leafIndex??''}`;
+}
+function mindMapRegionsFor(item){
+  return mindMapEditableRegions(item.map,{backgroundColor:themedPaperColor($('paper-color').value)});
+}
+function mindMapDistanceToRegion(pt,r){
+  const dx=Math.max(r.x-pt.x,0,pt.x-(r.x+r.w));
+  const dy=Math.max(r.y-pt.y,0,pt.y-(r.y+r.h));
+  return Math.hypot(dx,dy);
+}
+function mindMapHitRegion(element,item,clientX,clientY,strict=false){
+  const svg=element.querySelector('.mind-map-svg');if(!svg)return null;
+  const pt=mindMapClientToViewBox(svg,clientX,clientY);if(!pt)return null;
+  const regions=mindMapRegionsFor(item);
+  if(!regions.length)return null;
+  const pad=strict?5:9;
+  const matches=regions.filter(r=>pt.x>=r.x-pad&&pt.x<=r.x+r.w+pad&&pt.y>=r.y-pad&&pt.y<=r.y+r.h+pad);
+  if(matches.length){
+    matches.sort((a,b)=>(mindMapFieldPriority[b.field]||0)-(mindMapFieldPriority[a.field]||0)||(a.w*a.h-b.w*b.h));
+    return matches[0];
+  }
+  if(strict)return null;
+  let nearest=null,bestDist=60;
+  for(const r of regions){
+    if(r.field==='topicText')continue;
+    const dist=mindMapDistanceToRegion(pt,r);
+    if(dist<bestDist){bestDist=dist;nearest=r;}
+  }
+  return nearest;
+}
+function positionMindMapRegionBox(node,item,region,extraPad=0){
+  const c=mindMapContentRect(item);
+  node.style.left=(c.left+region.x*c.scale-extraPad)+'px';
+  node.style.top=(c.top+region.y*c.scale-extraPad)+'px';
+  node.style.width=Math.max(24,region.w*c.scale+extraPad*2)+'px';
+  node.style.height=Math.max(18,region.h*c.scale+extraPad*2)+'px';
+  return c;
+}
+function showMindMapHover(element,item,region){
+  let hover=element.querySelector('.diagram-mindmap-inline-hover');
+  if(!hover){hover=document.createElement('div');hover.className='diagram-mindmap-inline-hover';element.append(hover);}
+  const c=positionMindMapRegionBox(hover,item,region,1.5);
+  hover.style.borderRadius=Math.max(4,(region.rx||6)*c.scale)+'px';
+  hover.hidden=false;
+  element.classList.add('is-hovering-mind-field');
+  const draggable=region.field==='topicTitle'||region.field==='childTitle'||region.field==='leafText';
+  element.title=draggable?'Clique para editar · Arraste para reordenar ou mudar de nível':'Clique para editar';
+}
+function hideMindMapHover(element){
+  const hover=element.querySelector('.diagram-mindmap-inline-hover');
+  if(hover)hover.hidden=true;
+  element.classList.remove('is-hovering-mind-field');
+  if(element.title?.startsWith('Clique'))element.removeAttribute('title');
+}
+function mindMapNodeFromRegion(region){
+  if(!region)return null;
+  if(region.field==='centerTitle'||region.field==='centerSubtitle')return {level:0};
+  if(region.field==='topicTitle')return {level:1,topicIndex:region.topicIndex};
+  if(region.field==='topicText')return {level:1,topicIndex:region.topicIndex,isText:true};
+  if(region.field==='childTitle')return {level:2,topicIndex:region.topicIndex,childIndex:region.childIndex};
+  if(region.field==='leafText')return {level:3,topicIndex:region.topicIndex,childIndex:region.childIndex,leafIndex:region.leafIndex};
+  return null;
+}
+function mindMapNodeLabel(map,node){
+  if(!node)return '';
+  if(node.level===0)return String(map.centerTitle||'Ideia central').replace(/\r?\n/g,' ');
+  const topic=map.topics?.[node.topicIndex];if(!topic)return '';
+  if(node.level===1)return String(topic.title||`Tópico ${node.topicIndex+1}`).replace(/\r?\n/g,' ');
+  const child=topic.children?.[node.childIndex];if(child==null)return '';
+  if(node.level===2)return String(typeof child==='string'?child:child.title||'Subtópico').replace(/\r?\n/g,' ');
+  if(node.level===3&&typeof child==='object')return String(child.children?.[node.leafIndex]||'Detalhe').replace(/\r?\n/g,' ');
+  return '';
+}
+function mindMapShortLabel(text,max=22){
+  const clean=String(text||'').replace(/\s+/g,' ').trim();
+  return clean.length>max?clean.slice(0,max-1)+'…':clean;
+}
+function mindMapFindRegionForNode(map,node){
+  const regions=mindMapEditableRegions(map,{backgroundColor:themedPaperColor($('paper-color').value)});
+  if(!node)return null;
+  if(node.level===1)return regions.find(r=>r.field==='topicTitle'&&r.topicIndex===node.topicIndex)||null;
+  if(node.level===2)return regions.find(r=>r.field==='childTitle'&&r.topicIndex===node.topicIndex&&r.childIndex===node.childIndex)||null;
+  if(node.level===3)return regions.find(r=>r.field==='leafText'&&r.topicIndex===node.topicIndex&&r.childIndex===node.childIndex&&r.leafIndex===node.leafIndex)||null;
+  return regions.find(r=>r.field==='centerTitle')||null;
+}
+function mindMapChildToObj(child){
+  if(typeof child==='string')return {title:child,children:[]};
+  return {title:String(child?.title||''),children:Array.isArray(child?.children)?child.children.slice(0,3).map(String):[]};
+}
+function mindMapObjToChild(obj){
+  const title=String(obj?.title||'').trim()||'Subtópico';
+  const details=(Array.isArray(obj?.children)?obj.children:[]).map(s=>String(s||'').trim()).filter(Boolean).slice(0,3);
+  return details.length?{title,children:details}:title;
+}
+function mindMapAddSiblingNode(map,node){
+  if(!node)return {ok:false,message:'Selecione um campo para adicionar um irmão.'};
+  if(node.level===0){
+    if(map.topics.length>=12)return {ok:false,message:'Limite de 12 tópicos principais atingido.'};
+    const ti=map.topics.length;
+    map.topics.push({title:`Tópico ${ti+1}`,text:'',children:[]});
+    return {ok:true,node:{level:1,topicIndex:ti},message:'Novo tópico adicionado.'};
+  }
+  if(node.level===1){
+    if(map.topics.length>=12)return {ok:false,message:'Limite de 12 tópicos principais atingido.'};
+    const ti=Math.min(map.topics.length,node.topicIndex+1);
+    map.topics.splice(ti,0,{title:'Novo tópico',text:'',children:[]});
+    return {ok:true,node:{level:1,topicIndex:ti},message:'Novo tópico irmão adicionado.'};
+  }
+  if(node.level===2){
+    const topic=map.topics[node.topicIndex];if(!topic)return {ok:false,message:'Tópico não encontrado.'};
+    if(!Array.isArray(topic.children))topic.children=[];
+    if(topic.children.length>=6)return {ok:false,message:'Limite de 6 subtópicos por tópico atingido.'};
+    const ci=Math.min(topic.children.length,node.childIndex+1);
+    topic.children.splice(ci,0,'Novo subtópico');
+    return {ok:true,node:{level:2,topicIndex:node.topicIndex,childIndex:ci},message:'Novo subtópico irmão adicionado.'};
+  }
+  if(node.level===3){
+    const topic=map.topics[node.topicIndex];if(!topic)return {ok:false,message:'Tópico não encontrado.'};
+    const obj=mindMapChildToObj(topic.children?.[node.childIndex]);
+    if(obj.children.length>=3)return {ok:false,message:'Limite de 3 detalhes por subtópico atingido.'};
+    const li=Math.min(obj.children.length,node.leafIndex+1);
+    obj.children.splice(li,0,'Novo detalhe');
+    topic.children[node.childIndex]=mindMapObjToChild(obj);
+    return {ok:true,node:{level:3,topicIndex:node.topicIndex,childIndex:node.childIndex,leafIndex:li},message:'Novo detalhe adicionado.'};
+  }
+  return {ok:false,message:'Não foi possível criar um irmão aqui.'};
+}
+function mindMapAddChildNode(map,node){
+  if(!node)return {ok:false,message:'Selecione um campo para adicionar um filho.'};
+  if(node.level===0){
+    if(map.topics.length>=12)return {ok:false,message:'Limite de 12 tópicos principais atingido.'};
+    const ti=map.topics.length;
+    map.topics.push({title:`Tópico ${ti+1}`,text:'',children:[]});
+    return {ok:true,node:{level:1,topicIndex:ti},message:'Novo tópico adicionado.'};
+  }
+  if(node.level===1){
+    const topic=map.topics[node.topicIndex];if(!topic)return {ok:false,message:'Tópico não encontrado.'};
+    if(!Array.isArray(topic.children))topic.children=[];
+    if(topic.children.length>=6)return {ok:false,message:'Limite de 6 subtópicos por tópico atingido.'};
+    const ci=topic.children.length;
+    topic.children.push('Novo subtópico');
+    return {ok:true,node:{level:2,topicIndex:node.topicIndex,childIndex:ci},message:'Novo subtópico adicionado.'};
+  }
+  if(node.level===2){
+    const topic=map.topics[node.topicIndex];if(!topic||topic.children?.[node.childIndex]==null)return {ok:false,message:'Subtópico não encontrado.'};
+    const obj=mindMapChildToObj(topic.children[node.childIndex]);
+    if(obj.children.length>=3)return {ok:false,message:'Limite de 3 detalhes por subtópico atingido.'};
+    const li=obj.children.length;
+    obj.children.push('Novo detalhe');
+    topic.children[node.childIndex]=mindMapObjToChild(obj);
+    return {ok:true,node:{level:3,topicIndex:node.topicIndex,childIndex:node.childIndex,leafIndex:li},message:'Novo detalhe adicionado.'};
+  }
+  return {ok:false,message:'Limite de 4 níveis atingido. Use Ctrl+Enter para criar um irmão.'};
+}
+function mindMapDeleteNode(map,node){
+  if(!node||node.level===0)return {ok:false,message:'A ideia central não pode ser excluída.'};
+  if(node.level===1){
+    if(map.topics.length<=1)return {ok:false,message:'Mantenha ao menos 1 tópico no mapa.'};
+    map.topics.splice(node.topicIndex,1);
+    return {ok:true,message:'Tópico excluído.'};
+  }
+  if(node.level===2){
+    const topic=map.topics[node.topicIndex];if(!topic||!Array.isArray(topic.children))return {ok:false,message:'Subtópico não encontrado.'};
+    if(node.childIndex<0||node.childIndex>=topic.children.length)return {ok:false,message:'Subtópico não encontrado.'};
+    topic.children.splice(node.childIndex,1);
+    return {ok:true,message:'Subtópico excluído.'};
+  }
+  if(node.level===3){
+    const topic=map.topics[node.topicIndex];if(!topic||!Array.isArray(topic.children)||topic.children[node.childIndex]==null)return {ok:false,message:'Detalhe não encontrado.'};
+    const obj=mindMapChildToObj(topic.children[node.childIndex]);
+    if(node.leafIndex<0||node.leafIndex>=obj.children.length)return {ok:false,message:'Detalhe não encontrado.'};
+    obj.children.splice(node.leafIndex,1);
+    topic.children[node.childIndex]=mindMapObjToChild(obj);
+    return {ok:true,message:'Detalhe excluído.'};
+  }
+  return {ok:false,message:'Não foi possível excluir este item.'};
+}
+function mindMapNodesEqual(a,b){
+  if(!a||!b||a.level!==b.level)return false;
+  if(a.level===0)return true;
+  if(a.level===1)return a.topicIndex===b.topicIndex;
+  if(a.level===2)return a.topicIndex===b.topicIndex&&a.childIndex===b.childIndex;
+  return a.topicIndex===b.topicIndex&&a.childIndex===b.childIndex&&a.leafIndex===b.leafIndex;
+}
+function mindMapIsDescendant(ancestor,candidate){
+  if(!ancestor||!candidate)return false;
+  if(ancestor.level===1&&candidate.level>1&&candidate.topicIndex===ancestor.topicIndex)return true;
+  if(ancestor.level===2&&candidate.level>2&&candidate.topicIndex===ancestor.topicIndex&&candidate.childIndex===ancestor.childIndex)return true;
+  return false;
+}
+function mindMapPlanMove(map,source,target,mode='inside'){
+  if(!source||!target||source.level===0)return {valid:false,label:''};
+  if(mindMapNodesEqual(source,target)||mindMapIsDescendant(source,target))return {valid:false,label:''};
+  const sTopic=map.topics[source.topicIndex];if(!sTopic)return {valid:false,label:''};
+  const tTopic=target.level>=1?map.topics[target.topicIndex]:null;
+  if(target.level>=1&&!tTopic)return {valid:false,label:''};
+  const targetTitle=mindMapShortLabel(mindMapNodeLabel(map,target));
+  // Drop on center -> promote to main topic
+  if(target.level===0){
+    if(source.level===1)return {valid:false,label:''};
+    if(map.topics.length>=12)return {valid:false,warning:true,label:'Limite de 12 tópicos atingido'};
+    return {valid:true,action:'promote-to-topic',label:'Promover a tópico principal'};
+  }
+  // Source is a main topic (level 1)
+  if(source.level===1){
+    if(target.level===1&&(mode==='before'||mode==='after')){
+      const insertAt=mode==='before'?target.topicIndex:target.topicIndex+1;
+      const adj=insertAt>source.topicIndex?insertAt-1:insertAt;
+      if(adj===source.topicIndex)return {valid:false,label:''};
+      return {valid:true,action:'reorder-topic',label:mode==='before'?`Mover antes de “${targetTitle}”`:`Mover depois de “${targetTitle}”`};
+    }
+    if(map.topics.length<=1)return {valid:false,warning:true,label:'Mantenha ao menos 1 tópico principal'};
+    if(target.level===1&&mode==='inside'){
+      if((tTopic.children?.length||0)>=6)return {valid:false,warning:true,label:`“${targetTitle}” já tem 6 subtópicos`};
+      return {valid:true,action:'demote-topic-to-subtopic',label:`Tornar subtópico de “${targetTitle}”`};
+    }
+    if(target.level===2){
+      if(source.topicIndex!==target.topicIndex&&(tTopic.children?.length||0)>=6){
+        return {valid:false,warning:true,label:`“${mindMapShortLabel(tTopic.title)}” já tem 6 subtópicos`};
+      }
+      if(source.topicIndex===target.topicIndex)return {valid:false,label:''};
+      return {valid:true,action:'demote-topic-to-subtopic',label:`Mover para “${mindMapShortLabel(tTopic.title)}” como subtópico`};
+    }
+    return {valid:false,label:''};
+  }
+  // Source is a subtopic (level 2)
+  if(source.level===2){
+    if(target.level===1&&(mode==='before'||mode==='after')){
+      if(map.topics.length>=12)return {valid:false,warning:true,label:'Limite de 12 tópicos atingido'};
+      return {valid:true,action:'promote-subtopic-to-topic',label:mode==='before'?`Promover a tópico antes de “${targetTitle}”`:`Promover a tópico depois de “${targetTitle}”`};
+    }
+    if(target.level===1&&mode==='inside'){
+      if(source.topicIndex===target.topicIndex)return {valid:false,label:''};
+      if((tTopic.children?.length||0)>=6)return {valid:false,warning:true,label:`“${targetTitle}” já tem 6 subtópicos`};
+      return {valid:true,action:'reparent-subtopic',label:`Mover para dentro de “${targetTitle}”`};
+    }
+    if(target.level===2&&mode==='inside'){
+      const tObj=mindMapChildToObj(tTopic.children?.[target.childIndex]);
+      if(tObj.children.length>=3)return {valid:false,warning:true,label:`“${targetTitle}” já tem 3 detalhes`};
+      return {valid:true,action:'demote-subtopic-to-leaf',label:`Tornar detalhe de “${targetTitle}”`};
+    }
+    if(target.level===2&&(mode==='before'||mode==='after')){
+      const sameParent=source.topicIndex===target.topicIndex;
+      if(!sameParent&&(tTopic.children?.length||0)>=6)return {valid:false,warning:true,label:`“${mindMapShortLabel(tTopic.title)}” já tem 6 subtópicos`};
+      if(sameParent){
+        const insertAt=mode==='before'?target.childIndex:target.childIndex+1;
+        const adj=insertAt>source.childIndex?insertAt-1:insertAt;
+        if(adj===source.childIndex)return {valid:false,label:''};
+      }
+      return {valid:true,action:'reorder-subtopic',label:sameParent?(mode==='before'?`Mover antes de “${targetTitle}”`:`Mover depois de “${targetTitle}”`):`Mover para “${mindMapShortLabel(tTopic.title)}”`};
+    }
+    if(target.level===3){
+      const tObj=mindMapChildToObj(tTopic.children?.[target.childIndex]);
+      const sameSub=source.topicIndex===target.topicIndex&&source.childIndex===target.childIndex;
+      if(sameSub||tObj.children.length>=3)return {valid:false,warning:tObj.children.length>=3,label:tObj.children.length>=3?'Limite de 3 detalhes atingido':''};
+      return {valid:true,action:'demote-subtopic-to-leaf',label:`Tornar detalhe de “${mindMapShortLabel(tObj.title)}”`};
+    }
+  }
+  // Source is a leaf/detail (level 3)
+  if(source.level===3){
+    if(target.level===1&&(mode==='before'||mode==='after')){
+      if(map.topics.length>=12)return {valid:false,warning:true,label:'Limite de 12 tópicos atingido'};
+      return {valid:true,action:'promote-leaf-to-topic',label:mode==='before'?`Promover a tópico antes de “${targetTitle}”`:`Promover a tópico depois de “${targetTitle}”`};
+    }
+    if(target.level===1&&mode==='inside'){
+      if((tTopic.children?.length||0)>=6)return {valid:false,warning:true,label:`“${targetTitle}” já tem 6 subtópicos`};
+      return {valid:true,action:'promote-leaf-to-subtopic',label:`Promover a subtópico de “${targetTitle}”`};
+    }
+    if(target.level===2&&(mode==='before'||mode==='after')){
+      if((tTopic.children?.length||0)>=6)return {valid:false,warning:true,label:`“${mindMapShortLabel(tTopic.title)}” já tem 6 subtópicos`};
+      return {valid:true,action:'promote-leaf-to-subtopic',label:mode==='before'?`Promover antes de “${targetTitle}”`:`Promover depois de “${targetTitle}”`};
+    }
+    if(target.level===2&&mode==='inside'){
+      if(source.topicIndex===target.topicIndex&&source.childIndex===target.childIndex)return {valid:false,label:''};
+      const tObj=mindMapChildToObj(tTopic.children?.[target.childIndex]);
+      if(tObj.children.length>=3)return {valid:false,warning:true,label:`“${targetTitle}” já tem 3 detalhes`};
+      return {valid:true,action:'reparent-leaf',label:`Mover detalhe para “${targetTitle}”`};
+    }
+    if(target.level===3){
+      const sameSub=source.topicIndex===target.topicIndex&&source.childIndex===target.childIndex;
+      const tObj=mindMapChildToObj(tTopic.children?.[target.childIndex]);
+      if(!sameSub&&tObj.children.length>=3)return {valid:false,warning:true,label:`“${mindMapShortLabel(tObj.title)}” já tem 3 detalhes`};
+      if(sameSub){
+        const insertAt=mode==='before'?target.leafIndex:target.leafIndex+1;
+        const adj=insertAt>source.leafIndex?insertAt-1:insertAt;
+        if(adj===source.leafIndex)return {valid:false,label:''};
+      }
+      return {valid:true,action:'reorder-leaf',label:mode==='before'?`Mover antes de “${targetTitle}”`:`Mover depois de “${targetTitle}”`};
+    }
+  }
+  return {valid:false,label:''};
+}
+function mindMapMoveNode(map,source,target,mode='inside'){
+  const plan=mindMapPlanMove(map,source,target,mode);
+  if(!plan.valid)return {ok:false,message:plan.label||'Não foi possível mover aqui.'};
+  if(plan.action==='reorder-topic'){
+    const [moved]=map.topics.splice(source.topicIndex,1);
+    let insertAt=mode==='before'?target.topicIndex:target.topicIndex+1;
+    if(source.topicIndex<insertAt)insertAt--;
+    map.topics.splice(insertAt,0,moved);
+    return {ok:true,node:{level:1,topicIndex:insertAt},message:'Tópico reordenado.'};
+  }
+  if(plan.action==='demote-topic-to-subtopic'){
+    const [moved]=map.topics.splice(source.topicIndex,1);
+    const ti=target.topicIndex>source.topicIndex?target.topicIndex-1:target.topicIndex;
+    const tTopic=map.topics[ti];if(!Array.isArray(tTopic.children))tTopic.children=[];
+    const details=(moved.children||[]).map(c=>mindMapChildToObj(c).title).filter(Boolean).slice(0,3);
+    const entry=mindMapObjToChild({title:moved.title,children:details});
+    const ci=target.level===2?(mode==='before'?target.childIndex:target.childIndex+1):tTopic.children.length;
+    tTopic.children.splice(Math.min(ci,tTopic.children.length),0,entry);
+    return {ok:true,node:{level:2,topicIndex:ti,childIndex:Math.min(ci,tTopic.children.length-1)},message:'Tópico movido para subtópico.'};
+  }
+  if(plan.action==='promote-to-topic'||plan.action==='promote-subtopic-to-topic'){
+    const sTopic=map.topics[source.topicIndex];
+    const [raw]=sTopic.children.splice(source.childIndex,1);
+    const obj=mindMapChildToObj(raw);
+    const newTopic={title:obj.title||'Novo tópico',text:'',children:obj.children.slice(0,6)};
+    let insertAt=target.level===0?map.topics.length:(mode==='before'?target.topicIndex:target.topicIndex+1);
+    map.topics.splice(Math.min(insertAt,map.topics.length),0,newTopic);
+    return {ok:true,node:{level:1,topicIndex:Math.min(insertAt,map.topics.length-1)},message:'Subtópico promovido a tópico principal.'};
+  }
+  if(plan.action==='reorder-subtopic'||plan.action==='reparent-subtopic'){
+    const sTopic=map.topics[source.topicIndex];
+    const tTopic=map.topics[target.topicIndex];if(!Array.isArray(tTopic.children))tTopic.children=[];
+    const [moved]=sTopic.children.splice(source.childIndex,1);
+    let insertAt=plan.action==='reparent-subtopic'?tTopic.children.length:(mode==='before'?target.childIndex:target.childIndex+1);
+    if(source.topicIndex===target.topicIndex&&source.childIndex<insertAt)insertAt--;
+    insertAt=Math.max(0,Math.min(insertAt,tTopic.children.length));
+    tTopic.children.splice(insertAt,0,moved);
+    return {ok:true,node:{level:2,topicIndex:target.topicIndex,childIndex:insertAt},message:source.topicIndex===target.topicIndex?'Subtópico reordenado.':'Subtópico movido para outro tópico.'};
+  }
+  if(plan.action==='demote-subtopic-to-leaf'){
+    const sTopic=map.topics[source.topicIndex];
+    const [raw]=sTopic.children.splice(source.childIndex,1);
+    const sObj=mindMapChildToObj(raw);
+    const leafText=sObj.children.length?`${sObj.title} (${sObj.children.join(', ')})`.slice(0,120):sObj.title;
+    const tChildIdx=source.topicIndex===target.topicIndex&&source.childIndex<target.childIndex?target.childIndex-1:target.childIndex;
+    const tTopic=map.topics[target.topicIndex];
+    const tObj=mindMapChildToObj(tTopic.children[tChildIdx]);
+    const li=target.level===3?(mode==='before'?target.leafIndex:target.leafIndex+1):tObj.children.length;
+    tObj.children.splice(Math.min(li,tObj.children.length),0,leafText);
+    tTopic.children[tChildIdx]=mindMapObjToChild(tObj);
+    return {ok:true,node:{level:3,topicIndex:target.topicIndex,childIndex:tChildIdx,leafIndex:Math.min(li,tObj.children.length-1)},message:'Subtópico movido para detalhe.'};
+  }
+  if(plan.action==='promote-leaf-to-topic'){
+    const sTopic=map.topics[source.topicIndex];
+    const sObj=mindMapChildToObj(sTopic.children[source.childIndex]);
+    const [leaf]=sObj.children.splice(source.leafIndex,1);
+    sTopic.children[source.childIndex]=mindMapObjToChild(sObj);
+    const insertAt=target.level===0?map.topics.length:(mode==='before'?target.topicIndex:target.topicIndex+1);
+    map.topics.splice(Math.min(insertAt,map.topics.length),0,{title:leaf||'Novo tópico',text:'',children:[]});
+    return {ok:true,node:{level:1,topicIndex:Math.min(insertAt,map.topics.length-1)},message:'Detalhe promovido a tópico principal.'};
+  }
+  if(plan.action==='promote-leaf-to-subtopic'){
+    const sTopic=map.topics[source.topicIndex];
+    const sObj=mindMapChildToObj(sTopic.children[source.childIndex]);
+    const [leaf]=sObj.children.splice(source.leafIndex,1);
+    sTopic.children[source.childIndex]=mindMapObjToChild(sObj);
+    const tTopic=map.topics[target.topicIndex];if(!Array.isArray(tTopic.children))tTopic.children=[];
+    const insertAt=target.level===1?tTopic.children.length:(mode==='before'?target.childIndex:target.childIndex+1);
+    tTopic.children.splice(Math.min(insertAt,tTopic.children.length),0,leaf||'Novo subtópico');
+    return {ok:true,node:{level:2,topicIndex:target.topicIndex,childIndex:Math.min(insertAt,tTopic.children.length-1)},message:'Detalhe promovido a subtópico.'};
+  }
+  if(plan.action==='reparent-leaf'||plan.action==='reorder-leaf'){
+    const sTopic=map.topics[source.topicIndex];
+    const sObj=mindMapChildToObj(sTopic.children[source.childIndex]);
+    const [leaf]=sObj.children.splice(source.leafIndex,1);
+    sTopic.children[source.childIndex]=mindMapObjToChild(sObj);
+    const tTopic=map.topics[target.topicIndex];
+    const tObj=mindMapChildToObj(tTopic.children[target.childIndex]);
+    let insertAt=plan.action==='reparent-leaf'?tObj.children.length:(mode==='before'?target.leafIndex:target.leafIndex+1);
+    if(source.topicIndex===target.topicIndex&&source.childIndex===target.childIndex&&source.leafIndex<insertAt)insertAt--;
+    insertAt=Math.max(0,Math.min(insertAt,tObj.children.length));
+    tObj.children.splice(insertAt,0,leaf);
+    tTopic.children[target.childIndex]=mindMapObjToChild(tObj);
+    return {ok:true,node:{level:3,topicIndex:target.topicIndex,childIndex:target.childIndex,leafIndex:insertAt},message:plan.action==='reorder-leaf'?'Detalhe reordenado.':'Detalhe movido para outro subtópico.'};
+  }
+  return {ok:false,message:'Movimento não suportado.'};
+}
+function mindMapDropHitTest(element,item,clientX,clientY,sourceNode){
+  const svg=element.querySelector('.mind-map-svg');if(!svg)return null;
+  const pt=mindMapClientToViewBox(svg,clientX,clientY);if(!pt)return null;
+  const regions=mindMapRegionsFor(item);
+  const candidates=regions.filter(r=>r.field==='centerTitle'||r.field==='topicTitle'||r.field==='childTitle'||r.field==='leafText');
+  const pad=8;
+  const hits=candidates.filter(r=>pt.x>=r.x-pad&&pt.x<=r.x+r.w+pad&&pt.y>=r.y-pad&&pt.y<=r.y+r.h+pad);
+  let targetRegion=null;
+  if(hits.length){
+    hits.sort((a,b)=>(mindMapFieldPriority[b.field]||0)-(mindMapFieldPriority[a.field]||0)||(a.w*a.h-b.w*b.h));
+    targetRegion=hits[0];
+  }else{
+    let best=34;
+    for(const r of candidates){
+      const d=mindMapDistanceToRegion(pt,r);
+      if(d<best){best=d;targetRegion=r;}
+    }
+  }
+  if(!targetRegion)return null;
+  const targetNode=mindMapNodeFromRegion(targetRegion);
+  if(!targetNode||mindMapNodesEqual(sourceNode,targetNode)||mindMapIsDescendant(sourceNode,targetNode))return null;
+  let mode='inside';
+  const ry=(pt.y-targetRegion.y)/Math.max(1,targetRegion.h);
+  if(targetNode.level===0)mode='inside';
+  else if(targetNode.level===1)mode=ry<0.28?'before':ry>0.72?'after':'inside';
+  else if(targetNode.level===2)mode=ry<0.32?'before':ry>0.68?'after':'inside';
+  else if(targetNode.level===3)mode=ry<0.5?'before':'after';
+  const plan=mindMapPlanMove(item.map,sourceNode,targetNode,mode);
+  if(!plan.valid&&!plan.warning)return null;
+  return {region:targetRegion,node:targetNode,mode,plan};
+}
+function getMindMapRegionValue(map,region){
+  if(region.field==='centerTitle')return map.centerTitle||'';
+  if(region.field==='centerSubtitle')return map.centerSubtitle||'';
+  const topic=map.topics?.[region.topicIndex];if(!topic)return '';
+  if(region.field==='topicTitle')return topic.title||'';
+  if(region.field==='topicText')return topic.text||'';
+  const child=topic.children?.[region.childIndex];if(child==null)return '';
+  if(region.field==='childTitle')return typeof child==='string'?child:child.title||'';
+  if(region.field==='leafText')return typeof child==='object'?(child.children?.[region.leafIndex]||''):'';
+  return '';
+}
+function setMindMapRegionValue(map,region,rawValue){
+  const multiLine=String(rawValue??'').replace(/\r\n?/g,'\n').split('\n').map(line=>line.replace(/[ \t]+/g,' ').trim()).join('\n').replace(/\n{3,}/g,'\n\n').trim();
+  if(region.field==='centerTitle'){map.centerTitle=multiLine||'Ideia central';return true;}
+  if(region.field==='centerSubtitle'){map.centerSubtitle=multiLine;return true;}
+  const topic=map.topics?.[region.topicIndex];if(!topic)return false;
+  if(region.field==='topicTitle'){topic.title=multiLine||`Tópico ${region.topicIndex+1}`;return true;}
+  if(region.field==='topicText'){topic.text=multiLine;return true;}
+  if(!Array.isArray(topic.children)||topic.children[region.childIndex]==null)return false;
+  const child=topic.children[region.childIndex];
+  if(region.field==='childTitle'){
+    const next=multiLine||(typeof child==='string'?child:child.title)||'Subtópico';
+    if(typeof child==='string')topic.children[region.childIndex]=next;
+    else child.title=next;
+    return true;
+  }
+  if(region.field==='leafText'&&typeof child==='object'&&Array.isArray(child.children)&&region.leafIndex<child.children.length){
+    child.children[region.leafIndex]=multiLine||child.children[region.leafIndex]||'';
+    return true;
+  }
+  return false;
+}
+function beginInlineMindMapEdit(element,item,region){
+  if(original||connectionMode||diagramAnnotationTool)return;
+  const regionKey=mindMapRegionKey(region);
+  if(activeInlineMindMapState&&activeInlineMindMapState.itemId===item.id&&activeInlineMindMapState.regionKey===regionKey&&activeInlineMindMapState.editor?.isConnected){
+    activeInlineMindMapState.editor.focus();
+    return;
+  }
+  if(activeInlineMindMapCleanup)activeInlineMindMapCleanup(true);
+  const current=items.find(entry=>entry.id===item.id);if(!current)return;
+  current.map=normalizeMindMap(current.map);
+  hideMindMapHover(element);
+  const beforeValue=getMindMapRegionValue(current.map,region);
+  const editor=document.createElement('textarea');
+  editor.className='diagram-mindmap-inline-editor is-multiline';
+  editor.value=beforeValue;
+  editor.rows=Math.max(1,beforeValue.split('\n').length);
+  editor.maxLength=region.maxLength||120;
+  editor.placeholder=region.placeholder||'';
+  editor.title='Enter salvar · Shift+Enter nova linha · Ctrl+Enter irmão · Ctrl+Shift+Enter filho · Ctrl+Delete excluir';
+  editor.setAttribute('aria-label',mindMapFieldLabels[region.field]||'Editar campo do mapa mental');
+  editor.spellcheck=true;
+  const c=positionMindMapRegionBox(editor,current,region,0);
+  const baseHeightPx=Math.max(18,region.h*c.scale);
+  const fontSizePx=Math.max(10.5,region.size*c.scale);
+  const lineHeightPx=fontSizePx*1.16;
+  const horizPad=Math.max(4,Math.min(10,6*c.scale));
+  editor.style.fontSize=`${fontSizePx}px`;
+  editor.style.lineHeight=`${lineHeightPx}px`;
+  editor.style.fontWeight=String(region.weight||400);
+  editor.style.textAlign=region.align||'left';
+  editor.style.paddingLeft=`${horizPad}px`;
+  editor.style.paddingRight=`${horizPad}px`;
+  editor.style.color=region.color||'#17212b';
+  editor.style.backgroundColor=region.bg||'#ffffff';
+  editor.style.borderRadius=Math.max(4,(region.rx||6)*c.scale)+'px';
+  editor.style.borderColor=region.border||region.bg||'var(--focus)';
+  if(region.field==='centerSubtitle'){editor.style.textTransform='uppercase';editor.style.letterSpacing='0.08em';}
+  const topAligned=region.field==='topicText';
+  const syncHeight=()=>{
+    if(topAligned){
+      editor.style.paddingTop='2px';
+      editor.style.paddingBottom='2px';
+      editor.style.height='auto';
+      editor.style.height=`${Math.max(baseHeightPx,editor.scrollHeight+3)}px`;
+      return;
+    }
+    const lines=Math.max(1,editor.value.split('\n').length);
+    const estH=lines*lineHeightPx+3;
+    if(estH<=baseHeightPx){
+      const padV=Math.max(0,(baseHeightPx-lines*lineHeightPx-3)/2);
+      editor.style.paddingTop=`${padV}px`;
+      editor.style.paddingBottom=`${padV}px`;
+      editor.style.height=`${baseHeightPx}px`;
+      if(editor.scrollHeight>editor.clientHeight+1){
+        editor.style.paddingTop='3px';
+        editor.style.paddingBottom='3px';
+        editor.style.height='auto';
+        editor.style.height=`${Math.max(baseHeightPx,editor.scrollHeight+3)}px`;
+      }
+    }else{
+      editor.style.paddingTop='3px';
+      editor.style.paddingBottom='3px';
+      editor.style.height='auto';
+      editor.style.height=`${Math.max(baseHeightPx,editor.scrollHeight+3)}px`;
+    }
+  };
+  const stop=event=>event.stopPropagation();
+  editor.addEventListener('pointerdown',stop);
+  editor.addEventListener('mousedown',stop);
+  editor.addEventListener('click',stop);
+  editor.addEventListener('dblclick',stop);
+  const curNode=mindMapNodeFromRegion(region);
+  const footerHost=document.querySelector('[data-mindmap-inline-footer]');
+  let colorChanged=false;
+  let colorInputActive=false;
+  const topicIndex=curNode?.topicIndex!=null?curNode.topicIndex:null;
+  const canDelete=Boolean(curNode&&curNode.level>=1&&(curNode.level>1||current.map.topics.length>1));
+  const refreshInlineColorUI=(nextColor)=>{
+    if(!footerHost||topicIndex==null)return;
+    const topic=current.map.topics?.[topicIndex];
+    const hasCustom=!!topic?.color;
+    footerHost.querySelectorAll('[data-mind-color]').forEach(dot=>{
+      const selectedDot=dot.dataset.mindColor.toLowerCase()===nextColor.toLowerCase();
+      dot.classList.toggle('is-selected',selectedDot);
+      dot.setAttribute('aria-pressed',String(selectedDot));
+    });
+    const picker=footerHost.querySelector('[data-mind-color-input]');
+    if(picker)picker.value=nextColor;
+    const resetBtn=footerHost.querySelector('[data-mind-color-reset]');
+    if(resetBtn)resetBtn.hidden=!hasCustom;
+  };
+  const applyTopicColor=(hex)=>{
+    if(topicIndex==null||!current.map.topics?.[topicIndex])return;
+    if(hex)current.map.topics[topicIndex].color=hex;
+    else delete current.map.topics[topicIndex].color;
+    current.map=normalizeMindMap(current.map);
+    const paper=themedPaperColor($('paper-color').value);
+    const oldSvg=element.querySelector('.mind-map-svg');
+    if(oldSvg){
+      const tmp=document.createElement('div');
+      tmp.innerHTML=mindMapSvg(current.map,{backgroundColor:paper});
+      const newSvg=tmp.firstElementChild;
+      if(newSvg)oldSvg.replaceWith(newSvg);
+    }
+    const updatedRegions=mindMapEditableRegions(current.map,{backgroundColor:paper});
+    const updatedRegion=updatedRegions.find(r=>mindMapRegionKey(r)===regionKey);
+    if(updatedRegion){
+      editor.style.color=updatedRegion.color||'#17212b';
+      editor.style.backgroundColor=updatedRegion.bg||'#ffffff';
+      editor.style.borderColor=updatedRegion.border||updatedRegion.bg||'var(--focus)';
+    }
+    const palette=mindMapThemes[current.map.theme]?.colors||mindMapThemes.vibrante.colors;
+    const effective=current.map.topics[topicIndex].color||palette[topicIndex%palette.length];
+    refreshInlineColorUI(effective);
+    colorChanged=true;
+    persist();
+  };
+  const onFooterPointerDown=event=>{
+    if(event.target.closest('[data-mind-color-input]')){colorInputActive=true;return;}
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const onFooterClick=event=>{
+    event.stopPropagation();
+    const quick=event.target.closest('[data-mind-quick]');
+    if(quick){finish(quick.dataset.mindQuick!=='delete',0,quick.dataset.mindQuick);return;}
+    const swatch=event.target.closest('[data-mind-color]');
+    if(swatch){applyTopicColor(swatch.dataset.mindColor);editor.focus({preventScroll:true});return;}
+    if(event.target.closest('[data-mind-color-reset]')){applyTopicColor(null);editor.focus({preventScroll:true});return;}
+  };
+  const onFooterInput=event=>{
+    if(event.target.matches('[data-mind-color-input]')){
+      applyTopicColor(event.target.value);
+    }
+  };
+  const onFooterChange=event=>{
+    if(event.target.matches('[data-mind-color-input]')){
+      colorInputActive=false;
+      applyTopicColor(event.target.value);
+      editor.focus({preventScroll:true});
+    }
+  };
+  const onColorBlur=()=>{
+    colorInputActive=false;
+    setTimeout(()=>{if(!finished&&editor.isConnected&&document.activeElement!==editor)editor.focus({preventScroll:true});},20);
+  };
+  const mountFooter=()=>{
+    if(!footerHost)return;
+    const palette=mindMapThemes[current.map.theme]?.colors||mindMapThemes.vibrante.colors;
+    const effective=topicIndex!=null?(current.map.topics?.[topicIndex]?.color||palette[topicIndex%palette.length]):null;
+    const hasCustom=topicIndex!=null&&!!current.map.topics?.[topicIndex]?.color;
+    const colorControls=topicIndex!=null?`
+      <span class="mm-footer-sep" aria-hidden="true"></span>
+      <div class="mm-footer-colors" role="group" aria-label="Cor do tópico">
+        <span class="mm-footer-label">Cor</span>
+        ${palette.slice(0,6).map(sw=>`<button type="button" class="mm-color-dot${effective?.toLowerCase()===sw.toLowerCase()?' is-selected':''}" data-mind-color="${sw}" style="--dot:${sw}" title="Mudar cor para ${sw}" aria-label="Cor ${sw}" aria-pressed="${effective?.toLowerCase()===sw.toLowerCase()}"></button>`).join('')}
+        <input type="color" class="mm-color-input" data-mind-color-input value="${effective||'#2563eb'}" title="Escolher outra cor" aria-label="Cor personalizada do tópico">
+        <button type="button" class="mm-footer-reset" data-mind-color-reset title="Voltar à cor padrão da paleta" ${hasCustom?'':'hidden'}>Padrão</button>
+      </div>`:'';
+    footerHost.innerHTML=`
+      <div class="mm-footer-actions">
+        <button type="button" class="mm-footer-btn" data-mind-quick="sibling" title="Adicionar tópico irmão (Ctrl+Enter)">+ Irmão</button>
+        ${curNode?.level<3?`<button type="button" class="mm-footer-btn" data-mind-quick="child" title="Adicionar tópico filho (Ctrl+Shift+Enter ou Insert)">+ Filho</button>`:''}
+        ${curNode?.level>=1?`<button type="button" class="mm-footer-btn is-danger" data-mind-quick="delete" title="${canDelete?'Excluir este item (Ctrl+Delete)':'Mantenha ao menos 1 tópico'}" ${canDelete?'':'disabled'}>Excluir</button>`:''}
+        ${colorControls}
+      </div>
+      <div class="mm-footer-shortcuts" aria-label="Atalhos de edição">
+        <span><kbd>Enter</kbd> salvar</span>
+        <span><kbd>Shift+Enter</kbd> linha</span>
+        <span><kbd>Ctrl+Enter</kbd> irmão</span>
+        ${curNode?.level<3?`<span><kbd>Ctrl+Shift+Enter</kbd> filho</span>`:''}
+        ${canDelete?`<span><kbd>Ctrl+Del</kbd> excluir</span>`:''}
+        <span><kbd>Tab</kbd> próximo</span>
+        <span><kbd>Esc</kbd> sair</span>
+      </div>`;
+    footerHost.dataset.mode='editing';
+    footerHost.hidden=false;
+    footerHost.addEventListener('pointerdown',onFooterPointerDown);
+    footerHost.addEventListener('click',onFooterClick);
+    footerHost.addEventListener('input',onFooterInput);
+    footerHost.addEventListener('change',onFooterChange);
+    const picker=footerHost.querySelector('[data-mind-color-input]');
+    picker?.addEventListener('focus',()=>{colorInputActive=true;});
+    picker?.addEventListener('blur',onColorBlur);
+  };
+  const unmountFooter=(keepActive=false)=>{
+    if(!footerHost)return;
+    footerHost.removeEventListener('pointerdown',onFooterPointerDown);
+    footerHost.removeEventListener('click',onFooterClick);
+    footerHost.removeEventListener('input',onFooterInput);
+    footerHost.removeEventListener('change',onFooterChange);
+    if(!keepActive){
+      footerHost.dataset.mode='';
+      syncMindMapSelectionFooter();
+    }
+  };
+  let finished=false;
+  const openedAt=Date.now();
+  const finish=(commit,step=0,createMode=null)=>{
+    if(finished)return;
+    finished=true;
+    if(activeInlineMindMapCleanup===cleanup)activeInlineMindMapCleanup=null;
+    if(activeInlineMindMapState?.editor===editor)activeInlineMindMapState=null;
+    editor.removeEventListener('keydown',onKeydown);
+    editor.removeEventListener('blur',onBlur);
+    editor.removeEventListener('input',syncHeight);
+    const prevKeyOrder=step?mindMapRegionsFor(current).map(mindMapRegionKey):[];
+    let changedValue=colorChanged;
+    const nextMap=normalizeMindMap(current.map);
+    if(commit){
+      if(setMindMapRegionValue(nextMap,region,editor.value)){
+        const nextVal=getMindMapRegionValue(nextMap,region);
+        if(nextVal!==beforeValue)changedValue=true;
+      }
+    }
+    let actionRes=null;
+    if(createMode==='sibling'||createMode==='child'){
+      actionRes=createMode==='sibling'?mindMapAddSiblingNode(nextMap,curNode):mindMapAddChildNode(nextMap,curNode);
+      if(actionRes.ok)changedValue=true;
+      else if(actionRes.message)report(actionRes.message);
+    }else if(createMode==='delete'){
+      actionRes=mindMapDeleteNode(nextMap,curNode);
+      if(actionRes.ok)changedValue=true;
+      else if(actionRes.message)report(actionRes.message);
+    }
+    if(changedValue){
+      current.map=normalizeMindMap(nextMap);
+      current.text=current.map.centerTitle;
+    }
+    const willContinue=Boolean((createMode==='sibling'||createMode==='child')&&actionRes?.ok||step);
+    unmountFooter(willContinue);
+    editor.remove();
+    if(changedValue)changed(actionRes?.ok?actionRes.message:'Mapa mental atualizado.');
+    else if(!step&&!actionRes?.ok)render();
+    if((createMode==='sibling'||createMode==='child')&&actionRes?.ok){
+      const nextHost=board.querySelector(`.diagram-mind-map-object[data-item-id="${current.id}"]`);
+      const nextRegion=mindMapFindRegionForNode(current.map,actionRes.node);
+      if(nextHost&&nextRegion)beginInlineMindMapEdit(nextHost,current,nextRegion);
+      else unmountFooter(false);
+      return;
+    }
+    if(step){
+      const nextRegions=mindMapRegionsFor(current);
+      if(!nextRegions.length){unmountFooter(false);return;}
+      const prevIdx=prevKeyOrder.indexOf(regionKey);
+      const baseIdx=prevIdx>=0?prevIdx:nextRegions.findIndex(r=>mindMapRegionKey(r)===regionKey);
+      const nextIdx=((baseIdx>=0?baseIdx:0)+step+nextRegions.length)%nextRegions.length;
+      const nextHost=board.querySelector(`.diagram-mind-map-object[data-item-id="${current.id}"]`);
+      if(nextHost)beginInlineMindMapEdit(nextHost,current,nextRegions[nextIdx]);
+      else unmountFooter(false);
+    }
+  };
+  const cleanup=commit=>finish(commit,0,null);
+  activeInlineMindMapCleanup=cleanup;
+  activeInlineMindMapState={itemId:current.id,regionKey,editor};
+  const onKeydown=event=>{
+    event.stopPropagation();
+    const mod=event.ctrlKey||event.metaKey;
+    if(event.key==='Escape'){event.preventDefault();finish(false,0,null);}
+    else if((event.key==='Delete'||event.key==='Backspace')&&(mod||event.altKey)){event.preventDefault();finish(false,0,'delete');}
+    else if((event.key==='Delete'||event.key==='Backspace')&&!event.shiftKey&&editor.value.trim()===''&&curNode?.level>=1){event.preventDefault();finish(false,0,'delete');}
+    else if(event.key==='Tab'){event.preventDefault();finish(true,event.shiftKey?-1:1,null);}
+    else if(event.key==='Insert'&&!event.shiftKey&&!mod){event.preventDefault();finish(true,0,'child');}
+    else if(event.key==='Enter'&&mod&&event.shiftKey){event.preventDefault();finish(true,0,'child');}
+    else if(event.key==='Enter'&&mod){event.preventDefault();finish(true,0,'sibling');}
+    else if(event.key==='Enter'&&event.shiftKey){
+      event.preventDefault();
+      const start=editor.selectionStart??editor.value.length;
+      const end=editor.selectionEnd??start;
+      editor.value=editor.value.slice(0,start)+'\n'+editor.value.slice(end);
+      editor.selectionStart=editor.selectionEnd=start+1;
+      syncHeight();
+    }else if(event.key==='Enter'){event.preventDefault();finish(true,0,null);}
+  };
+  const onBlur=event=>{
+    if(colorInputActive||footerHost?.contains(event.relatedTarget))return;
+    if(Date.now()-openedAt<160&&!event.relatedTarget){
+      requestAnimationFrame(()=>{if(!finished&&editor.isConnected)editor.focus();});
+      return;
+    }
+    finish(true,0,null);
+  };
+  editor.addEventListener('input',syncHeight);
+  editor.addEventListener('keydown',onKeydown);
+  editor.addEventListener('blur',onBlur);
+  element.append(editor);
+  mountFooter();
+  syncHeight();
+  editor.focus();
+  if(typeof editor.select==='function')editor.select();
+  requestAnimationFrame(()=>{
+    if(!finished&&editor.isConnected&&document.activeElement!==editor&&!colorInputActive){
+      editor.focus();
+      if(typeof editor.select==='function')editor.select();
+    }
+    if(!finished&&editor.isConnected)syncHeight();
+  });
+}
+function syncMindMapSelectionFooter(){
+  const footerHost=document.querySelector('[data-mindmap-inline-footer]');
+  if(!footerHost||footerHost.dataset.mode==='editing')return;
+  const sel=!original&&!connectionMode&&!diagramInsertShape?items.filter(item=>selected.has(item.id)):[];
+  const mm=sel.length===1&&sel[0].kind==='mindmap'?sel[0]:null;
+  if(!mm){footerHost.hidden=true;footerHost.innerHTML='';return;}
+  footerHost.innerHTML=`
+    <div class="mm-footer-actions">
+      <button type="button" class="mm-footer-btn" data-mind-sel="add-topic" title="Adicionar um novo tópico principal">+ Tópico</button>
+      <button type="button" class="mm-footer-btn" data-mind-sel="props" title="Abrir propriedades do mapa mental">Propriedades</button>
+    </div>
+    <div class="mm-footer-shortcuts" aria-label="Atalhos do mapa mental">
+      <span>Clique em um campo para editar</span>
+      <span>Arraste para reorganizar</span>
+      <span><kbd>Ctrl+Enter</kbd> irmão</span>
+      <span><kbd>Ctrl+Shift+Enter</kbd> filho</span>
+      <span><kbd>Ctrl+Del</kbd> excluir</span>
+    </div>`;
+  footerHost.hidden=false;
+}
+document.querySelector('[data-mindmap-inline-footer]')?.addEventListener('click',event=>{
+  const btn=event.target.closest('[data-mind-sel]');if(!btn)return;
+  const mm=items.find(entry=>selected.has(entry.id)&&entry.kind==='mindmap');if(!mm)return;
+  if(btn.dataset.mindSel==='props'){openMindMapEditor(mm);return;}
+  if(btn.dataset.mindSel==='add-topic'){
+    const nextMap=normalizeMindMap(mm.map);
+    const res=mindMapAddSiblingNode(nextMap,{level:0});
+    if(!res.ok){report(res.message);return;}
+    mm.map=normalizeMindMap(nextMap);mm.text=mm.map.centerTitle;
+    changed(res.message);
+    const host=board.querySelector(`.diagram-mind-map-object[data-item-id="${mm.id}"]`);
+    const reg=mindMapFindRegionForNode(mm.map,res.node);
+    if(host&&reg)beginInlineMindMapEdit(host,mm,reg);
+  }
+});
+
 const mindMapEditor=$('diagram-mindmap-editor'),mindMapForm=$('diagram-mindmap-form');
-let mindMapDraft=null,mindMapEditingId=null,mindMapPreviewTimers=[];
-const mindMapFieldNames=['centerTitle','centerSubtitle','layoutMode','theme','animationMode','animationEffect','animationSpeed'];
+let mindMapDraft=null,mindMapEditingId=null,mindMapPreviewTimers=[],mindMapPreviewPlaying=false,mindMapActiveTopic=null,mindMapCollapsed=new Set();
+const mindMapFieldNames=['centerTitle','centerSubtitle','layoutMode','nodeStyle','branchStyle','fontScale','showNumbers','theme','animationMode','animationEffect','animationSpeed','useThemeBg'];
+
+function mindMapPaperColor(){
+  if(mindMapDraft?.useThemeBg)return mindMapThemes[mindMapDraft.theme]?.bg||'#ffffff';
+  return themedPaperColor($('paper-color').value);
+}
+function stopMindMapPreview(resetStatus=false){
+  mindMapPreviewTimers.forEach(clearTimeout);mindMapPreviewTimers=[];mindMapPreviewPlaying=false;
+  const btn=mindMapForm.querySelector('[data-mindmap-preview]');if(btn)btn.textContent='▶ Pré-visualizar';
+  const canvas=mindMapForm.querySelector('[data-mindmap-canvas]'),svg=canvas?.querySelector('svg');
+  if(svg){svg.classList.remove('animating','anim-preview-zoom','anim-preview-fade','anim-preview-slide');svg.querySelectorAll('.is-hidden').forEach(node=>node.classList.remove('is-hidden'))}
+  if(resetStatus){const s=mindMapForm.querySelector('[data-mindmap-preview-status]');if(s)s.textContent=''}
+}
+function renderMindMapThemeStrip(){
+  const host=mindMapForm.querySelector('[data-mindmap-theme-strip]');if(!host||!mindMapDraft)return;
+  host.innerHTML=Object.entries(mindMapThemes).map(([key,val])=>{
+    const dots=val.colors.slice(0,4).map(c=>`<span style="background:${c}"></span>`).join('');
+    return `<button type="button" class="diagram-mindmap-theme-chip${mindMapDraft.theme===key?' is-selected':''}" data-mindmap-theme-pick="${key}" title="${escapeHtml(val.name)}" aria-label="Paleta ${escapeHtml(val.name)}" aria-pressed="${mindMapDraft.theme===key}">${dots}<em>${escapeHtml(val.name)}</em></button>`;
+  }).join('');
+}
+function syncMindMapFormFields(){
+  mindMapFieldNames.forEach(name=>{
+    const field=mindMapForm.elements.namedItem(name);if(!field)return;
+    if(field.type==='checkbox')field.checked=!!mindMapDraft[name];
+    else field.value=name==='animationSpeed'?String(mindMapDraft[name]):(mindMapDraft[name]??'');
+  });
+  renderMindMapThemeStrip();
+}
+function mindMapForDialogPreview(){
+  if(!mindMapDraft)return null;
+  if(mindMapEditingId)return mindMapDraft;
+  return {
+    ...mindMapDraft,
+    topics:JSON.parse(JSON.stringify(mindMapTemplates[0].data.topics))
+  };
+}
+function mindMapChildToParts(child){
+  if(typeof child==='string')return {title:child,details:''};
+  return {title:child?.title||'',details:(child?.children||[]).join(' / ')};
+}
 function openMindMapEditor(item=null){
-  mindMapPreviewTimers.forEach(clearTimeout);mindMapPreviewTimers=[];
-  mindMapEditingId=item?.id||null;mindMapDraft=normalizeMindMap(item?.map||createMindMap());
+  stopMindMapPreview(true);
+  mindMapEditingId=item?.id||null;
+  mindMapDraft=normalizeMindMap(item?.map||createMindMap());
+  mindMapActiveTopic=null;
   $('diagram-mindmap-title').textContent=item?'Editar mapa mental':'Criar mapa mental';
-  mindMapForm.querySelector('[data-mindmap-status]').textContent=item?'As alterações serão salvas neste diagrama.':'O mapa será inserido em um slide próprio para preservar o conteúdo existente.';
+  mindMapForm.querySelector('[data-mindmap-status]').textContent=item?'As alterações serão salvas neste diagrama.':'O mapa será criado em branco em um novo slide. Edite os tópicos diretamente no quadro.';
+  const previewLabel=mindMapForm.querySelector('[data-mindmap-preview-label]');
+  if(previewLabel)previewLabel.textContent=item?'· mapa atual':'· exemplo ilustrativo (o mapa será criado em branco)';
   const theme=mindMapForm.elements.theme;theme.innerHTML=Object.entries(mindMapThemes).map(([key,value])=>`<option value="${key}">${escapeHtml(value.name)}</option>`).join('');
-  mindMapFieldNames.forEach(name=>{const field=mindMapForm.elements.namedItem(name);if(field.type==='checkbox')field.checked=!!mindMapDraft[name];else field.value=name==='animationSpeed'?String(mindMapDraft[name]):mindMapDraft[name]});
-  renderMindMapTopicEditor();renderMindMapDraftPreview();mindMapForm.querySelector('[data-mindmap-preview-status]').textContent='';
+  syncMindMapFormFields();
+  renderMindMapDraftPreview();
   const submit=mindMapForm.querySelector('[type="submit"]');submit.textContent=item?'Salvar mapa':'Adicionar mapa ao diagrama';
   if(!mindMapEditor.open)mindMapEditor.showModal();
 }
-function renderMindMapTopicEditor(){
-  const root=mindMapForm.querySelector('[data-mindmap-topics]');
-  root.innerHTML=mindMapDraft.topics.map((topic,index)=>`<article class="diagram-mindmap-topic-card" data-mindmap-topic="${index}"><div class="diagram-mindmap-topic-fields"><label>Tópico ${index+1}<input data-mindmap-topic-field="title" value="${escapeHtml(topic.title)}" maxlength="80"></label><label>Descrição<input data-mindmap-topic-field="text" value="${escapeHtml(topic.text)}" maxlength="300"></label><label>Subtópicos <span class="diagram-mindmap-subhint">Separe por vírgulas; use “ramo: detalhe” para um nível abaixo</span><textarea data-mindmap-topic-field="children" rows="2" maxlength="360">${escapeHtml(topic.children.map(child=>typeof child==='string'?child:`${child.title}${child.children?.length?`: ${child.children.join(' / ')}`:''}`).join(', '))}</textarea></label><label>Cor<input data-mindmap-topic-field="color" type="color" value="${topic.color||mindMapThemes[mindMapDraft.theme].colors[index%mindMapThemes[mindMapDraft.theme].colors.length]}"></label></div><div class="diagram-mindmap-topic-actions"><button type="button" data-mindmap-remove="${index}" aria-label="Remover tópico ${index+1}" title="Remover tópico">×</button></div></article>`).join('');
-  mindMapForm.querySelector('[data-mindmap-count]').textContent=`(${mindMapDraft.topics.length}/12)`;
-  mindMapForm.querySelector('[data-mindmap-add]').disabled=mindMapDraft.topics.length>=12;
+function renderMindMapTopicEditor(){}
+function renderMindMapDraftPreview(){
+  const preview=mindMapForDialogPreview();if(!preview)return;
+  const canvas=mindMapForm.querySelector('[data-mindmap-canvas]'),paper=mindMapPaperColor();
+  canvas.style.setProperty('--mindmap-paper',paper);
+  canvas.innerHTML=mindMapSvg(preview,{backgroundColor:paper,activeTopic:mindMapActiveTopic});
 }
-function renderMindMapDraftPreview(){const canvas=mindMapForm.querySelector('[data-mindmap-canvas]'),paper=themedPaperColor($('paper-color').value);canvas.style.setProperty('--mindmap-paper',paper);canvas.innerHTML=mindMapSvg(mindMapDraft,{backgroundColor:paper});}
 function playMindMapDraftPreview(){
-  mindMapPreviewTimers.forEach(clearTimeout);mindMapPreviewTimers=[];renderMindMapDraftPreview();
-  const canvas=mindMapForm.querySelector('[data-mindmap-canvas]'),svg=canvas.querySelector('svg'),speed=Number(mindMapDraft.animationSpeed)||450;
-  const center=svg.querySelector('.mind-center'),topics=[...svg.querySelectorAll('.mind-topic')];svg.classList.add('animating',`anim-preview-${mindMapDraft.animationEffect}`);svg.style.setProperty('--mind-speed',`${speed}ms`);
-  [center,...topics].forEach(node=>node?.classList.add('is-hidden'));void svg.getBoundingClientRect();
+  if(mindMapPreviewPlaying){stopMindMapPreview(true);return}
+  stopMindMapPreview(false);
+  mindMapActiveTopic=null;
+  renderMindMapDraftPreview();
+  const preview=mindMapForDialogPreview();if(!preview)return;
+  const canvas=mindMapForm.querySelector('[data-mindmap-canvas]'),svg=canvas.querySelector('svg'),speed=Number(preview.animationSpeed)||450;
+  if(!svg)return;
+  const btn=mindMapForm.querySelector('[data-mindmap-preview]'),statusEl=mindMapForm.querySelector('[data-mindmap-preview-status]');
+  mindMapPreviewPlaying=true;btn.textContent='■ Parar';
+  const center=svg.querySelector('.mind-center');
+  const layers=[...svg.querySelectorAll('.mind-topic,.mind-subtopic,.mind-leaf')];
+  svg.classList.add('animating',`anim-preview-${preview.animationEffect}`);
+  svg.style.setProperty('--mind-speed',`${speed}ms`);
+  [center,...layers].forEach(node=>node?.classList.add('is-hidden'));
+  void svg.getBoundingClientRect();
+  statusEl.textContent='Exibindo: núcleo central…';
   mindMapPreviewTimers.push(setTimeout(()=>center?.classList.remove('is-hidden'),60));
-  topics.forEach((node,index)=>mindMapPreviewTimers.push(setTimeout(()=>node.classList.remove('is-hidden'),260+index*speed*.72)));
-  mindMapForm.querySelector('[data-mindmap-preview-status]').textContent='Reproduzindo o núcleo central e os tópicos em sequência.';
+  const stepDelay=Math.max(200,speed*0.7);
+  const subtopicDelay=Math.max(180,speed*0.62);
+  const leafDelay=Math.max(150,speed*0.56);
+  let elapsed=260;
+  layers.forEach(node=>{
+    const level=Number(node.dataset.mindLevel)||1;
+    const at=elapsed;
+    elapsed+=level===3?leafDelay:level===2?subtopicDelay:stepDelay;
+    mindMapPreviewTimers.push(setTimeout(()=>{
+      node.classList.remove('is-hidden');
+      const topicIdx=Number(node.dataset.mindTopic);
+      const title=String(preview.topics[topicIdx]?.title||`Tópico ${topicIdx+1}`).replace(/\r?\n/g,' ');
+      const child=node.dataset.mindChild!=null?preview.topics[topicIdx]?.children?.[Number(node.dataset.mindChild)]:null;
+      const childTitle=child!=null?String(typeof child==='string'?child:child?.title||'').replace(/\r?\n/g,' '):'';
+      if(level===3){
+        const leafText=typeof child==='object'?String(child?.children?.[Number(node.dataset.mindLeaf)]||'').replace(/\r?\n/g,' '):'';
+        statusEl.textContent=`Detalhe: ${leafText||childTitle||title}`;
+      }else if(level===2){
+        statusEl.textContent=`Subtópico: ${childTitle||title}`;
+      }else statusEl.textContent=`Tópico ${topicIdx+1}: ${title}`;
+    },at));
+  });
+  mindMapPreviewTimers.push(setTimeout(()=>{
+    mindMapPreviewPlaying=false;btn.textContent='▶ Pré-visualizar';
+    statusEl.textContent='Prévia concluída.';
+  },elapsed+speed+120));
 }
-function closeMindMapEditor(){mindMapPreviewTimers.forEach(clearTimeout);mindMapPreviewTimers=[];mindMapEditor.close()}
+async function exportMindMap(format){
+  const preview=mindMapForDialogPreview();if(!preview)return;
+  const paper=mindMapPaperColor(),svg=mindMapSvg(preview,{backgroundColor:paper});
+  const baseName=(preview.centerTitle||'mapa-mental').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'mapa-mental';
+  const statusEl=mindMapForm.querySelector('[data-mindmap-preview-status]');
+  if(format==='svg'){
+    const blob=new Blob([svg],{type:'image/svg+xml;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=`${baseName}.svg`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    statusEl.textContent='SVG baixado com sucesso.';return;
+  }
+  try{
+    const img=new Image(),svgUrl='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+    await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=svgUrl});
+    const canvas=document.createElement('canvas');canvas.width=2000;canvas.height=1125;
+    const ctx=canvas.getContext('2d');ctx.fillStyle=paper;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    const pngUrl=canvas.toDataURL('image/png'),a=document.createElement('a');
+    a.href=pngUrl;a.download=`${baseName}.png`;document.body.append(a);a.click();a.remove();
+    statusEl.textContent='PNG (2000×1125) baixado com sucesso.';
+  }catch{
+    statusEl.textContent='Não foi possível gerar o PNG neste navegador.';
+  }
+}
+function closeMindMapEditor(){stopMindMapPreview(true);mindMapEditor.close()}
 mindMapForm.querySelector('[data-mindmap-close]').onclick=closeMindMapEditor;
 mindMapForm.querySelector('[data-mindmap-cancel]').onclick=closeMindMapEditor;
 mindMapForm.querySelector('[data-mindmap-preview]').onclick=playMindMapDraftPreview;
-mindMapForm.querySelector('[data-mindmap-add]').onclick=()=>{if(mindMapDraft.topics.length>=12)return;mindMapDraft.topics.push({title:`Tópico ${mindMapDraft.topics.length+1}`,text:'',children:[]});renderMindMapTopicEditor();renderMindMapDraftPreview()};
-mindMapForm.querySelector('[data-mindmap-topics]').addEventListener('input',event=>{
-  const field=event.target.closest('[data-mindmap-topic-field]'),card=event.target.closest('[data-mindmap-topic]');
-  if(field&&card){const index=Number(card.dataset.mindmapTopic),topic=mindMapDraft.topics[index];if(topic){if(field.dataset.mindmapTopicField==='children')topic.children=field.value.split(',').map(text=>text.trim()).filter(Boolean).slice(0,4).map(value=>{const [title,...details]=value.split(':');return details.length?{title:title.trim(),children:details.join(':').split('/').map(child=>child.trim()).filter(Boolean).slice(0,3)}:value});else if(field.dataset.mindmapTopicField==='color')topic.color=field.value;else topic[field.dataset.mindmapTopicField]=field.value;renderMindMapDraftPreview()}return}
+mindMapForm.querySelectorAll('[data-mindmap-export]').forEach(btn=>btn.onclick=()=>void exportMindMap(btn.dataset.mindmapExport));
+mindMapForm.querySelector('[data-mindmap-theme-strip]')?.addEventListener('click',event=>{
+  const chip=event.target.closest('[data-mindmap-theme-pick]');if(!chip||!mindMapDraft)return;
+  mindMapDraft.theme=chip.dataset.mindmapThemePick;
+  mindMapDraft.topics.forEach(topic=>{delete topic.color});
+  syncMindMapFormFields();renderMindMapDraftPreview();
 });
-mindMapForm.querySelector('[data-mindmap-topics]').addEventListener('click',event=>{const button=event.target.closest('[data-mindmap-remove]');if(!button)return;mindMapDraft.topics.splice(Number(button.dataset.mindmapRemove),1);renderMindMapTopicEditor();renderMindMapDraftPreview()});
-mindMapFieldNames.forEach(name=>mindMapForm.elements.namedItem(name).addEventListener('input',event=>{mindMapDraft[name]=event.target.type==='checkbox'?event.target.checked:name==='animationSpeed'?Number(event.target.value):event.target.value;if(name==='theme')mindMapDraft.topics.forEach(topic=>{delete topic.color});renderMindMapTopicEditor();renderMindMapDraftPreview()}));
+mindMapForm.querySelector('[data-mindmap-canvas]').addEventListener('click',event=>{
+  const node=event.target.closest('[data-mind-topic]');if(!node||mindMapPreviewPlaying)return;
+  const idx=Number(node.dataset.mindTopic);
+  mindMapActiveTopic=mindMapActiveTopic===idx?null:idx;
+  renderMindMapDraftPreview();
+});
+mindMapFieldNames.forEach(name=>{
+  const field=mindMapForm.elements.namedItem(name);if(!field)return;
+  field.addEventListener('input',event=>{
+    mindMapDraft[name]=event.target.type==='checkbox'?event.target.checked:name==='animationSpeed'?Number(event.target.value):event.target.value;
+    if(name==='theme'){mindMapDraft.topics.forEach(topic=>{delete topic.color});renderMindMapThemeStrip();renderMindMapTopicEditor()}
+    renderMindMapDraftPreview();
+  });
+});
 mindMapForm.addEventListener('submit',event=>{
   event.preventDefault();mindMapDraft=normalizeMindMap(mindMapDraft);
   if(!mindMapDraft.topics.length){mindMapForm.querySelector('[data-mindmap-status]').textContent='Adicione pelo menos um tópico.';return}
@@ -269,7 +1199,7 @@ mindMapForm.addEventListener('submit',event=>{
   items.push(item);manualSlideCount=Math.max(manualSlideCount,y/675+1);selected=new Set([item.id]);selectedConnectionIndex=-1;activeSlideIndex=y/675;
   closeMindMapEditor();changed('Mapa mental inserido em um novo slide.');showSlide(activeSlideIndex);
 });
-mindMapEditor.addEventListener('close',()=>{mindMapPreviewTimers.forEach(clearTimeout);mindMapPreviewTimers=[];mindMapDraft=null;mindMapEditingId=null});
+mindMapEditor.addEventListener('close',()=>{stopMindMapPreview(true);mindMapDraft=null;mindMapEditingId=null;mindMapActiveTopic=null});
 $('diagram-mindmap-open').onclick=()=>{if(original)return report('O texto original está em modo somente leitura.');openMindMapEditor()};
 $('diagram-mindmap-edit').onclick=()=>{const item=items.find(entry=>selected.has(entry.id)&&entry.kind==='mindmap');if(item)openMindMapEditor(item)};
 
@@ -578,7 +1508,7 @@ async function previewDiagramAnimations(){
   button.dataset.running='true';button.textContent='Parar prévia';button.setAttribute('aria-pressed','true');board.classList.add('animation-preview-running');
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const reverseText=new Map();
-  for(const entry of entries){for(const target of targets.get(entry.id)||[]){if(entry.kind==='mindmap'){const svg=target.querySelector('.mind-map-svg');svg?.classList.add('animating',`anim-preview-${entry.item.map?.animationEffect||'zoom'}`);svg?.style.setProperty('--mind-speed',`${entry.item.map?.animationSpeed||450}ms`);svg?.querySelectorAll('.mind-center,.mind-topic').forEach(node=>node.classList.add('is-hidden'))}else if(entry.kind==='note'||entry.kind==='object'||entry.kind==='reverse'&&entry.item.reverse?.placement!=='replace')target.classList.add('animation-preview-pending');else if(entry.kind==='highlight'||entry.kind==='underline')target.classList.add('animation-preview-pending-decoration')}if(entry.kind==='reverse'&&entry.item.reverse?.placement==='replace'){const target=itemById.get(entry.item.id);if(target){reverseText.set(target,target.textContent);target.textContent=entry.item.text}}}
+  for(const entry of entries){for(const target of targets.get(entry.id)||[]){if(entry.kind==='mindmap'){const svg=target.querySelector('.mind-map-svg');svg?.classList.add('animating',`anim-preview-${entry.item.map?.animationEffect||'zoom'}`);svg?.style.setProperty('--mind-speed',`${entry.item.map?.animationSpeed||450}ms`);svg?.querySelectorAll('.mind-center,.mind-topic,.mind-subtopic,.mind-leaf').forEach(node=>node.classList.add('is-hidden'))}else if(entry.kind==='note'||entry.kind==='object'||entry.kind==='reverse'&&entry.item.reverse?.placement!=='replace')target.classList.add('animation-preview-pending');else if(entry.kind==='highlight'||entry.kind==='underline')target.classList.add('animation-preview-pending-decoration')}if(entry.kind==='reverse'&&entry.item.reverse?.placement==='replace'){const target=itemById.get(entry.item.id);if(target){reverseText.set(target,target.textContent);target.textContent=entry.item.text}}}
   const slideCount=Math.max(manualSlideCount,Math.ceil(boardHeight/diagramPageHeight),...entries.map(entry=>entry.slide));
   const slideEntries=Array.from({length:slideCount},(_,index)=>entries.filter(entry=>entry.slide===index+1));
   try{
@@ -587,7 +1517,7 @@ async function previewDiagramAnimations(){
       await delay(320);
       const stages=[];let previousStage=-1;
       for(const entry of slideEntries[slideIndex]){if(entry.atStart){stages[0]??=[];stages[0].push(entry);previousStage=0}else if(entry.withPrevious&&previousStage>=0){stages[previousStage].push(entry)}else{stages.push([entry]);previousStage=stages.length-1}}
-      for(const stage of stages){if(token!==diagramAnimationPreviewToken)break;for(const entry of stage){if(entry.kind==='reverse'&&entry.item.reverse?.placement==='replace'){const target=itemById.get(entry.item.id);if(target)target.textContent=entry.item.reverse.text}for(const target of targets.get(entry.id)||[]){target.classList.remove('animation-preview-pending','animation-preview-pending-decoration','diagram-animation-preview-item');void target.offsetWidth;if(entry.kind==='mindmap'){const svg=target.querySelector('.mind-map-svg'),center=svg?.querySelector('.mind-center'),topics=[...(svg?.querySelectorAll('.mind-topic')||[])],speed=entry.item.map?.animationSpeed||450;center?.classList.remove('is-hidden');await delay(Math.min(speed,500));for(const topic of topics){if(token!==diagramAnimationPreviewToken)break;topic.classList.remove('is-hidden');await delay(Math.max(120,speed*.72))}}else target.classList.add('diagram-animation-preview-item')}}await delay(650)}
+      for(const stage of stages){if(token!==diagramAnimationPreviewToken)break;for(const entry of stage){if(entry.kind==='reverse'&&entry.item.reverse?.placement==='replace'){const target=itemById.get(entry.item.id);if(target)target.textContent=entry.item.reverse.text}for(const target of targets.get(entry.id)||[]){target.classList.remove('animation-preview-pending','animation-preview-pending-decoration','diagram-animation-preview-item');void target.offsetWidth;if(entry.kind==='mindmap'){const svg=target.querySelector('.mind-map-svg'),center=svg?.querySelector('.mind-center'),layers=[...(svg?.querySelectorAll('.mind-topic,.mind-subtopic,.mind-leaf')||[])],speed=entry.item.map?.animationSpeed||450;center?.classList.remove('is-hidden');await delay(Math.min(speed,500));for(const layer of layers){if(token!==diagramAnimationPreviewToken)break;layer.classList.remove('is-hidden');await delay(layer.dataset.mindLevel==='3'?Math.max(140,speed*.56):layer.dataset.mindLevel==='2'?Math.max(160,speed*.62):Math.max(180,speed*.7))}}else target.classList.add('diagram-animation-preview-item')}}await delay(650)}
       if(slideIndex<slideCount-1)await delay(280);
     }
   }finally{
@@ -788,13 +1718,14 @@ function startDrag(e,item){
    return;
  }
  if(connectionMode){const scene=diagramScene(),displayItem=scene.find(entry=>entry.id===item.id);if(!displayItem||displayItem.kind!=='word')return;const point=boardPoint(e.clientX,e.clientY),anchor=closestWordAnchor(displayItem,point.x,point.y);if(!connectionDraft){selectedConnectionIndex=-1;connectionDraft={from:item.id,fromAnchor:anchor,pointer:point,hoverItemId:null};connectionHoverId=null;selected.clear();render();$('connection-instruction').textContent='Agora clique em outra palavra. Mova o ponteiro para posicionar a seta \u00b7 Esc cancela.';return;}if(connectionDraft.from===item.id){report('Escolha uma palavra diferente para concluir a conex\u00e3o.');return;}connections.push({from:connectionDraft.from,to:item.id,style:connectionStyle,fromAnchor:connectionDraft.fromAnchor,toAnchor:anchor});connectionDraft=null;connectionHoverId=null;changed('Conex\u00e3o criada. Escolha outra palavra para continuar ou pressione Esc.');$('connection-instruction').textContent='Conex\u00e3o criada. Clique na pr\u00f3xima palavra de origem ou pressione Esc para sair.';return;}
- selectedConnectionIndex=-1;board.focus({preventScroll:true});
- if(!duplicateDrag&&isDiagramObject(item)&&!e.shiftKey&&lastTap?.id===item.id&&Date.now()-lastTap.time<500&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<6){
+ selectedConnectionIndex=-1;
+ if(!duplicateDrag&&isDiagramObject(item)&&item.kind!=='mindmap'&&!e.shiftKey&&lastTap?.id===item.id&&Date.now()-lastTap.time<500&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<6){
+   board.focus({preventScroll:true});
    lastTap=null;
    openDiagramObjectEditor(item);
    return;
  }
- const now=Date.now();if(!duplicateDrag&&item.reverse&&lastTap?.id===item.id&&now-lastTap.time<500&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<6){lastTap=null;selected=new Set([item.id]);item.reverse.visible=!item.reverse.visible;changed(item.reverse.visible?'Verso aberto.':'Verso fechado.');return;}
+ const now=Date.now();if(!duplicateDrag&&item.reverse&&lastTap?.id===item.id&&now-lastTap.time<500&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<6){board.focus({preventScroll:true});lastTap=null;selected=new Set([item.id]);item.reverse.visible=!item.reverse.visible;changed(item.reverse.visible?'Verso aberto.':'Verso fechado.');return;}
  const selectionBefore=new Set(selected);
  let duplicate=null,duplicateConnections=[];
  if(duplicateDrag){
@@ -802,8 +1733,14 @@ function startDrag(e,item){
    if(duplicate.mindMapId)for(const key of Object.keys(duplicate))if(key.startsWith('mindMap'))delete duplicate[key];
    if(duplicate.kind==='note'){const displayed=diagramScene().find(entry=>entry.id===item.id);if(item.anchorId&&displayed){duplicate.x=displayed.x;duplicate.y=displayed.y;}delete duplicate.anchorId;delete duplicate.offsetX;delete duplicate.offsetY;}
    duplicateConnections=connections.filter(connection=>connection.from===item.id||connection.to===item.id).map(connection=>({...connection,from:connection.from===item.id?duplicate.id:connection.from,to:connection.to===item.id?duplicate.id:connection.to}));
-   items.push(duplicate);connections.push(...duplicateConnections);selected=new Set([duplicate.id]);lastTap=null;
+   items.push(duplicate);connections.push(...duplicateConnections);selected=new Set([duplicate.id]);lastTap=null;lastMindMapTap=null;
  }else if(e.shiftKey){if(selected.has(item.id))selected.delete(item.id);else selected.add(item.id);}else if(!selected.has(item.id)){selected=new Set([item.id]);}
+ const selectionChanged=selectionBefore.size!==selected.size||[...selected].some(value=>!selectionBefore.has(value));
+ const isMindMapTap=!duplicateDrag&&item.kind==='mindmap'&&!e.shiftKey;
+ const mindMapStartHost=isMindMapTap?board.querySelector(`.diagram-mind-map-object[data-item-id="${item.id}"]`):null;
+ const mindMapStartRegion=mindMapStartHost?mindMapHitRegion(mindMapStartHost,item,e.clientX,e.clientY,true):null;
+ const mindMapDragSource=mindMapStartRegion&&['topicTitle','childTitle','leafText'].includes(mindMapStartRegion.field)?mindMapNodeFromRegion(mindMapStartRegion):null;
+ board.focus({preventScroll:true});
  if(selected.size===1&&item.kind==='word'){const r=item.reverse;$('reverse-text').value=r?.text||'';$('reverse-placement').value=r?.placement||'replace';$('reverse-color').value=r?.color&&r.color!=='transparent'?r.color:'#fff3bf';$('reverse-transparent').checked=r?.color==='transparent';}
  const before = new Map(items.map(i=>[i.id,{...i}]));
  const displayedBefore = new Map(diagramScene().map(i=>[i.id,i]));
@@ -811,7 +1748,31 @@ function startDrag(e,item){
    item:i,x:i.x,y:i.y,offsetX:i.offsetX,offsetY:i.offsetY
  }));
  const start = boardPoint(e.clientX,e.clientY);
- render();
+ let didMove=false;
+ let nodeDragActive=false;
+ let nodeDropInfo=null;
+ let nodeGhost=null,nodeBadge=null,nodeOverlay=null,nodeLine=null;
+ const cleanupNodeDrag=()=>{
+   window.removeEventListener('keydown',onNodeDragKey);
+   nodeGhost?.remove();nodeGhost=null;
+   nodeBadge?.remove();nodeBadge=null;
+   nodeOverlay?.remove();nodeOverlay=null;
+   nodeLine?.remove();nodeLine=null;
+   activeMindMapDrag=null;
+   document.body.classList.remove('is-dragging-mind-node');
+ };
+ const onNodeDragKey=event=>{
+   if(event.key==='Escape'&&nodeDragActive){
+     event.preventDefault();event.stopPropagation();
+     nodeDropInfo=null;nodeDragActive=false;
+     window.removeEventListener('pointermove',move);
+     window.removeEventListener('pointerup',onUp);
+     window.removeEventListener('pointercancel',cancel);
+     cleanupNodeDrag();
+     render();
+   }
+ };
+ if(!isMindMapTap||selectionChanged)render();
  let lockedAxis=null;
  const moveSelection = event => {
    const point=boardPoint(event.clientX,event.clientY);
@@ -830,11 +1791,99 @@ function startDrag(e,item){
    }
    return delta;
  };
- const move=event=>{if(duplicateDrag&&Math.hypot(event.clientX-e.clientX,event.clientY-e.clientY)>3)suppressDiagramContextMenuUntil=Date.now()+750;moveSelection(event);render();};
+ const move=event=>{
+   const dist=Math.hypot(event.clientX-e.clientX,event.clientY-e.clientY);
+   if(isMindMapTap&&dist<6)return;
+   if(isMindMapTap&&mindMapDragSource){
+     if(!nodeDragActive){
+       nodeDragActive=true;
+       activeMindMapDrag={itemId:item.id,source:mindMapDragSource};
+       document.body.classList.add('is-dragging-mind-node');
+       window.addEventListener('keydown',onNodeDragKey,true);
+       nodeGhost=document.createElement('div');
+       nodeGhost.className='diagram-mindmap-drag-ghost';
+       nodeGhost.textContent=mindMapShortLabel(mindMapNodeLabel(item.map,mindMapDragSource),28)||'Tópico';
+       nodeBadge=document.createElement('div');
+       nodeBadge.className='diagram-mindmap-drag-badge';
+       document.body.append(nodeGhost,nodeBadge);
+     }
+     didMove=true;
+     nodeGhost.style.left=`${event.clientX+14}px`;
+     nodeGhost.style.top=`${event.clientY+12}px`;
+     const host=board.querySelector(`.diagram-mind-map-object[data-item-id="${item.id}"]`);
+     nodeDropInfo=host?mindMapDropHitTest(host,item,event.clientX,event.clientY,mindMapDragSource):null;
+     if(host&&nodeDropInfo){
+       if(!nodeOverlay||!nodeOverlay.isConnected){nodeOverlay=document.createElement('div');nodeOverlay.className='diagram-mindmap-drop-target';host.append(nodeOverlay);}
+       if(!nodeLine||!nodeLine.isConnected){nodeLine=document.createElement('div');nodeLine.className='diagram-mindmap-drop-line';host.append(nodeLine);}
+       const c=positionMindMapRegionBox(nodeOverlay,item,nodeDropInfo.region,2);
+       nodeOverlay.style.borderRadius=Math.max(4,(nodeDropInfo.region.rx||6)*c.scale)+'px';
+       nodeOverlay.classList.toggle('is-warning',!nodeDropInfo.plan.valid);
+       nodeOverlay.classList.toggle('is-inside',nodeDropInfo.mode==='inside');
+       nodeOverlay.hidden=false;
+       if(nodeDropInfo.mode==='before'||nodeDropInfo.mode==='after'){
+         nodeLine.hidden=false;
+         nodeLine.style.left=`${c.left+nodeDropInfo.region.x*c.scale}px`;
+         nodeLine.style.width=`${Math.max(24,nodeDropInfo.region.w*c.scale)}px`;
+         const lineY=nodeDropInfo.mode==='before'?c.top+nodeDropInfo.region.y*c.scale-2:c.top+(nodeDropInfo.region.y+nodeDropInfo.region.h)*c.scale+1;
+         nodeLine.style.top=`${lineY}px`;
+         nodeLine.classList.toggle('is-warning',!nodeDropInfo.plan.valid);
+       }else nodeLine.hidden=true;
+       nodeBadge.textContent=nodeDropInfo.plan.label;
+       nodeBadge.classList.toggle('is-warning',!nodeDropInfo.plan.valid);
+       nodeBadge.hidden=false;
+       nodeBadge.style.left=`${event.clientX+14}px`;
+       nodeBadge.style.top=`${event.clientY+42}px`;
+     }else{
+       if(nodeOverlay)nodeOverlay.hidden=true;
+       if(nodeLine)nodeLine.hidden=true;
+       nodeBadge.textContent='Solte em um tópico, subtópico ou centro · Esc cancela';
+       nodeBadge.classList.remove('is-warning');
+       nodeBadge.hidden=false;
+       nodeBadge.style.left=`${event.clientX+14}px`;
+       nodeBadge.style.top=`${event.clientY+42}px`;
+     }
+     return;
+   }
+   didMove=true;
+   if(duplicateDrag&&dist>3)suppressDiagramContextMenuUntil=Date.now()+750;
+   moveSelection(event);render();
+ };
  const up=event=>{
    window.removeEventListener('pointermove',move);
    const distance=Math.hypot(event.clientX-e.clientX,event.clientY-e.clientY);
    lastTap=!duplicateDrag&&distance<3?{id:item.id,time:Date.now(),x:event.clientX,y:event.clientY}:null;
+   if(nodeDragActive){
+     const drop=nodeDropInfo;
+     cleanupNodeDrag();
+     if(drop?.plan?.valid){
+       const nextMap=normalizeMindMap(item.map);
+       const res=mindMapMoveNode(nextMap,mindMapDragSource,drop.node,drop.mode);
+       if(res.ok){
+         item.map=normalizeMindMap(nextMap);
+         item.text=item.map.centerTitle;
+         changed(res.message);
+         return;
+       }
+       report(res.message||'Não foi possível mover o item.');
+     }else if(drop?.plan?.warning){
+       report(drop.plan.label);
+     }
+     render();
+     return;
+   }
+   if(isMindMapTap&&!didMove&&distance<6){
+     const host=board.querySelector(`.diagram-mind-map-object[data-item-id="${item.id}"]`);
+     const region=host?mindMapHitRegion(host,item,event.clientX,event.clientY,false):null;
+     if(host&&region){
+       selected=new Set([item.id]);
+       beginInlineMindMapEdit(host,item,region);
+       return;
+     }
+     if(selectionChanged){persist();render();}
+     else syncDiagramControls();
+     return;
+   }
+   if(isMindMapTap)lastMindMapTap=null;
    if(distance>3){
      const delta=moveSelection(event);
      if(!duplicateDrag&&$('reflow').checked&&!event.altKey){
@@ -852,8 +1901,20 @@ function startDrag(e,item){
    render();
    if(duplicateDrag&&distance>3){suppressDiagramContextMenuUntil=Date.now()+750;report('Elemento duplicado.');}
  };
+ const cancel=()=>{
+   window.removeEventListener('pointermove',move);
+   window.removeEventListener('pointerup',onUp);
+   window.removeEventListener('keydown',onNodeDragKey,true);
+   if(nodeDragActive){cleanupNodeDrag();render();}
+ };
+ const onUp=event=>{
+   window.removeEventListener('pointermove',move);
+   window.removeEventListener('pointercancel',cancel);
+   up(event);
+ };
  window.addEventListener('pointermove',move);
- window.addEventListener('pointerup',up,{once:true});
+ window.addEventListener('pointerup',onUp,{once:true});
+ window.addEventListener('pointercancel',cancel,{once:true});
 }
 function mutate(fn){if(original){report('Volte ao quadro editável para fazer alterações.');return;}if(!selected.size){report('Selecione pelo menos um elemento.');return;}items.filter(i=>selected.has(i.id)).forEach(fn);changed();}
 function download(name,content,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -1138,6 +2199,7 @@ function syncDiagramControls() {
   board.classList.toggle('diagram-insert-mode',!!diagramInsertShape);
   $('diagram-edit-object').hidden = selection.length!==1 || !isDiagramObject(selection[0]) || selection[0].kind==='mindmap';
   $('diagram-mindmap-edit').hidden=selection.length!==1||selection[0].kind!=='mindmap';
+  syncMindMapSelectionFooter();
   $('diagram-connect-menu').classList.toggle('is-connecting', connectionMode);
   $('connection-instruction').hidden = !connectionMode;
   $('diagram-selection-state').hidden = connectionMode;

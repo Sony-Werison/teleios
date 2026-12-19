@@ -1,9 +1,9 @@
-const CACHE_NAME = 'teleios-shell-v129';
+const CACHE_NAME = 'teleios-shell-v140';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261218-10',
-  './app.bundle.js?v=20261218-29',
+  './style.css?v=20261219-11',
+  './app.bundle.js?v=20261219-11',
   './manifest.webmanifest',
   './assets/fonts/libre-baskerville-latin-400-italic.woff2',
   './assets/fonts/libre-baskerville-latin-400-normal.woff2',

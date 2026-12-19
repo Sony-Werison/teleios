@@ -213,18 +213,26 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(!popup||popup.closed)throw new Error('O navegador bloqueou a janela de login. Permita pop-ups para este site ou entre com e-mail.');
     try{popup.document.title='Conectando ao Google…';popup.document.body.innerHTML='<p style="font-family:system-ui,sans-serif;padding:24px">Abrindo autenticação com o Google…</p>'}catch{}
     const relayId=(globalThis.crypto?.randomUUID?.()||`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`).replace(/[^a-zA-Z0-9_-]/g,'');
-    const redirectTo=new URL('./auth-callback.html?relay='+encodeURIComponent(relayId),window.location.href).href;
+    const callbackUrl=new URL('./auth-callback.html',window.location.href);
+    callbackUrl.searchParams.set('relay',relayId);
+    const redirectTo=callbackUrl.href;
     const {data,error}=await client.auth.signInWithOAuth({provider,options:{redirectTo,skipBrowserRedirect:true}});
     if(error||!data?.url){try{popup.close()}catch{}onStatus('error',error);throw error||new Error('Não foi possível iniciar o login com Google.')}
+    const initiatedFlowId=data.flowId||'';
+    const isAiStudioDevPreview=/^ais-dev-.*\.run\.app$/i.test(window.location.hostname);
+    const oauthReturnHint=isAiStudioDevPreview
+      ?'O preview do AI Studio bloqueou o retorno do login com Google (erro 403 em applet-auth-bridge, comum no Brave). Use e-mail e senha aqui (se sua conta é do Google, clique em “Esqueci minha senha” para definir uma senha) ou teste o login com Google no app publicado.'
+      :`Se você concluiu o login, adicione "${window.location.origin}/**" em Redirect URLs no Supabase (Authentication → URL Configuration) ou entre com e-mail e senha.`;
     const callback=await new Promise((resolve,reject)=>{
-      let settled=false,pollTimer=0,timeoutTimer=0,polling=false;
+      let settled=false,pollTimer=0,timeoutTimer=0,polling=false,closedAt=0;
       const cleanup=()=>{settled=true;clearInterval(pollTimer);clearTimeout(timeoutTimer);window.removeEventListener('message',onMessage);if(cancelPendingOAuth===cancel)cancelPendingOAuth=null};
       const cancel=()=>{if(settled)return;cleanup();resolve(null)};
       cancelPendingOAuth=cancel;
       const onMessage=event=>{
         if(settled||event.origin!==window.location.origin||event.data?.type!=='TELEIOS_OAUTH_CALLBACK')return;
-        if(event.data?.relay&&event.data.relay!==relayId)return;
-        if(event.source&&event.source!==popup)return;
+        const hasRelay=typeof event.data?.relay==='string'&&event.data.relay.length>0;
+        if(hasRelay){if(event.data.relay!==relayId)return}
+        else if(event.source&&event.source!==popup)return;
         cleanup();try{popup.close()}catch{}
         resolve(event.data);
       };
@@ -233,18 +241,27 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
         if(settled||polling)return;
         polling=true;
         try{
-          const response=await fetch('./api/oauth-relay?id='+encodeURIComponent(relayId),{cache:'no-store'});
+          const response=await fetch('./api/oauth-relay?id='+encodeURIComponent(relayId),{cache:'no-store',credentials:'same-origin'});
           if(!settled&&response.ok){
             const result=await response.json();
-            if(result?.found){cleanup();try{popup.close()}catch{}resolve(result)}
+            if(result?.found){cleanup();try{popup.close()}catch{}resolve(result);return}
           }
         }catch{}
         finally{polling=false}
-      },750);
+        let isClosed=false;
+        try{isClosed=!!popup.closed}catch{}
+        if(isClosed){
+          if(!closedAt)closedAt=Date.now();
+          else if(Date.now()-closedAt>=3500&&!settled){
+            cleanup();
+            reject(new Error(`A janela de login foi fechada antes de retornar ao app. ${oauthReturnHint}`));
+          }
+        }
+      },500);
       timeoutTimer=setTimeout(()=>{
         if(settled)return;
         cleanup();
-        reject(new Error('O tempo para concluir o login com Google expirou. Tente novamente ou entre com e-mail.'));
+        reject(new Error(`O login com Google não retornou a este preview. ${oauthReturnHint}`));
       },240000);
       try{popup.location.replace(data.url)}catch{popup.location.href=data.url}
     });
@@ -254,15 +271,29 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     const oauthError=searchParams.get('error_description')||hashParams.get('error_description')||searchParams.get('error')||hashParams.get('error');
     if(oauthError)throw new Error(oauthError);
     const code=searchParams.get('code');
-    const flowId=searchParams.get('sb_flow_id');
+    const flowId=searchParams.get('sb_flow_id')||initiatedFlowId;
     const accessToken=hashParams.get('access_token'),refreshToken=hashParams.get('refresh_token');
+    let nextSession=null;
     if(code){
-      const {error:exchangeError}=await client.auth.exchangeCodeForSession(code,flowId?{flowId}:undefined);
-      if(exchangeError)throw exchangeError;
+      let exchange=await client.auth.exchangeCodeForSession(code,flowId?{flowId}:undefined);
+      if(exchange.error&&flowId&&!searchParams.get('sb_flow_id')){
+        exchange=await client.auth.exchangeCodeForSession(code);
+      }
+      if(exchange.error)throw exchange.error;
+      nextSession=exchange.data?.session||null;
     }else if(accessToken&&refreshToken){
-      const {error:sessionError}=await client.auth.setSession({access_token:accessToken,refresh_token:refreshToken});
+      const {data:sessionData,error:sessionError}=await client.auth.setSession({access_token:accessToken,refresh_token:refreshToken});
       if(sessionError)throw sessionError;
+      nextSession=sessionData?.session||null;
     }else throw new Error('O login não retornou uma sessão válida.');
+    if(nextSession&&restoredUserId!==nextSession.user?.id){
+      session=nextSession;
+      onSession(session);
+      loadCache();
+      const restored=await syncFromCloud();
+      if(restored)reloadRestoredSnapshot();
+      else startRealtime();
+    }
     return true;
   };
   const signInWithPassword=async({email,password})=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {data,error}=await client.auth.signInWithPassword({email,password});if(error)throw error;return data};

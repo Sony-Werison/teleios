@@ -43,7 +43,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg?v=20261208-13">
   <link rel="apple-touch-icon" href="./assets/teleios-app-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261218-10">
+  <link rel="stylesheet" href="./style.css?v=20261219-11">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -223,8 +223,8 @@
               <button id="diagram-mindmap-open" type="button" title="Criar um mapa mental com tópicos e ramificações">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="m10 10-3-3m7 0-1 3m-3 4-3 3m7-3 3 3"/></svg> Mapa mental
               </button>
-              <button id="diagram-mindmap-edit" type="button" aria-label="Editar mapa mental" title="Editar mapa mental" hidden>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg>
+              <button id="diagram-mindmap-edit" type="button" aria-label="Propriedades do mapa mental" title="Abrir propriedades do mapa mental (tema, distribuição, estilos e animação)" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg> Propriedades
               </button>
               <button id="diagram-edit-object" type="button" aria-label="Editar caixa ou forma" title="Editar caixa ou forma" hidden>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 9h8m-4 0v6"/></svg>
@@ -297,19 +297,37 @@
 
         <dialog id="diagram-mindmap-editor" class="diagram-mindmap-dialog" aria-labelledby="diagram-mindmap-title">
           <form method="dialog" class="diagram-mindmap-shell" id="diagram-mindmap-form">
-            <header class="diagram-mindmap-header"><div><span class="eyebrow">DIAGRAMA · MAPA MENTAL</span><h2 id="diagram-mindmap-title">Criar mapa mental</h2><p>Organize a ideia central, tópicos e ramificações. O tamanho do texto se ajusta à quantidade de tópicos.</p></div><button type="button" data-mindmap-close aria-label="Fechar editor">×</button></header>
+            <header class="diagram-mindmap-header"><div><span class="eyebrow">DIAGRAMA · MAPA MENTAL</span><h2 id="diagram-mindmap-title">Criar mapa mental</h2><p>Organize a ideia central, tópicos e subtópicos com layout automático sem sobreposição.</p></div><button type="button" data-mindmap-close aria-label="Fechar editor">×</button></header>
             <div class="diagram-mindmap-content">
-              <section class="diagram-mindmap-settings" aria-label="Configurações do mapa"><div class="diagram-mindmap-fields">
-                <label>Tema central<input name="centerTitle" maxlength="80" required></label><label>Subtítulo<input name="centerSubtitle" maxlength="80"></label>
-                <label>Distribuição<select name="layoutMode"><option value="center">Centro · esquerda e direita</option><option value="radial360">Radial · 360°</option><option value="left">Árvore · da esquerda para a direita</option></select></label>
-                <label>Paleta de cores<select name="theme"></select></label>
-                <label>Animação no PowerPoint<select name="animationMode"><option value="click">Um tópico por clique</option><option value="auto">Sequência automática</option><option value="none">Sem animação</option></select></label>
-                <label>Efeito da prévia<select name="animationEffect"><option value="zoom">Zoom / Pop</option><option value="fade">Fade suave</option><option value="slide">Deslizar</option></select></label>
-                <label>Velocidade<select name="animationSpeed"><option value="250">Rápida</option><option value="450">Normal</option><option value="750">Suave</option></select></label>
-              </div>
-              <div class="diagram-mindmap-topics-heading"><h3>Tópicos <span data-mindmap-count></span></h3><button type="button" data-mindmap-add>＋ Novo tópico</button></div>
-              <div class="diagram-mindmap-topics" data-mindmap-topics></div></section>
-              <section class="diagram-mindmap-preview" aria-label="Prévia do mapa"><div class="diagram-mindmap-preview-toolbar"><strong>Prévia 16:9</strong><button type="button" data-mindmap-preview>▶ Pré-visualizar</button></div><div data-mindmap-canvas></div><p data-mindmap-preview-status role="status"></p></section>
+              <section class="diagram-mindmap-settings" aria-label="Configurações do mapa">
+                <div class="diagram-mindmap-fields">
+                  <label class="diagram-mindmap-field-wide">Tema central<textarea name="centerTitle" rows="1" maxlength="120" required></textarea></label>
+                  <label class="diagram-mindmap-field-wide">Subtítulo<textarea name="centerSubtitle" rows="1" maxlength="120" placeholder="Ex.: MAPA MENTAL"></textarea></label>
+                  <label>Distribuição<select name="layoutMode"><option value="center">Centro · esquerda e direita</option><option value="radial360">Radial · 360°</option><option value="left">Fluxo · esquerda → direita</option><option value="top">Hierarquia · cima → baixo</option></select></label>
+                  <label>Estilo dos nós<select name="nodeStyle"><option value="pill">Pílulas</option><option value="card">Cartões</option><option value="minimal">Minimalista</option></select></label>
+                  <label>Estilo das linhas<select name="branchStyle"><option value="curve">Curvas suaves</option><option value="straight">Retas</option><option value="elbow">Angulares</option></select></label>
+                  <label>Tamanho do texto<select name="fontScale"><option value="auto">Automático (máximo)</option><option value="large">Apresentação (extra)</option><option value="compact">Compacto (mais respiro)</option></select></label>
+                  <label>Paleta de cores<select name="theme"></select></label>
+                  <label>Animação no PowerPoint<select name="animationMode"><option value="click">Um item por clique</option><option value="auto">Sequência automática</option><option value="none">Sem animação</option></select></label>
+                  <label>Efeito da prévia<select name="animationEffect"><option value="zoom">Zoom / Pop</option><option value="fade">Fade suave</option><option value="slide">Deslizar</option></select></label>
+                  <label>Velocidade<select name="animationSpeed"><option value="250">Rápida</option><option value="450">Normal</option><option value="750">Suave</option></select></label>
+                  <label class="diagram-mindmap-grid-toggle"><span>Mostrar numeração</span><input name="showNumbers" type="checkbox"></label>
+                  <label class="diagram-mindmap-grid-toggle"><span>Usar fundo da paleta</span><input name="useThemeBg" type="checkbox"></label>
+                  <div class="diagram-mindmap-theme-strip diagram-mindmap-field-wide" role="group" aria-label="Paletas visuais" data-mindmap-theme-strip></div>
+                </div>
+              </section>
+              <section class="diagram-mindmap-preview" aria-label="Prévia do mapa">
+                <div class="diagram-mindmap-preview-toolbar">
+                  <strong>Prévia 16:9 <small data-mindmap-preview-label>· exemplo ilustrativo</small></strong>
+                  <div class="diagram-mindmap-preview-actions">
+                    <button type="button" data-mindmap-preview>▶ Pré-visualizar</button>
+                    <button type="button" data-mindmap-export="svg" title="Baixar imagem vetorial SVG">SVG</button>
+                    <button type="button" data-mindmap-export="png" title="Baixar imagem PNG em alta resolução">PNG</button>
+                  </div>
+                </div>
+                <div data-mindmap-canvas></div>
+                <p class="diagram-mindmap-preview-status" data-mindmap-preview-status role="status"></p>
+              </section>
             </div>
             <footer class="diagram-mindmap-footer"><span data-mindmap-status role="status"></span><div><button type="button" data-mindmap-cancel>Cancelar</button><button type="submit" class="diagram-accent">Adicionar mapa ao diagrama</button></div></footer>
           </form>
@@ -434,7 +452,8 @@
             </div>
           </details>
         </section>
-        <div id="viewport"><div id="board-sizer"><div id="board" tabindex="0" aria-label="Diagrama do estudo"></div></div></div></section>
+        <div id="viewport"><div id="board-sizer"><div id="board" tabindex="0" aria-label="Diagrama do estudo"></div></div></div>
+        <div class="mindmap-inline-footer" data-mindmap-inline-footer hidden></div></section>
       <div class="workspace-footer"><span>Arraste elementos para mov&#234;-los; arraste com o bot&#227;o direito para duplicar</span><span><kbd>Shift</kbd> travar no eixo <span class="footer-divider">&middot;</span> Shift+clique seleciona m&#250;ltiplos <span class="footer-divider">&middot;</span> <kbd>Alt</kbd> arraste livre</span></div>
     </section>
 
@@ -452,6 +471,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261218-29"></script>
+  <script type="module" src="./app.bundle.js?v=20261219-11"></script>
 </body>
 </html>
