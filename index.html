@@ -52,7 +52,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg?v=20261208-13">
   <link rel="apple-touch-icon" href="./assets/teleios-app-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261219-12">
+  <link rel="stylesheet" href="./style.css?v=20261219-14">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -124,6 +124,15 @@
         <button type="button" class="primary" id="cloud-profile-save">Salvar perfil</button>
         <p id="cloud-profile-status" class="cloud-account-status" role="status" aria-live="polite"></p>
       </section>
+      <section class="cloud-profile-editor cloud-password-editor" id="cloud-password-editor" hidden aria-label="Alterar senha">
+        <div class="cloud-password-heading"><h3>Alterar senha</h3><p>Defina uma nova senha para entrar com seu e-mail.</p></div>
+        <div class="cloud-profile-name-fields">
+          <label>Nova senha<input id="cloud-new-password" type="password" autocomplete="new-password" minlength="6" placeholder="Mínimo 6 caracteres"></label>
+          <label>Confirmar nova senha<input id="cloud-confirm-password" type="password" autocomplete="new-password" minlength="6" placeholder="Repita a nova senha"></label>
+        </div>
+        <button type="button" class="cloud-password-submit" id="cloud-password-save">Alterar senha</button>
+        <p id="cloud-password-status" class="cloud-account-status" role="status" aria-live="polite"></p>
+      </section>
       <div class="cloud-account-fields" id="cloud-account-fields" hidden>
         <label>URL do projeto<input name="url" type="url" placeholder="https://seu-projeto.supabase.co" autocomplete="url" required></label>
         <label>Chave public&aacute;vel<input name="publishableKey" type="text" placeholder="sb_publishable_..." autocomplete="off" required></label>
@@ -133,8 +142,6 @@
         <button type="button" class="cloud-login-provider cloud-login-google" data-cloud-provider="google"><svg class="google-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8A19.5 19.5 0 0 0 24 4 20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"/></svg>Entrar com Google</button>
       </div>
       <p class="cloud-account-status" id="cloud-account-status" role="status">Escolha uma forma de entrar para sincronizar seus sermões e estudos.</p>
-      <details id="bible-source-settings" class="bible-source-settings"><summary>B&iacute;blias offline e sincroniza&ccedil;&atilde;o</summary><div class="bible-source-settings-body"><p>Escolha as vers&otilde;es do reposit&oacute;rio <a href="https://github.com/damarals/biblias" target="_blank" rel="noreferrer">damarals/biblias</a> para baix&aacute;-las neste dispositivo. A conta sincroniza a lista de vers&otilde;es escolhidas; cada dispositivo baixa os textos diretamente do reposit&oacute;rio, sem ocupar a cota de arquivos do Supabase.</p><p>O reposit&oacute;rio declara licen&ccedil;a MIT para seu software e arquivos de cat&aacute;logo (Copyright &copy; 2022&ndash;2026 Daniel Amaral); preserve o aviso de copyright e a permiss&atilde;o. Isso n&atilde;o altera os direitos das tradu&ccedil;&otilde;es b&iacute;blicas, que podem pertencer &agrave;s editoras. <a href="https://github.com/damarals/biblias/blob/main/LICENSE" target="_blank" rel="noreferrer">Ler o arquivo LICENSE</a>.</p><div class="bible-source-actions"><button id="download-repository-bibles" type="button">Escolher vers&otilde;es</button></div><ul id="offline-bible-list" aria-label="Vers&otilde;es baixadas neste dispositivo"></ul><span id="offline-bible-status" role="status"></span></div></details>
-      <details id="bible-rights-settings" class="bible-rights-settings"><summary>Direitos autorais das Bíblias</summary><p>O Téleios não concede direitos sobre os textos bíblicos. Você é responsável por verificar os direitos e termos de uso de cada tradução. Os textos permanecem neste dispositivo; a conta sincroniza somente os códigos das versões escolhidas. O repositório declara licença MIT para seu software e catálogo, mas essa licença não concede direitos sobre as traduções.</p></details>
       <footer><button type="button" data-cloud-cancel>Fechar</button><button type="submit" class="primary" id="cloud-connect" hidden>Salvar projeto</button></footer>
     </form>
   </dialog>
@@ -196,7 +203,7 @@
     <button type="button" id="clear-scripture-chapter" title="Apagar todas as formatações e notas deste capítulo" aria-label="Apagar todas as formatações e notas deste capítulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v5m4-5v5"/></svg></button>
   </div>
   <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
-  <div class="toolbar-group toolbar-note-group" role="group" aria-label="Notas"><button id="add-footnote" title="Adicionar nota ao trecho selecionado (Alt+N; Ctrl para incluir outros trechos)" aria-label="Adicionar nota ao trecho selecionado" aria-keyshortcuts="Alt+N"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v12H9l-3 4zM9 8h6m-6 4h4"/></svg></button><button id="chapter-annotation-button" type="button" data-reader-chapter-note title="Anotações do capítulo" aria-label="Anotações do capítulo" aria-expanded="false" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10v14H5zM8 8h4m-4 3h4m2 6 4-4 3 3-4 4-4 1 1-4Z"/></svg></button><button type="button" data-reader-study-notebooks title="Cadernos de estudo" aria-label="Cadernos de estudo" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Zm0 12.5h14M8 8h7m-7 3h7"/></svg></button></div>
+  <div class="toolbar-group toolbar-note-group" role="group" aria-label="Notas e pesquisa"><button id="add-footnote" title="Adicionar nota ao trecho selecionado (Alt+N; Ctrl para incluir outros trechos)" aria-label="Adicionar nota ao trecho selecionado" aria-keyshortcuts="Alt+N"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v12H9l-3 4zM9 8h6m-6 4h4"/></svg></button><button id="chapter-annotation-button" type="button" data-reader-chapter-note title="Anotações do capítulo" aria-label="Anotações do capítulo" aria-expanded="false" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10v14H5zM8 8h4m-4 3h4m2 6 4-4 3 3-4 4-4 1 1-4Z"/></svg></button><button type="button" data-reader-study-notebooks title="Cadernos de estudo" aria-label="Cadernos de estudo" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Zm0 12.5h14M8 8h7m-7 3h7"/></svg></button><button type="button" data-reader-bible-search title="Pesquisar versículos na Bíblia" aria-label="Pesquisar versículos na Bíblia" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button></div>
 </div><footer class="reader-footer"><span class="independent-reader-status" data-reader-status role="status"></span><span>Texto local. Selecione um trecho, vers&iacute;culo ou par&aacute;grafo.</span></footer>
       </section>
         <footer class="bible-zoom-statusbar" aria-label="Zoom e atalhos do texto b&#237;blico"><span class="bible-shortcut-hint">Alt+N: nota &middot; Ctrl+arrastar: m&#250;ltiplos trechos &middot; Alt+B: passagem &middot; Alt+setas: cap&#237;tulo</span><label class="outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="100" data-bible-zoom aria-label="Zoom do texto b&#237;blico em porcentagem"><output data-bible-zoom-value>100%</output></label></footer>
@@ -480,6 +487,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261219-12"></script>
+  <script type="module" src="./app.bundle.js?v=20261219-14"></script>
 </body>
 </html>
