@@ -5,22 +5,31 @@
   <script>
     (() => {
       if (
-        window.opener &&
-        !window.opener.closed &&
         (/[?&](code|error|error_description)=/.test(window.location.search) ||
           /[#&](access_token|refresh_token|error|error_description)=/.test(window.location.hash))
       ) {
-        try {
-          window.opener.postMessage(
-            {
-              type: 'TELEIOS_OAUTH_CALLBACK',
-              search: window.location.search || '',
-              hash: window.location.hash || ''
-            },
-            window.location.origin
-          );
-          window.close();
-        } catch {}
+        const search = window.location.search || '';
+        const hash = window.location.hash || '';
+        const relay = (new URLSearchParams(search).get('relay') || '').trim();
+        const payload = { type: 'TELEIOS_OAUTH_CALLBACK', relay, search, hash };
+        let relayed = false;
+        if (window.opener && !window.opener.closed) {
+          try { window.opener.postMessage(payload, window.location.origin); relayed = true; } catch {}
+        }
+        if (relay) {
+          try { localStorage.setItem('teleios-oauth-relay:' + relay, JSON.stringify(payload)); relayed = true; } catch {}
+        }
+        if (typeof BroadcastChannel !== 'undefined' && (window.opener || relay)) {
+          try {
+            const bc = new BroadcastChannel('teleios-oauth-callback');
+            bc.postMessage(payload);
+            bc.close();
+            relayed = true;
+          } catch {}
+        }
+        if (relayed && (window.opener || relay)) {
+          try { window.close(); } catch {}
+        }
       }
       let theme = 'light';
       try {
@@ -43,7 +52,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg?v=20261208-13">
   <link rel="apple-touch-icon" href="./assets/teleios-app-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261219-11">
+  <link rel="stylesheet" href="./style.css?v=20261219-12">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -471,6 +480,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261219-11"></script>
+  <script type="module" src="./app.bundle.js?v=20261219-12"></script>
 </body>
 </html>

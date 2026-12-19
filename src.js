@@ -4342,6 +4342,247 @@ function applyVerseNoteReferenceSelection(ranges){
   verseNoteReferenceEdit=null;multiSelectedRanges=[];edit.root?._setMultiRanges?.([]);document.getSelection()?.removeAllRanges();
   saveNotes?.();data.render?.();if(!data.render&&edit.root!==passageRoot)edit.root?._renderVerses?.();renderVerseAnnotationsTab(edit.sidebar,linkedId||undefined);
 }
+let noteVersePreviewEl=null,noteVersePreviewAnchor=null,noteVersePreviewRequest=0;
+function annotationReferenceVersionLabel(code){
+  const match=[...translationSelect.options].find(option=>option.value===code)?.textContent;
+  if(match)return match;
+  const offline=offlineBibles.find(bible=>`offline:${bible.id}`===code);
+  return offline?bibleDisplayName(offline):offlineVersionId(code);
+}
+function readerActiveVersion(sidebar){
+  const body=sidebar?.closest('.dock-pane-body');
+  const localSelect=body?.querySelector('[data-reader-copy-id="translation"]');
+  return localSelect?.value||translationSelect.value;
+}
+function parseNoteBibleReference(raw,bookName,chapter){
+  const normalized=String(raw||'').trim().replace(/[–—]/g,'-');
+  const explicit=parseReference(normalized);
+  if(explicit)return explicit;
+  const relative=relativeBibleReference(normalized);
+  if(!relative||!bookName)return null;
+  const book=findApiBook(bookName);
+  if(!book)return null;
+  const ch=relative.kind==='verse'?Number(chapter)||1:relative.chapter;
+  const endCh=relative.kind==='verse'?ch:relative.endChapter;
+  if(ch<1||endCh<ch||endCh>(book.chapters||150))return null;
+  return {book,chapter:ch,start:relative.start,end:relative.end,endChapter:endCh};
+}
+function renderLinkedNoteText(target,rawText,bookName='',chapter=1){
+  const text=String(rawText||'');
+  target.replaceChildren();
+  const fullPattern=bibleReferenceRegex();
+  const relativePattern=/(^|[^\p{L}\p{N}])((?:v(?:s|v)?\.?|vers(?:ículos?|iculos?|os?)\.?)\s*\d+(?:\s*[-–—]\s*\d+)?|\d+\s*[:.]\s*\d+(?:\s*[-–—]\s*(?:\d+\s*[:.]\s*)?\d+)?)(?![\p{L}\p{N}])/giu;
+  const matches=[];
+  for(const [pattern,explicit] of [[fullPattern,true],[relativePattern,false]]){
+    if(!pattern)continue;
+    for(const match of text.matchAll(pattern)){
+      const start=match.index+match[1].length,raw=match[0].slice(match[1].length);
+      matches.push({start,end:match.index+match[0].length,raw,explicit});
+    }
+  }
+  matches.sort((a,b)=>a.start-b.start||b.end-a.end||Number(b.explicit)-Number(a.explicit));
+  let cursor=0;
+  for(const match of matches){
+    if(match.start<cursor)continue;
+    const parsed=parseNoteBibleReference(match.raw,bookName,chapter);
+    if(!parsed)continue;
+    if(match.start>cursor)target.append(document.createTextNode(text.slice(cursor,match.start)));
+    const title=readableReference(parsed.book.name,parsed.chapter,parsed.start,parsed.end,parsed.endChapter||parsed.chapter);
+    const link=document.createElement('a');
+    link.className='pulpit-bible-reference note-bible-reference';
+    link.href='#';
+    link.textContent=match.raw;
+    link.dataset.bibleReference=match.raw.replace(/[–—]/g,'-');
+    if(bookName)link.dataset.refContextBook=bookName;
+    if(chapter)link.dataset.refContextChapter=String(chapter);
+    link.title=`Abrir ${title}`;
+    link.setAttribute('aria-label',`Abrir ${title} na nota`);
+    target.append(link);
+    cursor=match.end;
+  }
+  if(cursor<text.length)target.append(document.createTextNode(text.slice(cursor)));
+}
+function ensureNoteVersePreview(){
+  if(noteVersePreviewEl&&noteVersePreviewEl.isConnected)return noteVersePreviewEl;
+  const el=document.createElement('div');
+  el.className='note-verse-preview-popover';
+  el.setAttribute('role','tooltip');
+  el.hidden=true;
+  el.innerHTML='<div class="note-verse-preview-header"><strong class="note-verse-preview-title"></strong><span class="note-verse-preview-version"></span></div><div class="note-verse-preview-body"></div>';
+  document.body.append(el);
+  noteVersePreviewEl=el;
+  return el;
+}
+function positionNoteVersePreview(anchor){
+  const pop=noteVersePreviewEl;
+  if(!pop||pop.hidden||!anchor?.isConnected)return;
+  const rect=anchor.getBoundingClientRect();
+  const vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;
+  const margin=12,gap=8;
+  pop.style.left='0px';pop.style.top='0px';
+  const pw=pop.offsetWidth,ph=pop.offsetHeight;
+  let left=rect.left;
+  if(left+pw>vw-margin)left=vw-pw-margin;
+  if(left<margin)left=margin;
+  let top=rect.top-ph-gap;
+  if(top<margin)top=rect.bottom+gap;
+  if(top+ph>vh-margin)top=Math.max(margin,vh-ph-margin);
+  pop.style.left=`${Math.round(left)}px`;
+  pop.style.top=`${Math.round(top)}px`;
+}
+function hideNoteVersePreview(){
+  noteVersePreviewRequest++;
+  noteVersePreviewAnchor=null;
+  if(noteVersePreviewEl)noteVersePreviewEl.hidden=true;
+}
+async function showNoteVersePreview(link){
+  const sidebar=link.closest('.chapter-annotation-sidebar,.scripture-note-sidebar');
+  if(!sidebar||sidebar.hidden||sidebar.dataset.referenceOpen==='true')return;
+  const parsed=parseNoteBibleReference(link.dataset.bibleReference,link.dataset.refContextBook||'',Number(link.dataset.refContextChapter)||1);
+  if(!parsed)return;
+  const pop=ensureNoteVersePreview();
+  const req=++noteVersePreviewRequest;
+  noteVersePreviewAnchor=link;
+  const version=sidebar.dataset.refVersion||readerActiveVersion(sidebar);
+  const title=readableReference(parsed.book.name,parsed.chapter,parsed.start,parsed.end,parsed.endChapter||parsed.chapter);
+  pop.querySelector('.note-verse-preview-title').textContent=title;
+  pop.querySelector('.note-verse-preview-version').textContent=annotationReferenceVersionLabel(version);
+  const body=pop.querySelector('.note-verse-preview-body');
+  body.innerHTML='<p class="note-verse-preview-status">Carregando versículo…</p>';
+  pop.hidden=false;
+  positionNoteVersePreview(link);
+  try{
+    const verses=await getPulpitReferenceVerses(parsed,version);
+    if(req!==noteVersePreviewRequest||noteVersePreviewAnchor!==link)return;
+    const frag=document.createDocumentFragment();
+    const limit=6;
+    for(const verse of verses.slice(0,limit)){
+      const p=document.createElement('p');
+      const sup=document.createElement('sup');
+      sup.className='note-verse-preview-num';
+      sup.textContent=`${verse.chapter}:${verse.number}`;
+      p.append(sup,document.createTextNode(verse.text));
+      frag.append(p);
+    }
+    if(verses.length>limit){
+      const more=document.createElement('p');
+      more.className='note-verse-preview-more';
+      more.textContent=`+ ${verses.length-limit} versículo(s) · clique para ler completo`;
+      frag.append(more);
+    }
+    body.replaceChildren(frag);
+    positionNoteVersePreview(link);
+  }catch(error){
+    if(req!==noteVersePreviewRequest||noteVersePreviewAnchor!==link)return;
+    body.innerHTML='<p class="note-verse-preview-status">Não foi possível carregar este versículo.</p>';
+    positionNoteVersePreview(link);
+  }
+}
+function ensureAnnotationReferenceView(sidebar){
+  let view=sidebar.querySelector(':scope > .annotation-reference-view');
+  if(!view){
+    view=document.createElement('section');
+    view.className='annotation-reference-view';
+    view.hidden=true;
+    view.setAttribute('aria-label','Texto da referência bíblica');
+    view.innerHTML='<div class="annotation-reference-nav"><button type="button" class="annotation-reference-back" data-annotation-ref-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg><span>Voltar às notas</span></button><button type="button" class="annotation-reference-close" data-annotation-ref-close aria-label="Fechar painel">×</button></div><header class="annotation-reference-header"><h2 data-annotation-ref-title>Referência bíblica</h2><label class="annotation-reference-version-picker"><span>Versão</span><select data-annotation-ref-version aria-label="Versão do texto bíblico"></select></label></header><div class="annotation-reference-content" aria-live="polite"></div>';
+    sidebar.append(view);
+    view.querySelector('[data-annotation-ref-back]').onclick=()=>closeAnnotationReferenceView(sidebar,true);
+    view.querySelector('[data-annotation-ref-close]').onclick=()=>{
+      closeAnnotationReferenceView(sidebar,false);
+      sidebar.hidden=true;
+      sidebar._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false');
+      sidebar._scriptureNoteContext?.trigger?.setAttribute('aria-expanded','false');
+    };
+  }
+  return view;
+}
+function closeAnnotationReferenceView(sidebar,restoreFocus=true){
+  if(!sidebar)return;
+  const view=sidebar.querySelector(':scope > .annotation-reference-view');
+  delete sidebar.dataset.referenceOpen;
+  if(view){view.hidden=true;delete view.dataset.request}
+  const trigger=sidebar._annotationRefTrigger;
+  sidebar._annotationRefTrigger=null;
+  if(restoreFocus&&trigger?.isConnected)requestAnimationFrame(()=>trigger.focus({preventScroll:true}));
+}
+async function openAnnotationReferenceView(sidebar,raw,triggerLink=null){
+  hideNoteVersePreview();
+  const view=ensureAnnotationReferenceView(sidebar);
+  const bookName=triggerLink?.dataset.refContextBook||'';
+  const chapter=Number(triggerLink?.dataset.refContextChapter)||1;
+  const parsed=parseNoteBibleReference(raw,bookName,chapter);
+  if(triggerLink)sidebar._annotationRefTrigger=triggerLink;
+  sidebar.dataset.referenceOpen='true';
+  view.hidden=false;
+  const versionSelect=view.querySelector('[data-annotation-ref-version]');
+  versionSelect.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));
+  const selectedVersion=sidebar.dataset.refVersion||readerActiveVersion(sidebar);
+  if([...versionSelect.options].some(option=>option.value===selectedVersion))versionSelect.value=selectedVersion;
+  versionSelect.onchange=()=>{sidebar.dataset.refVersion=versionSelect.value;openAnnotationReferenceView(sidebar,raw,triggerLink)};
+  const titleEl=view.querySelector('[data-annotation-ref-title]');
+  const content=view.querySelector('.annotation-reference-content');
+  const req=String((Number(view.dataset.request)||0)+1);
+  view.dataset.request=req;
+  content.replaceChildren();
+  if(!parsed){
+    titleEl.textContent=raw;
+    content.innerHTML='<p class="annotation-reference-status">Não foi possível identificar esta referência bíblica.</p>';
+    return;
+  }
+  const title=readableReference(parsed.book.name,parsed.chapter,parsed.start,parsed.end,parsed.endChapter||parsed.chapter);
+  titleEl.textContent=title;
+  content.setAttribute('aria-busy','true');
+  content.innerHTML='<p class="annotation-reference-status">Carregando texto bíblico…</p>';
+  try{
+    const verses=await getPulpitReferenceVerses(parsed,versionSelect.value);
+    if(view.dataset.request!==req)return;
+    const frag=document.createDocumentFragment();
+    for(const verse of verses){
+      const p=document.createElement('p');
+      const sup=document.createElement('sup');
+      sup.textContent=`${verse.chapter}:${verse.number}`;
+      p.append(sup,document.createTextNode(verse.text));
+      frag.append(p);
+    }
+    content.replaceChildren(frag);
+  }catch(error){
+    if(view.dataset.request!==req)return;
+    content.innerHTML='<p class="annotation-reference-status">Não foi possível carregar o texto bíblico dessa referência.</p>';
+  }finally{
+    if(view.dataset.request===req)content.removeAttribute('aria-busy');
+  }
+}
+document.addEventListener('pointerover',event=>{
+  const link=event.target instanceof Element?event.target.closest('.note-bible-reference'):null;
+  if(!link)return;
+  showNoteVersePreview(link);
+},true);
+document.addEventListener('focusin',event=>{
+  const link=event.target instanceof Element?event.target.closest('.note-bible-reference'):null;
+  if(!link)return;
+  showNoteVersePreview(link);
+},true);
+document.addEventListener('pointerout',event=>{
+  const link=event.target instanceof Element?event.target.closest('.note-bible-reference'):null;
+  if(!link||link!==noteVersePreviewAnchor)return;
+  if(event.relatedTarget instanceof Node&&link.contains(event.relatedTarget))return;
+  hideNoteVersePreview();
+},true);
+document.addEventListener('focusout',event=>{
+  const link=event.target instanceof Element?event.target.closest('.note-bible-reference'):null;
+  if(link&&link===noteVersePreviewAnchor)hideNoteVersePreview();
+},true);
+document.addEventListener('scroll',()=>{if(noteVersePreviewAnchor)hideNoteVersePreview()},true);
+document.addEventListener('click',event=>{
+  const link=event.target instanceof Element?event.target.closest('.note-bible-reference'):null;
+  if(!link)return;
+  const sidebar=link.closest('.chapter-annotation-sidebar,.scripture-note-sidebar');
+  if(!sidebar)return;
+  event.preventDefault();
+  event.stopPropagation();
+  openAnnotationReferenceView(sidebar,link.dataset.bibleReference||link.textContent,link);
+},true);
 function renderVerseAnnotationsTab(sidebar,highlightKey){
   const list=sidebar.querySelector('.verse-annotations-list');if(!list)return;
   list.replaceChildren();
@@ -4400,7 +4641,7 @@ function renderVerseAnnotationsTab(sidebar,highlightKey){
     }
     item.append(excerptPairs);
     // Note display / edit area
-    const noteDisplay=document.createElement('p');noteDisplay.className='verse-annotation-note';noteDisplay.textContent=group.noteText;
+    const noteDisplay=document.createElement('p');noteDisplay.className='verse-annotation-note';renderLinkedNoteText(noteDisplay,group.noteText,bookName,chapter);
     const editForm=document.createElement('div');editForm.className='verse-annotation-edit-form';editForm.hidden=true;
     const editArea=document.createElement('textarea');editArea.className='verse-annotation-edit-textarea';editArea.value=group.noteText;editArea.rows=3;
     const referenceEditor=document.createElement('div');referenceEditor.className='verse-annotation-reference-editor';
@@ -4431,7 +4672,7 @@ function renderVerseAnnotationsTab(sidebar,highlightKey){
       }
       saveNotes();
       updateAnnotationTabBadges(sidebar);
-      group.noteText=newText;noteDisplay.textContent=newText;
+      group.noteText=newText;renderLinkedNoteText(noteDisplay,newText,bookName,chapter);
       noteDisplay.hidden=false;editForm.hidden=true;editBtn.hidden=false;delBtn.hidden=false;
     };
     // Delete handler
@@ -4454,9 +4695,9 @@ function renderVerseAnnotationsTab(sidebar,highlightKey){
       item.remove();
       if(!list.querySelector('.verse-annotation-item'))list.innerHTML='<p class="verse-annotations-empty">Nenhuma anotação de versículo neste capítulo.</p>';
     };
-    // Click on item (not on buttons) highlights ref in text
+    // Click on item (not on buttons/links) highlights ref in text
     item.addEventListener('click',event=>{
-      if(event.target.closest('button,textarea'))return;
+      if(event.target.closest('button,textarea,a'))return;
       if(passageRoot)highlightNoteRefInText(passageRoot,group.noteKey);
     });
     list.append(item);
@@ -4470,15 +4711,15 @@ function openChapterAnnotationSidebar(reader,context){
     sidebar=document.createElement('aside');sidebar.className='chapter-annotation-sidebar';sidebar.hidden=true;sidebar.setAttribute('aria-label','Anotações do capítulo');
     sidebar.innerHTML='<header><div><strong>Anotações do capítulo</strong><span></span></div><button type="button" data-note-close aria-label="Fechar anotações">×</button></header><nav class="chapter-annotation-tabs" role="tablist" aria-label="Abas de anotações"><button type="button" role="tab" class="chapter-annotation-tab is-active" data-tab="verses" aria-selected="true">Versículos</button><button type="button" role="tab" class="chapter-annotation-tab" data-tab="chapter" aria-selected="false">Capítulo</button></nav><div class="chapter-annotation-panel" data-panel="verses" role="tabpanel"><div class="verse-annotations-list"></div></div><div class="chapter-annotation-panel" data-panel="chapter" role="tabpanel" hidden><label class="chapter-note-field"><span>Suas anotações</span><textarea rows="8" placeholder="Escreva suas observações sobre este capítulo..."></textarea></label><p class="chapter-note-status" role="status" aria-live="polite">Salvo automaticamente</p></div>';
     body.append(sidebar);
-    sidebar.querySelector('[data-note-close]').onclick=()=>{sidebar.hidden=true;sidebar._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false')};
+    sidebar.querySelector('[data-note-close]').onclick=()=>{closeAnnotationReferenceView(sidebar,false);sidebar.hidden=true;sidebar._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false')};
     sidebar.querySelector('textarea').addEventListener('input',event=>{const noteContext=sidebar._chapterNoteContext;if(!noteContext)return;noteContext.value=event.currentTarget.value;updateAnnotationTabBadges(sidebar);sidebar.querySelector('.chapter-note-status').textContent='Salvando…';noteContext.save(event.currentTarget.value);sidebar._savedNoteValue=event.currentTarget.value;sidebar.querySelector('.chapter-note-status').textContent='Salvo automaticamente'});
     sidebar.querySelectorAll('.chapter-annotation-tab').forEach(tab=>{tab.onclick=()=>{sidebar.querySelectorAll('.chapter-annotation-tab').forEach(t=>{t.classList.toggle('is-active',t===tab);t.setAttribute('aria-selected',String(t===tab))});sidebar.querySelectorAll('.chapter-annotation-panel').forEach(panel=>{panel.hidden=panel.dataset.panel!==tab.dataset.tab});if(tab.dataset.tab==='verses')renderVerseAnnotationsTab(sidebar)}});
   }
   hideStudyNotebookSidebar(body);
   const sameOpenNote=!sidebar.hidden&&sidebar.dataset.noteKey===context.noteKey;
-  if(!sameOpenNote){const highlights=[...body.children].find(child=>child.classList.contains('shared-highlight-preset-sidebar'));if(highlights)highlights.hidden=true;const scriptureNote=[...body.children].find(child=>child.classList.contains('scripture-note-sidebar'));if(scriptureNote){scriptureNote.hidden=true;scriptureNote._scriptureNoteContext?.trigger?.setAttribute('aria-expanded','false')}body.querySelectorAll('[data-open-highlight-presets]').forEach(button=>button.setAttribute('aria-expanded','false'))}
+  if(!sameOpenNote){closeAnnotationReferenceView(sidebar,false);const highlights=[...body.children].find(child=>child.classList.contains('shared-highlight-preset-sidebar'));if(highlights)highlights.hidden=true;const scriptureNote=[...body.children].find(child=>child.classList.contains('scripture-note-sidebar'));if(scriptureNote){closeAnnotationReferenceView(scriptureNote,false);scriptureNote.hidden=true;scriptureNote._scriptureNoteContext?.trigger?.setAttribute('aria-expanded','false')}body.querySelectorAll('[data-open-highlight-presets]').forEach(button=>button.setAttribute('aria-expanded','false'))}
   sidebar.hidden=sameOpenNote;
-  if(sameOpenNote){context.trigger?.setAttribute('aria-expanded','false');return}
+  if(sameOpenNote){closeAnnotationReferenceView(sidebar,false);context.trigger?.setAttribute('aria-expanded','false');return}
   const versesTab=sidebar.querySelector('.chapter-annotation-tab[data-tab="verses"]');if(versesTab&&!versesTab.classList.contains('is-active'))versesTab.click();
   closeReaderFootnotePopovers(reader);
   refreshOpenChapterAnnotationSidebar(reader,context);
@@ -4491,24 +4732,25 @@ function openScriptureNoteSidebar(reader,context){
     sidebar=document.createElement('aside');sidebar.className='scripture-note-sidebar';sidebar.hidden=true;sidebar.setAttribute('aria-label','Nota de estudo');
     sidebar.innerHTML='<header><div><strong>Nota de estudo</strong><span data-note-reference></span></div><button type="button" data-scripture-note-close aria-label="Fechar nota">×</button></header><div class="scripture-note-body"><section><h2>Trecho relacionado</h2><blockquote data-note-excerpt></blockquote></section><section><h2>Anotação</h2><p data-note-content></p></section></div>';
     body.append(sidebar);
-    sidebar.querySelector('[data-scripture-note-close]').onclick=()=>{sidebar.hidden=true;sidebar._scriptureNoteContext?.trigger?.setAttribute('aria-expanded','false')};
+    sidebar.querySelector('[data-scripture-note-close]').onclick=()=>{closeAnnotationReferenceView(sidebar,false);sidebar.hidden=true;sidebar._scriptureNoteContext?.trigger?.setAttribute('aria-expanded','false')};
   }
   const sameOpenNote=!sidebar.hidden&&sidebar.dataset.noteKey===context.noteKey;
   if(!sameOpenNote){
+    closeAnnotationReferenceView(sidebar,false);
     for(const child of body.children){
       if(child===sidebar)continue;
-      if(child.classList.contains('chapter-annotation-sidebar')){child.hidden=true;child._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false')}
+      if(child.classList.contains('chapter-annotation-sidebar')){closeAnnotationReferenceView(child,false);child.hidden=true;child._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false')}
       if(child.classList.contains('study-notebook-sidebar')){child.hidden=true;child._studyNotebookContext?.trigger?.setAttribute('aria-expanded','false')}
       if(child.classList.contains('shared-highlight-preset-sidebar'))child.hidden=true;
     }
     body.querySelectorAll('[data-open-highlight-presets]').forEach(button=>button.setAttribute('aria-expanded','false'));
   }
   sidebar.hidden=sameOpenNote;
-  if(sameOpenNote){context.trigger?.setAttribute('aria-expanded','false');return}
+  if(sameOpenNote){closeAnnotationReferenceView(sidebar,false);context.trigger?.setAttribute('aria-expanded','false');return}
   sidebar.dataset.noteKey=context.noteKey;sidebar._scriptureNoteContext=context;
   sidebar.querySelector('[data-note-reference]').textContent=context.reference;
   sidebar.querySelector('[data-note-excerpt]').textContent=context.excerpt;
-  sidebar.querySelector('[data-note-content]').textContent=context.value;
+  renderLinkedNoteText(sidebar.querySelector('[data-note-content]'),context.value);
   context.trigger?.setAttribute('aria-expanded','true');
   sidebar.querySelector('[data-scripture-note-close]').focus();
 }
@@ -4624,6 +4866,7 @@ document.addEventListener('focusin',updateScriptureNoteTooltip,true);
 document.addEventListener('pointerout',clearHoverPopover,true);
 function closeEscapeSurface(event){
   if(event.key!=='Escape')return;
+  if(noteVersePreviewAnchor){event.preventDefault();event.stopImmediatePropagation();hideNoteVersePreview();return}
   const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
   if(dialog){if(dialog.id==='structure-manager-dialog')return;event.preventDefault();event.stopImmediatePropagation();dialog.close();return}
   const footnoteEditor=[...document.querySelectorAll('.footnote-editor:not([hidden])')].at(-1);
@@ -4638,6 +4881,7 @@ function closeEscapeSurface(event){
   const sidebar=focused&&sidebars.includes(focused)?focused:sidebars.at(-1);
   if(!sidebar)return;
   event.preventDefault();event.stopImmediatePropagation();
+  if(sidebar.dataset.referenceOpen==='true'){closeAnnotationReferenceView(sidebar,true);return}
   const close=sidebar.querySelector('[data-note-close],[data-preset-close],[data-scripture-note-close],[data-study-notebook-close],[data-bible-reference-close],[data-animation-close],.related-questions-close');
   if(close)close.click();else sidebar.hidden=true;
 }
@@ -5507,7 +5751,12 @@ function updateAuthGate(state,error){
   if(state==='password-recovery'){
     authGate.hidden=false;document.body.classList.remove('auth-pending');document.body.classList.add('auth-required');
     if(authProviderButtons)authProviderButtons.hidden=true;if(authDivider)authDivider.hidden=true;
-    setAuthMode('new-password');if(authGateStatus){authGateStatus.textContent='Digite sua nova senha para concluir a recuperação.';authGateStatus.dataset.error='false'}
+    if(authEmailForm)authEmailForm.hidden=false;
+    if(authResendButton)authResendButton.hidden=true;
+    const retry=$('auth-sync-retry');if(retry)retry.hidden=true;
+    setAuthMode('new-password');
+    const pw=$('auth-password');if(pw){pw.value='';pw.placeholder='Nova senha (mín. 6 caracteres)';requestAnimationFrame(()=>pw.focus({preventScroll:true}))}
+    if(authGateStatus){authGateStatus.textContent='Digite sua nova senha para concluir a recuperação.';authGateStatus.dataset.error='false'}
     return;
   }
   if(cloudSession&&state==='error'){
@@ -5550,7 +5799,8 @@ const cloudStorage=createCloudStorage({
     const wasSignedIn=!!cloudSession;
     cloudSession=session;
     renderAccountProfile(session?.user||null,true);
-    if(session&&!wasSignedIn){authGate.hidden=false;document.body.classList.add('auth-pending','auth-required');updateAuthGate('syncing')}
+    const recovering=cloudStorage.state().passwordRecovery||authMode==='new-password';
+    if(session&&!wasSignedIn&&!recovering){authGate.hidden=false;document.body.classList.add('auth-pending','auth-required');updateAuthGate('syncing')}
     for(const email of document.querySelectorAll('[data-account-email]'))email.textContent=session?(session.user.email||session.user.user_metadata?.user_name||'Conta conectada'):'';
     const identity=$('cloud-account-identity');if(identity){identity.hidden=!session;identity.textContent=session?`Conectado como ${session.user.email||session.user.user_metadata?.user_name||'usuário'}. Seus dados ficam privados na sua conta.`:''}
     for(const button of document.querySelectorAll('[data-account-sign-out]'))button.hidden=!session;
@@ -5578,25 +5828,72 @@ cloudDialog?.querySelectorAll('[data-cloud-provider]').forEach(button=>button.ad
 authGate?.querySelectorAll('[data-auth-provider]').forEach(button=>button.addEventListener('click',()=>startProviderSignIn(button)));
 authGate?.querySelectorAll('[data-auth-mode]').forEach(button=>button.addEventListener('click',()=>{
   setAuthMode(button.dataset.authMode);
+  if(authResendButton)authResendButton.hidden=true;
   if(authGateStatus){authGateStatus.textContent=authMode==='recovery'?'Informe seu e-mail para receber o link de recuperação.':'';authGateStatus.dataset.error='false'}
 }));
+function formatAuthError(error){
+  const msg=String(error?.message||'').trim();
+  const lower=msg.toLowerCase();
+  if(lower.includes('invalid login credentials'))return 'E-mail ou senha incorretos. Se você criou a conta com o Google, clique em “Esqueci minha senha” para definir uma senha.';
+  if(lower.includes('email not confirmed'))return 'E-mail ainda não confirmado. Confira sua caixa de entrada e o spam, ou crie novamente/reenvie a confirmação.';
+  if(lower.includes('user already registered'))return 'Este e-mail já está cadastrado. Use “Entrar” ou clique em “Esqueci minha senha” para definir uma senha.';
+  if(lower.includes('rate limit')||lower.includes('too many requests'))return 'Limite de envio de e-mails do Supabase atingido. Aguarde alguns minutos (ou configure SMTP próprio no Supabase) e tente novamente.';
+  return msg||'Não foi possível concluir a solicitação.';
+}
+let authResendButton=null;
+function ensureAuthResendButton(){
+  if(authResendButton&&authResendButton.isConnected)return authResendButton;
+  authResendButton=document.createElement('button');
+  authResendButton.type='button';
+  authResendButton.hidden=true;
+  authResendButton.textContent='Reenviar e-mail de confirmação';
+  authResendButton.onclick=async()=>{
+    const email=authEmailForm?.elements.email.value.trim();
+    if(!email){authGateStatus.textContent='Informe seu e-mail acima para reenviar a confirmação.';authGateStatus.dataset.error='true';return}
+    authResendButton.disabled=true;
+    authGateStatus.dataset.error='false';
+    authGateStatus.textContent='Reenviando e-mail de confirmação…';
+    try{
+      await cloudStorage.resendSignUpConfirmation(email);
+      authGateStatus.textContent='E-mail reenviado! Confira sua caixa de entrada e o spam (o envio gratuito do Supabase tem limite por hora).';
+    }catch(error){
+      authGateStatus.textContent=formatAuthError(error);
+      authGateStatus.dataset.error='true';
+    }finally{authResendButton.disabled=false}
+  };
+  authEmailLinks?.append(authResendButton);
+  return authResendButton;
+}
 authEmailForm?.addEventListener('submit',async event=>{
   event.preventDefault();
   const email=authEmailForm.elements.email.value.trim(),password=authEmailForm.elements.password.value,submit=$('auth-email-submit');
+  const resend=ensureAuthResendButton();resend.hidden=true;
   submit.disabled=true;if(authGateStatus){authGateStatus.dataset.error='false';authGateStatus.textContent=authMode==='recovery'?'Enviando link de recuperação…':authMode==='signup'?'Criando sua conta…':'Entrando…'}
   try{
     if(authMode==='recovery'){
       await cloudStorage.resetPassword(email);
-      authGateStatus.textContent='Se houver uma conta para este e-mail, enviaremos um link para redefinir a senha.';
+      authGateStatus.textContent='Se houver uma conta para este e-mail, enviaremos um link para redefinir a senha. Confira também a pasta de spam.';
     }else if(authMode==='signup'){
       const result=await cloudStorage.signUp({email,password});
-      authGateStatus.textContent=result.session?'Conta criada. Carregando seus dados…':'Conta criada. Confira seu e-mail para confirmar o cadastro.';
+      if(result?.user&&Array.isArray(result.user.identities)&&result.user.identities.length===0){
+        authGateStatus.dataset.error='true';
+        authGateStatus.textContent='Este e-mail já está cadastrado (provavelmente via Google ou senha). Use “Entrar” ou clique em “Esqueci minha senha” para definir uma senha.';
+      }else if(result?.session){
+        authGateStatus.textContent='Conta criada. Carregando seus dados…';
+      }else{
+        authGateStatus.textContent='Conta criada. Confira sua caixa de entrada e o spam para confirmar o cadastro.';
+        resend.hidden=false;
+      }
     }else if(authMode==='new-password'){
       await cloudStorage.updatePassword(password);
       authGateStatus.textContent='Senha atualizada. Carregando sua biblioteca…';
       await cloudStorage.sync();
     }else await cloudStorage.signInWithPassword({email,password});
-  }catch(error){authGateStatus.textContent=error?.message||'Não foi possível concluir a solicitação.';authGateStatus.dataset.error='true'}
+  }catch(error){
+    if(/email not confirmed/i.test(String(error?.message||'')))resend.hidden=false;
+    authGateStatus.textContent=formatAuthError(error);
+    authGateStatus.dataset.error='true';
+  }
   finally{submit.disabled=false}
 });
 cloudDialog?.querySelector('[data-cloud-close]')?.addEventListener('click',()=>cloudDialog.close());

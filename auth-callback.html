@@ -66,7 +66,20 @@
         } catch {}
       }
 
-      if (relay) {
+      if (typeof BroadcastChannel !== 'undefined' && (search || hash)) {
+        try {
+          const bc = new BroadcastChannel('teleios-oauth-callback');
+          bc.postMessage(payload);
+          bc.close();
+          delivered = true;
+        } catch {}
+      }
+
+      if (relay && (search || hash)) {
+        try {
+          localStorage.setItem('teleios-oauth-relay:' + relay, JSON.stringify(payload));
+          delivered = true;
+        } catch {}
         try {
           const response = await fetch('./api/oauth-relay', {
             method: 'POST',

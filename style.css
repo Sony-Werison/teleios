@@ -3868,11 +3868,12 @@ body.dark-theme .inline-footnote-ref { border-color:#202020;background:#ffd54f;c
 .dock-pane-body:has(> .pulpit-bible-reference-sidebar:not([hidden])) > :not(.pulpit-bible-reference-sidebar) { flex:1 1 0;min-width:0;width:1px; }
 .pulpit-bible-reference-sidebar { display:flex;flex:0 0 min(360px,38%);flex-direction:column;width:min(360px,38%);min-width:250px;height:100%;min-height:0;overflow:hidden;border-inline-start:1px solid var(--border);background:var(--surface);color:var(--foreground); }
 .pulpit-bible-reference-sidebar[hidden] { display:none; }
-.pulpit-bible-reference-sidebar>header { display:flex;flex:none;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border); }
+.pulpit-bible-reference-sidebar>header { display:flex;flex:none;align-items:flex-start;justify-content:space-between;gap:10px;min-width:0;padding:12px 14px;border-bottom:1px solid var(--border); }
+.pulpit-bible-reference-sidebar>header>div { min-width:0;flex:1; }
 .pulpit-bible-reference-sidebar>header strong,.pulpit-bible-reference-sidebar>header span { display:block; }
-.pulpit-bible-reference-sidebar>header strong { font-size:14px; }
+.pulpit-bible-reference-sidebar>header strong { font-size:14px;line-height:1.3;overflow-wrap:anywhere; }
 .pulpit-bible-reference-sidebar>header span { margin-top:3px;color:var(--muted-foreground);font-size:11px; }
-.pulpit-bible-reference-sidebar>header button { width:32px;min-width:32px;height:32px;min-height:32px;padding:0;border-color:transparent;background:transparent;color:var(--muted-foreground);font-size:18px; }
+.pulpit-bible-reference-sidebar>header button { flex:0 0 30px;width:30px;min-width:30px;height:30px;min-height:30px;padding:0;border-color:transparent;background:transparent;color:var(--muted-foreground);font-size:18px; }
 .pulpit-bible-reference-content { flex:1;overflow:auto;padding:14px 18px 22px;font:15px/1.85 Georgia,"Times New Roman",serif; }
 .pulpit-bible-reference-content p { margin:0 0 12px; }
 .pulpit-bible-reference-content sup { margin-right:5px;color:var(--primary);font:600 10px/1 var(--font-sans); }
@@ -3960,8 +3961,8 @@ body.dark-theme .pulpit-reference-insert select { background:#252525;border-colo
   .dock-pane-body:has(> .shared-highlight-preset-sidebar:not([hidden])) > :not(.shared-highlight-preset-sidebar),.dock-pane-body:has(> .chapter-annotation-sidebar:not([hidden])) > :not(.shared-highlight-preset-sidebar):not(.chapter-annotation-sidebar) { flex:1 1 0;min-height:40%;width:100%; }
   .shared-highlight-preset-sidebar,.chapter-annotation-sidebar { flex:0 1 60%;width:100%;min-width:0;height:60%;border-inline-start:0;border-top:1px solid var(--border-strong); }
 }
-.pulpit-reference-version-picker { display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--muted-foreground);font-size:11px; }
-.pulpit-reference-version-picker select { min-height:28px;max-width:220px;padding:3px 24px 3px 7px;background:var(--surface);color:var(--foreground);border:1px solid var(--border-strong);border-radius:6px;font-size:11px; }
+.pulpit-reference-version-picker { display:flex;align-items:center;gap:6px;min-width:0;margin-top:4px;color:var(--muted-foreground);font-size:11px; }
+.pulpit-reference-version-picker select { flex:1 1 auto;min-width:0;max-width:100%;min-height:28px;padding:3px 24px 3px 7px;background:var(--surface);color:var(--foreground);border:1px solid var(--border-strong);border-radius:6px;font-size:11px; }
 .pulpit-reference-version-picker select:focus-visible,.parallel-passage-tab:focus-visible,.parallel-passage-header select:focus-visible { outline:2px solid var(--primary);outline-offset:2px; }
 .parallel-passage-tab { flex:none;align-self:center;min-width:28px;min-height:28px;padding:0 5px;margin-right:5px;border:0;background:transparent;color:var(--muted-foreground);font-size:17px; }
 .parallel-passage-tab:hover { color:var(--primary);background:var(--surface-muted); }
@@ -4150,8 +4151,59 @@ body.dark-theme .chapter-annotation-tab-count,body.dark-theme .chapter-annotatio
 .verse-annotation-action[data-action="delete"]:hover { color:#d9534f; }
 .verse-annotation-excerpt { margin:0;padding:0;border:0;color:#1a6abf;font-size:12px;font-style:italic;line-height:1.5; }
 .verse-annotation-excerpt-pair .verse-annotation-excerpt { display:inline;min-width:0;overflow-wrap:anywhere; }
-.verse-annotation-note { margin:0;color:var(--foreground);font-size:12px;font-style:normal;line-height:1.5; }
+.verse-annotation-note { margin:0;color:var(--foreground);font-size:12px;font-style:normal;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere; }
 body.dark-theme .verse-annotation-excerpt { color:#7bbfff; }
+/* Interactive Bible references inside notes, hover preview popover, and in-sidebar reader. */
+.note-bible-reference { font-weight:500;text-decoration-thickness:1px;text-underline-offset:2px; }
+.note-bible-reference:focus-visible { outline:2px solid var(--primary);outline-offset:2px;border-radius:3px; }
+.note-verse-preview-popover { position:fixed;z-index:1200;width:min(360px,calc(100vw - 24px));max-height:min(340px,calc(100vh - 24px));overflow-y:auto;padding:12px 14px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);color:var(--foreground);box-shadow:0 12px 32px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.08);pointer-events:none;box-sizing:border-box; }
+.note-verse-preview-popover[hidden] { display:none!important; }
+.note-verse-preview-header { display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 10px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--border); }
+.note-verse-preview-title { font:650 13px/1.3 var(--font-sans);color:var(--foreground);letter-spacing:-.01em; }
+.note-verse-preview-version { display:inline-block;padding:2px 7px;border:1px solid var(--border);border-radius:5px;background:var(--surface-muted);color:var(--muted-foreground);font:600 9.5px/1.25 var(--font-sans);letter-spacing:.03em;text-transform:uppercase; }
+.note-verse-preview-body { font:13.5px/1.68 Georgia,"Times New Roman",serif;color:var(--foreground); }
+.note-verse-preview-body p { margin:0 0 8px; }
+.note-verse-preview-body p:last-child { margin-bottom:0; }
+.note-verse-preview-num { margin-right:6px;color:var(--primary);font:650 10px/1 var(--font-sans);vertical-align:super; }
+.note-verse-preview-status,.note-verse-preview-more { margin:0;color:var(--muted-foreground);font:12px/1.45 var(--font-sans);font-style:italic; }
+.note-verse-preview-more { margin-top:6px;font-size:11px; }
+body.dark-theme .note-verse-preview-popover { border-color:#3f4441;background:#222423;color:#ecece9;box-shadow:0 16px 40px rgba(0,0,0,.58),0 2px 8px rgba(0,0,0,.36); }
+body.dark-theme .note-verse-preview-header { border-bottom-color:#343836; }
+body.dark-theme .note-verse-preview-title { color:#f2f3f0; }
+body.dark-theme .note-verse-preview-version { border-color:#3f4441;background:#2d302e;color:#b8bdb9; }
+body.dark-theme .note-verse-preview-num { color:#9bc7a6; }
+body.dark-theme .note-verse-preview-status,body.dark-theme .note-verse-preview-more { color:#a8aea9; }
+
+.chapter-annotation-sidebar[data-reference-open="true"] > :not(.annotation-reference-view),
+.scripture-note-sidebar[data-reference-open="true"] > :not(.annotation-reference-view) { display:none!important; }
+.annotation-reference-view { display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;height:100%;overflow:hidden;background:var(--surface);color:var(--foreground); }
+.annotation-reference-view[hidden] { display:none!important; }
+.annotation-reference-nav { display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--surface); }
+.annotation-reference-back { display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:30px;padding:5px 11px 5px 8px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface-muted);color:var(--foreground);font:550 12px/1.2 var(--font-sans);white-space:nowrap;cursor:pointer;transition:background .15s,border-color .15s; }
+.annotation-reference-back svg { width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round; }
+.annotation-reference-back span { overflow:hidden;text-overflow:ellipsis; }
+.annotation-reference-back:hover { border-color:var(--foreground);background:var(--surface); }
+.annotation-reference-back:focus-visible,.annotation-reference-close:focus-visible,.annotation-reference-version-picker select:focus-visible { outline:2px solid var(--primary);outline-offset:2px; }
+.annotation-reference-close { display:inline-grid;flex:0 0 30px;place-items:center;width:30px;min-width:30px;height:30px;min-height:30px;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted-foreground);font-size:19px;line-height:1;cursor:pointer; }
+.annotation-reference-close:hover { border-color:var(--border);background:var(--surface-muted);color:var(--foreground); }
+.annotation-reference-header { display:grid;flex:none;gap:9px;min-width:0;padding:13px 16px;border-bottom:1px solid var(--border); }
+.annotation-reference-header h2 { margin:0;color:var(--foreground);font:650 15px/1.3 var(--font-sans);overflow-wrap:anywhere; }
+.annotation-reference-version-picker { display:flex;align-items:center;gap:8px;min-width:0;color:var(--muted-foreground);font:500 11.5px/1.2 var(--font-sans); }
+.annotation-reference-version-picker span { flex:none; }
+.annotation-reference-version-picker select { flex:1 1 auto;min-width:0;max-width:100%;min-height:32px;padding:4px 10px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface);color:var(--foreground);font:12px/1.3 var(--font-sans); }
+.annotation-reference-content { flex:1;min-height:0;overflow-y:auto;padding:16px 18px 24px;font:15px/1.8 Georgia,"Times New Roman",serif;color:var(--foreground); }
+.annotation-reference-content p { margin:0 0 12px; }
+.annotation-reference-content p:last-child { margin-bottom:0; }
+.annotation-reference-content sup { margin-right:6px;color:var(--primary);font:650 10.5px/1 var(--font-sans); }
+.annotation-reference-status { margin:0;color:var(--muted-foreground);font:12.5px/1.55 var(--font-sans); }
+body.dark-theme .annotation-reference-view { background:#202020;color:#e9e9e7; }
+body.dark-theme .annotation-reference-nav,body.dark-theme .annotation-reference-header { border-bottom-color:#343434;background:#202020; }
+body.dark-theme button.annotation-reference-back { border-color:#454545;background:#2a2a2a;color:#ecece9; }
+body.dark-theme button.annotation-reference-back:hover:not(:disabled) { border-color:#666;background:#333;color:#ffffff; }
+body.dark-theme button.annotation-reference-close { border-color:transparent;background:transparent;color:#a6aba7; }
+body.dark-theme button.annotation-reference-close:hover:not(:disabled) { border-color:#454545;background:#2d2d2d;color:#ecece9; }
+body.dark-theme .annotation-reference-version-picker select { border-color:#454545;background:#272727;color:#ecece9; }
+body.dark-theme .annotation-reference-content sup { color:#9bc7a6; }
 .verse-annotation-edit-form { display:flex;flex-direction:column;gap:6px; }
 .verse-annotation-reference-editor { display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-muted); }
 .verse-annotation-reference-editor>strong { color:var(--foreground);font-size:11px; }

@@ -27,7 +27,23 @@ function snapshotMarker(value){let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<value
 
 export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=(key,value)=>value}={}){
   let client=null,session=null,syncing=false,hydrating=false,queued=new Map(),timer=0,channel=null,authSubscription=null;
-  let restoredSnapshot=null,restoredUserId=null,awaitingReload=false;
+  let restoredSnapshot=null,restoredUserId=null,awaitingReload=false,passwordRecoveryActive=false;
+  const RECOVERY_KEY='teleios-password-recovery-pending-v1';
+  const urlIndicatesRecovery=()=>{
+    try{
+      const combined=`${window.location.search||''}&${window.location.hash||''}`;
+      return /[?&#]type=recovery(?:&|$)/i.test(combined);
+    }catch{return false}
+  };
+  const urlAuthError=()=>{
+    try{
+      const search=new URLSearchParams(window.location.search||'');
+      const hash=new URLSearchParams(String(window.location.hash||'').replace(/^#/,''));
+      const type=search.get('type')||hash.get('type')||'';
+      const err=search.get('error_description')||hash.get('error_description')||search.get('error')||hash.get('error')||'';
+      return err?{type,message:err.replace(/\+/g,' ')}:null;
+    }catch{return null}
+  };
   let wire=new Map(),revisions=new Map(),retryCount=0,retryAt=0,retryBlocked=false,channelUserId=null,flushPromise=null,inFlight=new Map();
   let broadcast=null,releaseLease=null,electionTimer=0,realtimeGeneration=0;
   const revision=value=>{const time=Date.parse(value);return Number.isFinite(time)?new Date(time).toISOString():value};
@@ -177,23 +193,57 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key||isServiceRoleKey(key)){onStatus('not-configured');throw new Error('Use somente uma chave publicável do Supabase.')}
     try{native.set.call(localStorage,CONFIG_KEY,JSON.stringify({url,publishableKey:key}))}catch{}
     let inIframe=false;try{inIframe=window.self!==window.top}catch{inIframe=true}
-    stopRealtime();authSubscription?.unsubscribe();client=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,...(inIframe?{flowType:'pkce'}:{})}});
-    let sessionTimeout;
-    const {data,error}=await Promise.race([
-      client.auth.getSession(),
-      new Promise((_,reject)=>{sessionTimeout=setTimeout(()=>{const timeoutError=new Error('A verificação da sessão demorou mais que o esperado. Tente novamente.');timeoutError.name='AbortError';reject(timeoutError)},15000)})
-    ]).finally(()=>clearTimeout(sessionTimeout));if(error)throw error;
-    session=data.session||null;onSession(session);if(session){loadCache();const changed=await syncFromCloud();if(changed)reloadRestoredSnapshot();else startRealtime()}else onStatus('signed-out');
+    const recoveryFromUrl=urlIndicatesRecovery();
+    const pendingRecovery=(()=>{try{return sessionStorage.getItem(RECOVERY_KEY)==='1'}catch{return false}})();
+    if(recoveryFromUrl){passwordRecoveryActive=true;try{sessionStorage.setItem(RECOVERY_KEY,'1')}catch{}}
+    else if(pendingRecovery){passwordRecoveryActive=true}
+    const initialAuthError=urlAuthError();
+    stopRealtime();authSubscription?.unsubscribe();client=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,...(inIframe&&!recoveryFromUrl?{flowType:'pkce'}:{})}});
+    // Subscribe BEFORE getSession() so PASSWORD_RECOVERY events emitted while
+    // Supabase consumes the URL hash/code are never missed.
     authSubscription=client.auth.onAuthStateChange((event,nextSession)=>{
       setTimeout(async()=>{
-        const previousUser=session?.user?.id;session=nextSession||null;onSession(session);
+        const previousUser=session?.user?.id;session=nextSession||null;
+        if(event==='PASSWORD_RECOVERY'){
+          passwordRecoveryActive=true;
+          try{sessionStorage.setItem(RECOVERY_KEY,'1')}catch{}
+          onSession(session);
+          onStatus('password-recovery');
+          return;
+        }
+        onSession(session);
+        if(passwordRecoveryActive){
+          if(session)onStatus('password-recovery');
+          else{passwordRecoveryActive=false;try{sessionStorage.removeItem(RECOVERY_KEY)}catch{};onStatus('signed-out')}
+          return;
+        }
         if(session?.user?.id!==previousUser){wire=new Map();revisions=new Map();queued.clear();retryCount=0;retryBlocked=false;if(session)loadCache()}
-        if(event==='PASSWORD_RECOVERY'){onStatus('password-recovery');return}
         if(event==='TOKEN_REFRESHED'&&queued.size&&retryBlocked){retryBlocked=false;retryCount=0;retryAt=0;queueFlush()}
         if(session){if(event==='SIGNED_IN'&&restoredUserId!==session.user.id){const restored=await syncFromCloud();if(restored)reloadRestoredSnapshot()}startRealtime()}
         else{restoredUserId=null;stopRealtime();onStatus('signed-out')}
       },0);
     }).data.subscription;
+    let sessionTimeout;
+    const {data,error}=await Promise.race([
+      client.auth.getSession(),
+      new Promise((_,reject)=>{sessionTimeout=setTimeout(()=>{const timeoutError=new Error('A verificação da sessão demorou mais que o esperado. Tente novamente.');timeoutError.name='AbortError';reject(timeoutError)},15000)})
+    ]).finally(()=>clearTimeout(sessionTimeout));if(error)throw error;
+    session=data.session||null;
+    if(passwordRecoveryActive&&session){
+      onSession(session);
+      onStatus('password-recovery');
+      return true;
+    }
+    if(passwordRecoveryActive&&!session){
+      passwordRecoveryActive=false;
+      try{sessionStorage.removeItem(RECOVERY_KEY)}catch{}
+    }
+    onSession(session);
+    if(initialAuthError&&!session){
+      onStatus('error',new Error(initialAuthError.message));
+      return true;
+    }
+    if(session){loadCache();const changed=await syncFromCloud();if(changed)reloadRestoredSnapshot();else startRealtime()}else onStatus('signed-out');
     return true;
   };
   const configure=async({url,publishableKey,anonKey})=>connect({url,publishableKey:publishableKey||anonKey});
@@ -221,30 +271,66 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     const initiatedFlowId=data.flowId||'';
     const isAiStudioDevPreview=/^ais-dev-.*\.run\.app$/i.test(window.location.hostname);
     const oauthReturnHint=isAiStudioDevPreview
-      ?'O preview do AI Studio bloqueou o retorno do login com Google (erro 403 em applet-auth-bridge, comum no Brave). Use e-mail e senha aqui (se sua conta é do Google, clique em “Esqueci minha senha” para definir uma senha) ou teste o login com Google no app publicado.'
+      ?'O preview do AI Studio bloqueou o retorno do login com Google (erro 403 em applet-auth-bridge, que pode ocorrer tanto no Chrome quanto no Brave). Entre com e-mail e senha aqui (se sua conta é do Google, use “Esqueci minha senha” para definir uma senha) ou abra o link do app publicado para entrar com Google.'
       :`Se você concluiu o login, adicione "${window.location.origin}/**" em Redirect URLs no Supabase (Authentication → URL Configuration) ou entre com e-mail e senha.`;
+    const relayStorageKey=`teleios-oauth-relay:${relayId}`;
     const callback=await new Promise((resolve,reject)=>{
-      let settled=false,pollTimer=0,timeoutTimer=0,polling=false,closedAt=0;
-      const cleanup=()=>{settled=true;clearInterval(pollTimer);clearTimeout(timeoutTimer);window.removeEventListener('message',onMessage);if(cancelPendingOAuth===cancel)cancelPendingOAuth=null};
+      let settled=false,pollTimer=0,timeoutTimer=0,polling=false,closedAt=0,bc=null;
+      const cleanup=()=>{
+        settled=true;clearInterval(pollTimer);clearTimeout(timeoutTimer);
+        window.removeEventListener('message',onMessage);
+        window.removeEventListener('storage',onStorage);
+        try{bc?.close()}catch{}
+        try{native.remove.call(localStorage,relayStorageKey)}catch{}
+        if(cancelPendingOAuth===cancel)cancelPendingOAuth=null;
+      };
+      const deliver=payload=>{
+        if(settled||!payload)return false;
+        const hasRelay=typeof payload.relay==='string'&&payload.relay.length>0;
+        if(hasRelay&&payload.relay!==relayId)return false;
+        cleanup();try{popup.close()}catch{}
+        resolve(payload);
+        return true;
+      };
       const cancel=()=>{if(settled)return;cleanup();resolve(null)};
       cancelPendingOAuth=cancel;
       const onMessage=event=>{
         if(settled||event.origin!==window.location.origin||event.data?.type!=='TELEIOS_OAUTH_CALLBACK')return;
         const hasRelay=typeof event.data?.relay==='string'&&event.data.relay.length>0;
-        if(hasRelay){if(event.data.relay!==relayId)return}
-        else if(event.source&&event.source!==popup)return;
-        cleanup();try{popup.close()}catch{}
-        resolve(event.data);
+        if(!hasRelay&&event.source&&event.source!==popup)return;
+        deliver(event.data);
+      };
+      const onStorage=event=>{
+        if(settled||event.key!==relayStorageKey||!event.newValue)return;
+        try{deliver(JSON.parse(event.newValue))}catch{}
+      };
+      const checkLocalRelay=()=>{
+        try{
+          const raw=native.get.call(localStorage,relayStorageKey);
+          if(raw)deliver(JSON.parse(raw));
+        }catch{}
       };
       window.addEventListener('message',onMessage);
+      window.addEventListener('storage',onStorage);
+      try{
+        if(typeof BroadcastChannel!=='undefined'){
+          bc=new BroadcastChannel('teleios-oauth-callback');
+          bc.onmessage=event=>{
+            if(settled||event.data?.type!=='TELEIOS_OAUTH_CALLBACK')return;
+            deliver(event.data);
+          };
+        }
+      }catch{}
       pollTimer=setInterval(async()=>{
         if(settled||polling)return;
+        checkLocalRelay();
+        if(settled)return;
         polling=true;
         try{
           const response=await fetch('./api/oauth-relay?id='+encodeURIComponent(relayId),{cache:'no-store',credentials:'same-origin'});
           if(!settled&&response.ok){
             const result=await response.json();
-            if(result?.found){cleanup();try{popup.close()}catch{}resolve(result);return}
+            if(result?.found){deliver(result);return}
           }
         }catch{}
         finally{polling=false}
@@ -252,7 +338,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
         try{isClosed=!!popup.closed}catch{}
         if(isClosed){
           if(!closedAt)closedAt=Date.now();
-          else if(Date.now()-closedAt>=3500&&!settled){
+          else if(Date.now()-closedAt>=4000&&!settled){
             cleanup();
             reject(new Error(`A janela de login foi fechada antes de retornar ao app. ${oauthReturnHint}`));
           }
@@ -298,8 +384,30 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   };
   const signInWithPassword=async({email,password})=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {data,error}=await client.auth.signInWithPassword({email,password});if(error)throw error;return data};
   const signUp=async({email,password})=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin+window.location.pathname}});if(error)throw error;return data};
-  const resetPassword=async(email)=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});if(error)throw error;return true};
-  const updatePassword=async(password)=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {error}=await client.auth.updateUser({password});if(error)throw error;return true};
+  const resendSignUpConfirmation=async(email)=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {error}=await client.auth.resend({type:'signup',email,options:{emailRedirectTo:window.location.origin+window.location.pathname}});if(error)throw error;return true};
+  const resetPassword=async(email)=>{
+    const config=readConfig();
+    let inIframe=false;try{inIframe=window.self!==window.top}catch{inIframe=true}
+    // Use implicit flow when requesting reset from inside an iframe so the
+    // link opens cleanly in a new top-level browser tab without needing the
+    // iframe's partitioned PKCE code_verifier.
+    const targetClient=inIframe&&config?.url&&config?.publishableKey
+      ?createClient(config.url,config.publishableKey,{auth:{flowType:'implicit',persistSession:false,detectSessionInUrl:false}})
+      :client;
+    if(!targetClient)throw new Error('O serviço de autenticação não está configurado.');
+    const {error}=await targetClient.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});
+    if(error)throw error;
+    return true;
+  };
+  const updatePassword=async(password)=>{
+    if(!client)throw new Error('O serviço de autenticação não está configurado.');
+    const {error}=await client.auth.updateUser({password});
+    if(error)throw error;
+    passwordRecoveryActive=false;
+    try{sessionStorage.removeItem(RECOVERY_KEY)}catch{}
+    try{window.history.replaceState(null,'',window.location.pathname)}catch{}
+    return true;
+  };
   const updateProfile=async({firstName,lastName,avatarFile}={})=>{
     if(!client||!session?.user)throw new Error('Entre na sua conta para editar o perfil.');
     const first=String(firstName||'').trim(),last=String(lastName||'').trim();
@@ -320,7 +428,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(error)throw error;session=data.user?{...session,user:data.user}:session;return session.user;
   };
   const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}stopRealtime();for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}window.location.reload()};
-  const state=()=>({configured:!!client,session});
+  const state=()=>({configured:!!client,session,passwordRecovery:passwordRecoveryActive});
   window.addEventListener?.('online',()=>{if(queued.size){retryBlocked=false;retryCount=0;retryAt=0;queueFlush(0)}});
   globalThis.document?.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden'&&queued.size&&session&&!retryBlocked)void flush()});
   window.addEventListener?.('pagehide',()=>{if(queued.size&&session&&!retryBlocked)void flush()});
@@ -352,5 +460,5 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(error)throw error;
     return true;
   };
-  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resetPassword,updatePassword,updateProfile,signOut,state,flush,sync,listSharedStructureProfiles,publishSharedStructureProfile,deleteSharedStructureProfile};
+  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resendSignUpConfirmation,resetPassword,updatePassword,updateProfile,signOut,state,flush,sync,listSharedStructureProfiles,publishSharedStructureProfile,deleteSharedStructureProfile};
 }
