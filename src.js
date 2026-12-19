@@ -60,9 +60,10 @@ let diagramComplementWord = null;
 let diagramAnnotationTool = null;
 let diagramInsertShape = null;
 let cancelObjectGesture = null;
-let items = [], connections = [], divisions = new Set(), selected = new Set(), selectedConnectionIndex=-1, original = false, scale = 1, boardHeight = 675, lastTap = null, connectionStyle='arrow', connectionMode=false, connectionDraft=null, connectionHoverId=null;
+let items = [], connections = [], divisions = new Set(), manualSlideCount=1, selected = new Set(), selectedConnectionIndex=-1, original = false, scale = 1, boardHeight = 675, diagramCanvasWidth=1200, lastTap = null, connectionStyle='arrow', connectionMode=false, connectionDraft=null, connectionHoverId=null;
 let historyCurrent=null, undoStack=[], redoStack=[];
 const id = () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+const normalizeSlideCount=value=>Number.isInteger(value)&&value>=1&&value<=1000?value:1;
 let diagramFeedbackTimeout;
 function report(message) {
   status.textContent = message;
@@ -75,7 +76,7 @@ function report(message) {
 }
 function settings(){return {reflow:$('reflow').checked,guides:$('guides').checked,indentStep:Math.max(8,Math.min(300,Number($('indent-step').value)||48)),lineStep:Math.max(32,Math.min(300,Number($('line-step').value)||48)),gridVisible:$('grid-visible').checked,gridSize:Number($('grid-size').value)||20,pageOutline:$('page-outline').checked,paperColor:$('paper-color').value,paperTexture:$('paper-texture').checked,connectionsVisible:$('connections-visible').checked,connectionPoints:$('connection-points').checked,documentTitle:$('document-title').value.trim()||'Estudo b\u00edblico'};}
 function restoreSettings(s){$('paper-texture').checked=s?.paperTexture!==false;if(!s||typeof s!=='object')return;const boolIds={reflow:'reflow',guides:'guides',gridVisible:'grid-visible',pageOutline:'page-outline',connectionsVisible:'connections-visible',connectionPoints:'connection-points'};for(const [name,id] of Object.entries(boolIds))if(typeof s[name]==='boolean')$(id).checked=s[name];for(const [name,id,min] of [['indentStep','indent-step',8],['lineStep','line-step',32]])if(Number.isFinite(s[name])&&s[name]>=min&&s[name]<=300)$(id).value=s[name];if([12,20,32].includes(s.gridSize))$('grid-size').value=String(s.gridSize);if(typeof s.paperColor==='string'&&/^#[0-9a-f]{6}$/i.test(s.paperColor))$('paper-color').value=s.paperColor;if(typeof s.documentTitle==='string')$('document-title').value=s.documentTitle;if(!$('viewport').hidden)$('workspace-title').textContent=$('document-title').value.trim()||'Estudo b\u00edblico';}
-function snapshot(){return JSON.stringify({items,connections,divisions:[...divisions],settings:settings()});}
+function snapshot(){return JSON.stringify({items,connections,divisions:[...divisions],slideCount:manualSlideCount,settings:settings()});}
 function updateHistoryButtons(){$('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;}
 function recordHistory(){const next=snapshot();if(historyCurrent!==null&&historyCurrent!==next){undoStack.push(historyCurrent);if(undoStack.length>100)undoStack.shift();redoStack=[];}historyCurrent=next;updateHistoryButtons();}
 const cloneDiagramState = state => JSON.parse(JSON.stringify(state));
@@ -145,7 +146,7 @@ function renderLines(scene){
 const connectionAnchorNames=['n','ne','e','se','s','sw','w','nw'];
 function diagramScene() {
   if (original) return items;
-  const scene = applySlideBreaks(layoutReverses(items,widthOf), divisions);
+  const scene = applySlideBreaks(layoutReverses(items,widthOf), divisions).filter(item=>!mindMapHidden(item));
   for (const item of scene) if (item.kind === 'note') item.connectorHeight = diagramNoteHeights.get(item.id);
   return scene;
 }
@@ -174,6 +175,7 @@ function renderDiagramObject(item,preview=false) {
   const element=document.createElement('div');
   const isSelected=!preview&&selected.has(item.id);
   element.className=`item diagram-object${isSelected?' selected':''}${preview?' diagram-object-preview':''}`;
+  if(item.mindMapId)element.classList.add('mind-map-topic',item.mindMapRoot?'mind-map-root':'mind-map-branch',item.mindMapCollapsed?'mind-map-collapsed':'');
   element.dataset.shape=item.shape;
   setDiagramObjectBounds(element,item);
   const ink=item.stroke===null?'transparent':themedTextColor(item.stroke||diagramObjectDefaults.stroke);
@@ -194,7 +196,8 @@ function renderDiagramObject(item,preview=false) {
   element.append(label);
   if(preview)return element;
   element.dataset.itemId=item.id;
-  element.addEventListener('pointerdown',event=>startDrag(event,items.find(entry=>entry.id===item.id)));
+  element.addEventListener('pointerdown',event=>{if(label.isContentEditable)return;startDrag(event,items.find(entry=>entry.id===item.id))});
+  if(item.kind==='textbox')element.addEventListener('dblclick',event=>{event.preventDefault();event.stopPropagation();beginInlineDiagramTextEdit(element,label,item)});
   if(isSelected&&selected.size===1&&!connectionMode&&!diagramAnnotationTool){
     const handle=document.createElement('span');
     handle.className='diagram-object-resize';
@@ -216,13 +219,24 @@ function trackObjectGesture(event,move,finish,cancel) {
   window.addEventListener('pointercancel',forPointer(()=>cancelObjectGesture()),{signal});
 }
 
+function preserveObjectAspect(width,height,ratio,maxWidth,maxHeight) {
+  const safeRatio=Number.isFinite(ratio)&&ratio>0?ratio:1;
+  const minScale=Math.max(24/safeRatio,24);
+  const maxScale=Math.max(minScale,Math.min(maxWidth/safeRatio,maxHeight));
+  const scale=Math.max(minScale,Math.min(maxScale,Math.max(width/safeRatio,height)));
+  return {width:safeRatio*scale,height:scale};
+}
+
 function resizeDiagramObject(event,item,element) {
   if(event.button!==0)return;
   event.preventDefault();event.stopPropagation();
   const pageBottom=(Math.floor(item.y/675)+1)*675;
   const bounds=next=>{
     const point=boardPoint(next.clientX,next.clientY);
-    return {width:Math.max(24,Math.min(1200-item.x,point.x-item.x)),height:Math.max(24,Math.min(pageBottom-item.y,point.y-item.y))};
+    const maxWidth=1200-item.x,maxHeight=pageBottom-item.y;
+    let width=Math.max(24,Math.min(maxWidth,point.x-item.x)),height=Math.max(24,Math.min(maxHeight,point.y-item.y));
+    if(next.shiftKey)({width,height}=preserveObjectAspect(width,height,item.width/item.height,maxWidth,maxHeight));
+    return {width,height};
   };
   trackObjectGesture(event,next=>setDiagramObjectBounds(element,{...item,...bounds(next)}),next=>{
     Object.assign(items.find(entry=>entry.id===item.id),bounds(next));
@@ -294,14 +308,72 @@ function insertDiagramObject(item,bounds) {
   selected=new Set();
   selectedConnectionIndex=-1;
   if(item.kind==='textbox'){
-    render();
-    openDiagramObjectEditor(item,true);
+    selected.add(item.id);
+    items.push(item);
+    changed('Caixa de texto inserida. Digite diretamente no diagrama.');
+    const element=board.querySelector(`[data-item-id="${item.id}"]`);
+    const label=element?.querySelector('.diagram-object-label');
+    if(element&&label)beginInlineDiagramTextEdit(element,label,item);
     return;
   }
   selected.add(item.id);
   items.push(item);
   changed('Objeto inserido.');
 }
+
+function beginInlineDiagramTextEdit(element,label,item){
+  if(original||connectionMode||diagramAnnotationTool)return;
+  const current=items.find(entry=>entry.id===item.id);if(!current)return;
+  const before=current.text;
+  label.contentEditable='true';label.classList.add('diagram-text-inline-editing');label.dataset.placeholder='Digite aqui…';label.setAttribute('role','textbox');label.setAttribute('aria-label','Texto da caixa');label.setAttribute('aria-multiline','true');label.textContent=before;
+  label.addEventListener('pointerdown',event=>event.stopPropagation());
+  label.focus();
+  const selection=getSelection(),range=document.createRange();range.selectNodeContents(label);range.collapse(false);selection.removeAllRanges();selection.addRange(range);
+  let finished=false;
+  const finish=commit=>{if(finished)return;finished=true;label.removeEventListener('keydown',onKeydown);label.removeEventListener('blur',onBlur);label.contentEditable='false';label.classList.remove('diagram-text-inline-editing');delete label.dataset.placeholder;label.removeAttribute('role');label.removeAttribute('aria-label');label.removeAttribute('aria-multiline');const next=label.innerText.replace(/\r/g,'').replace(/\n+$/,'');if(commit){current.text=next;if(next!==before)changed('Texto da caixa atualizado.');else render()}else{current.text=before;render()}};
+  const onKeydown=event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finish(false)}else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();finish(true)}};
+  const onBlur=()=>finish(true);
+  label.addEventListener('keydown',onKeydown);label.addEventListener('blur',onBlur);
+}
+
+// Mind maps use the same editable shapes and connectors as ordinary diagrams,
+// so they remain compatible with the existing canvas, undo history and export.
+function mindMapSelection(){return selected.size===1?items.find(value=>selected.has(value.id)&&value.mindMapId)||null:null}
+function mindMapChildren(parent){return items.filter(item=>item.mindMapId===parent.mindMapId&&item.mindMapParentId===parent.id).sort((a,b)=>(a.mindMapOrder||0)-(b.mindMapOrder||0))}
+function mindMapDescendants(root,includeRoot=true){const result=includeRoot?[root]:[],visit=parent=>{for(const child of mindMapChildren(parent)){result.push(child);visit(child)}};visit(root);return result}
+function mindMapHidden(item){let parent=item;while(parent?.mindMapId&&!parent.mindMapRoot){parent=items.find(value=>value.id===parent.mindMapParentId);if(parent?.mindMapCollapsed)return true}return false}
+function layoutMindMap(root){
+ const mapNodes=mindMapDescendants(root),depth=item=>{let value=0,parent=item;while(parent&&!parent.mindMapRoot){value++;parent=mapNodes.find(node=>node.id===parent.mindMapParentId)}return value},maxDepth=Math.max(0,...mapNodes.map(depth));diagramCanvasWidth=Math.max(1200,1200+maxDepth*520);
+ const leaves=item=>{const children=mindMapChildren(item);return children.length?children.reduce((sum,child)=>sum+leaves(child),0):1};
+ const placeBranch=(item,depth,side,top,bottom)=>{item.x=root.x+side*depth*260;item.y=(top+bottom-item.height)/2;const children=mindMapChildren(item);let cursor=top;for(const child of children){const span=Math.max(1,leaves(child))*112,next=cursor+span;placeBranch(child,depth+1,side,cursor,next);cursor=next}};
+ root.x=600+maxDepth*260;root.y=337-root.height/2;const children=mindMapChildren(root),sides={'-1':[],1:[]};children.forEach((child,index)=>{child.mindMapSide=child.mindMapSide|| (index%2===0?1:-1);sides[child.mindMapSide].push(child)});
+ for(const side of [-1,1]){const branch=sides[side],height=branch.reduce((sum,child)=>sum+leaves(child)*112,0);let cursor=337-height/2;for(const child of branch){const span=leaves(child)*112;placeBranch(child,1,side,cursor,cursor+span);cursor+=span}}
+}
+function makeMindMapTopic(text,{mapId,parentId,root=false,side=1,order=0}={}){const item=newDiagramObject('rounded');Object.assign(item,{mindMapId:mapId,mindMapParentId:parentId||null,mindMapRoot:root,mindMapSide:side,mindMapOrder:order,text,width:root?250:210,height:root?100:72,size:root?26:19,fill:root?'#dcebe4':'#f2f7f3',stroke:'#416457',color:'#202b38'});return item}
+function createMindMap(){if(original)return;const text=prompt('Qual é a ideia central do mapa mental?');if(text===null||!text.trim())return;const mapId=id(),root=makeMindMapTopic(text.trim(),{mapId,root:true});items.push(root);selected=new Set([root.id]);layoutMindMap(root);changed('Mapa mental criado. Use Tab para adicionar um tópico filho e Enter para um irmão.');requestAnimationFrame(()=>requestAnimationFrame(()=>focusMindMapPart(root,'auto')))}
+function addMindMapTopic(kind,above=false){const current=mindMapSelection();if(!current)return;const parent=kind==='child'?current:items.find(item=>item.id===current.mindMapParentId);if(!parent)return report('O tópico central não tem irmãos.');const title=prompt(kind==='child'?'Nome do tópico filho:':'Nome do tópico irmão:');if(title===null||!title.trim())return;const siblings=mindMapChildren(parent),order=above?current.mindMapOrder:current.mindMapOrder+1;for(const sibling of siblings)if(sibling.mindMapOrder>=order)sibling.mindMapOrder++;const side=kind==='child'?(current.mindMapRoot?(siblings.length%2===0?1:-1):current.mindMapSide):current.mindMapSide;const child=makeMindMapTopic(title.trim(),{mapId:current.mindMapId,parentId:parent.id,side,order});items.push(child);connections.push({from:parent.id,to:child.id,style:'curve',color:'#638a72',width:2,fromAnchor:side>0?'e':'w',toAnchor:side>0?'w':'e'});layoutMindMap(items.find(item=>item.id===current.mindMapId));selected=new Set([child.id]);changed('Tópico adicionado ao mapa mental.');focusMindMapPart(child)}
+function focusMindMapPart(item=mindMapSelection(),behavior='smooth',retry=0){
+ if(!item)return;const style=getComputedStyle(diagramViewport),width=diagramViewport.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),height=diagramViewport.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);if((width<=0||height<=0)&&retry<12){requestAnimationFrame(()=>focusMindMapPart(item,behavior,retry+1));return}if(width<=0||height<=0)return;board.focus({preventScroll:true});const nodes=mindMapDescendants(item),visible=nodes.filter(node=>!mindMapHidden(node));if(!visible.length)return;const left=Math.min(...visible.map(node=>node.x)),top=Math.min(...visible.map(node=>node.y)),right=Math.max(...visible.map(node=>node.x+node.width)),bottom=Math.max(...visible.map(node=>node.y+node.height)),zoom=Math.max(.18,Math.min(2.4,width/Math.max(1,right-left+100),height/Math.max(1,bottom-top+100)));diagramView.mode='custom';diagramView.zoom=zoom;diagramView.x=Math.max(0,(left+right)/2-width/(2*zoom));diagramView.y=Math.max(0,(top+bottom)/2-height/(2*zoom));scale=zoom;applyZoom();diagramViewport.scrollTo({left:diagramView.x*zoom,top:diagramView.y*zoom,behavior});saveDiagramView();
+}
+function focusMindMapPreview(){const selectedMap=mindMapSelection()?.mindMapId,root=items.find(item=>item.mindMapRoot&&(!selectedMap||item.mindMapId===selectedMap))||items.find(item=>item.mindMapRoot);if(!root)return report('Crie um mapa mental para visualizar a prévia.');selected=new Set([root.id]);render();requestAnimationFrame(()=>focusMindMapPart(root,'smooth'))}
+let mindMapPresentation=false;
+async function presentMindMapPart(){const root=mindMapSelection();if(!root||mindMapPresentation)return;mindMapPresentation=true;const nodes=mindMapDescendants(root);for(const item of nodes){selected=new Set([item.id]);render();focusMindMapPart(item);const element=board.querySelector(`[data-item-id="${item.id}"]`);element?.classList.add('mind-map-pulse');await new Promise(resolve=>setTimeout(resolve,620));element?.classList.remove('mind-map-pulse')}selected=new Set([root.id]);render();focusMindMapPart(root);mindMapPresentation=false}
+function toggleMindMapCollapse(){const current=mindMapSelection();if(!current)return;current.mindMapCollapsed=!current.mindMapCollapsed;$('mindmap-collapse').textContent=current.mindMapCollapsed?'Expandir ramo':'Recolher ramo';changed(current.mindMapCollapsed?'Ramo recolhido.':'Ramo expandido.');board.focus({preventScroll:true})}
+function syncMindMapControls(){const current=mindMapSelection(),hasMap=items.some(item=>item.mindMapRoot);for(const [id,enabled] of [['mindmap-child',!!current],['mindmap-sibling',!!current&&!current.mindMapRoot],['mindmap-collapse',!!current&&mindMapChildren(current).length>0],['mindmap-focus',!!current],['mindmap-preview',hasMap],['mindmap-present',!!current]])$(id).disabled=original||!enabled;if(current)$('mindmap-collapse').textContent=current.mindMapCollapsed?'Expandir ramo':'Recolher ramo'}
+
+board.addEventListener('keydown',event=>{
+ const target=event.target;if(target instanceof HTMLElement&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))return;const current=mindMapSelection();if(!current)return;
+ const children=mindMapChildren(current),parent=items.find(item=>item.id===current.mindMapParentId),siblings=parent?mindMapChildren(parent):[];let next=null;
+ if(event.key==='Tab'){event.preventDefault();event.stopImmediatePropagation();addMindMapTopic('child');return}
+ if(event.key==='Enter'){event.preventDefault();event.stopImmediatePropagation();addMindMapTopic('sibling',event.shiftKey);return}
+ if(event.key==='F2'||event.key===' '){event.preventDefault();event.stopImmediatePropagation();openDiagramObjectEditor(current);return}
+ if((event.ctrlKey||event.metaKey)&&event.key==='/'){event.preventDefault();event.stopImmediatePropagation();current.mindMapCollapsed=!current.mindMapCollapsed;changed(current.mindMapCollapsed?'Ramo recolhido.':'Ramo expandido.');return}
+ if(event.key==='ArrowRight')next=current.mindMapSide<0?parent:children[0]||parent;
+ if(event.key==='ArrowLeft')next=current.mindMapSide<0?(children[0]||parent):parent;
+ if(event.key==='ArrowDown'||event.key==='ArrowUp'){const at=siblings.findIndex(item=>item.id===current.id);next=siblings[Math.max(0,Math.min(siblings.length-1,at+(event.key==='ArrowDown'?1:-1)))]}
+ if(next){event.preventDefault();event.stopImmediatePropagation();selected=new Set([next.id]);render();focusMindMapPart(next)}
+},true);
+ $('mindmap-create').onclick=()=>{$('diagram-mindmap').hidePopover();createMindMap()};$('mindmap-child').onclick=()=>addMindMapTopic('child');$('mindmap-sibling').onclick=()=>addMindMapTopic('sibling');$('mindmap-collapse').onclick=toggleMindMapCollapse;$('mindmap-focus').onclick=()=>focusMindMapPart();$('mindmap-preview').onclick=focusMindMapPreview;$('mindmap-present').onclick=presentMindMapPart;
 
 board.addEventListener('pointerdown',event=>{
   if(event.target.closest?.('.diagram-empty-passage')||!diagramInsertShape||event.button!==0||original)return;
@@ -317,7 +389,9 @@ board.addEventListener('pointerdown',event=>{
     const point=boardPoint(next.clientX,next.clientY);
     const endX=Math.max(0,Math.min(1200,point.x));
     const endY=Math.max(pageTop,Math.min(pageTop+675,point.y));
-    return {x:Math.min(start.x,endX),y:Math.min(start.y,endY),width:Math.max(24,Math.abs(endX-start.x)),height:Math.max(24,Math.abs(endY-start.y)),
+    let width=Math.max(24,Math.abs(endX-start.x)),height=Math.max(24,Math.abs(endY-start.y));
+    if(next.shiftKey)({width,height}=preserveObjectAspect(width,height,item.width/item.height,1200-Math.min(start.x,endX),675-Math.min(start.y,endY)));
+    return {x:Math.min(start.x,endX),y:Math.min(start.y,endY),width,height,
       flipV:item.shape==='line'&&(endX-start.x)*(endY-start.y)<0};
   };
   board.append(preview);
@@ -455,6 +529,32 @@ function renderDiagramAnimationPane(){
     row.append(handle,number,title,start);list.append(row);
   });
 }
+let diagramAnimationPreviewToken=0;
+async function previewDiagramAnimations(){
+  const button=$('diagram-animation-preview');
+  if(button.dataset.running==='true'){diagramAnimationPreviewToken++;return}
+  const entries=diagramAnimationEntries();if(!entries.length)return;
+  const token=++diagramAnimationPreviewToken,viewport=$('viewport'),start={left:viewport.scrollLeft,top:viewport.scrollTop};
+  button.dataset.running='true';button.textContent='Parar prévia';button.setAttribute('aria-pressed','true');board.classList.add('animation-preview-running');
+  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  try{
+    for(const entry of entries){
+      if(token!==diagramAnimationPreviewToken)break;
+      const target=board.querySelector(`.item[data-item-id="${CSS.escape(entry.item.id)}"]`);
+      if(target){
+        const rect=target.getBoundingClientRect(),view=viewport.getBoundingClientRect();
+        viewport.scrollTo({left:Math.max(0,viewport.scrollLeft+(rect.left+rect.width/2-view.left-view.width/2)),top:Math.max(0,viewport.scrollTop+(rect.top+rect.height/2-view.top-view.height/2)),behavior:'smooth'});
+        target.classList.remove('diagram-animation-preview-item');void target.offsetWidth;target.classList.add('diagram-animation-preview-item');
+      }
+      await delay(entry.withPrevious?120:560);
+    }
+  }finally{
+    board.querySelectorAll('.diagram-animation-preview-item').forEach(target=>target.classList.remove('diagram-animation-preview-item'));
+    board.classList.remove('animation-preview-running');viewport.scrollTo({left:start.left,top:start.top,behavior:'smooth'});
+    button.dataset.running='false';button.textContent='Pré-visualizar';button.setAttribute('aria-pressed','false')
+  }
+}
+document.querySelector('#diagram-animation-preview')?.addEventListener('click',previewDiagramAnimations);
 let animationDrag=null;
 function animationDropIndex(clientY){
   const rows=[...$('diagram-animation-list').querySelectorAll('.diagram-animation-item:not(.is-dragging)')];
@@ -486,12 +586,13 @@ $('diagram-animation-list').addEventListener('pointerdown',event=>{
   animationDrag={id:source.dataset.animationId,source,entries,originalIndex:entries.findIndex(entry=>entry.id===source.dataset.animationId),dropIndex:entries.findIndex(entry=>entry.id===source.dataset.animationId),ghost,offsetX:event.clientX-rect.left,offsetY:event.clientY-rect.top};source.classList.add('is-dragging');source.setAttribute('aria-grabbed','true');window.addEventListener('pointermove',moveAnimationDrag);window.addEventListener('pointerup',endAnimationDrag);window.addEventListener('pointercancel',cancelAnimationDrag);
 });
 function render(){
+ const mapNodes=items.filter(item=>item.mindMapId),mapDepth=item=>{let depth=0,parent=item;while(parent&&!parent.mindMapRoot){depth++;parent=items.find(value=>value.id===parent.mindMapParentId)}return depth};diagramCanvasWidth=Math.max(1200,1200+Math.max(0,...mapNodes.map(mapDepth))*520);board.style.width=diagramCanvasWidth+'px';board.classList.toggle('mind-map-mode',mapNodes.length>0);
  syncDiagramControls();
  board.replaceChildren();board.classList.toggle('paper-textured',$('paper-texture').checked);$('paper-color').disabled=$('paper-texture').checked;board.classList.toggle('grid-visible',$('grid-visible').checked);board.classList.toggle('page-outline-off',!$('page-outline').checked);board.style.setProperty('--paper-color',themedPaperColor($('paper-color').value));board.style.setProperty('--grid-step',`${Number($('grid-size').value)||20}px`);
- const scene=diagramScene();boardHeight=Math.ceil(Math.max(675,...scene.map(i=>(original?i.oy:i.y)+itemHeight(i)))/675)*675;board.style.height=boardHeight+'px';applyZoom();for(let n=0;n<boardHeight/675;n++){const frame=document.createElement('div');frame.className='slide-frame';frame.style.top=`${n*675}px`;frame.setAttribute('aria-hidden','true');const label=document.createElement('span');label.textContent=`Slide ${n+1} · 16:9`;frame.append(label);board.append(frame);}if(!scene.length){const empty=document.createElement('div');empty.className='empty-state';empty.innerHTML='<button type="button" class="diagram-empty-passage">Abrir seletor de passagem</button>';empty.style.pointerEvents='auto';board.append(empty);}
+const scene=diagramScene();boardHeight=Math.ceil(Math.max(675,manualSlideCount*675,...scene.map(i=>(original?i.oy:i.y)+itemHeight(i)))/675)*675;board.style.height=boardHeight+'px';applyZoom();for(let n=0;n<boardHeight/675;n++){const frame=document.createElement('div');frame.className='slide-frame';frame.style.top=`${n*675}px`;const label=document.createElement('button');label.type='button';label.className='slide-frame-menu-trigger';label.dataset.slideMenuIndex=String(n);label.setAttribute('aria-label',`Opções do slide ${n+1}`);label.title='Adicionar, duplicar ou excluir slide';label.textContent=`Slide ${n+1} · 16:9　⋯`;frame.append(label);board.append(frame);}if(!scene.length){const empty=document.createElement('div');empty.className='empty-state';empty.innerHTML='<button type="button" class="diagram-empty-passage">Abrir seletor de passagem</button>';empty.style.pointerEvents='auto';board.append(empty);}
  const wordNodes=new Map();
  for(const item of scene){
-  if(original && item.kind !== 'word') continue;
+  if(original && item.kind !== 'word'&&!item.mindMapId) continue;
   if(isDiagramObject(item)){
     board.append(renderDiagramObject(item));
     continue;
@@ -527,7 +628,16 @@ function render(){
  renderDiagramAnimationPane();
 }
 function changed(message='Alterações salvas neste navegador'){persist();render();report(message);}
-const diagramViewport = $('viewport');
+let activeSlideIndex=0;
+function showSlide(index){diagramView.mode='custom';diagramView.zoom=scale;diagramView.x=diagramViewport.scrollLeft/scale;diagramView.y=index*diagramPageHeight;syncDiagramViewport();diagramViewport.scrollTo({left:diagramView.x*scale,top:diagramView.y*scale,behavior:'smooth'});saveDiagramView();board.focus({preventScroll:true})}
+function shiftSlidesAfter(index,delta){const start=(index+1)*diagramPageHeight;for(const item of items){if(item.y>=start-1)item.y+=delta;if(Number.isFinite(item.oy)&&item.oy>=start-1)item.oy+=delta}}
+function addDiagramSlide(afterIndex=activeSlideIndex){const count=Math.max(manualSlideCount,Math.ceil(boardHeight/diagramPageHeight));if(original||count>=1000)return;const index=Math.max(0,Math.min(count-1,afterIndex));shiftSlidesAfter(index,diagramPageHeight);manualSlideCount=count+1;selected.clear();selectedConnectionIndex=-1;activeSlideIndex=index+1;changed(`Slide ${activeSlideIndex+1} adicionado.`);showSlide(activeSlideIndex)}
+function duplicateDiagramSlide(index=activeSlideIndex){const count=Math.max(manualSlideCount,Math.ceil(boardHeight/diagramPageHeight));if(original||count>=1000)return;index=Math.max(0,Math.min(count-1,index));const top=index*diagramPageHeight,bottom=top+diagramPageHeight,source=items.filter(item=>item.y>=top&&item.y<bottom),idMap=new Map(source.map(item=>[item.id,id()])),mapIds=new Map(source.filter(item=>item.mindMapId).map(item=>[item.mindMapId,id()]));shiftSlidesAfter(index,diagramPageHeight);const copies=source.map(item=>{const copy=JSON.parse(JSON.stringify(item));copy.id=idMap.get(item.id);copy.y+=diagramPageHeight;if(Number.isFinite(copy.oy))copy.oy+=diagramPageHeight;if(copy.anchorId)copy.anchorId=idMap.get(copy.anchorId)||copy.anchorId;if(copy.mindMapId){copy.mindMapId=mapIds.get(copy.mindMapId);if(copy.mindMapParentId&&idMap.has(copy.mindMapParentId))copy.mindMapParentId=idMap.get(copy.mindMapParentId);else if(copy.mindMapParentId){copy.mindMapParentId=null;copy.mindMapRoot=true}}return copy});const copiedIds=new Set(idMap.values());for(const connection of connections.filter(value=>idMap.has(value.from)&&idMap.has(value.to)))connections.push({...connection,from:idMap.get(connection.from),to:idMap.get(connection.to)});items.push(...copies);selected=copiedIds;selectedConnectionIndex=-1;activeSlideIndex=index+1;manualSlideCount=count+1;changed(`Slide ${activeSlideIndex+1} duplicado.`);showSlide(activeSlideIndex)}
+function deleteDiagramSlide(index=activeSlideIndex){if(original||manualSlideCount<=1)return report('O diagrama precisa manter pelo menos um slide.');index=Math.max(0,Math.min(manualSlideCount-1,index));const top=index*diagramPageHeight,bottom=top+diagramPageHeight,removed=new Set(items.filter(item=>item.y>=top&&item.y<bottom).map(item=>item.id));let expanded=true;while(expanded){expanded=false;for(const item of items)if(item.mindMapId&&item.mindMapParentId&&removed.has(item.mindMapParentId)&&!removed.has(item.id)){removed.add(item.id);expanded=true}}items=items.filter(item=>!removed.has(item.id));connections=connections.filter(connection=>!removed.has(connection.from)&&!removed.has(connection.to));divisions=new Set([...divisions].filter(id=>!removed.has(id)));for(const item of items){if(item.y>=bottom)item.y-=diagramPageHeight;if(Number.isFinite(item.oy)&&item.oy>=bottom)item.oy-=diagramPageHeight}manualSlideCount=Math.max(1,manualSlideCount-1);selected.clear();selectedConnectionIndex=-1;activeSlideIndex=Math.max(0,Math.min(index,manualSlideCount-1));changed(`Slide ${index+1} excluído.`);showSlide(activeSlideIndex)}
+function openSlideMenu(trigger){if(original)return;activeSlideIndex=Number(trigger.dataset.slideMenuIndex)||0;let menu=trigger.parentElement.querySelector('.diagram-slide-menu');if(!menu){menu=document.createElement('div');menu.className='diagram-slide-menu';menu.setAttribute('role','menu');menu.innerHTML='<button type="button" role="menuitem" data-slide-action="add">Adicionar slide depois</button><button type="button" role="menuitem" data-slide-action="duplicate">Duplicar slide</button><button type="button" role="menuitem" data-slide-action="delete" class="diagram-slide-delete">Excluir slide</button>';trigger.parentElement.append(menu)}menu.hidden=false;menu.setAttribute('aria-label',`Ações do slide ${activeSlideIndex+1}`);menu.querySelector('[data-slide-action="delete"]').disabled=Math.max(manualSlideCount,Math.ceil(boardHeight/diagramPageHeight))<=1;menu.querySelector('[data-slide-action="add"]').focus()}
+board.addEventListener('click',event=>{const trigger=event.target.closest('.slide-frame-menu-trigger');if(trigger){event.preventDefault();event.stopPropagation();openSlideMenu(trigger);return}const action=event.target.closest('[data-slide-action]');if(action){event.preventDefault();event.stopPropagation();const menu=action.closest('.diagram-slide-menu');menu.hidden=true;if(action.dataset.slideAction==='add')addDiagramSlide(activeSlideIndex);else if(action.dataset.slideAction==='duplicate')duplicateDiagramSlide(activeSlideIndex);else if(action.dataset.slideAction==='delete')deleteDiagramSlide(activeSlideIndex);return}if(!event.target.closest('.diagram-slide-menu'))board.querySelectorAll('.diagram-slide-menu:not([hidden])').forEach(menu=>menu.hidden=true)});
+board.addEventListener('keydown',event=>{if(event.key==='Escape')board.querySelectorAll('.diagram-slide-menu:not([hidden])').forEach(menu=>menu.hidden=true)});const diagramViewport = $('viewport');
+let suppressDiagramContextMenuUntil=0;
 $('production-workspace').parentElement.append($('diagram-animation-pane'));
 const diagramViewKey = 'canvas-biblico-diagram-viewport-v1';
 const diagramView = {mode:'height', zoom:1, x:0, y:0};
@@ -541,7 +651,7 @@ let restoredScroll = null;
 function applyZoom() {
   board.style.transform=`scale(${scale})`;
   const sizer=$('board-sizer');
-  sizer.style.width=1200*scale+'px';
+  sizer.style.width=diagramCanvasWidth*scale+'px';
   sizer.style.height=boardHeight*scale+'px';
   const output=$('diagram-zoom-value');
   output.value=Math.round(scale*100)+'%';
@@ -564,8 +674,8 @@ function syncDiagramViewport() {
   const height=diagramViewport.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom);
   if (diagramView.mode==='custom') scale=Math.max(.1,diagramView.zoom);
   else if (diagramView.mode==='height') scale=Math.max(.05,height/diagramPageHeight);
-  else if (diagramView.mode==='fit') scale=Math.max(.05,Math.min(width/1200,height/boardHeight));
-  else scale=Math.max(.05,width/1200);
+  else if (diagramView.mode==='fit') scale=Math.max(.05,Math.min(width/diagramCanvasWidth,height/boardHeight));
+  else scale=Math.max(.05,width/diagramCanvasWidth);
   applyZoom();
   diagramViewport.scrollLeft=diagramView.x*scale;
   diagramViewport.scrollTop=diagramView.y*scale;
@@ -609,20 +719,31 @@ window.addEventListener('pointerup',endDiagramPan);
 window.addEventListener('pointercancel',endDiagramPan);
 diagramViewport.addEventListener('contextmenu',event=>event.preventDefault());
 function startDrag(e,item){
- if(original||e.button!==0)return; e.preventDefault(); e.stopPropagation();
+ const duplicateDrag=e.button===2;
+ if(original||(!duplicateDrag&&e.button!==0))return;
+ e.preventDefault();e.stopPropagation();
+ if(duplicateDrag&&(connectionMode||diagramAnnotationTool))return;
  if (diagramAnnotationTool) {
    chooseAnnotationTarget(item);
    return;
  }
  if(connectionMode){const scene=diagramScene(),displayItem=scene.find(entry=>entry.id===item.id);if(!displayItem||displayItem.kind!=='word')return;const point=boardPoint(e.clientX,e.clientY),anchor=closestWordAnchor(displayItem,point.x,point.y);if(!connectionDraft){selectedConnectionIndex=-1;connectionDraft={from:item.id,fromAnchor:anchor,pointer:point,hoverItemId:null};connectionHoverId=null;selected.clear();render();$('connection-instruction').textContent='Agora clique em outra palavra. Mova o ponteiro para posicionar a seta \u00b7 Esc cancela.';return;}if(connectionDraft.from===item.id){report('Escolha uma palavra diferente para concluir a conex\u00e3o.');return;}connections.push({from:connectionDraft.from,to:item.id,style:connectionStyle,fromAnchor:connectionDraft.fromAnchor,toAnchor:anchor});connectionDraft=null;connectionHoverId=null;changed('Conex\u00e3o criada. Escolha outra palavra para continuar ou pressione Esc.');$('connection-instruction').textContent='Conex\u00e3o criada. Clique na pr\u00f3xima palavra de origem ou pressione Esc para sair.';return;}
  selectedConnectionIndex=-1;board.focus({preventScroll:true});
- if(isDiagramObject(item)&&!e.shiftKey&&lastTap?.id===item.id&&Date.now()-lastTap.time<500&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<6){
+ if(!duplicateDrag&&isDiagramObject(item)&&!e.shiftKey&&lastTap?.id===item.id&&Date.now()-lastTap.time<500&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<6){
    lastTap=null;
    openDiagramObjectEditor(item);
    return;
  }
- const now=Date.now();if(item.reverse&&lastTap?.id===item.id&&now-lastTap.time<500&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<6){lastTap=null;selected=new Set([item.id]);item.reverse.visible=!item.reverse.visible;changed(item.reverse.visible?'Verso aberto.':'Verso fechado.');return;}
- if(e.shiftKey){if(selected.has(item.id))selected.delete(item.id);else selected.add(item.id);}else if(!selected.has(item.id)){selected=new Set([item.id]);}
+ const now=Date.now();if(!duplicateDrag&&item.reverse&&lastTap?.id===item.id&&now-lastTap.time<500&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<6){lastTap=null;selected=new Set([item.id]);item.reverse.visible=!item.reverse.visible;changed(item.reverse.visible?'Verso aberto.':'Verso fechado.');return;}
+ const selectionBefore=new Set(selected);
+ let duplicate=null,duplicateConnections=[];
+ if(duplicateDrag){
+   duplicate=JSON.parse(JSON.stringify(item));duplicate.id=id();
+   if(duplicate.mindMapId)for(const key of Object.keys(duplicate))if(key.startsWith('mindMap'))delete duplicate[key];
+   if(duplicate.kind==='note'){const displayed=diagramScene().find(entry=>entry.id===item.id);if(item.anchorId&&displayed){duplicate.x=displayed.x;duplicate.y=displayed.y;}delete duplicate.anchorId;delete duplicate.offsetX;delete duplicate.offsetY;}
+   duplicateConnections=connections.filter(connection=>connection.from===item.id||connection.to===item.id).map(connection=>({...connection,from:connection.from===item.id?duplicate.id:connection.from,to:connection.to===item.id?duplicate.id:connection.to}));
+   items.push(duplicate);connections.push(...duplicateConnections);selected=new Set([duplicate.id]);lastTap=null;
+ }else if(e.shiftKey){if(selected.has(item.id))selected.delete(item.id);else selected.add(item.id);}else if(!selected.has(item.id)){selected=new Set([item.id]);}
  if(selected.size===1&&item.kind==='word'){const r=item.reverse;$('reverse-text').value=r?.text||'';$('reverse-placement').value=r?.placement||'replace';$('reverse-color').value=r?.color&&r.color!=='transparent'?r.color:'#fff3bf';$('reverse-transparent').checked=r?.color==='transparent';}
  const before = new Map(items.map(i=>[i.id,{...i}]));
  const displayedBefore = new Map(diagramScene().map(i=>[i.id,i]));
@@ -631,9 +752,11 @@ function startDrag(e,item){
  }));
  const start = boardPoint(e.clientX,e.clientY);
  render();
+ let lockedAxis=null;
  const moveSelection = event => {
    const point=boardPoint(event.clientX,event.clientY);
    const delta={x:point.x-start.x,y:point.y-start.y};
+   if(event.shiftKey){if(!lockedAxis&&Math.hypot(delta.x,delta.y)>=3)lockedAxis=Math.abs(delta.x)>=Math.abs(delta.y)?'horizontal':'vertical';if(lockedAxis==='horizontal')delta.y=0;else if(lockedAxis==='vertical')delta.x=0;}else lockedAxis=null;
    for(const p of positions){
      if(p.item.kind==='note'&&p.item.anchorId&&Number.isFinite(p.offsetX)&&Number.isFinite(p.offsetY)){
        p.item.offsetX=p.offsetX+delta.x;
@@ -647,25 +770,27 @@ function startDrag(e,item){
    }
    return delta;
  };
- const move=event=>{moveSelection(event);render();};
+ const move=event=>{if(duplicateDrag&&Math.hypot(event.clientX-e.clientX,event.clientY-e.clientY)>3)suppressDiagramContextMenuUntil=Date.now()+750;moveSelection(event);render();};
  const up=event=>{
    window.removeEventListener('pointermove',move);
    const distance=Math.hypot(event.clientX-e.clientX,event.clientY-e.clientY);
-   lastTap=distance<3?{id:item.id,time:Date.now(),x:event.clientX,y:event.clientY}:null;
+   lastTap=!duplicateDrag&&distance<3?{id:item.id,time:Date.now(),x:event.clientX,y:event.clientY}:null;
    if(distance>3){
      const delta=moveSelection(event);
-     if($('reflow').checked&&!event.altKey){
+     if(!duplicateDrag&&$('reflow').checked&&!event.altKey){
        reflowAfterDrag(items,before,positions.map(p=>p.item.id),{
          indentStep:Math.max(8,Math.min(300,Number($('indent-step').value)||48)),
          lineStep:Math.max(32,Math.min(300,Number($('line-step').value)||48)),
          displayedBefore,delta
        },widthOf);
      }
-     const blocks=new Set(positions.map(p=>p.item.blockId).filter(Boolean));
-     fitRowsToSlides(items.filter(i=>blocks.has(i.blockId)),false,divisions);
+     if(!duplicateDrag){const blocks=new Set(positions.map(p=>p.item.blockId).filter(Boolean));fitRowsToSlides(items.filter(i=>blocks.has(i.blockId)),false,divisions);}
+   }else if(duplicateDrag){
+     items=items.filter(entry=>entry.id!==duplicate.id);connections=connections.filter(connection=>!duplicateConnections.includes(connection));selected=selectionBefore;
    }
    persist();
    render();
+   if(duplicateDrag&&distance>3){suppressDiagramContextMenuUntil=Date.now()+750;report('Elemento duplicado.');}
  };
  window.addEventListener('pointermove',move);
  window.addEventListener('pointerup',up,{once:true});
@@ -733,7 +858,7 @@ for (const choice of document.querySelectorAll('#diagram-connect [data-connectio
 }
 function beginInlineNoteEdit(element,note){if(original||connectionMode||diagramAnnotationTool)return;const current=items.find(item=>item.id===note.id);if(!current)return;const before=current.text;element.contentEditable='true';element.classList.add('note-inline-editing');element.setAttribute('role','textbox');element.setAttribute('aria-multiline','true');element.textContent=before;element.focus();const selection=getSelection(),range=document.createRange();range.selectNodeContents(element);selection.removeAllRanges();selection.addRange(range);let finished=false;const finish=commit=>{if(finished)return;finished=true;element.removeEventListener('keydown',onKeydown);element.removeEventListener('blur',onBlur);element.contentEditable='false';element.classList.remove('note-inline-editing');element.removeAttribute('role');element.removeAttribute('aria-multiline');const next=element.textContent.trim();if(commit&&next){current.text=next;if(next!==before)changed('Texto da nota atualizado.');else render()}else{current.text=before;render()}};const onKeydown=event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finish(false)}else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();finish(true)}};const onBlur=()=>finish(true);element.addEventListener('keydown',onKeydown);element.addEventListener('blur',onBlur)}
 function ensureDiagramNoteContextMenu(){let menu=document.querySelector('.diagram-note-context-menu');if(menu)return menu;menu=document.createElement('div');menu.className='diagram-note-context-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','A\u00e7\u00f5es da anota\u00e7\u00e3o');menu.hidden=true;menu.innerHTML='<button type=\"button\" role=\"menuitem\" data-note-properties>Editar propriedades\u2026</button>';document.body.append(menu);menu.querySelector('[data-note-properties]').onclick=()=>{const note=items.find(item=>item.id===menu.dataset.itemId&&item.kind==='note');menu.hidden=true;if(!note)return;diagramAnnotationTool=null;selected=new Set([note.id]);selectedConnectionIndex=-1;render();prepareDiagramNote();noteEditor.showModal()};document.addEventListener('pointerdown',event=>{if(!menu.hidden&&!menu.contains(event.target))menu.hidden=true});document.addEventListener('keydown',event=>{if(event.key==='Escape')menu.hidden=true});return menu}
-board.addEventListener('contextmenu',event=>{const noteElement=event.target.closest?.('.item.note');if(!noteElement||original)return;event.preventDefault();event.stopPropagation();const note=items.find(item=>item.id===noteElement.dataset.itemId);if(!note)return;const menu=ensureDiagramNoteContextMenu();menu.dataset.itemId=note.id;menu.hidden=false;menu.style.left=Math.max(8,Math.min(event.clientX,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(event.clientY,innerHeight-menu.offsetHeight-8))+'px';menu.querySelector('button')?.focus()});
+board.addEventListener('contextmenu',event=>{if(Date.now()<suppressDiagramContextMenuUntil){event.preventDefault();event.stopPropagation();return}const noteElement=event.target.closest?.('.item.note');if(!noteElement||original)return;event.preventDefault();event.stopPropagation();const note=items.find(item=>item.id===noteElement.dataset.itemId);if(!note)return;const menu=ensureDiagramNoteContextMenu();menu.dataset.itemId=note.id;menu.hidden=false;menu.style.left=Math.max(8,Math.min(event.clientX,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(event.clientY,innerHeight-menu.offsetHeight-8))+'px';menu.querySelector('button')?.focus()});
 
 const noteEditor = $('diagram-note-editor');
 $('diagram-note-shape').onchange = () => {
@@ -1014,6 +1139,7 @@ function syncDiagramControls() {
     $('reverse-color').value = complement?.color && complement.color !== 'transparent' ? complement.color : '#fff3bf';
     diagramComplementWord = word;
   }
+  syncMindMapControls();
 }
 
 $('diagram-animations-toggle').onclick=()=>{const pane=$('diagram-animation-pane'),open=pane.hidden;if(open){const parent=$('production-workspace').parentElement;if(pane.parentElement!==parent)parent.append(pane);closeDiagramSidePanels(pane)}pane.hidden=!open;$('diagram-animations-toggle').setAttribute('aria-pressed',String(open));if(open)renderDiagramAnimationPane()};
@@ -4239,7 +4365,7 @@ function updateAuthGate(state,error){
     return;
   }
   if(cloudSession&&state==='error'){
-    authGate.hidden=false;document.body.classList.remove('auth-pending');document.body.classList.add('auth-required');
+    authGate.hidden=true;document.body.classList.remove('auth-pending','auth-required');
     if(authProviderButtons)authProviderButtons.hidden=true;if(authDivider)authDivider.hidden=true;if(authEmailForm)authEmailForm.hidden=true;if(authEmailLinks)authEmailLinks.hidden=true;
     const title=$('auth-gate-title');if(title)title.textContent='Não foi possível sincronizar';
     if(authGateStatus){authGateStatus.textContent=error?.name==='AbortError'?'A sincronização ultrapassou 20 segundos. Confira sua conexão e tente novamente.':'Sua sessão está ativa, mas não foi possível carregar seus dados. Verifique a conexão e tente novamente.';authGateStatus.dataset.error='true'}
@@ -4253,6 +4379,7 @@ function updateAuthGate(state,error){
   if(state==='signed-out'||state==='not-configured'||state==='error'){
     authGate.hidden=false;document.body.classList.remove('auth-pending');document.body.classList.add('auth-required');
     if(state!=='error')setAuthMode('signin');
+    const retry=$('auth-sync-retry');if(retry)retry.hidden=state!=='error';
     if(authProviderButtons)authProviderButtons.hidden=!configured;
     if(authEmailForm)authEmailForm.hidden=!configured;
     if(authEmailLinks)authEmailLinks.hidden=!configured;
