@@ -178,7 +178,11 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     try{native.set.call(localStorage,CONFIG_KEY,JSON.stringify({url,publishableKey:key}))}catch{}
     let inIframe=false;try{inIframe=window.self!==window.top}catch{inIframe=true}
     stopRealtime();authSubscription?.unsubscribe();client=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,...(inIframe?{flowType:'pkce'}:{})}});
-    const {data,error}=await client.auth.getSession();if(error)throw error;
+    let sessionTimeout;
+    const {data,error}=await Promise.race([
+      client.auth.getSession(),
+      new Promise((_,reject)=>{sessionTimeout=setTimeout(()=>{const timeoutError=new Error('A verificação da sessão demorou mais que o esperado. Tente novamente.');timeoutError.name='AbortError';reject(timeoutError)},15000)})
+    ]).finally(()=>clearTimeout(sessionTimeout));if(error)throw error;
     session=data.session||null;onSession(session);if(session){loadCache();const changed=await syncFromCloud();if(changed)reloadRestoredSnapshot();else startRealtime()}else onStatus('signed-out');
     authSubscription=client.auth.onAuthStateChange((event,nextSession)=>{
       setTimeout(async()=>{
