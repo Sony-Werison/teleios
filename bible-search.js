@@ -40,7 +40,6 @@ function splitTerms(raw,matchType){
 function matchSingleToken(tokenNorm,termNorm,matchType){
   if(!termNorm)return false;
   if(matchType==='prefix')return tokenNorm.startsWith(termNorm);
-  if(matchType==='prefixOne')return tokenNorm.length===termNorm.length+1&&tokenNorm.startsWith(termNorm);
   if(matchType==='suffix')return tokenNorm.endsWith(termNorm);
   if(matchType==='contains')return tokenNorm.includes(termNorm);
   return tokenNorm===termNorm;
@@ -191,7 +190,6 @@ function matchCriteriaToMode(criteria){
   if(criteria==='any')return {mode:'any',matchType:'whole'};
   if(criteria==='exact')return {mode:'exact',matchType:'exact'};
   if(criteria==='prefix')return {mode:'all',matchType:'prefix'};
-  if(criteria==='prefixOne')return {mode:'all',matchType:'prefixOne'};
   if(criteria==='suffix')return {mode:'all',matchType:'suffix'};
   if(criteria==='contains')return {mode:'all',matchType:'contains'};
   return {mode:'all',matchType:'whole'};
@@ -204,10 +202,9 @@ export function buildSearchSummary(query){
     all:'Todas as palavras',
     any:'Qualquer palavra',
     exact:'Frase exata',
-    prefix:'Começa com',
-    prefixOne:'Começa com + 1 letra',
-    suffix:'Termina com',
-    contains:'Contém'
+    prefix:'Início da palavra',
+    suffix:'Final da palavra',
+    contains:'Trecho na palavra'
   };
   if(qText)parts.push(`${criteriaLabels[query.criteria]||'Busca'}: “${qText}”`);
   for(const rule of query.rules||[]){
