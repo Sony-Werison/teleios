@@ -205,19 +205,24 @@ function measureMarkedWord(word,widthOf){
 
 function drawWordMarks(slide,ppt,scene,project,zoom,options,elements,mode='all'){
   const widthOf=word=>measureMarkedWord(word,options.widthOf);
-  const highlightStyleOf=word=>word.highlight||word.highlightBorder?JSON.stringify({backgroundColor:word.highlight,bgStyle:word.highlightStyle,...word.highlightBorder}):null;
+  const highlightStyleOf=word=>word.highlight||word.highlightBorder?JSON.stringify({backgroundColor:word.highlight,bgStyle:word.highlightStyle,...word.highlightBorder,...(word.highlightBorder&&!word.highlightBorder.borderColor?{fontColor:options.textColor(word.color)}:{})}):null;
   if(mode!=='underlines')for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,highlightStyleOf)){
     const id='highlight-'+first.id,width=last.x+Math.ceil(options.widthOf(last)*.9375)+2-first.x,height=35;
     let style={};try{style=JSON.parse(key)}catch{}
-    const sourceColor=style.backgroundColor||style.borderColor||'#fff3bf',ink=options.highlightColor(sourceColor).replace('#','');
-    const transparency=style.backgroundColor?(ink.length===8?Math.round(100*(1-parseInt(ink.slice(6),16)/255)):0):100;
-    const shape=style.bgStyle==='rounded'?ppt.ShapeType.roundRect:ppt.ShapeType.rect;
-    const borderEnabled=style.borderEnabled??!!style.borderColor;
-    slide.addShape(shape,{...project(first),w:width*pixel*zoom,h:height*pixel*zoom,
-      objectName:'!!cb-'+id,line:borderEnabled?{color:(style.borderColor||sourceColor).replace('#',''),transparency:100-(style.borderOpacity??100),width:Math.max(.5,(style.borderWidth||1)*.65)}:{transparency:100},
-      fill:transparency===100?{color:'FFFFFF',transparency:100}:{color:ink.slice(0,6),transparency}});
+    const exportStyle={...style,backgroundColor:style.backgroundColor?options.highlightColor(style.backgroundColor):null};
+    const background=String(exportStyle.backgroundColor||'').match(/^#([\da-f]{6})([\da-f]{2})?$/i),fillColor=background?.[1]||'FFFFFF',fillTransparency=background?.[2]?100-Math.round(parseInt(background[2],16)/255*100):exportStyle.backgroundColor?0:100;
+    const shape=exportStyle.bgStyle==='rounded'?ppt.ShapeType.roundRect:ppt.ShapeType.rect,position=project(first);
+    slide.addShape(shape,{...position,w:width*pixel*zoom,h:height*pixel*zoom,objectName:'!!cb-'+id,line:{transparency:100},fill:{color:fillColor,transparency:fillTransparency}});
+    if(style.borderEnabled??!!style.borderColor){
+      const borderSource=String(style.borderColor||style.fontColor||options.textColor(first.color)||'#202b38'),border=borderSource.match(/^#([\da-f]{6})([\da-f]{2})?$/i),borderColor=border?.[1]||'202B38';
+      const transparency=border?.[2]?100-Math.round(parseInt(border[2],16)/255*100):style.borderColor?0:100-(style.borderOpacity??100),strokeWidth=Math.max(.5,(style.borderWidth||2)*.8*zoom),inset=(style.borderWidth||2)/2;
+      const left=first.x+inset,right=first.x+width-inset,top=first.y+inset,bottom=first.y+height-inset,edges={all:[[left,top,right,top],[right,top,right,bottom],[right,bottom,left,bottom],[left,bottom,left,top]],left:[[left,top,left,bottom]],right:[[right,top,right,bottom]],top:[[left,top,right,top]],bottom:[[left,bottom,right,bottom]]};
+      const segments=edges[style.borderPosition||'all']||edges.all,dashType=style.borderStyle==='dotted'?'sysDot':style.borderStyle==='dashed'?'dash':undefined;let segmentIndex=0;
+      const addBorder=(x1,y1,x2,y2)=>{const start=project({x:x1,y:y1}),end=project({x:x2,y:y2});slide.addShape(ppt.ShapeType.line,{x:Math.min(start.x,end.x),y:Math.min(start.y,end.y),w:Math.max(.001,Math.abs(end.x-start.x)),h:Math.max(.001,Math.abs(end.y-start.y)),flipH:end.x<start.x,flipV:end.y<start.y,objectName:`!!cb-${id}-segment-${++segmentIndex}`,line:{color:borderColor,transparency,width:style.borderStyle==='double'?strokeWidth/3:strokeWidth,...(dashType?{dashType}:{})}})};
+      for(const [x1,y1,x2,y2] of segments){addBorder(x1,y1,x2,y2);if(style.borderStyle==='double'){const offset=(style.borderWidth||2)/2;if(y1===y2)addBorder(x1,y1+(y1===top?offset:-offset),x2,y2+(y2===top?offset:-offset));else addBorder(x1+(x1===left?offset:-offset),y1,x2+(x2===left?offset:-offset),y2)}}
+    }
     elements.push({id,type:'rectangle',x:first.x,y:first.y,width,height,opacity:100,
-      customData:{canvasBiblico:{role:'highlight',highlightFor:first.id,kind:'highlight',bgStyle:style.bgStyle,backgroundColor:sourceColor,borderColor:style.borderColor,borderEnabled,borderOpacity:style.borderOpacity,borderWidth:style.borderWidth,markFirstId:first.id,markLastId:last.id,markOffset:0,animationOrder:first.highlightAnimationOrder,animationWithPrevious:first.highlightAnimationWithPrevious,animationAtStart:first.highlightAnimationOrderAtStart}}});
+      customData:{canvasBiblico:{role:'highlight',highlightFor:first.id,kind:'highlight',bgStyle:style.bgStyle,backgroundColor:exportStyle.backgroundColor,borderColor:style.borderColor,borderEnabled:style.borderEnabled??!!style.borderColor,borderOpacity:style.borderOpacity,borderWidth:style.borderWidth,borderStyle:style.borderStyle,borderPosition:style.borderPosition,markFirstId:first.id,markLastId:last.id,markOffset:0,animationOrder:first.highlightAnimationOrder,animationWithPrevious:first.highlightAnimationWithPrevious,animationAtStart:first.highlightAnimationOrderAtStart}}});
   }
   const styleOf=word=>word.underline?word.underline+'|'+(word.underlineColor||options.textColor(word.color)):null;
   if(mode!=='highlights')for(const {first,last,key,right} of wordDecorationRuns(scene,widthOf,styleOf)){

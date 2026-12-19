@@ -341,7 +341,7 @@ function beginInlineDiagramTextEdit(element,label,item){
 function mindMapSelection(){return selected.size===1?items.find(value=>selected.has(value.id)&&value.mindMapId)||null:null}
 function mindMapChildren(parent){return items.filter(item=>item.mindMapId===parent.mindMapId&&item.mindMapParentId===parent.id).sort((a,b)=>(a.mindMapOrder||0)-(b.mindMapOrder||0))}
 function mindMapDescendants(root,includeRoot=true){const result=includeRoot?[root]:[],visit=parent=>{for(const child of mindMapChildren(parent)){result.push(child);visit(child)}};visit(root);return result}
-function mindMapHidden(item){let parent=item;while(parent?.mindMapId&&!parent.mindMapRoot){parent=items.find(value=>value.id===parent.mindMapParentId);if(parent?.mindMapCollapsed)return true}return false}
+function mindMapHidden(item){let parent=item;const visited=new Set();while(parent?.mindMapId&&!parent.mindMapRoot){if(visited.has(parent.id))return false;visited.add(parent.id);parent=items.find(value=>value.id===parent.mindMapParentId);if(parent?.mindMapCollapsed)return true}return false}
 function layoutMindMap(root){
  const mapNodes=mindMapDescendants(root),depth=item=>{let value=0,parent=item;while(parent&&!parent.mindMapRoot){value++;parent=mapNodes.find(node=>node.id===parent.mindMapParentId)}return value},maxDepth=Math.max(0,...mapNodes.map(depth));diagramCanvasWidth=Math.max(1200,1200+maxDepth*520);
  const leaves=item=>{const children=mindMapChildren(item);return children.length?children.reduce((sum,child)=>sum+leaves(child),0):1};
@@ -352,10 +352,10 @@ function layoutMindMap(root){
 function makeMindMapTopic(text,{mapId,parentId,root=false,side=1,order=0}={}){const item=newDiagramObject('rounded');Object.assign(item,{mindMapId:mapId,mindMapParentId:parentId||null,mindMapRoot:root,mindMapSide:side,mindMapOrder:order,text,width:root?250:210,height:root?100:72,size:root?26:19,fill:root?'#dcebe4':'#f2f7f3',stroke:'#416457',color:'#202b38'});return item}
 function createMindMap(){if(original)return;const text=prompt('Qual é a ideia central do mapa mental?');if(text===null||!text.trim())return;const mapId=id(),root=makeMindMapTopic(text.trim(),{mapId,root:true});items.push(root);selected=new Set([root.id]);layoutMindMap(root);changed('Mapa mental criado. Use Tab para adicionar um tópico filho e Enter para um irmão.');requestAnimationFrame(()=>requestAnimationFrame(()=>focusMindMapPart(root,'auto')))}
 function addMindMapTopic(kind,above=false){const current=mindMapSelection();if(!current)return;const parent=kind==='child'?current:items.find(item=>item.id===current.mindMapParentId);if(!parent)return report('O tópico central não tem irmãos.');const title=prompt(kind==='child'?'Nome do tópico filho:':'Nome do tópico irmão:');if(title===null||!title.trim())return;const siblings=mindMapChildren(parent),order=above?current.mindMapOrder:current.mindMapOrder+1;for(const sibling of siblings)if(sibling.mindMapOrder>=order)sibling.mindMapOrder++;const side=kind==='child'?(current.mindMapRoot?(siblings.length%2===0?1:-1):current.mindMapSide):current.mindMapSide;const child=makeMindMapTopic(title.trim(),{mapId:current.mindMapId,parentId:parent.id,side,order});items.push(child);connections.push({from:parent.id,to:child.id,style:'curve',color:'#638a72',width:2,fromAnchor:side>0?'e':'w',toAnchor:side>0?'w':'e'});layoutMindMap(items.find(item=>item.id===current.mindMapId));selected=new Set([child.id]);changed('Tópico adicionado ao mapa mental.');focusMindMapPart(child)}
-function focusMindMapPart(item=mindMapSelection(),behavior='smooth',retry=0){
- if(!item)return;const style=getComputedStyle(diagramViewport),width=diagramViewport.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),height=diagramViewport.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);if((width<=0||height<=0)&&retry<12){requestAnimationFrame(()=>focusMindMapPart(item,behavior,retry+1));return}if(width<=0||height<=0)return;board.focus({preventScroll:true});const nodes=mindMapDescendants(item),visible=nodes.filter(node=>!mindMapHidden(node));if(!visible.length)return;const left=Math.min(...visible.map(node=>node.x)),top=Math.min(...visible.map(node=>node.y)),right=Math.max(...visible.map(node=>node.x+node.width)),bottom=Math.max(...visible.map(node=>node.y+node.height)),zoom=Math.max(.18,Math.min(2.4,width/Math.max(1,right-left+100),height/Math.max(1,bottom-top+100)));diagramView.mode='custom';diagramView.zoom=zoom;diagramView.x=Math.max(0,(left+right)/2-width/(2*zoom));diagramView.y=Math.max(0,(top+bottom)/2-height/(2*zoom));scale=zoom;applyZoom();diagramViewport.scrollTo({left:diagramView.x*zoom,top:diagramView.y*zoom,behavior});saveDiagramView();
+function focusMindMapPart(item=mindMapSelection(),behavior='smooth',retry=0,nodesOverride=null){
+ if(!item)return;const style=getComputedStyle(diagramViewport),width=diagramViewport.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),height=diagramViewport.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);if((width<=0||height<=0)&&retry<12){requestAnimationFrame(()=>focusMindMapPart(item,behavior,retry+1,nodesOverride));return}if(width<=0||height<=0)return;board.focus({preventScroll:true});const nodes=nodesOverride||mindMapDescendants(item),visible=nodes.filter(node=>!mindMapHidden(node));if(!visible.length)return;const left=Math.min(...visible.map(node=>node.x)),top=Math.min(...visible.map(node=>node.y)),right=Math.max(...visible.map(node=>node.x+node.width)),bottom=Math.max(...visible.map(node=>node.y+node.height)),zoom=Math.max(.18,Math.min(2.4,width/Math.max(1,right-left+100),height/Math.max(1,bottom-top+100)));diagramView.mode='custom';diagramView.zoom=zoom;diagramView.x=Math.max(0,(left+right)/2-width/(2*zoom));diagramView.y=Math.max(0,(top+bottom)/2-height/(2*zoom));scale=zoom;applyZoom();diagramViewport.scrollTo({left:diagramView.x*zoom,top:diagramView.y*zoom,behavior});saveDiagramView();
 }
-function focusMindMapPreview(){const selectedMap=mindMapSelection()?.mindMapId,root=items.find(item=>item.mindMapRoot&&(!selectedMap||item.mindMapId===selectedMap))||items.find(item=>item.mindMapRoot);if(!root)return report('Crie um mapa mental para visualizar a prévia.');selected=new Set([root.id]);render();requestAnimationFrame(()=>focusMindMapPart(root,'smooth'))}
+function focusMindMapPreview(){const selectedMap=mindMapSelection()?.mindMapId||items.find(item=>item.mindMapRoot)?.mindMapId||items.find(item=>item.mindMapId)?.mindMapId,mapNodes=items.filter(item=>item.mindMapId&&item.mindMapId===selectedMap);if(!mapNodes.length)return report('Crie um mapa mental para visualizar a pr\u00e9via.');let root=mapNodes.find(item=>item.mindMapRoot)||mapNodes.find(item=>!mapNodes.some(parent=>parent.id===item.mindMapParentId))||mapNodes[0],repaired=false;if(!root.mindMapRoot||root.mindMapParentId){root.mindMapRoot=true;root.mindMapParentId=null;repaired=true}for(const item of mapNodes)if(item.mindMapCollapsed){item.mindMapCollapsed=false;repaired=true}if(repaired)persist();selected=new Set([root.id]);render();requestAnimationFrame(()=>focusMindMapPart(root,'smooth',0,mapNodes))}
 let mindMapPresentation=false;
 async function presentMindMapPart(){const root=mindMapSelection();if(!root||mindMapPresentation)return;mindMapPresentation=true;const nodes=mindMapDescendants(root);for(const item of nodes){selected=new Set([item.id]);render();focusMindMapPart(item);const element=board.querySelector(`[data-item-id="${item.id}"]`);element?.classList.add('mind-map-pulse');await new Promise(resolve=>setTimeout(resolve,620));element?.classList.remove('mind-map-pulse')}selected=new Set([root.id]);render();focusMindMapPart(root);mindMapPresentation=false}
 function toggleMindMapCollapse(){const current=mindMapSelection();if(!current)return;current.mindMapCollapsed=!current.mindMapCollapsed;$('mindmap-collapse').textContent=current.mindMapCollapsed?'Expandir ramo':'Recolher ramo';changed(current.mindMapCollapsed?'Ramo recolhido.':'Ramo expandido.');board.focus({preventScroll:true})}
@@ -464,6 +464,7 @@ function renderWordDecorations(scene,wordNodes) {
     const style=JSON.parse(key),mark=document.createElement('div');
     Object.assign(mark.style,{position:'absolute',left:first.x+'px',top:first.y+'px',width:(right-first.x)+'px',
       height:(wordNodes.get(first.id).offsetHeight||37)+'px'});
+    mark.dataset.animationId=`highlight-${first.id}`;
     paintPreset(mark,style,themedHighlight(style.backgroundColor));
     backgrounds.append(mark);
   }
@@ -471,7 +472,7 @@ function renderWordDecorations(scene,wordNodes) {
   for(const {key,first,right} of underlines){
     const [style,color]=key.split('|');
     for(const points of underlinePaths(first.x,right,first.y+33,style)){
-      const line=add(layer,'polyline',{class:'diagram-word-underline',points:points.map(point=>point.join(',')).join(' '),
+      const line=add(layer,'polyline',{class:'diagram-word-underline','data-animation-id':`underline-${first.id}`,points:points.map(point=>point.join(',')).join(' '),
         stroke:color,fill:'none','stroke-width':style==='double'?1:1.5});
       if(style==='dotted'||style==='dashed')line.setAttribute('stroke-dasharray',style==='dotted'?'1.5 3':'6 4');
     }
@@ -484,14 +485,14 @@ function diagramAnimationEntries(){
   const highlightKey=word=>word.highlight||word.highlightBorder?JSON.stringify({backgroundColor:word.highlight,bgStyle:word.highlightStyle,...word.highlightBorder}):null;
   for(const run of wordDecorationRuns(scene,widthOf,highlightKey)){
     const item=items.find(value=>value.id===run.first.id);if(!item)continue;
-    const words=scene.filter(word=>word.x>=run.first.x&&word.x<=run.right&&Math.abs(word.y-run.first.y)<1&&highlightKey(word)===run.key).map(word=>word.text);
-    entries.push({id:`highlight-${item.id}`,item,kind:'highlight',label:`Realce: ${words.join(' ').slice(0,72)}`,orderField:'highlightAnimationOrder',modeField:'highlightAnimationWithPrevious'});
+    const runWords=scene.filter(word=>word.x>=run.first.x&&word.x<=run.right&&Math.abs(word.y-run.first.y)<1&&highlightKey(word)===run.key),words=runWords.map(word=>word.text);
+    entries.push({id:`highlight-${item.id}`,item,memberIds:runWords.map(word=>word.id),kind:'highlight',label:`Realce: ${words.join(' ').slice(0,72)}`,orderField:'highlightAnimationOrder',modeField:'highlightAnimationWithPrevious'});
   }
   const underlineKey=word=>word.underline?JSON.stringify({underline:word.underline,color:word.underlineColor||word.color}):null;
   for(const run of wordDecorationRuns(scene,widthOf,underlineKey)){
     const item=items.find(value=>value.id===run.first.id);if(!item)continue;
-    const words=scene.filter(word=>word.x>=run.first.x&&word.x<=run.right&&Math.abs(word.y-run.first.y)<1&&underlineKey(word)===run.key).map(word=>word.text);
-    entries.push({id:`underline-${item.id}`,item,kind:'underline',label:`Sublinhado: ${words.join(' ').slice(0,72)}`,orderField:'underlineAnimationOrder',modeField:'underlineAnimationWithPrevious'});
+    const runWords=scene.filter(word=>word.x>=run.first.x&&word.x<=run.right&&Math.abs(word.y-run.first.y)<1&&underlineKey(word)===run.key),words=runWords.map(word=>word.text);
+    entries.push({id:`underline-${item.id}`,item,memberIds:runWords.map(word=>word.id),kind:'underline',label:`Sublinhado: ${words.join(' ').slice(0,72)}`,orderField:'underlineAnimationOrder',modeField:'underlineAnimationWithPrevious'});
   }
   const formatKey=word=>{
     const baseColor=word.verseNumber?'#b77935':'#202b38',color=word.color&&word.color.toLowerCase()!==baseColor?word.color:null;
@@ -499,8 +500,8 @@ function diagramAnimationEntries(){
   };
   for(const run of wordDecorationRuns(scene,widthOf,formatKey)){
     const item=items.find(value=>value.id===run.first.id);if(!item)continue;
-    const words=scene.filter(word=>word.x>=run.first.x&&word.x<=run.right&&Math.abs(word.y-run.first.y)<1&&formatKey(word)===run.key).map(word=>word.text),style=JSON.parse(run.key),labels=[style.bold?'negrito':'',style.italic?'itálico':'',style.color?'cor':''].filter(Boolean);
-    entries.push({id:`format-${item.id}`,item,kind:'format',label:`${labels.join(' / ')}: ${words.join(' ').slice(0,72)}`,orderField:'formatAnimationOrder',modeField:'formatAnimationWithPrevious'});
+    const runWords=scene.filter(word=>word.x>=run.first.x&&word.x<=run.right&&Math.abs(word.y-run.first.y)<1&&formatKey(word)===run.key),words=runWords.map(word=>word.text),style=JSON.parse(run.key),labels=[style.bold?'negrito':'',style.italic?'itálico':'',style.color?'cor':''].filter(Boolean);
+    entries.push({id:`format-${item.id}`,item,memberIds:runWords.map(word=>word.id),kind:'format',label:`${labels.join(' / ')}: ${words.join(' ').slice(0,72)}`,orderField:'formatAnimationOrder',modeField:'formatAnimationWithPrevious'});
   }
   for(const item of items){
     if(item.kind==='note'||isDiagramObject(item))entries.push({id:item.id,item,kind:item.kind==='note'?'note':'object',label:item.kind==='note'?`Nota: ${item.text}`:`${diagramShapes[item.shape]?.label||'Forma'}: ${item.text||'sem texto'}`,orderField:'animationOrder',modeField:'animationWithPrevious'});
@@ -508,7 +509,9 @@ function diagramAnimationEntries(){
   }
   entries.sort((a,b)=>a.item.y-b.item.y||a.item.x-b.item.x);
   const hasPlan=entries.some(entry=>Number.isFinite(entry.item[entry.orderField])||Number.isFinite(entry.item.animationOrder));
-  return entries.map((entry,index)=>({...entry,index,order:Number.isFinite(entry.item[entry.orderField])?entry.item[entry.orderField]:Number.isFinite(entry.item.animationOrder)?entry.item.animationOrder:hasPlan?Number.MAX_SAFE_INTEGER+index:index,withPrevious:!!entry.item[entry.modeField],atStart:!!entry.item[entry.orderField+'AtStart'],slide:Math.floor((sceneById.get(entry.item.id)?.y??entry.item.y)/diagramPageHeight)+1})).sort((a,b)=>a.slide-b.slide||a.order-b.order||a.index-b.index);
+  const sorted=entries.map((entry,index)=>({...entry,index,order:Number.isFinite(entry.item[entry.orderField])?entry.item[entry.orderField]:Number.isFinite(entry.item.animationOrder)?entry.item.animationOrder:hasPlan?Number.MAX_SAFE_INTEGER+index:index,withPrevious:!!entry.item[entry.modeField],atStart:!!entry.item[entry.orderField+'AtStart'],slide:Math.floor((sceneById.get(entry.item.id)?.y??entry.item.y)/diagramPageHeight)+1})).sort((a,b)=>a.slide-b.slide||a.order-b.order||a.index-b.index);
+  const positions=new Map();
+  return sorted.map(entry=>{const slideIndex=positions.get(entry.slide)||0;positions.set(entry.slide,slideIndex+1);return {...entry,slideIndex,withPrevious:entry.withPrevious&&slideIndex>0}});
 }
 function persistDiagramAnimationOrder(entries){const slideOrders=new Map();entries.forEach(entry=>{const index=slideOrders.get(entry.slide)||0;entry.item[entry.orderField]=index;entry.item[entry.modeField]=index>0&&entry.withPrevious;entry.item[entry.orderField+'AtStart']=!!entry.atStart;slideOrders.set(entry.slide,index+1)});changed('Ordem das anima\u00e7\u00f5es atualizada.');}
 function renderDiagramAnimationPane(){
@@ -519,12 +522,12 @@ function renderDiagramAnimationPane(){
   const slidePositions=new Map();
   entries.forEach((entry,index)=>{
     if(!shownSlides.has(entry.slide)){shownSlides.add(entry.slide);const header=document.createElement('li');header.className='diagram-animation-slide';header.textContent='Slide '+entry.slide;list.append(header)}
-    const slideIndex=slidePositions.get(entry.slide)||0;slidePositions.set(entry.slide,slideIndex+1);
+    const slideIndex=entry.slideIndex;slidePositions.set(entry.slide,slideIndex+1);
     const row=document.createElement('li');row.className='diagram-animation-item';row.dataset.animationId=entry.id;
     const handle=document.createElement('button');handle.type='button';handle.className='diagram-animation-handle';handle.setAttribute('aria-label',`Arraste para reordenar ${entry.label}. Use Alt + setas para mover.`);handle.title='Arraste para reordenar';handle.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="3" r="1"/><circle cx="11" cy="3" r="1"/><circle cx="5" cy="8" r="1"/><circle cx="11" cy="8" r="1"/><circle cx="5" cy="13" r="1"/><circle cx="11" cy="13" r="1"/></svg>';
     const number=document.createElement('span');number.className='diagram-animation-number';number.textContent=String(slideIndex+1);
     const title=document.createElement('span');title.className='diagram-animation-title';title.textContent=entry.label;title.title=entry.label;
-    const start=document.createElement('select');start.className='diagram-animation-start';start.setAttribute('aria-label',`In\u00edcio de ${entry.label}`);start.innerHTML='<option value="click">Ao clicar</option><option value="slideStart">Com o slide</option><option value="withPrevious">Com anterior</option>';start.value=entry.atStart?'slideStart':entry.withPrevious&&slideIndex?'withPrevious':'click';start.onchange=()=>{entry.atStart=start.value==='slideStart';entry.withPrevious=start.value==='withPrevious';persistDiagramAnimationOrder(entries)};
+    const start=document.createElement('select');start.className='diagram-animation-start';start.setAttribute('aria-label',`In\u00edcio de ${entry.label}`);start.innerHTML='<option value="click">Ao clicar</option><option value="slideStart">Com o slide</option><option value="withPrevious">Com anterior</option>';start.value=entry.atStart?'slideStart':entry.withPrevious&&slideIndex>0?'withPrevious':'click';start.onchange=()=>{entry.atStart=start.value==='slideStart';entry.withPrevious=start.value==='withPrevious'&&slideIndex>0;persistDiagramAnimationOrder(entries)};
     handle.onkeydown=event=>{const direction=event.altKey&&event.key==='ArrowUp'?-1:event.altKey&&event.key==='ArrowDown'?1:0;if(!direction)return;event.preventDefault();const next=index+direction;if(next<0||next>=entries.length||entries[next].slide!==entry.slide)return;const reordered=[...entries];[reordered[index],reordered[next]]=[reordered[next],reordered[index]];persistDiagramAnimationOrder(reordered)};
     row.append(handle,number,title,start);list.append(row);
   });
@@ -534,22 +537,26 @@ async function previewDiagramAnimations(){
   const button=$('diagram-animation-preview');
   if(button.dataset.running==='true'){diagramAnimationPreviewToken++;return}
   const entries=diagramAnimationEntries();if(!entries.length)return;
-  const token=++diagramAnimationPreviewToken,viewport=$('viewport'),start={left:viewport.scrollLeft,top:viewport.scrollTop};
+  const token=++diagramAnimationPreviewToken,viewport=$('viewport'),start={left:viewport.scrollLeft,top:viewport.scrollTop},previewScale=scale;
+  const itemById=new Map([...board.querySelectorAll('.item[data-item-id]')].map(item=>[item.dataset.itemId,item]));
+  const targets=new Map(entries.map(entry=>[entry.id,entry.kind==='highlight'||entry.kind==='underline'?[...board.querySelectorAll(`[data-animation-id="${CSS.escape(entry.id)}"]`)]:entry.kind==='format'?(entry.memberIds||[entry.item.id]).map(id=>itemById.get(id)).filter(Boolean):entry.kind==='reverse'&&entry.item.reverse?.placement!=='replace'?[board.querySelector(`[data-animation-id="${CSS.escape(entry.id)}"]`)].filter(Boolean):[itemById.get(entry.item.id)].filter(Boolean)]));
   button.dataset.running='true';button.textContent='Parar prévia';button.setAttribute('aria-pressed','true');board.classList.add('animation-preview-running');
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const reverseText=new Map();
+  for(const entry of entries){for(const target of targets.get(entry.id)||[]){if(entry.kind==='note'||entry.kind==='object'||entry.kind==='reverse'&&entry.item.reverse?.placement!=='replace')target.classList.add('animation-preview-pending');else if(entry.kind==='highlight'||entry.kind==='underline')target.classList.add('animation-preview-pending-decoration')}if(entry.kind==='reverse'&&entry.item.reverse?.placement==='replace'){const target=itemById.get(entry.item.id);if(target){reverseText.set(target,target.textContent);target.textContent=entry.item.text}}}
+  const slideCount=Math.max(manualSlideCount,Math.ceil(boardHeight/diagramPageHeight),...entries.map(entry=>entry.slide));
+  const slideEntries=Array.from({length:slideCount},(_,index)=>entries.filter(entry=>entry.slide===index+1));
   try{
-    for(const entry of entries){
-      if(token!==diagramAnimationPreviewToken)break;
-      const target=board.querySelector(`.item[data-item-id="${CSS.escape(entry.item.id)}"]`);
-      if(target){
-        const rect=target.getBoundingClientRect(),view=viewport.getBoundingClientRect();
-        viewport.scrollTo({left:Math.max(0,viewport.scrollLeft+(rect.left+rect.width/2-view.left-view.width/2)),top:Math.max(0,viewport.scrollTop+(rect.top+rect.height/2-view.top-view.height/2)),behavior:'smooth'});
-        target.classList.remove('diagram-animation-preview-item');void target.offsetWidth;target.classList.add('diagram-animation-preview-item');
-      }
-      await delay(entry.withPrevious?120:560);
+    for(let slideIndex=0;slideIndex<slideCount&&token===diagramAnimationPreviewToken;slideIndex++){
+      viewport.scrollTo({left:start.left,top:Math.min(slideIndex*diagramPageHeight*previewScale,Math.max(0,boardHeight*previewScale-viewport.clientHeight/2)),behavior:'smooth'});
+      await delay(320);
+      const stages=[];let previousStage=-1;
+      for(const entry of slideEntries[slideIndex]){if(entry.atStart){stages[0]??=[];stages[0].push(entry);previousStage=0}else if(entry.withPrevious&&previousStage>=0){stages[previousStage].push(entry)}else{stages.push([entry]);previousStage=stages.length-1}}
+      for(const stage of stages){if(token!==diagramAnimationPreviewToken)break;for(const entry of stage){if(entry.kind==='reverse'&&entry.item.reverse?.placement==='replace'){const target=itemById.get(entry.item.id);if(target)target.textContent=entry.item.reverse.text}for(const target of targets.get(entry.id)||[]){target.classList.remove('animation-preview-pending','animation-preview-pending-decoration','diagram-animation-preview-item');void target.offsetWidth;target.classList.add('diagram-animation-preview-item')}}await delay(650)}
+      if(slideIndex<slideCount-1)await delay(280);
     }
   }finally{
-    board.querySelectorAll('.diagram-animation-preview-item').forEach(target=>target.classList.remove('diagram-animation-preview-item'));
+    board.querySelectorAll('.diagram-animation-preview-item,.animation-preview-pending,.animation-preview-pending-decoration').forEach(target=>target.classList.remove('diagram-animation-preview-item','animation-preview-pending','animation-preview-pending-decoration'));for(const [target,text] of reverseText)target.textContent=text;
     board.classList.remove('animation-preview-running');viewport.scrollTo({left:start.left,top:start.top,behavior:'smooth'});
     button.dataset.running='false';button.textContent='Pré-visualizar';button.setAttribute('aria-pressed','false')
   }
@@ -589,7 +596,7 @@ function render(){
  const mapNodes=items.filter(item=>item.mindMapId),mapDepth=item=>{let depth=0,parent=item;while(parent&&!parent.mindMapRoot){depth++;parent=items.find(value=>value.id===parent.mindMapParentId)}return depth};diagramCanvasWidth=Math.max(1200,1200+Math.max(0,...mapNodes.map(mapDepth))*520);board.style.width=diagramCanvasWidth+'px';board.classList.toggle('mind-map-mode',mapNodes.length>0);
  syncDiagramControls();
  board.replaceChildren();board.classList.toggle('paper-textured',$('paper-texture').checked);$('paper-color').disabled=$('paper-texture').checked;board.classList.toggle('grid-visible',$('grid-visible').checked);board.classList.toggle('page-outline-off',!$('page-outline').checked);board.style.setProperty('--paper-color',themedPaperColor($('paper-color').value));board.style.setProperty('--grid-step',`${Number($('grid-size').value)||20}px`);
-const scene=diagramScene();boardHeight=Math.ceil(Math.max(675,manualSlideCount*675,...scene.map(i=>(original?i.oy:i.y)+itemHeight(i)))/675)*675;board.style.height=boardHeight+'px';applyZoom();for(let n=0;n<boardHeight/675;n++){const frame=document.createElement('div');frame.className='slide-frame';frame.style.top=`${n*675}px`;const label=document.createElement('button');label.type='button';label.className='slide-frame-menu-trigger';label.dataset.slideMenuIndex=String(n);label.setAttribute('aria-label',`Opções do slide ${n+1}`);label.title='Adicionar, duplicar ou excluir slide';label.textContent=`Slide ${n+1} · 16:9　⋯`;frame.append(label);board.append(frame);}if(!scene.length){const empty=document.createElement('div');empty.className='empty-state';empty.innerHTML='<button type="button" class="diagram-empty-passage">Abrir seletor de passagem</button>';empty.style.pointerEvents='auto';board.append(empty);}
+const scene=diagramScene(),sceneIds=new Set(scene.map(item=>item.id));for(const topic of items)if(topic.mindMapId&&!mindMapHidden(topic)&&!sceneIds.has(topic.id)){scene.push(topic);sceneIds.add(topic.id)}boardHeight=Math.ceil(Math.max(675,manualSlideCount*675,...scene.map(i=>(original?i.oy:i.y)+itemHeight(i)))/675)*675;board.style.height=boardHeight+'px';applyZoom();for(let n=0;n<boardHeight/675;n++){const frame=document.createElement('div');frame.className='slide-frame';frame.style.top=`${n*675}px`;const label=document.createElement('button');label.type='button';label.className='slide-frame-menu-trigger';label.dataset.slideMenuIndex=String(n);label.setAttribute('aria-label',`Opções do slide ${n+1}`);label.title='Adicionar, duplicar ou excluir slide';label.textContent=`Slide ${n+1} · 16:9　⋯`;frame.append(label);board.append(frame);}if(!scene.length){const empty=document.createElement('div');empty.className='empty-state';empty.innerHTML='<button type="button" class="diagram-empty-passage">Abrir seletor de passagem</button>';empty.style.pointerEvents='auto';board.append(empty);}
  const wordNodes=new Map();
  for(const item of scene){
   if(original && item.kind !== 'word'&&!item.mindMapId) continue;
@@ -617,7 +624,7 @@ const scene=diagramScene();boardHeight=Math.ceil(Math.max(675,manualSlideCount*6
   if(item.kind==='word')wordNodes.set(item.id,el);
   if(reverse?.placement==='replace')el.style.backgroundColor=darkMode()?themedHighlight(reverse.color):reverse.color;
   el.dataset.itemId=item.id;el.addEventListener('pointerdown',e=>{if(el.isContentEditable)return;startDrag(e,items.find(i=>i.id===item.id))});if(item.kind==='note'&&!original){el.addEventListener('dblclick',event=>{event.preventDefault();event.stopPropagation();beginInlineNoteEdit(el,item)});el.setAttribute('aria-label','Nota. Clique duas vezes para editar o texto; clique com o bot\u00e3o direito para editar propriedades.');}board.append(el);if(item.kind==='note'&&!original&&selected.has(item.id)&&selected.size===1){const handle=document.createElement('button');handle.type='button';handle.className='note-resize-handle';handle.setAttribute('aria-label','Redimensionar nota');handle.onpointerdown=event=>{event.preventDefault();event.stopPropagation();const target=items.find(value=>value.id===item.id);const x=event.clientX,y=event.clientY,width=el.offsetWidth,height=el.offsetHeight;const move=event=>{target.width=Math.max(100,width+(event.clientX-x)/scale);target.height=Math.max(50,height+(event.clientY-y)/scale);el.style.width=target.width+'px';el.style.minHeight=target.height+'px'};const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);changed('Nota redimensionada.')};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true})};el.append(handle)}
-  if(reverse&&reverse.placement!=='replace'){const label=document.createElement('div');label.className='reverse-label';label.textContent=reverse.text;label.style.left=item.x+'px';label.style.top=(item.y+(reverse.placement==='above'?-32:37))+'px';label.style.backgroundColor=reverse.color;board.append(label);}
+  if(reverse&&reverse.placement!=='replace'){const label=document.createElement('div');label.className='reverse-label';label.dataset.animationId=`reverse-${item.id}`;label.textContent=reverse.text;label.style.left=item.x+'px';label.style.top=(item.y+(reverse.placement==='above'?-32:37))+'px';label.style.backgroundColor=reverse.color;board.append(label);}
  }
  if(!original)renderWordDecorations(scene,wordNodes);
  diagramNoteHeights.clear();
@@ -968,6 +975,7 @@ $('highlight').onchange = () => mutate(item => {
   if (item.kind === 'word'||item.kind==='note') item.highlight = $('highlight').value;
 });
 $('apply-highlight').onclick = () => {const ids=new Set(selected);openColorPalette($('highlight'),$('apply-highlight'));$('highlight').onchange=()=>{selected=ids;mutate(item=>{item.highlight=$('highlight').value})}};
+$('diagram-edit-highlight-properties').onclick=()=>{const item=selectedDiagramItem();if(!item)return;openDiagramHighlightProperties(item);$('diagram-format').hidePopover()};
 for (const [control, property] of [['bold', 'bold'], ['italic', 'italic'], ['underline', 'underline']]) {
   $(control).onclick = () => {
     const apply = items.some(item => selected.has(item.id) && !item[property]);
@@ -1103,6 +1111,8 @@ function syncDiagramControls() {
   $('split-toggle').setAttribute('aria-label', splitAction);
   $('split-toggle').title = splitAction;
   $('apply-highlight').disabled = !items.some(item=>selected.has(item.id)&&['word','note'].includes(item.kind));
+  const highlightedWord=selection.length===1&&selection[0].kind==='word'&&(selection[0].highlight||selection[0].highlightBorder);
+  $('diagram-edit-highlight-properties').hidden=!highlightedWord;
   $('highlight').disabled = !selectedWords.length;
   $('diagram-animations-toggle').disabled=original;
   $('diagram-animations-toggle').setAttribute('aria-pressed',String(!$('diagram-animation-pane').hidden));
@@ -2695,7 +2705,6 @@ function openStructureManager(){const dialog=document.querySelector('#structure-
 document.body.insertAdjacentHTML('beforeend','<section id="sermon-library-screen" class="sermon-library-screen" aria-labelledby="sermon-library-title"><div class="sermon-library-shell"><header class="library-header"><a class="library-brand" href="#"><span class="library-brand-mark" aria-hidden="true">✦</span> Arquitexto</a><div class="library-header-actions"><button type="button" id="open-library-bible">Ler Bíblia</button><button type="button" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button><button type="button" id="create-sermon" class="primary">＋ Novo sermão</button><div class="account-menu-wrap"><span class="library-account-name" data-library-account-name hidden></span><button type="button" id="cloud-library-account-button" class="account-avatar-button" data-account-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Abrir opções da conta" title="Conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg></button><div class="account-context-menu" role="menu" hidden><span class="account-email" data-account-email></span><button type="button" role="menuitem" data-account-details>Dados e sincronização</button><button type="button" role="menuitem" data-account-sign-out hidden>Sair da conta</button></div></div></div></header><main class="sermon-library-main"><h1 id="sermon-library-title">Biblioteca de sermões</h1><div id="sermon-library-list" class="sermon-library-list"></div><footer class="library-footer"><span>Seus sermões ficam salvos neste navegador.</span><button type="button" id="library-structure-link">Etapas, itens e relações</button></footer></main></div></section><dialog id="structure-manager-dialog" class="structure-manager-dialog" closedby="none"><form method="dialog" class="structure-manager-form"><header><div><span class="library-eyebrow">CONFIGURAÇÃO DO MÉTODO</span><h2>Gerenciar etapas e itens</h2><p>Selecione uma etapa e seção para editar os campos, suas opções e as respostas relacionadas.</p></div><button type="button" class="dialog-close" aria-label="Fechar">×</button></header><div id="structure-editor-app" class="structure-editor-app"></div><div class="structure-editor-error" role="alert" hidden></div><footer><span class="structure-autosave-status" id="structure-autosave-status" role="status">Alterações salvas automaticamente</span><button type="button" class="primary" id="close-structure-edit">Fechar</button></footer></form></dialog>');
 document.querySelectorAll('.account-context-menu').forEach(menu=>{const settings=menu.querySelector('[data-account-settings]');if(settings&&!menu.querySelector('[data-notebook-library-open]'))settings.insertAdjacentHTML('beforebegin','<button type="button" role="menuitem" data-notebook-library-open>Biblioteca de cadernos</button>')});
 document.querySelectorAll('[data-notebook-library-open]').forEach(button=>button.addEventListener('click',()=>{button.closest('.account-context-menu').hidden=true;button.closest('.account-menu-wrap')?.querySelector('[data-account-trigger]')?.setAttribute('aria-expanded','false');openStudyNotebookLibrary()}));
-document.querySelector('[data-header-notebook-library-open]')?.addEventListener('click',openStudyNotebookLibrary);
 document.querySelector('.library-header-actions')?.append(document.querySelector('.library-header-actions .theme-button'));document.querySelector('.library-header-actions')?.append(document.querySelector('#cloud-library-account-button')?.closest('.account-menu-wrap'));const libraryHeaderNav=document.createElement('nav');libraryHeaderNav.className='library-header-nav';libraryHeaderNav.setAttribute('aria-label','Navegação principal');document.querySelector('.library-brand')?.insertAdjacentElement('afterend',libraryHeaderNav);libraryHeaderNav.append(document.querySelector('#open-library-bible'));document.querySelector('.library-brand').onclick=event=>{event.preventDefault();showSermonLibrary()};document.querySelector('#open-library-bible').onclick=openStandaloneBible;document.querySelector('#create-sermon').onclick=createSermon;document.querySelector('#library-structure-link').onclick=openStructureManager;document.querySelector('#structure-manager-dialog form').onsubmit=event=>event.preventDefault();
 for(const button of document.querySelectorAll('#structure-manager-dialog .dialog-close, #close-structure-edit'))button.onclick=requestCloseStructureManager;
 document.querySelector('#structure-manager-dialog').addEventListener('cancel',event=>event.preventDefault());
@@ -4188,7 +4197,7 @@ function clearScriptureSelection(state=currentPassageData()){state.selected=[];m
 function applyScriptureFormat(property,value,rangesOverride=null){const ranges=rangesOverride?.length?rangesOverride:selectedVerseRanges();if(!ranges.length)return report('Selecione um trecho do texto primeiro.');const state=currentPassageData();scriptureUndoStack.push(scriptureSnapshot(state));if(scriptureUndoStack.length>60)scriptureUndoStack.shift();scriptureRedoStack=[];for(const range of ranges){const key=String(range.number),length=activeVerses.find(item=>item.number===range.number)?.text.length||range.end,segments=legacyMarkSegments(state.marks[key],length),points=new Set([0,length,range.start,range.end]);for(const mark of segments){points.add(Math.max(0,Math.min(length,Number(mark.start)||0)));points.add(Math.max(0,Math.min(length,Number(mark.end??length)||0)))}const ordered=[...points].sort((a,b)=>a-b),next=[];for(let i=0;i<ordered.length-1;i++){const start=ordered[i],end=ordered[i+1];if(end<=start)continue;const previous=segments.filter(mark=>Number(mark.start)<=start&&Number(mark.end??length)>=end).at(-1),inside=start>=range.start&&end<=range.end;if(!previous&&!inside)continue;const mark={...(previous||{}),start,end};if(inside){if(property==='clear'){for(const key of ['color','backgroundColor','fontColor','bold','italic','underline','underlineColor','strike'])delete mark[key]}else mark[property]=value}if(Object.keys(mark).some(name=>!['start','end'].includes(name)))next.push(mark)}if(next.length)state.marks[key]=next;else delete state.marks[key]}clearScriptureSelection(state);persistPassageData();renderScriptureVerses(bookSelect.value,Number(chapterInput.value))}
 function scriptureHistory(action){const source=action==='undo'?scriptureUndoStack:scriptureRedoStack,target=action==='undo'?scriptureRedoStack:scriptureUndoStack;if(!source.length)return;const state=currentPassageData();target.push(scriptureSnapshot(state));restoreScriptureSnapshot(state,source.pop());persistPassageData();renderScriptureVerses(bookSelect.value,Number(chapterInput.value));syncChapterAnnotationFromState()}
 document.querySelector('#clear-scripture-chapter')?.addEventListener('click',()=>{const bookName=apiBooks.find(book=>(book.abbrev?.pt||book.abbrev)===bookSelect.value)?.name||bookSelect.value;if(!window.confirm(`Apagar todas as formatações e notas de ${bookName} ${chapterInput.value}?`))return;const state=currentPassageData();scriptureUndoStack.push(scriptureSnapshot(state));if(scriptureUndoStack.length>60)scriptureUndoStack.shift();scriptureRedoStack=[];state.marks={};state.notes={};state.chapterNote='';clearScriptureSelection(state);persistPassageData();renderScriptureVerses(bookSelect.value,Number(chapterInput.value));syncChapterAnnotationFromState();report(`Formatações e notas de ${bookName} ${chapterInput.value} apagadas.`)});
-let highlightPresetTarget='bible',editingHighlightPresetId=null,presetMode='highlights';
+let highlightPresetTarget='bible',editingHighlightPresetId=null,presetMode='highlights',diagramHighlightEditingItemId=null;
 const diagramPresetModesKey='canvas-biblico-diagram-preset-modes-v1';let diagramPresetModes={};try{diagramPresetModes=JSON.parse(localStorage.getItem(diagramPresetModesKey)||'{}')}catch{}
 function currentDiagramPresetKey(){return activeSermonId||'standalone'}
 function closeDiagramSidePanels(except=null){const presets=document.querySelector('.shared-highlight-preset-sidebar'),animations=$('diagram-animation-pane');if(presets&&presets!==except){presets.hidden=true;for(const button of document.querySelectorAll('[data-open-highlight-presets]'))button.setAttribute('aria-expanded','false')}if(animations&&animations!==except){animations.hidden=true;$('diagram-animations-toggle')?.setAttribute('aria-pressed','false')}}
@@ -4201,6 +4210,7 @@ function ensureHighlightPresetUI(){let sidebar=document.querySelector('.shared-h
    editor.id='highlight-preset-editor';
    editor.className='highlight-preset-editor';
    renderPresetEditor(editor, fields=>{
+     if(diagramHighlightEditingItemId){const item=items.find(value=>value.id===diagramHighlightEditingItemId);diagramHighlightEditingItemId=null;if(item){applyDiagramHighlightProperties(item,fields);selected=new Set([item.id]);changed('Propriedades do realce atualizadas.')}return}
      const preset=normalizeHighlightPreset({...fields,id:editingHighlightPresetId||id()});
      const existing=sharedHighlightPresets.findIndex(item=>item.id===preset.id);
      if(existing>=0)sharedHighlightPresets[existing]=preset;
@@ -4210,6 +4220,7 @@ function ensureHighlightPresetUI(){let sidebar=document.querySelector('.shared-h
      renderHighlightPresetSidebar();
     });
    document.body.append(editor);
+   editor.addEventListener('close',()=>{diagramHighlightEditingItemId=null});
  }
  return {sidebar,editor}}
  function closeHighlightPresetSidebar(){const sidebar=document.querySelector('.shared-highlight-preset-sidebar');if(sidebar)sidebar.hidden=true;for(const button of document.querySelectorAll('[data-open-highlight-presets]'))button.setAttribute('aria-expanded','false')}
@@ -4245,6 +4256,24 @@ function presetStyle(preset){
   return {presetId:preset.id,presetName:preset.name,backgroundColor,bgStyle,fontColor,bold,italic,underline,
     underlineStyle,underlineColor:underline?underlineColor:null,
     borderEnabled,borderColor,borderOpacity,borderPosition:borderPosition||'all',borderWidth,borderStyle};
+}
+function applyDiagramHighlightProperties(item,style){
+  const baseColor=item.verseNumber?'#b77935':'#202b38';
+  if(style.backgroundColor){item.highlight=style.backgroundColor;item.highlightStyle=style.bgStyle||'solid'}else{delete item.highlight;delete item.highlightStyle}
+  item.color=style.fontColor||baseColor;item.bold=!!style.bold;item.italic=!!style.italic;
+  item.underline=style.underline?(style.underlineStyle||'solid'):null;
+  item.underlineColor=style.underline?style.underlineColor||null:null;
+  if(style.borderEnabled)item.highlightBorder={borderEnabled:true,borderColor:style.borderColor||null,borderOpacity:style.borderOpacity??100,borderStyle:style.borderStyle||'solid',borderWidth:style.borderWidth||2,borderPosition:style.borderPosition||'all'};
+  else delete item.highlightBorder;
+}
+function openDiagramHighlightProperties(item){
+  if(!item||item.kind!=='word'||(!item.highlight&&!item.highlightBorder))return;
+  const {editor}=ensureHighlightPresetUI(),border=item.highlightBorder||{},baseColor=item.verseNumber?'#b77935':'#202b38';
+  const preset={name:`Realce: ${item.text}`.slice(0,80),category:'Outros',description:'',autoMode:'manual',minOccurrences:2,
+    backgroundColor:item.highlight||null,bgStyle:item.highlightStyle||'solid',fontColor:item.color&&item.color.toLowerCase()!==baseColor?item.color:null,
+    bold:!!item.bold,italic:!!item.italic,underline:!!item.underline,underlineStyle:typeof item.underline==='string'?item.underline:'solid',underlineColor:item.underlineColor||null,
+    borderEnabled:border.borderEnabled??!!border.borderColor,borderColor:border.borderColor||null,borderOpacity:border.borderOpacity??100,borderStyle:border.borderStyle||'solid',borderPosition:border.borderPosition||'all',borderWidth:border.borderWidth||2};
+  diagramHighlightEditingItemId=item.id;openPresetEditor(editor,preset,['Outros']);
 }
 function recurringBibleWords(preset){const frequency=new Map(),firstSpelling=new Map();for(const verse of activeVerses){const regex=/[\p{L}][\p{L}\p{M}'’\-]*/gu;for(const match of verse.text.matchAll(regex)){const word=match[0],term=normalizeRef(word);if(!term||highlightStopWords.has(term))continue;frequency.set(term,(frequency.get(term)||0)+1);if(!firstSpelling.has(term))firstSpelling.set(term,word)}}return [...frequency].filter(([,count])=>count>=preset.minOccurrences).map(([term,count])=>({term,count,word:firstSpelling.get(term)})).sort((a,b)=>b.count-a.count||a.word.localeCompare(b.word,'pt-BR'))}
 function bibleRangesForAutomaticPreset(preset,selectedRecurringTerms=null){const ranges=[],keywords=(preset.keywords||[]).map(value=>value.trim()).filter(Boolean),frequency=new Map(),verseWords=[];for(const verse of activeVerses){const regex=/[\p{L}][\p{L}\p{M}'’\-]*/gu;for(const match of verse.text.matchAll(regex)){const word=match[0],term=normalizeRef(word);if(!term)continue;frequency.set(term,(frequency.get(term)||0)+1);verseWords.push({number:verse.number,start:match.index,end:match.index+word.length,word,term})}}if(preset.autoMode==='keywords'){for(const verse of activeVerses)ranges.push(...keywordRangesForText(verse.text,keywords,verse.number))}else if(preset.autoMode==='recurring'){const selected=selectedRecurringTerms?new Set(selectedRecurringTerms):null;for(const item of verseWords)if(!highlightStopWords.has(item.term)&&(selected?selected.has(item.term):frequency.get(item.term)>=preset.minOccurrences))ranges.push({number:item.number,start:item.start,end:item.end})}return ranges}

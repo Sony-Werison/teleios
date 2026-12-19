@@ -43,7 +43,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg?v=20261208-13">
   <link rel="apple-touch-icon" href="./assets/teleios-app-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261218-5">
+  <link rel="stylesheet" href="./style.css?v=20261218-8">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -77,7 +77,6 @@
       </span>
       <span class="brand-name">T&#233;leios</span>
     </a>
-      <button type="button" class="icon-button header-notebook-library-button" data-header-notebook-library-open aria-label="Abrir biblioteca de cadernos" title="Biblioteca de cadernos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Zm0 12.5h14M8 8h7m-7 3h7"/></svg></button>
       <div class="action-group history-actions" aria-label="Hist&#243;rico">
         <button id="undo" class="icon-button" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg></button>
         <button id="redo" class="icon-button" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5m5 5h-9a7 7 0 0 0 0 14h2"/></svg></button>
@@ -343,6 +342,7 @@
             </label>
             <button id="apply-highlight" type="button" aria-label="Aplicar realce: escolher cor" title="Escolher uma cor e aplicar realce"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg></button>
             <input id="highlight" type="color" value="#ffe793" aria-label="Cor do realce" hidden>
+            <button id="diagram-edit-highlight-properties" type="button" hidden>Editar realce</button>
             <button id="diagram-clear-format" type="button" aria-label="Limpar formatação" title="Limpar formatação"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 9-10 7 6-8 9H9zM8 11l7 6m-3 3h8"/></svg></button>
           </fieldset>
         </section>
@@ -442,6 +442,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261218-11"></script>
+  <script type="module" src="./app.bundle.js?v=20261218-15"></script>
 </body>
 </html>
