@@ -4,6 +4,7 @@ import PptxGenJS from 'pptxgenjs';
 import {fadeAnimation,inReadingOrder} from './fade-animation.ts';
 import {layoutReverses,connectionLine,guidesFor,wordDecorationRuns,underlinePaths} from './geometry.js';
 import {diagramObjectDefaults,diagramShapes,isDiagramObject} from './diagram-objects.js';
+import {mindMapSvg,mindMapSvgParts} from './mind-map.js';
 
 // Reservar margem para o texto, os versos e as anotações de cada faixa.
 export const PAGE_HEIGHT = 675;
@@ -183,6 +184,11 @@ function addDiagramObject(slide,ppt,item,position,zoom,options) {
   const {size,color,fill,stroke}=diagramObjectDefaults;
   const box={...position,w:item.width*pixel*zoom,h:item.height*pixel*zoom};
   const name='!!cb-'+item.id;
+  if(item.kind==='mindmap'){
+    const svg=mindMapSvg(item.map),encoded=typeof btoa==='function'?btoa(unescape(encodeURIComponent(svg))):Buffer.from(svg,'utf8').toString('base64');
+    slide.addImage({data:`data:image/svg+xml;base64,${encoded}`,...box,objectName:name});
+    return;
+  }
   const style={fill:item.fill===null?{color:'FFFFFF',transparency:100}:{color:(item.fill||fill).slice(1)},
     line:item.stroke===null?{transparency:100}:{color:options.textColor(item.stroke||stroke).slice(1),width:1.3}};
   if(item.kind==='shape'){
@@ -296,9 +302,10 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
     const minY=Math.min(...pageItems.map(item=>item.y-(item.reverse?.placement==='above'?32:0)));
     const maxY=Math.max(...opened.map(item=>item.y+itemHeight(item)+(item.reverse?.placement==='below'?27:0)));
     const focusHeight=maxY-minY;
-    const zoom=Math.min(1,contentHeight/focusHeight);
-    const xOffset=600*(1-zoom);
-    const yOffset=pageMargin-minY*zoom;
+    const fullBleedMap=pageItems.length===1&&pageItems[0].kind==='mindmap';
+    const zoom=fullBleedMap?1:Math.min(1,contentHeight/focusHeight);
+    const xOffset=fullBleedMap?0:600*(1-zoom);
+    const yOffset=fullBleedMap?0:pageMargin-minY*zoom;
     const project=({x,y})=>({x:(xOffset+x*zoom)*pixel,y:(yOffset+y*zoom)*pixel});
     const elements=[];
     const styleWidth=word=>measureMarkedWord(word,options.widthOf);
@@ -316,10 +323,21 @@ export async function createDiagramPowerPoint(scene,source,connections,options) 
     drawWordMarks(arranged,ppt,pageItems,project,zoom,options,elements,'highlights');
     for(const item of pageItems){
       const {x,y}=project(item);
+      if(item.kind==='mindmap'){
+        const parts=mindMapSvgParts(item.map,{backgroundColor:options.paperColor}),position={x,y,w:item.width*pixel*zoom,h:item.height*pixel*zoom},toData=svg=>`data:image/svg+xml;base64,${typeof btoa==='function'?btoa(unescape(encodeURIComponent(svg))):Buffer.from(svg,'utf8').toString('base64')}`;
+        arranged.addImage({data:toData(parts.center),...position,objectName:`!!cb-${item.id}-map-center`});
+        parts.topics.forEach((svg,index)=>{
+          const id=`${item.id}-map-topic-${index}`,mode=item.map?.animationMode||'click',order=(Number.isFinite(item.animationOrder)?item.animationOrder:0)+index/100;
+          arranged.addImage({data:toData(svg),...position,objectName:`!!cb-${id}`});
+          elements.push({id,type:'image',text:item.map?.topics?.[index]?.title||'',x:item.x,y:item.y,width:item.width,height:item.height,opacity:100,
+            customData:{canvasBiblico:{role:mode==='none'?'mind-map-static':'mind-map',label:`Mapa mental · ${item.map?.topics?.[index]?.title||`Tópico ${index+1}`}`,animationOrder:order,animationWithPrevious:false,animationAtStart:mode==='auto'}}});
+        });
+        continue;
+      }
       if(isDiagramObject(item)){
         addDiagramObject(arranged,ppt,item,{x,y},zoom,options);
         elements.push({id:item.id,type:item.kind,text:item.text,x:item.x,y:item.y,width:item.width,height:item.height,opacity:100,
-          customData:{canvasBiblico:{role:'diagram-object',label:diagramShapes[item.shape]?.label||'Forma',animationOrder:item.animationOrder,animationWithPrevious:item.animationWithPrevious,animationAtStart:item.animationOrderAtStart}}});
+          customData:{canvasBiblico:{role:item.kind==='mindmap'?'mind-map':'diagram-object',label:item.kind==='mindmap'?'Mapa mental':diagramShapes[item.shape]?.label||'Forma',animationOrder:item.animationOrder,animationWithPrevious:item.animationWithPrevious,animationAtStart:item.animationOrderAtStart}}});
         continue;
       }
       const note=item.kind==='note';

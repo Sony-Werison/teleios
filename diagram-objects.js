@@ -31,7 +31,7 @@ export const diagramShapes = Object.fromEntries(diagramShapeGroups.flatMap(([, s
   ([id, label, powerpoint, path]) => [id, {label, powerpoint, path}]
 )));
 
-export const isDiagramObject = item => item.kind === 'shape' || item.kind === 'textbox';
+export const isDiagramObject = item => item.kind === 'shape' || item.kind === 'textbox' || item.kind === 'mindmap';
 export const diagramObjectDefaults = {width:180, height:100, size:22, fill:'#dcebe4', stroke:'#416457', color:'#202b38'};
 
 export function diagramObjectSvg(shape, icon = false) {

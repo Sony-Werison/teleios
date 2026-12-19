@@ -3,7 +3,7 @@ type ExportLayout={elements:any[];guides?:{x:number;top:number;bottom:number;tic
 type ReverseLayout=ExportLayout&{ownerId:string};
 type PresentationExport={guides?:ExportLayout['guides']};
 const metadata=(e:any)=>e.customData?.canvasBiblico||{};
-const animatedElement=(e:any)=>(!!metadata(e).highlightFor&&metadata(e).kind!=='font-text')||['note','note-box','connector','connector-head','connector-marker','reverse-background','reverse-label','diagram-object'].includes(metadata(e).role)||e.type==='arrow';
+const animatedElement=(e:any)=>(!!metadata(e).highlightFor&&metadata(e).kind!=='font-text')||['note','note-box','connector','connector-head','connector-marker','reverse-background','reverse-label','diagram-object','mind-map'].includes(metadata(e).role)||e.type==='arrow';
 
 type ReadingPosition={x:number;y:number;height:number};
 export function inReadingOrder<T>(entries:T[],position:(entry:T)=>ReadingPosition):T[] {
