@@ -261,6 +261,7 @@ let activeInlineMindMapCleanup=null;
 let activeInlineMindMapState=null;
 let activeMindMapDrag=null;
 let activeMindMapScaleDrag=null;
+let activeMindMapScaleDragCleanup=null;
 let lastMindMapTap=null;
 
 function mindMapContentRect(item){
@@ -320,10 +321,12 @@ function mindMapHitRegion(element,item,clientX,clientY,strict=false){
 }
 function positionMindMapRegionBox(node,item,region,extraPad=0){
   const c=mindMapContentRect(item);
+  const minW=extraPad>0?24:1;
+  const minH=extraPad>0?18:1;
   node.style.left=(c.left+region.x*c.scale-extraPad)+'px';
   node.style.top=(c.top+region.y*c.scale-extraPad)+'px';
-  node.style.width=Math.max(24,region.w*c.scale+extraPad*2)+'px';
-  node.style.height=Math.max(18,region.h*c.scale+extraPad*2)+'px';
+  node.style.width=Math.max(minW,region.w*c.scale+extraPad*2)+'px';
+  node.style.height=Math.max(minH,region.h*c.scale+extraPad*2)+'px';
   return c;
 }
 function mindMapLevelKeyFromField(field){
@@ -337,6 +340,7 @@ function startMindMapLevelResize(event,element,item,region){
   if(original||connectionMode||diagramAnnotationTool||event.button!==0)return;
   const current=items.find(entry=>entry.id===item.id);
   if(!current||current.kind!=='mindmap')return;
+  if(activeMindMapScaleDragCleanup)activeMindMapScaleDragCleanup(true);
   event.preventDefault();
   event.stopPropagation();
   const levelKey=mindMapLevelKeyFromField(region.field);
@@ -355,6 +359,8 @@ function startMindMapLevelResize(event,element,item,region){
   const startX=event.clientX;
   const regionKey=mindMapRegionKey(region);
   const pointerId=event.pointerId;
+  const captureTarget=event.currentTarget;
+  try{captureTarget?.setPointerCapture?.(pointerId);}catch{}
   const badge=document.createElement('div');
   badge.className='diagram-mindmap-drag-badge';
   const levelLabel=mindMapLevelLabels[levelKey]||'Nível';
@@ -369,34 +375,46 @@ function startMindMapLevelResize(event,element,item,region){
   const hoverEl=element.querySelector('.diagram-mindmap-inline-hover');
   if(hoverEl)hoverEl.classList.add('is-resizing');
   let lastScale=startScale;
+  let finished=false;
+  const replaceSvg=mapData=>{
+    const svg=element.querySelector('.mind-map-svg');
+    if(!svg)return;
+    const tmp=document.createElement('div');
+    tmp.innerHTML=mindMapSvg(mapData,{backgroundColor:themedPaperColor($('paper-color').value)});
+    const nextSvg=tmp.firstElementChild;
+    if(nextSvg)svg.replaceWith(nextSvg);
+  };
   const refreshPreview=nextScale=>{
     const nextMap=normalizeMindMap(origMap);
     nextMap.levelScales={...nextMap.levelScales,[levelKey]:nextScale};
     current.map=nextMap;
-    const svg=element.querySelector('.mind-map-svg');
-    if(svg){
-      svg.outerHTML=mindMapSvg(current.map,{backgroundColor:themedPaperColor($('paper-color').value)});
-    }
+    replaceSvg(current.map);
     const nextRegions=mindMapRegionsFor(current);
     const updatedRegion=nextRegions.find(r=>mindMapRegionKey(r)===regionKey)||region;
     showMindMapHover(element,current,updatedRegion);
-    const footerVal=document.querySelector('.mm-footer-scale-val');
-    if(footerVal)footerVal.textContent=Math.round(nextScale*100)+'%';
   };
   const finish=(commit)=>{
-    window.removeEventListener('pointermove',onMove);
-    window.removeEventListener('pointerup',onUp);
-    window.removeEventListener('pointercancel',onCancel);
+    if(finished)return;
+    finished=true;
+    window.removeEventListener('pointermove',onMove,true);
+    window.removeEventListener('pointerup',onUp,true);
+    window.removeEventListener('pointercancel',onCancel,true);
+    window.removeEventListener('mouseup',onMouseUp,true);
+    window.removeEventListener('blur',onBlur);
+    window.removeEventListener('contextmenu',onCancel,true);
+    document.removeEventListener('visibilitychange',onVisibility);
     window.removeEventListener('keydown',onKey);
+    captureTarget?.removeEventListener?.('lostpointercapture',onLostCapture);
+    try{if(captureTarget?.hasPointerCapture?.(pointerId))captureTarget.releasePointerCapture(pointerId);}catch{}
     badge.remove();
     document.body.classList.remove('is-resizing-mind-node');
     const activeHover=element.querySelector('.diagram-mindmap-inline-hover');
     if(activeHover)activeHover.classList.remove('is-resizing');
+    if(activeMindMapScaleDragCleanup===finish)activeMindMapScaleDragCleanup=null;
     activeMindMapScaleDrag=null;
     if(!commit){
       current.map=origMap;
-      const svg=element.querySelector('.mind-map-svg');
-      if(svg)svg.outerHTML=mindMapSvg(current.map,{backgroundColor:themedPaperColor($('paper-color').value)});
+      replaceSvg(current.map);
       syncMindMapSelectionFooter();
       return;
     }
@@ -406,6 +424,11 @@ function startMindMapLevelResize(event,element,item,region){
     syncMindMapSelectionFooter();
   };
   const onMove=e=>{
+    if(finished)return;
+    if(!element.isConnected||(e.pointerType==='mouse'&&e.buttons===0)){
+      finish(true);
+      return;
+    }
     if(e.pointerId!==pointerId)return;
     e.preventDefault();
     const delta=(isLeftEdge?-(e.clientX-startX):(e.clientX-startX))/Math.max(0.25,scale);
@@ -417,13 +440,17 @@ function startMindMapLevelResize(event,element,item,region){
     }
   };
   const onUp=e=>{
-    if(e.pointerId!==pointerId)return;
+    if(e.pointerId!==undefined&&e.pointerId!==pointerId&&e.buttons!==0)return;
     finish(true);
   };
+  const onMouseUp=()=>{finish(true);};
   const onCancel=e=>{
-    if(e.pointerId!==pointerId)return;
+    if(e.type==='pointercancel'&&e.pointerId!==undefined&&e.pointerId!==pointerId)return;
     finish(false);
   };
+  const onBlur=()=>{finish(true);};
+  const onVisibility=()=>{if(document.hidden)finish(true);};
+  const onLostCapture=()=>{finish(true);};
   const onKey=e=>{
     if(e.key==='Escape'){
       e.preventDefault();
@@ -431,10 +458,16 @@ function startMindMapLevelResize(event,element,item,region){
     }
   };
   activeMindMapScaleDrag={pointerId,levelKey};
-  window.addEventListener('pointermove',onMove,{passive:false});
-  window.addEventListener('pointerup',onUp);
-  window.addEventListener('pointercancel',onCancel);
+  activeMindMapScaleDragCleanup=finish;
+  window.addEventListener('pointermove',onMove,{passive:false,capture:true});
+  window.addEventListener('pointerup',onUp,true);
+  window.addEventListener('pointercancel',onCancel,true);
+  window.addEventListener('mouseup',onMouseUp,true);
+  window.addEventListener('blur',onBlur);
+  window.addEventListener('contextmenu',onCancel,true);
+  document.addEventListener('visibilitychange',onVisibility);
   window.addEventListener('keydown',onKey);
+  captureTarget?.addEventListener?.('lostpointercapture',onLostCapture);
 }
 function showMindMapHover(element,item,region){
   let hover=element.querySelector('.diagram-mindmap-inline-hover');
@@ -579,22 +612,25 @@ function mindMapDeleteNode(map,node){
   if(!node||node.level===0)return {ok:false,message:'O título não pode ser excluído.'};
   if(node.level===1){
     if(map.topics.length<=1)return {ok:false,message:'Mantenha ao menos 1 tópico no mapa.'};
+    const prevNode=node.topicIndex>0?{level:1,topicIndex:node.topicIndex-1}:null;
     map.topics.splice(node.topicIndex,1);
-    return {ok:true,message:'Tópico excluído.'};
+    return {ok:true,node:prevNode,message:'Tópico excluído.'};
   }
   if(node.level===2){
     const topic=map.topics[node.topicIndex];if(!topic||!Array.isArray(topic.children))return {ok:false,message:'Subtópico não encontrado.'};
     if(node.childIndex<0||node.childIndex>=topic.children.length)return {ok:false,message:'Subtópico não encontrado.'};
+    const prevNode=node.childIndex>0?{level:2,topicIndex:node.topicIndex,childIndex:node.childIndex-1}:null;
     topic.children.splice(node.childIndex,1);
-    return {ok:true,message:'Subtópico excluído.'};
+    return {ok:true,node:prevNode,message:'Subtópico excluído.'};
   }
   if(node.level===3){
     const topic=map.topics[node.topicIndex];if(!topic||!Array.isArray(topic.children)||topic.children[node.childIndex]==null)return {ok:false,message:'Detalhe não encontrado.'};
     const obj=mindMapChildToObj(topic.children[node.childIndex]);
     if(node.leafIndex<0||node.leafIndex>=obj.children.length)return {ok:false,message:'Detalhe não encontrado.'};
+    const prevNode=node.leafIndex>0?{level:3,topicIndex:node.topicIndex,childIndex:node.childIndex,leafIndex:node.leafIndex-1}:null;
     obj.children.splice(node.leafIndex,1);
     topic.children[node.childIndex]=mindMapObjToChild(obj);
-    return {ok:true,message:'Detalhe excluído.'};
+    return {ok:true,node:prevNode,message:'Detalhe excluído.'};
   }
   return {ok:false,message:'Não foi possível excluir este item.'};
 }
@@ -870,55 +906,56 @@ function beginInlineMindMapEdit(element,item,region){
   const editor=document.createElement('textarea');
   editor.className='diagram-mindmap-inline-editor is-multiline';
   editor.value=beforeValue;
-  editor.rows=Math.max(1,beforeValue.split('\n').length);
+  editor.rows=1;
   editor.maxLength=region.maxLength||120;
   editor.placeholder=region.placeholder||'';
   editor.title='Enter salvar · Shift+Enter nova linha · Ctrl+Enter irmão · Ctrl+Shift+Enter filho · Ctrl+Delete excluir';
   editor.setAttribute('aria-label',mindMapFieldLabels[region.field]||'Editar campo do mapa mental');
   editor.spellcheck=true;
   const c=positionMindMapRegionBox(editor,current,region,0);
-  const baseHeightPx=Math.max(region.field==='leafText'?13:18,region.h*c.scale);
-  const fontSizePx=Math.max(region.field==='leafText'?8.5:10.5,region.size*c.scale);
-  const lineHeightPx=fontSizePx*1.16;
-  const horizPad=Math.max(4,Math.min(10,6*c.scale));
+  const baseHeightPx=Math.max(1,region.h*c.scale);
+  const fontSizePx=region.size*c.scale;
+  const lineHeightPx=fontSizePx*(region.lineHeight||1.16);
+  const letterSpacingPx=(region.letterSpacing||0)*c.scale;
+  const padLeftPx=(region.padLeft??region.padX??0)*c.scale;
+  const padRightPx=(region.padRight??region.padX??0)*c.scale;
+  const basePadTopPx=(region.padTop??0)*c.scale;
+  const basePadBottomPx=(region.padBottom??region.padTop??0)*c.scale;
+  const ringColor=region.border||region.bg||'var(--focus)';
   editor.style.fontSize=`${fontSizePx}px`;
   editor.style.lineHeight=`${lineHeightPx}px`;
   editor.style.fontWeight=String(region.weight||400);
   editor.style.textAlign=region.align||'left';
-  editor.style.paddingLeft=`${horizPad}px`;
-  editor.style.paddingRight=`${horizPad}px`;
+  editor.style.letterSpacing=letterSpacingPx?`${letterSpacingPx}px`:'0px';
+  editor.style.paddingLeft=`${padLeftPx}px`;
+  editor.style.paddingRight=`${padRightPx}px`;
   editor.style.color=region.color||'#17212b';
   editor.style.backgroundColor=region.bg||'#ffffff';
   editor.style.borderRadius=Math.max(4,(region.rx||6)*c.scale)+'px';
-  editor.style.borderColor=region.border||region.bg||'var(--focus)';
-  if(region.field==='centerSubtitle'){editor.style.textTransform='uppercase';editor.style.letterSpacing='0.08em';}
-  const topAligned=region.field==='topicText';
+  editor.style.boxShadow=`0 0 0 1.5px ${ringColor}, 0 4px 16px #0000002e`;
+  if(region.field==='centerSubtitle'){editor.style.textTransform='uppercase';}
+  const topAligned=Boolean(region.topAligned||region.field==='topicText');
   const syncHeight=()=>{
+    editor.style.paddingTop='0px';
+    editor.style.paddingBottom='0px';
+    editor.style.height='0px';
+    const contentH=Math.max(lineHeightPx,editor.scrollHeight);
     if(topAligned){
-      editor.style.paddingTop='2px';
-      editor.style.paddingBottom='2px';
-      editor.style.height='auto';
-      editor.style.height=`${Math.max(baseHeightPx,editor.scrollHeight+3)}px`;
+      editor.style.paddingTop=`${basePadTopPx}px`;
+      editor.style.paddingBottom=`${basePadBottomPx}px`;
+      editor.style.height=`${Math.max(baseHeightPx,contentH+basePadTopPx+basePadBottomPx)}px`;
       return;
     }
-    const lines=Math.max(1,editor.value.split('\n').length);
-    const estH=lines*lineHeightPx+3;
-    if(estH<=baseHeightPx){
-      const padV=Math.max(0,(baseHeightPx-lines*lineHeightPx-3)/2);
+    if(contentH+0.5<=baseHeightPx){
+      const padV=Math.max(0,(baseHeightPx-contentH)/2);
       editor.style.paddingTop=`${padV}px`;
       editor.style.paddingBottom=`${padV}px`;
       editor.style.height=`${baseHeightPx}px`;
-      if(editor.scrollHeight>editor.clientHeight+1){
-        editor.style.paddingTop='3px';
-        editor.style.paddingBottom='3px';
-        editor.style.height='auto';
-        editor.style.height=`${Math.max(baseHeightPx,editor.scrollHeight+3)}px`;
-      }
     }else{
-      editor.style.paddingTop='3px';
-      editor.style.paddingBottom='3px';
-      editor.style.height='auto';
-      editor.style.height=`${Math.max(baseHeightPx,editor.scrollHeight+3)}px`;
+      const padV=Math.max(basePadTopPx,2);
+      editor.style.paddingTop=`${padV}px`;
+      editor.style.paddingBottom=`${padV}px`;
+      editor.style.height=`${contentH+padV*2}px`;
     }
   };
   const stop=event=>event.stopPropagation();
@@ -962,9 +999,10 @@ function beginInlineMindMapEdit(element,item,region){
     const updatedRegions=mindMapEditableRegions(current.map,{backgroundColor:paper});
     const updatedRegion=updatedRegions.find(r=>mindMapRegionKey(r)===regionKey);
     if(updatedRegion){
+      const nextRing=updatedRegion.border||updatedRegion.bg||'var(--focus)';
       editor.style.color=updatedRegion.color||'#17212b';
       editor.style.backgroundColor=updatedRegion.bg||'#ffffff';
-      editor.style.borderColor=updatedRegion.border||updatedRegion.bg||'var(--focus)';
+      editor.style.boxShadow=`0 0 0 1.5px ${nextRing}, 0 4px 16px #0000002e`;
     }
     const palette=mindMapThemes[current.map.theme]?.colors||mindMapThemes.vibrante.colors;
     const effective=current.map.topics[topicIndex].color||palette[topicIndex%palette.length];
@@ -1058,6 +1096,7 @@ function beginInlineMindMapEdit(element,item,region){
     finished=true;
     if(activeInlineMindMapCleanup===cleanup)activeInlineMindMapCleanup=null;
     if(activeInlineMindMapState?.editor===editor)activeInlineMindMapState=null;
+    document.removeEventListener('pointerdown',onOutsidePointerDown,true);
     editor.removeEventListener('keydown',onKeydown);
     editor.removeEventListener('blur',onBlur);
     editor.removeEventListener('input',syncHeight);
@@ -1084,12 +1123,13 @@ function beginInlineMindMapEdit(element,item,region){
       current.map=normalizeMindMap(nextMap);
       current.text=current.map.centerTitle;
     }
-    const willContinue=Boolean((createMode==='sibling'||createMode==='child')&&actionRes?.ok||step);
+    const continueNode=Boolean(actionRes?.ok&&actionRes?.node&&(createMode==='sibling'||createMode==='child'||createMode==='delete'));
+    const willContinue=Boolean(continueNode||step);
     unmountFooter(willContinue);
     editor.remove();
     if(changedValue)changed(actionRes?.ok?actionRes.message:'Mapa mental atualizado.');
     else if(!step&&!actionRes?.ok)render();
-    if((createMode==='sibling'||createMode==='child')&&actionRes?.ok){
+    if(continueNode){
       const nextHost=board.querySelector(`.diagram-mind-map-object[data-item-id="${current.id}"]`);
       const nextRegion=mindMapFindRegionForNode(current.map,actionRes.node);
       if(nextHost&&nextRegion)beginInlineMindMapEdit(nextHost,current,nextRegion);
@@ -1110,6 +1150,12 @@ function beginInlineMindMapEdit(element,item,region){
   const cleanup=commit=>finish(commit,0,null);
   activeInlineMindMapCleanup=cleanup;
   activeInlineMindMapState={itemId:current.id,regionKey,editor};
+  const onOutsidePointerDown=event=>{
+    if(finished||colorInputActive)return;
+    const target=event.target;
+    if(target===editor||editor.contains(target)||footerHost?.contains(target))return;
+    finish(true,0,null);
+  };
   const onKeydown=event=>{
     event.stopPropagation();
     const mod=event.ctrlKey||event.metaKey;
@@ -1131,12 +1177,14 @@ function beginInlineMindMapEdit(element,item,region){
   };
   const onBlur=event=>{
     if(colorInputActive||footerHost?.contains(event.relatedTarget))return;
-    if(Date.now()-openedAt<160&&!event.relatedTarget){
+    if(!editor.isConnected){finish(true,0,null);return;}
+    if(Date.now()-openedAt<100&&!event.relatedTarget&&document.activeElement===document.body){
       requestAnimationFrame(()=>{if(!finished&&editor.isConnected)editor.focus();});
       return;
     }
     finish(true,0,null);
   };
+  document.addEventListener('pointerdown',onOutsidePointerDown,true);
   editor.addEventListener('input',syncHeight);
   editor.addEventListener('keydown',onKeydown);
   editor.addEventListener('blur',onBlur);
@@ -1167,23 +1215,11 @@ function syncMindMapSelectionFooter(){
   const mm=sel.length===1&&sel[0].kind==='mindmap'?sel[0]:null;
   if(!mm){footerHost.hidden=true;footerHost.innerHTML='';return;}
   const ls=normalizeMindMap(mm.map).levelScales;
-  const curScale=ls[mindMapResizeLevel]??1;
-  const pct=Math.round(curScale*100);
   const anyScaled=Object.values(ls).some(v=>Math.abs((v??1)-1)>0.001);
-  const options=Object.entries(mindMapLevelLabels).map(([key,label])=>`<option value="${key}"${key===mindMapResizeLevel?' selected':''}>${label}</option>`).join('');
   footerHost.innerHTML=`
     <div class="mm-footer-actions">
       <button type="button" class="mm-footer-btn" data-mind-sel="add-topic" title="Adicionar um novo tópico principal">+ Tópico</button>
-      <button type="button" class="mm-footer-btn" data-mind-sel="props" title="Abrir propriedades do mapa mental">Propriedades</button>
-      <span class="mm-footer-sep" aria-hidden="true"></span>
-      <div class="mm-footer-scale" role="group" aria-label="Ajustar largura dos elementos do mesmo nível">
-        <span class="mm-footer-label">Largura</span>
-        <select class="mm-footer-select" data-mind-scale-level aria-label="Nível para ajustar a largura" title="Escolher o nível para ajustar a largura">${options}</select>
-        <button type="button" class="mm-footer-btn mm-footer-step" data-mind-sel="scale-down" title="Diminuir largura dos elementos deste nível"${curScale<=0.6?' disabled':''} aria-label="Diminuir largura">−</button>
-        <button type="button" class="mm-footer-btn mm-footer-scale-val" data-mind-sel="scale-reset" title="Clique para resetar este nível para 100%">${pct}%</button>
-        <button type="button" class="mm-footer-btn mm-footer-step" data-mind-sel="scale-up" title="Aumentar largura dos elementos deste nível"${curScale>=1.6?' disabled':''} aria-label="Aumentar largura">+</button>
-        <button type="button" class="mm-footer-btn${anyScaled?' is-accent':''}" data-mind-sel="scale-reset-all" title="Resetar largura de todos os níveis para o padrão (100%)"${anyScaled?'':' disabled'}>Resetar</button>
-      </div>
+      <button type="button" class="mm-footer-btn${anyScaled?' is-accent':''}" data-mind-sel="scale-reset-all" title="Restaurar as dimensões de todos os níveis para o padrão (100%)"${anyScaled?'':' disabled'}>Resetar dimensões</button>
     </div>
     <div class="mm-footer-shortcuts" aria-label="Atalhos do mapa mental">
       <span>Clique em um campo para editar</span>
@@ -1194,33 +1230,17 @@ function syncMindMapSelectionFooter(){
     </div>`;
   footerHost.hidden=false;
 }
-document.querySelector('[data-mindmap-inline-footer]')?.addEventListener('change',event=>{
-  const select=event.target.closest('[data-mind-scale-level]');if(!select)return;
-  if(mindMapLevelLabels[select.value]){mindMapResizeLevel=select.value;syncMindMapSelectionFooter();}
-});
 document.querySelector('[data-mindmap-inline-footer]')?.addEventListener('click',event=>{
   const btn=event.target.closest('[data-mind-sel]');if(!btn)return;
   const mm=items.find(entry=>selected.has(entry.id)&&entry.kind==='mindmap');if(!mm)return;
   const action=btn.dataset.mindSel;
-  if(action==='props'){openMindMapEditor(mm);return;}
   if(action==='scale-reset-all'){
     const nextMap=normalizeMindMap(mm.map);
     const alreadyDefault=Object.values(nextMap.levelScales).every(v=>Math.abs((v??1)-1)<=0.001);
     if(alreadyDefault)return;
     nextMap.levelScales={center:1,level1:1,level2:1,level3:1};
     mm.map=normalizeMindMap(nextMap);
-    changed('Larguras restauradas para o padrão.');
-    syncMindMapSelectionFooter();
-    return;
-  }
-  if(action==='scale-down'||action==='scale-up'||action==='scale-reset'){
-    const nextMap=normalizeMindMap(mm.map);
-    const cur=nextMap.levelScales[mindMapResizeLevel]??1;
-    const next=action==='scale-reset'?1:clampMindMapLevelScale(cur+(action==='scale-up'?0.1:-0.1));
-    if(next===cur)return;
-    nextMap.levelScales={...nextMap.levelScales,[mindMapResizeLevel]:next};
-    mm.map=normalizeMindMap(nextMap);
-    changed(`Largura de ${mindMapLevelLabels[mindMapResizeLevel].toLowerCase()}: ${Math.round(next*100)}%.`);
+    changed('Dimensões restauradas para o padrão.');
     syncMindMapSelectionFooter();
     return;
   }
@@ -1435,14 +1455,40 @@ $('diagram-mindmap-open').onclick=()=>{if(original)return report('O texto origin
 $('diagram-mindmap-edit').onclick=()=>{const item=items.find(entry=>selected.has(entry.id)&&entry.kind==='mindmap');if(item)openMindMapEditor(item)};
 
 function trackObjectGesture(event,move,finish,cancel) {
+  if(cancelObjectGesture)cancelObjectGesture();
   const gesture=new AbortController();
   const {signal}=gesture;
-  const clear=()=>{gesture.abort();cancelObjectGesture=null;};
-  const forPointer=callback=>next=>{if(next.pointerId===event.pointerId)callback(next);};
-  cancelObjectGesture=()=>{clear();cancel();};
-  window.addEventListener('pointermove',forPointer(move),{signal});
-  window.addEventListener('pointerup',forPointer(next=>{clear();finish(next);}),{signal});
-  window.addEventListener('pointercancel',forPointer(()=>cancelObjectGesture()),{signal});
+  const captureTarget=event.currentTarget;
+  try{captureTarget?.setPointerCapture?.(event.pointerId);}catch{}
+  let done=false;
+  const clear=()=>{
+    if(done)return false;
+    done=true;
+    gesture.abort();
+    try{if(captureTarget?.hasPointerCapture?.(event.pointerId))captureTarget.releasePointerCapture(event.pointerId);}catch{}
+    cancelObjectGesture=null;
+    return true;
+  };
+  const onMove=next=>{
+    if(done)return;
+    if(next.pointerType==='mouse'&&next.buttons===0){if(clear())finish(next);return;}
+    if(next.pointerId===event.pointerId)move(next);
+  };
+  const onUp=next=>{
+    if(next.pointerId!==undefined&&next.pointerId!==event.pointerId&&next.buttons!==0)return;
+    if(clear())finish(next);
+  };
+  const onCancel=next=>{
+    if(next?.type==='pointercancel'&&next.pointerId!==undefined&&next.pointerId!==event.pointerId)return;
+    if(clear())cancel();
+  };
+  cancelObjectGesture=()=>{if(clear())cancel();};
+  window.addEventListener('pointermove',onMove,{signal,capture:true});
+  window.addEventListener('pointerup',onUp,{signal,capture:true});
+  window.addEventListener('pointercancel',onCancel,{signal,capture:true});
+  window.addEventListener('mouseup',next=>{if(clear())finish(next);},{signal,capture:true});
+  window.addEventListener('blur',()=>{if(clear())cancel();},{signal});
+  captureTarget?.addEventListener?.('lostpointercapture',()=>{if(clear())cancel();},{signal});
 }
 
 function preserveObjectAspect(width,height,ratio,maxWidth,maxHeight) {
@@ -1789,6 +1835,7 @@ $('diagram-animation-list').addEventListener('pointerdown',event=>{
   animationDrag={id:source.dataset.animationId,source,entries,originalIndex:entries.findIndex(entry=>entry.id===source.dataset.animationId),dropIndex:entries.findIndex(entry=>entry.id===source.dataset.animationId),ghost,offsetX:event.clientX-rect.left,offsetY:event.clientY-rect.top};source.classList.add('is-dragging');source.setAttribute('aria-grabbed','true');window.addEventListener('pointermove',moveAnimationDrag);window.addEventListener('pointerup',endAnimationDrag);window.addEventListener('pointercancel',cancelAnimationDrag);
 });
 function render(){
+ if(activeInlineMindMapCleanup&&activeInlineMindMapState)activeInlineMindMapCleanup(false);
  diagramCanvasWidth=Math.max(1200,...items.map(item=>(Number(item?.x)||0)+(item?widthOf(item):0)));board.style.width=diagramCanvasWidth+'px';
  syncDiagramControls();
  const slideDark=darkMode();
@@ -1821,7 +1868,7 @@ const scene=diagramScene();boardHeight=Math.ceil(Math.max(675,manualSlideCount*6
   el.style.fontStyle=!original&&item.italic?'italic':'normal';if(!original&&item.underline&&item.kind!=='word'){el.style.textDecorationLine='underline';el.style.textDecorationStyle=item.underline;el.style.textUnderlineOffset='3px';}
   if(item.kind==='word')wordNodes.set(item.id,el);
   if(reverse?.placement==='replace')el.style.backgroundColor=darkMode()?themedHighlight(reverse.color):reverse.color;
-  el.dataset.itemId=item.id;el.addEventListener('pointerdown',e=>{if(el.isContentEditable)return;startDrag(e,items.find(i=>i.id===item.id))});if(item.kind==='note'&&!original){el.addEventListener('dblclick',event=>{event.preventDefault();event.stopPropagation();beginInlineNoteEdit(el,item)});el.setAttribute('aria-label','Nota. Clique duas vezes para editar o texto; clique com o bot\u00e3o direito para editar propriedades.');}board.append(el);if(item.kind==='note'&&!original&&selected.has(item.id)&&selected.size===1){const handle=document.createElement('button');handle.type='button';handle.className='note-resize-handle';handle.setAttribute('aria-label','Redimensionar nota');handle.onpointerdown=event=>{event.preventDefault();event.stopPropagation();const target=items.find(value=>value.id===item.id);const x=event.clientX,y=event.clientY,width=el.offsetWidth,height=el.offsetHeight;const move=event=>{target.width=Math.max(100,width+(event.clientX-x)/scale);target.height=Math.max(50,height+(event.clientY-y)/scale);el.style.width=target.width+'px';el.style.minHeight=target.height+'px'};const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);changed('Nota redimensionada.')};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true})};el.append(handle)}
+  el.dataset.itemId=item.id;el.addEventListener('pointerdown',e=>{if(el.isContentEditable)return;startDrag(e,items.find(i=>i.id===item.id))});if(item.kind==='note'&&!original){el.addEventListener('dblclick',event=>{event.preventDefault();event.stopPropagation();beginInlineNoteEdit(el,item)});el.setAttribute('aria-label','Nota. Clique duas vezes para editar o texto; clique com o bot\u00e3o direito para editar propriedades.');}board.append(el);if(item.kind==='note'&&!original&&selected.has(item.id)&&selected.size===1){const handle=document.createElement('button');handle.type='button';handle.className='note-resize-handle';handle.setAttribute('aria-label','Redimensionar nota');handle.onpointerdown=event=>{event.preventDefault();event.stopPropagation();const target=items.find(value=>value.id===item.id);const x=event.clientX,y=event.clientY,width=el.offsetWidth,height=el.offsetHeight;let done=false;const finishNote=()=>{if(done)return;done=true;window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finishNote,true);window.removeEventListener('pointercancel',finishNote,true);window.removeEventListener('mouseup',finishNote,true);window.removeEventListener('blur',finishNote);changed('Nota redimensionada.')};const move=next=>{if(done)return;if(next.pointerType==='mouse'&&next.buttons===0){finishNote();return;}target.width=Math.max(100,width+(next.clientX-x)/scale);target.height=Math.max(50,height+(next.clientY-y)/scale);el.style.width=target.width+'px';el.style.minHeight=target.height+'px'};window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',finishNote,true);window.addEventListener('pointercancel',finishNote,true);window.addEventListener('mouseup',finishNote,true);window.addEventListener('blur',finishNote)};el.append(handle)}
   if(reverse&&reverse.placement!=='replace'){const label=document.createElement('div');label.className='reverse-label';label.dataset.animationId=`reverse-${item.id}`;label.textContent=reverse.text;label.style.left=item.x+'px';label.style.top=(item.y+(reverse.placement==='above'?-32:37))+'px';label.style.backgroundColor=reverse.color;board.append(label);}
  }
  if(!original)renderWordDecorations(scene,wordNodes);
@@ -3686,7 +3733,7 @@ for(const paragraph of [...temp.querySelectorAll('p')]){const match=paragraph.te
   const marker=document.createElement('button');marker.type='button';marker.className='viewer-progress-marker';marker.style.left=`${progress*100}%`;marker.dataset.progress=String(progress);marker.title=title;marker.setAttribute('aria-label',`Ir para o título: ${title}`);
   marker.onclick=event=>{event.stopPropagation();scroll.scrollTo({top:Math.max(0,top-18),behavior:'smooth'})};host.append(marker);
  }
-},updateProgress=()=>{const totalWords=countWords(rawElements),before=countWords(slides.slice(0,currentSlide).flat()),onPage=countWords(slides[currentSlide]||[]),range=Math.max(1,scroll.scrollHeight-scroll.clientHeight),local=scroll.scrollHeight>scroll.clientHeight?Math.max(0,Math.min(1,scroll.scrollTop/range)):1,percent=settings.displayMode==='scroll'?local:(totalWords?(before+onPage*local)/totalWords:0),markerButtons=[...root.querySelectorAll('.viewer-progress-marker')],currentMarker=markerButtons.filter(button=>Number(button.dataset.progress)<=percent).at(-1);markerButtons.forEach(button=>{button.classList.toggle('is-passed',Number(button.dataset.progress)<percent);button.classList.toggle('is-current',button===currentMarker)});const headings=[...content.querySelectorAll('h1,h2,h3,h4')],threshold=scroll.getBoundingClientRect().top+28,currentHeading=headings.filter(heading=>heading.getBoundingClientRect().top<=threshold).at(-1);root.querySelectorAll('.viewer-history-item').forEach((button,index)=>button.classList.toggle('active',headings[index]===currentHeading));root.querySelector('#viewer-progress').style.width=`${percent*100}%`;root.querySelector('#viewer-page-label').textContent=settings.displayMode==='scroll'?'Leitura cont\u00ednua':`P\u00e1gina ${currentSlide+1} de ${slides.length}`;root.querySelector('#viewer-remaining').textContent=`Tempo restante: ${formatTime(Math.ceil((totalWords*(1-percent))/settings.wpm*60))}`},renderSlide=()=>{slides=slidesFromRaw();currentSlide=Math.max(0,Math.min(currentSlide,slides.length-1));const wrapper=document.createElement('div');wrapper.className='sermon-viewer-slide';(slides[currentSlide]||[]).forEach(el=>wrapper.append(el.cloneNode(true)));linkifyBibleReferences(wrapper);const spacer=document.createElement('div');spacer.style.height='42vh';wrapper.append(spacer);content.replaceChildren(wrapper);scroll.scrollTop=0;root.querySelector('#viewer-title').textContent=viewerTitle();root.querySelector('[data-viewer-action="previous"]').hidden=settings.displayMode==='scroll';root.querySelector('[data-viewer-action="next"]').hidden=settings.displayMode==='scroll';root.querySelector('[data-viewer-action="previous"]').disabled=currentSlide===0;root.querySelector('[data-viewer-action="next"]').disabled=currentSlide>=slides.length-1;updateSettings();renderHistory();renderProgressMarkers();updateProgress()},goToSlide=index=>{if(index<0||index>=slides.length)return;if(isTimerRunning)pageTimeHistory[currentSlide]=(pageTimeHistory[currentSlide]||0)+pageSeconds;currentSlide=index;pageSeconds=0;isAutoScrolling=false;cancelAnimationFrame(autoFrame);renderSlide();history.classList.remove('open')},closePanels=()=>{history.classList.remove('open');settingsPanel.classList.remove('open')},tickClock=()=>{const now=new Date();root.querySelector('#viewer-clock').textContent=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`},toggleTimer=()=>{isTimerRunning=!isTimerRunning;const button=root.querySelector('[data-viewer-action="timer"]');button.setAttribute('aria-label',isTimerRunning?'Pausar cron\u00f4metro':'Iniciar cron\u00f4metro');button.querySelector('.viewer-button-label').textContent=isTimerRunning?'Pausar cron\u00f4metro':'Iniciar cron\u00f4metro';if(isTimerRunning)timerInterval=setInterval(()=>{overallSeconds++;pageSeconds++;root.querySelector('#viewer-total-time').textContent=formatTime(overallSeconds)},1000);else{clearInterval(timerInterval);pageTimeHistory[currentSlide]=(pageTimeHistory[currentSlide]||0)+pageSeconds}},setAutoLabel=label=>{const button=root.querySelector('[data-viewer-action=\"autoscroll\"]');button.setAttribute('aria-label',label);button.title=label;button.innerHTML=label.startsWith('Parar')?'<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 5h4v14H7zM15 5h4v14h-4z\"></path></svg>':'<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 5 11 7-11 7V5Z\"></path></svg>'},toggleAuto=()=>{if(isAutoScrolling){isAutoScrolling=false;cancelAnimationFrame(autoFrame);setAutoLabel('Iniciar rolagem autom\u00e1tica');return}const max=scroll.scrollHeight-scroll.clientHeight;if(max<=scroll.scrollTop)return;const startTop=scroll.scrollTop,remainingScroll=max-startTop,words=countWords(slides[currentSlide]||[])*(1-startTop/Math.max(1,max)),duration=words/settings.wpm*60000;if(duration<=100)return;isAutoScrolling=true;setAutoLabel('Parar rolagem autom\u00e1tica');let started=0;const step=now=>{if(!isAutoScrolling)return;if(!started)started=now;const progress=Math.min(1,(now-started)/duration);scroll.scrollTop=startTop+remainingScroll*progress;updateProgress();if(progress<1)autoFrame=requestAnimationFrame(step);else{isAutoScrolling=false;setAutoLabel('Iniciar rolagem autom\u00e1tica');if(settings.displayMode==='slides'&&currentSlide<slides.length-1)setTimeout(()=>goToSlide(currentSlide+1),900)}};autoFrame=requestAnimationFrame(step)};const fitViewerViewport=()=>{viewer.style.height=document.fullscreenElement?.contains(viewer)?'100%':Math.max(240,window.innerHeight-viewer.getBoundingClientRect().top-6)+'px';requestAnimationFrame(renderProgressMarkers)},progressObserver=new ResizeObserver(()=>renderProgressMarkers());progressObserver.observe(scroll);
+},updateProgress=()=>{const totalWords=countWords(rawElements),before=countWords(slides.slice(0,currentSlide).flat()),onPage=countWords(slides[currentSlide]||[]),range=Math.max(1,scroll.scrollHeight-scroll.clientHeight),local=scroll.scrollHeight>scroll.clientHeight?Math.max(0,Math.min(1,scroll.scrollTop/range)):1,percent=settings.displayMode==='scroll'?local:(totalWords?(before+onPage*local)/totalWords:0),markerButtons=[...root.querySelectorAll('.viewer-progress-marker')],currentMarker=markerButtons.filter(button=>Number(button.dataset.progress)<=percent).at(-1);markerButtons.forEach(button=>{button.classList.toggle('is-passed',Number(button.dataset.progress)<percent);button.classList.toggle('is-current',button===currentMarker)});const headings=[...content.querySelectorAll('h1,h2,h3,h4')],threshold=scroll.getBoundingClientRect().top+28,currentHeading=headings.filter(heading=>heading.getBoundingClientRect().top<=threshold).at(-1);root.querySelectorAll('.viewer-history-item').forEach((button,index)=>button.classList.toggle('active',headings[index]===currentHeading));root.querySelector('#viewer-progress').style.width=`${percent*100}%`;root.querySelector('#viewer-page-label').textContent=settings.displayMode==='scroll'?'Leitura cont\u00ednua':`P\u00e1gina ${currentSlide+1} de ${slides.length}`;root.querySelector('#viewer-remaining').textContent=`Tempo restante: ${formatTime(Math.ceil((totalWords*(1-percent))/settings.wpm*60))}`},renderSlide=()=>{slides=slidesFromRaw();currentSlide=Math.max(0,Math.min(currentSlide,slides.length-1));const wrapper=document.createElement('div');wrapper.className='sermon-viewer-slide';(slides[currentSlide]||[]).forEach(el=>wrapper.append(el.cloneNode(true)));linkifyBibleReferences(wrapper);const spacer=document.createElement('div');spacer.style.height='42vh';wrapper.append(spacer);content.replaceChildren(wrapper);scroll.scrollTop=0;root.querySelector('#viewer-title').textContent=viewerTitle();root.querySelector('[data-viewer-action="previous"]').hidden=settings.displayMode==='scroll';root.querySelector('[data-viewer-action="next"]').hidden=settings.displayMode==='scroll';root.querySelector('[data-viewer-action="previous"]').disabled=currentSlide===0;root.querySelector('[data-viewer-action="next"]').disabled=currentSlide>=slides.length-1;updateSettings();renderHistory();renderProgressMarkers();updateProgress()},goToSlide=index=>{if(index<0||index>=slides.length)return;if(isTimerRunning)pageTimeHistory[currentSlide]=(pageTimeHistory[currentSlide]||0)+pageSeconds;currentSlide=index;pageSeconds=0;isAutoScrolling=false;cancelAnimationFrame(autoFrame);renderSlide();history.classList.remove('open')},closePanels=()=>{history.classList.remove('open');settingsPanel.classList.remove('open')},tickClock=()=>{const now=new Date();root.querySelector('#viewer-clock').textContent=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`},toggleTimer=()=>{isTimerRunning=!isTimerRunning;const button=root.querySelector('[data-viewer-action="timer"]');button.setAttribute('aria-label',isTimerRunning?'Pausar cron\u00f4metro':'Iniciar cron\u00f4metro');button.querySelector('.viewer-button-label').textContent=isTimerRunning?'Pausar cron\u00f4metro':'Iniciar cron\u00f4metro';if(isTimerRunning)timerInterval=setInterval(()=>{overallSeconds++;pageSeconds++;root.querySelector('#viewer-total-time').textContent=formatTime(overallSeconds)},1000);else{clearInterval(timerInterval);pageTimeHistory[currentSlide]=(pageTimeHistory[currentSlide]||0)+pageSeconds}},setAutoLabel=label=>{const button=root.querySelector('[data-viewer-action=\"autoscroll\"]');button.setAttribute('aria-label',label);button.title=label;button.innerHTML=label.startsWith('Parar')?'<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 5h4v14H7zM15 5h4v14h-4z\"></path></svg>':'<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 5 11 7-11 7V5Z\"></path></svg>'},toggleAuto=()=>{if(isAutoScrolling){isAutoScrolling=false;cancelAnimationFrame(autoFrame);setAutoLabel('Iniciar rolagem autom\u00e1tica');return}const max=scroll.scrollHeight-scroll.clientHeight;if(max<=scroll.scrollTop)return;const startTop=scroll.scrollTop,remainingScroll=max-startTop,words=countWords(slides[currentSlide]||[])*(1-startTop/Math.max(1,max)),duration=words/settings.wpm*60000;if(duration<=100)return;isAutoScrolling=true;setAutoLabel('Parar rolagem autom\u00e1tica');let started=0;const step=now=>{if(!isAutoScrolling)return;if(!started)started=now;const progress=Math.min(1,(now-started)/duration);scroll.scrollTop=startTop+remainingScroll*progress;updateProgress();if(progress<1)autoFrame=requestAnimationFrame(step);else{isAutoScrolling=false;setAutoLabel('Iniciar rolagem autom\u00e1tica');if(settings.displayMode==='slides'&&currentSlide<slides.length-1)setTimeout(()=>goToSlide(currentSlide+1),900)}};autoFrame=requestAnimationFrame(step)};const fitViewerViewport=()=>{viewer.style.height='100%';requestAnimationFrame(renderProgressMarkers)},progressObserver=new ResizeObserver(()=>renderProgressMarkers());progressObserver.observe(scroll);progressObserver.observe(viewer);
 fitViewerViewport();window.addEventListener('resize',fitViewerViewport);document.addEventListener('fullscreenchange',fitViewerViewport);
 window._syncPulpitViewerTheme=theme=>{settings.theme=theme;updateSettings()};window._syncPulpitViewerTitle=()=>{const el=root.querySelector('#viewer-title');if(el)el.textContent=viewerTitle()};
 settings.showRemaining=settings.showRemaining===0?0:1;
@@ -3701,7 +3748,7 @@ const setViewerZoom=zoom=>{settings.zoom=zoom;root.querySelector('[data-viewer-z
 root.querySelector('[data-viewer-zoom]').oninput=event=>setViewerZoom(Number(event.target.value));
 const zoomReset=root.querySelector('[data-viewer-zoom-value]');zoomReset.onclick=()=>setViewerZoom(100);zoomReset.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setViewerZoom(100)}};
 renderSlide();tickClock();clockInterval=setInterval(tickClock,1000);scroll.addEventListener('scroll',updateProgress);root.addEventListener('click',event=>{const referenceLink=event.target.closest('.pulpit-bible-reference');if(referenceLink){event.preventDefault();event.stopPropagation();openPulpitBibleReference(referenceLink.dataset.bibleReference,root,referenceLink);return}if(!event.target.closest('.pulpit-bible-reference-popup'))hidePulpitBibleReferencePopup(root);const settingButton=event.target.closest('[data-viewer-setting]');if(settingButton){const key=settingButton.dataset.viewerSetting,value=settingButton.dataset.value;if(key==='theme'){applyTheme(value==='dark');return}settings[key]=Number.isNaN(Number(value))?value:Number(value);if(key==='displayMode'){currentSlide=0;renderSlide()}else updateSettings();return}const action=event.target.closest('[data-viewer-action]')?.dataset.viewerAction;if(action==='previous')goToSlide(currentSlide-1);else if(action==='next')goToSlide(currentSlide+1);else if(action==='history'){settingsPanel.classList.remove('open');history.classList.toggle('open')}else if(action==='settings'){history.classList.remove('open');settingsPanel.classList.toggle('open')}else if(action==='fullscreen'){const viewer=root.querySelector('.sermon-viewer');if(document.fullscreenElement)document.exitFullscreen?.();else viewer.requestFullscreen?.()}else if(action==='close')closePanels();else if(action==='timer')toggleTimer();else if(action==='autoscroll')toggleAuto();else if(action==='wpm-minus'||action==='wpm-plus'){settings.wpm=Math.max(20,Math.min(500,settings.wpm+(action==='wpm-plus'?10:-10)));updateSettings();updateProgress();refreshOutlineTimes(settings.wpm)}});const onKey=event=>{if(!root.isConnected)return;if(event.key==='Escape'){const popup=viewer.querySelector(':scope > .pulpit-bible-reference-popup:not([hidden])');if(popup){event.preventDefault();hidePulpitBibleReferencePopup(root);return}closePanels();root.closest('.dock-pane-body')?.querySelector('.pulpit-bible-reference-sidebar')?.setAttribute('hidden','');return}if(settingsPanel.classList.contains('open')||history.classList.contains('open'))return;if(event.target.closest('input,textarea,select,[contenteditable="true"],button'))return;if(settings.displayMode==='slides'){if(event.key==='ArrowRight'||event.key===' ')goToSlide(currentSlide+1);else if(event.key==='ArrowLeft')goToSlide(currentSlide-1)}};document.addEventListener('keydown',onKey);activePulpitViewerCleanup=()=>{hidePulpitBibleReferencePopup(root);window.removeEventListener('resize',fitViewerViewport);document.removeEventListener('fullscreenchange',fitViewerViewport);clearInterval(timerInterval);clearInterval(clockInterval);cancelAnimationFrame(autoFrame);progressObserver.disconnect();scroll.removeEventListener('scroll',updateProgress);document.removeEventListener('keydown',onKey);if(window._syncPulpitViewerTheme)delete window._syncPulpitViewerTheme;if(window._syncPulpitViewerTitle)delete window._syncPulpitViewerTitle;if(window._updatePulpitViewerOutline)delete window._updatePulpitViewerOutline;root.classList.remove('pulpit-viewer-stage')}}
-let dockPanes=[],dockPaneCounter=0;function initDocking(){const layout=$('workflow-layout'),dialog=$('passage-picker-dialog'),bible=$('stage-bible-pane'),diagram=$('production-workspace'),primaryStage=stageRoot,empty=document.createElement('div');layout.classList.add('dock-grid');diagram.hidden=true;empty.className='dock-empty-state';empty.innerHTML='<div><strong>Nenhuma aba aberta</strong><span>Use + para criar uma aba e escolha uma etapa na barra superior.</span></div>';const stash=document.createElement('div');stash.id='dock-stash';stash.hidden=true;stash.append(bible,diagram,primaryStage);dialog.remove();layout.replaceChildren(empty,stash);document.body.append(dialog);function update(){dockPanes=dockPanes.filter(item=>item.element.isConnected);layout.style.setProperty('--dock-count',String(Math.max(1,dockPanes.length)));layout.classList.toggle('dock-empty',dockPanes.length===0);empty.hidden=dockPanes.length!==0;empty.style.display=dockPanes.length?'none':'flex';document.querySelectorAll('.sermon-step').forEach(button=>{const key=button.id==='sermon-properties-tab'?'sermon-properties':button.dataset.stage||button.dataset.workspaceTab;const opened=dockPanes.some(item=>(item.view==='bible'&&key==='bible')||(item.view==='diagram'&&key==='diagram')||(item.view==='stage'&&item.stage===key));button.classList.toggle('is-open',opened);button.classList.toggle('active',dockPanes.some(item=>item.view==='stage'&&item.stage===key&&item.element.classList.contains('dock-pane-focused')))});}function openPane(view,stage='observacao',existingRoot=null,replaceActive=false,beside=null){const found=dockPanes.find(item=>item.element!==beside&&item.view===view&&(!['stage','passage'].includes(view)||item.stage===stage));if(found){dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===found));if(found.view==='stage'&&found.root){stageRoot=found.root;currentStage=found.stage}update();return found}let before=beside?.nextSibling,replaceRecord=null;if(replaceActive){replaceRecord=dockPanes.find(item=>item.element.classList.contains('dock-pane-focused'))||dockPanes[0]||null;if(replaceRecord)before=replaceRecord.element.nextSibling}const id='dock-pane-'+(++dockPaneCounter),pane=document.createElement('section');pane.className='dock-pane dock-pane-focused';pane.dataset.paneId=id;const bar=document.createElement('header');bar.className='dock-pane-bar';const tab=document.createElement('button');tab.className='dock-pane-tab';tab.type='button';tab.draggable=true;tab.textContent=view==='bible'?'Bíblia':view==='diagram'?'Diagrama':view==='passage'?(passageTabs.find(entry=>entry.id===stage)?.label||'Passagem'):view==='bible-copy'?'Bíblia':view==='comparison'?'Comparar vers\u00f5es':view==='xref'?'Refer\u00eancias cruzadas':view==='empty'?'Nova aba':(stage==='flow'?'Fluxo':stage==='pulpito'?'P\u00falpito':stage==='esboco'?'Esbo\u00e7o':sermonStageMeta[stage]?.title||'Etapa');bar.append(tab);let root=null;if(view==='stage'||view==='passage'||view==='bible-copy'||view==='comparison'||view==='xref'){root=existingRoot||document.createElement('section');if(view==='comparison')root.classList.add('translation-comparison-panel');else if(view==='xref')root.classList.add('xref-panel');else root.classList.add(view==='passage'||view==='bible-copy'?'parallel-passage-pane':'sermon-stage');if(!existingRoot)root.id=(view==='passage'?'parallel-passage-':view==='bible-copy'?'parallel-bible-':view==='comparison'?'translation-comparison-':view==='xref'?'xref-panel-':'sermon-stage-')+dockPaneCounter;root.dataset.dockRoot='true'}const close=document.createElement('button');close.className='dock-pane-close';close.type='button';close.textContent='\u00D7';close.setAttribute('aria-label','Fechar aba '+tab.textContent);bar.append(close);const body=document.createElement('div');body.className='dock-pane-body';pane.append(bar,body);dockPanes.forEach(item=>item.element.classList.remove('dock-pane-focused'));if(view==='bible')body.append(bible);else if(view==='bible-copy')body.append(root);else if(view==='diagram'){diagram.hidden=false;body.append(diagram)}else if(view==='empty'){const note=document.createElement('div');note.className='dock-empty-tab';note.innerHTML='<div><strong>Aba vazia</strong><span>Escolha uma etapa na barra superior para abri-la aqui.</span></div>';body.append(note)}else body.append(root);layout.insertBefore(pane,replaceRecord?.element?.parentNode===layout?replaceRecord.element:before?.parentNode===layout?before:empty);if(replaceRecord){if(replaceRecord.stage==='pulpito')stopPulpitViewer();if(replaceRecord.view==='diagram'&&view!=='diagram'){closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(replaceRecord.view==='bible'&&view!=='bible')stash.append(bible);else if(replaceRecord.root&&replaceRecord.root!==root)replaceRecord.root.remove();replaceRecord.element.remove();dockPanes=dockPanes.filter(item=>item!==replaceRecord);}const record={id,view,stage,element:pane,body,root,tab,pairedPaneId:view==='comparison'?beside?.dataset.paneId:null};dockPanes.push(record);if(view==='passage')renderParallelPassage(root,passageTabs.find(entry=>entry.id===stage));if(view==='bible-copy')renderParallelBible(root);if(view==='stage'){stageRoot=root;renderStage(stage==='sermon-properties'?'flow':stage,root)}if(view==='diagram')requestAnimationFrame(()=>{diagramAutoFitWidthPending=true;syncDiagramViewport()});if(view==='bible')requestAnimationFrame(()=>{if(!passageTabs.length&&!document.body.classList.contains('auth-required')&&!document.body.classList.contains('sermon-library-open'))showPassagePicker()});close.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();removePane(record)});tab.onclick=()=>{dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===record));if(record.view==='stage'&&record.root){stageRoot=record.root;currentStage=record.stage}if(activeSermonId){sermonData.lastWorkspaceTab=record.view==='stage'?record.stage:record.view;saveSermon()}update()};tab.addEventListener('dragstart',event=>{event.dataTransfer.setData('text/plain',id);event.dataTransfer.effectAllowed='move'});pane.addEventListener('dragover',event=>{event.preventDefault();pane.classList.add('drop-target')});pane.addEventListener('dragleave',()=>pane.classList.remove('drop-target'));pane.addEventListener('drop',event=>{event.preventDefault();pane.classList.remove('drop-target');const source=dockPanes.find(item=>item.id===event.dataTransfer.getData('text/plain'));if(!source||source===record)return;const rect=pane.getBoundingClientRect();layout.insertBefore(source.element,event.clientX<rect.left+rect.width/2?pane:pane.nextSibling);dockPanes.sort((a,b)=>{const all=[...layout.querySelectorAll('.dock-pane')];return all.indexOf(a.element)-all.indexOf(b.element)})});update();return record}function removePane(record){if(record.stage==='pulpito')stopPulpitViewer();record.element.remove();if(record.view==='diagram'){closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(record.view==='bible')stash.append(bible);else if(record.root)record.root.remove();dockPanes=dockPanes.filter(item=>item!==record);if(record.root===stageRoot)stageRoot=dockPanes.find(item=>item.view==='stage')?.root||null;if(dockPanes.length){const focused=dockPanes[dockPanes.length-1];focused.element.classList.add('dock-pane-focused');if(focused.view==='stage'&&focused.root)stageRoot=focused.root}else stageRoot=null;update()}window.openWorkspacePane=(key,replaceActive=true,beside=null)=>{
+let dockPanes=[],dockPaneCounter=0;function initDocking(){const layout=$('workflow-layout'),dialog=$('passage-picker-dialog'),bible=$('stage-bible-pane'),diagram=$('production-workspace'),primaryStage=stageRoot,empty=document.createElement('div');layout.classList.add('dock-grid');diagram.hidden=true;empty.className='dock-empty-state';empty.innerHTML='<div><strong>Nenhuma aba aberta</strong><span>Use + para criar uma aba e escolha uma etapa na barra superior.</span></div>';const stash=document.createElement('div');stash.id='dock-stash';stash.hidden=true;stash.append(bible,diagram,primaryStage);dialog.remove();layout.replaceChildren(empty,stash);document.body.append(dialog);function update(){dockPanes=dockPanes.filter(item=>item.element.isConnected);layout.style.setProperty('--dock-count',String(Math.max(1,dockPanes.length)));layout.classList.toggle('dock-empty',dockPanes.length===0);empty.hidden=dockPanes.length!==0;empty.style.display=dockPanes.length?'none':'flex';document.querySelectorAll('.sermon-step').forEach(button=>{const key=button.id==='sermon-properties-tab'?'sermon-properties':button.dataset.stage||button.dataset.workspaceTab;const opened=dockPanes.some(item=>(item.view==='bible'&&key==='bible')||(item.view==='diagram'&&key==='diagram')||(item.view==='stage'&&item.stage===key));button.classList.toggle('is-open',opened);button.classList.toggle('active',dockPanes.some(item=>item.view==='stage'&&item.stage===key&&item.element.classList.contains('dock-pane-focused')))});}function openPane(view,stage='observacao',existingRoot=null,replaceActive=false,beside=null){const found=dockPanes.find(item=>item.element!==beside&&item.view===view&&(!['stage','passage'].includes(view)||item.stage===stage));if(found){dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===found));if(found.view==='stage'&&found.root){stageRoot=found.root;currentStage=found.stage}update();return found}let before=beside?.nextSibling,replaceRecord=null;if(replaceActive){replaceRecord=dockPanes.find(item=>item.element.classList.contains('dock-pane-focused'))||dockPanes[0]||null;if(replaceRecord)before=replaceRecord.element.nextSibling}const id='dock-pane-'+(++dockPaneCounter),pane=document.createElement('section');pane.className='dock-pane dock-pane-focused';pane.dataset.paneId=id;const bar=document.createElement('header');bar.className='dock-pane-bar';const tab=document.createElement('button');tab.className='dock-pane-tab';tab.type='button';tab.draggable=true;tab.textContent=view==='bible'?'Bíblia':view==='diagram'?'Diagrama':view==='passage'?(passageTabs.find(entry=>entry.id===stage)?.label||'Passagem'):view==='bible-copy'?'Bíblia':view==='comparison'?'Comparar vers\u00f5es':view==='xref'?'Refer\u00eancias cruzadas':view==='empty'?'Nova aba':(stage==='flow'?'Fluxo':stage==='pulpito'?'P\u00falpito':stage==='esboco'?'Esbo\u00e7o':sermonStageMeta[stage]?.title||'Etapa');bar.append(tab);let root=null;if(view==='stage'||view==='passage'||view==='bible-copy'||view==='comparison'||view==='xref'){root=existingRoot||document.createElement('section');if(view==='comparison')root.classList.add('translation-comparison-panel');else if(view==='xref')root.classList.add('xref-panel');else root.classList.add(view==='passage'||view==='bible-copy'?'parallel-passage-pane':'sermon-stage');if(!existingRoot)root.id=(view==='passage'?'parallel-passage-':view==='bible-copy'?'parallel-bible-':view==='comparison'?'translation-comparison-':view==='xref'?'xref-panel-':'sermon-stage-')+dockPaneCounter;root.dataset.dockRoot='true'}const close=document.createElement('button');close.className='dock-pane-close';close.type='button';close.textContent='\u00D7';close.setAttribute('aria-label','Fechar aba '+tab.textContent);bar.append(close);const body=document.createElement('div');body.className='dock-pane-body';pane.append(bar,body);dockPanes.forEach(item=>item.element.classList.remove('dock-pane-focused'));if(view==='bible')body.append(bible);else if(view==='bible-copy')body.append(root);else if(view==='diagram'){diagram.hidden=false;body.append(diagram)}else if(view==='empty'){const note=document.createElement('div');note.className='dock-empty-tab';note.innerHTML='<div><strong>Aba vazia</strong><span>Escolha uma etapa na barra superior para abri-la aqui.</span></div>';body.append(note)}else body.append(root);layout.insertBefore(pane,replaceRecord?.element?.parentNode===layout?replaceRecord.element:before?.parentNode===layout?before:empty);if(replaceRecord){if(replaceRecord.stage==='pulpito'||replaceRecord.root?.querySelector('.sermon-viewer'))stopPulpitViewer();replaceRecord.root?._alignObserver?.disconnect();if(replaceRecord.view==='diagram'&&view!=='diagram'){if(activeInlineMindMapCleanup&&activeInlineMindMapState)activeInlineMindMapCleanup(false);if(activeMindMapScaleDragCleanup)activeMindMapScaleDragCleanup(false);closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(replaceRecord.view==='bible'&&view!=='bible')stash.append(bible);else if(replaceRecord.root&&replaceRecord.root!==root)replaceRecord.root.remove();replaceRecord.element.remove();dockPanes=dockPanes.filter(item=>item!==replaceRecord);}const record={id,view,stage,element:pane,body,root,tab,pairedPaneId:view==='comparison'?beside?.dataset.paneId:null};dockPanes.push(record);update();if(view==='passage')renderParallelPassage(root,passageTabs.find(entry=>entry.id===stage));if(view==='bible-copy')renderParallelBible(root);if(view==='stage'){stageRoot=root;renderStage(stage==='sermon-properties'?'flow':stage,root)}if(view==='diagram')requestAnimationFrame(()=>{diagramAutoFitWidthPending=true;syncDiagramViewport()});if(view==='bible')requestAnimationFrame(()=>{if(!passageTabs.length&&!document.body.classList.contains('auth-required')&&!document.body.classList.contains('sermon-library-open'))showPassagePicker()});close.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(close.dataset.skipConfirm==='1'){delete close.dataset.skipConfirm;removePane(record);return}confirmClosePane(record)});tab.onclick=()=>{dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===record));if(record.view==='stage'&&record.root){stageRoot=record.root;currentStage=record.stage}if(activeSermonId){sermonData.lastWorkspaceTab=record.view==='stage'?record.stage:record.view;saveSermon()}update()};tab.addEventListener('dragstart',event=>{event.dataTransfer.setData('text/plain',id);event.dataTransfer.effectAllowed='move'});pane.addEventListener('dragover',event=>{event.preventDefault();pane.classList.add('drop-target')});pane.addEventListener('dragleave',()=>pane.classList.remove('drop-target'));pane.addEventListener('drop',event=>{event.preventDefault();pane.classList.remove('drop-target');const source=dockPanes.find(item=>item.id===event.dataTransfer.getData('text/plain'));if(!source||source===record)return;const rect=pane.getBoundingClientRect();layout.insertBefore(source.element,event.clientX<rect.left+rect.width/2?pane:pane.nextSibling);dockPanes.sort((a,b)=>{const all=[...layout.querySelectorAll('.dock-pane')];return all.indexOf(a.element)-all.indexOf(b.element)})});update();return record}function confirmClosePane(record){if(!record?.element?.isConnected)return;let dlg=document.getElementById('dock-close-confirm-dialog');if(!dlg){dlg=document.createElement('dialog');dlg.id='dock-close-confirm-dialog';dlg.className='dock-close-confirm-dialog';dlg.setAttribute('aria-labelledby','dock-close-confirm-title');dlg.innerHTML='<form method="dialog"><h2 id="dock-close-confirm-title"></h2><p>Você pode abrir este painel novamente pela barra superior quando quiser.</p><footer><button type="submit" value="cancel" class="quiet-button" autofocus>Cancelar</button><button type="submit" value="confirm" class="dock-close-confirm-btn">Fechar painel</button></footer></form>';document.body.append(dlg)}const label=(record.tab?.textContent||'este painel').trim();dlg.querySelector('#dock-close-confirm-title').textContent=`Deseja realmente fechar o painel “${label}”?`;dlg.onclose=()=>{if(dlg.returnValue==='confirm'&&record.element.isConnected)removePane(record)};dlg.returnValue='cancel';if(dlg.open)dlg.close();dlg.showModal()}function removePane(record){if(!record?.element?.isConnected)return;if(record.stage==='pulpito'||record.root?.querySelector('.sermon-viewer'))stopPulpitViewer();record.root?._alignObserver?.disconnect();record.element.remove();if(record.view==='diagram'){if(activeInlineMindMapCleanup&&activeInlineMindMapState)activeInlineMindMapCleanup(false);if(activeMindMapScaleDragCleanup)activeMindMapScaleDragCleanup(false);closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(record.view==='bible')stash.append(bible);else if(record.root)record.root.remove();dockPanes=dockPanes.filter(item=>item!==record);if(record.root===stageRoot)stageRoot=dockPanes.find(item=>item.view==='stage')?.root||null;if(dockPanes.length){const focused=dockPanes[dockPanes.length-1];focused.element.classList.add('dock-pane-focused');if(focused.view==='stage'&&focused.root)stageRoot=focused.root}else stageRoot=null;update()}window.openWorkspacePane=(key,replaceActive=true,beside=null)=>{
   const focusedPane=dockPanes.find(item=>item.element.classList.contains('dock-pane-focused'));const comparisonPane=replaceActive?(focusedPane?.view==='comparison'?focusedPane:dockPanes.find(item=>item.view==='comparison')):null;if(comparisonPane){const companion=dockPanes.find(item=>item.id===comparisonPane.pairedPaneId)||dockPanes.find(item=>item!==comparisonPane);if(companion){dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===companion));beside=companion}}
   if(key==='sermon-properties')key='flow';if(key==='translation-comparison')return openPane('comparison','translations',null,replaceActive,beside);if(key.startsWith('passage:'))return openPane('passage',key.slice(8),null,false,beside);
   if(activeSermonId&&key!=='empty'){sermonData.lastWorkspaceTab=key;saveSermon()}
@@ -3772,11 +3819,11 @@ function renderSermonLibrary(){
   list.querySelectorAll('[data-rename-sermon]').forEach(button=>button.onclick=()=>{const record=sermonLibrary.find(item=>item.id===button.dataset.renameSermon);if(!record)return;const next=prompt('Nome do serm\u00e3o',record.title||'Serm\u00e3o sem t\u00edtulo');if(next===null)return;record.title=next.trim().slice(0,100)||'Serm\u00e3o sem t\u00edtulo';record.data={...record.data,sermonTitle:record.title};if(record.id===activeSermonId){sermonData.sermonTitle=record.title;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));const top=document.querySelector('#pulpit-sermon-title');if(top)top.value=record.title;window._syncPulpitViewerTitle?.()}localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary));renderSermonLibrary()});
   list.querySelectorAll('[data-edit-sermon-properties]').forEach(button=>button.onclick=()=>openSermonPropertiesEditor(button.dataset.editSermonProperties));
   list.querySelectorAll('[data-duplicate-sermon]').forEach(button=>button.onclick=()=>{saveActiveDiagramToSermon();const source=sermonLibrary.find(item=>item.id===button.dataset.duplicateSermon);if(!source)return;const copy={...source,id:globalThis.crypto?.randomUUID?.()||String(Date.now()),title:(source.title||'Sermão sem título')+' (cópia)',updatedAt:new Date().toISOString(),data:JSON.parse(JSON.stringify(source.data||{}))};copy.data.sermonTitle=copy.title;sermonLibrary.unshift(copy);sermonLibraryPage=0;localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary));renderSermonLibrary()});
-  list.querySelectorAll('[data-delete-sermon]').forEach(button=>button.onclick=()=>{const record=sermonLibrary.find(item=>item.id===button.dataset.deleteSermon);if(!record||!confirm('Mover "'+(record.title||'Sermão sem título')+'" para a lixeira? Você poderá restaurá-lo por '+SERMON_TRASH_RETENTION_DAYS+' dias.'))return;moveSermonToTrash(record);renderSermonLibrary()});
+  list.querySelectorAll('[data-delete-sermon]').forEach(button=>button.onclick=()=>{const record=sermonLibrary.find(item=>item.id===button.dataset.deleteSermon);button.closest('[popover]')?.hidePopover?.();if(!record)return;openAppConfirmDialog({title:`Mover “${record.title||'Sermão sem título'}” para a lixeira?`,message:`Você poderá restaurá-lo por ${SERMON_TRASH_RETENTION_DAYS} dias.`,confirmLabel:'Mover para a lixeira',onConfirm:()=>{moveSermonToTrash(record);renderSermonLibrary()}})});
   list.querySelectorAll('[data-restore-sermon]').forEach(button=>button.onclick=()=>{restoreSermonFromTrash(button.dataset.restoreSermon);renderSermonLibrary()});
-  list.querySelectorAll('[data-delete-sermon-forever]').forEach(button=>button.onclick=()=>{const item=sermonTrash.find(entry=>entry.id===button.dataset.deleteSermonForever);if(!item||!confirm('Excluir definitivamente "'+(item.title||'Sermão sem título')+'"? Essa ação não poderá ser desfeita.'))return;permanentlyDeleteSermon(item.id);renderSermonLibrary()});
+  list.querySelectorAll('[data-delete-sermon-forever]').forEach(button=>button.onclick=()=>{const item=sermonTrash.find(entry=>entry.id===button.dataset.deleteSermonForever);if(!item)return;openAppConfirmDialog({title:`Excluir definitivamente “${item.title||'Sermão sem título'}”?`,message:'Essa ação não poderá ser desfeita.',confirmLabel:'Excluir definitivamente',onConfirm:()=>{permanentlyDeleteSermon(item.id);renderSermonLibrary()}})});
   const emptyTrashBtn=list.querySelector('[data-empty-trash]');
-  if(emptyTrashBtn)emptyTrashBtn.onclick=()=>{const count=sermonTrash.length;if(!count||!confirm(`Excluir definitivamente ${count===1?'o sermão':'todos os '+count+' sermões'} da lixeira? Essa ação não poderá ser desfeita.`))return;emptySermonTrash();renderSermonLibrary()};
+  if(emptyTrashBtn)emptyTrashBtn.onclick=()=>{const count=sermonTrash.length;if(!count)return;openAppConfirmDialog({title:`Excluir definitivamente ${count===1?'o sermão':'todos os '+count+' sermões'} da lixeira?`,message:'Essa ação não poderá ser desfeita.',confirmLabel:'Esvaziar lixeira',onConfirm:()=>{emptySermonTrash();renderSermonLibrary()}})};
   const undoBtn=list.querySelector('[data-notice-undo]');
   if(undoBtn)undoBtn.onclick=()=>{restoreSermonFromTrash(undoBtn.dataset.noticeUndo);renderSermonLibrary()};
   const openTrashBtn=list.querySelector('[data-notice-open-trash]');
@@ -3785,6 +3832,27 @@ function renderSermonLibrary(){
   if(openLibBtn)openLibBtn.onclick=()=>{sermonLibraryView='table';sermonLibraryPage=0;renderSermonLibrary()};
   const dismissBtn=list.querySelector('[data-notice-dismiss]');
   if(dismissBtn)dismissBtn.onclick=()=>{lastLibraryNotice=null;renderSermonLibrary()};
+}
+function openAppConfirmDialog({title,message='',confirmLabel='Confirmar',cancelLabel='Cancelar',onConfirm}){
+  let dlg=document.getElementById('app-confirm-dialog');
+  if(!dlg){
+    dlg=document.createElement('dialog');
+    dlg.id='app-confirm-dialog';
+    dlg.className='dock-close-confirm-dialog';
+    dlg.setAttribute('aria-labelledby','app-confirm-title');
+    dlg.innerHTML='<form method="dialog"><h2 id="app-confirm-title"></h2><p id="app-confirm-message"></p><footer><button type="submit" value="cancel" class="quiet-button" autofocus></button><button type="submit" value="confirm" class="dock-close-confirm-btn"></button></footer></form>';
+    document.body.append(dlg);
+  }
+  dlg.querySelector('#app-confirm-title').textContent=title||'Confirmar ação?';
+  const msgEl=dlg.querySelector('#app-confirm-message');
+  msgEl.textContent=message;
+  msgEl.hidden=!message;
+  dlg.querySelector('button[value="cancel"]').textContent=cancelLabel;
+  dlg.querySelector('button[value="confirm"]').textContent=confirmLabel;
+  dlg.onclose=()=>{if(dlg.returnValue==='confirm'&&typeof onConfirm==='function')onConfirm()};
+  dlg.returnValue='cancel';
+  if(dlg.open)dlg.close();
+  dlg.showModal();
 }
 function renderSermonRowMenu(item,index) {
   const popoverId='sermon-row-options-'+index;
@@ -5609,13 +5677,13 @@ function removeMainDraggedPassage(id){
     else{currentPassageId='';selectedRange=null;activeVerses=[];passageLoadSerial++;$('passage-title').textContent='Selecionar passagem';$('reference-input').value='';passageRoot.replaceChildren(Object.assign(document.createElement('p'),{className:'reader-placeholder',textContent:'Adicione uma passagem para começar.'}));$('chapter-annotation-button')?.setAttribute('aria-pressed','false')}
   }
   renderPassageTabs();persistPassageData();
-  if(!passageTabs.length)passageTabsRoot.closest('.dock-pane')?.querySelector('.dock-pane-close')?.click();
+  if(!passageTabs.length){const closeBtn=passageTabsRoot.closest('.dock-pane')?.querySelector('.dock-pane-close');if(closeBtn){closeBtn.dataset.skipConfirm='1';closeBtn.click();}}
 }
 function closeMainPassageTab(id){
   const entry=passageTabs.find(item=>item.id===id);if(!entry)return;
   if(passageTabs.length===1){
     const closeButton=passageTabsRoot.closest('.dock-pane')?.querySelector('.dock-pane-close');
-    if(closeButton){closeButton.click();return}
+    if(closeButton){closeButton.dataset.skipConfirm='1';closeButton.click();return}
     passageTabs=[];currentPassageId='';activeVerses=[];selectedRange=null;passageLoadSerial++;
     $('passage-title').textContent='Selecionar passagem';$('reference-input').value='';
     passageRoot.replaceChildren(Object.assign(document.createElement('p'),{className:'reader-placeholder',textContent:'Adicione uma passagem para começar.'}));
@@ -6443,7 +6511,7 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
   function closeLocalTab(item){
     if(localTabs.length===1){
       const closeButton=root.closest('.dock-pane')?.querySelector('.dock-pane-close');
-      if(closeButton){closeButton.click();return}
+      if(closeButton){closeButton.dataset.skipConfirm='1';closeButton.click();return}
     }
     localTabs=localTabs.filter(value=>value!==item);
     if(activeId===item.id){

@@ -306,21 +306,75 @@ function explicitLineCount(text){
  return Math.max(1,String(text||'').replace(/\r\n?/g,'\n').split('\n').length);
 }
 
-function estimateTextW(text,fontSize,factor=0.62){
- return String(text||'').length*fontSize*factor;
+let _measureCtx=null;
+function getMeasureCtx(){
+ if(_measureCtx!==null)return _measureCtx;
+ try{
+  _measureCtx=(typeof document!=='undefined'&&document.createElement('canvas')?.getContext('2d'))||false;
+ }catch{_measureCtx=false;}
+ return _measureCtx;
+}
+function estimateTextW(text,fontSize,factor=0.62,weight=400,letterSpacing=0){
+ const s=String(text||'');
+ if(!s)return 0;
+ const ctx=getMeasureCtx();
+ if(ctx){
+  ctx.font=`${weight} ${fontSize}px ${FONT}`;
+  const w=ctx.measureText(s).width;
+  return letterSpacing?w+Math.max(0,s.length-1)*letterSpacing:w;
+ }
+ return s.length*fontSize*factor+(letterSpacing?Math.max(0,s.length-1)*letterSpacing:0);
+}
+function baselineOffsetRatio(fontSize,weight=400,lineHeight=1.16){
+ const ctx=getMeasureCtx();
+ if(ctx&&fontSize>0){
+  ctx.font=`${weight} ${fontSize}px ${FONT}`;
+  const m=ctx.measureText('Hg');
+  if(Number.isFinite(m.fontBoundingBoxAscent)&&Number.isFinite(m.fontBoundingBoxDescent)){
+   const asc=m.fontBoundingBoxAscent/fontSize;
+   const desc=m.fontBoundingBoxDescent/fontSize;
+   return (lineHeight-(asc+desc))/2+asc;
+  }
+ }
+ // Fallback matching Poppins metrics (ascent ~1.05, descent ~0.35).
+ return lineHeight/2+0.35;
 }
 
-function wrapNoEllipsis(text,maxChars){
- const limit=Math.max(1,Math.floor(maxChars||1));
+function wrapNoEllipsis(text,maxW,fontSize=12,factor=0.62,weight=400,letterSpacing=0,isCharLimit=false){
  const paragraphs=String(text??'').replace(/\r\n?/g,'\n').split('\n');
  const out=[];
+ if(isCharLimit){
+  const limit=Math.max(1,Math.floor(maxW||1));
+  for(const para of paragraphs){
+   const words=para.trim().split(/\s+/).filter(Boolean);
+   if(!words.length){out.push('');continue;}
+   let line='';
+   for(const word of words){
+    const candidate=line?`${line} ${word}`:word;
+    if(candidate.length<=limit){line=candidate;continue;}
+    if(line){out.push(line);line='';}
+    if(word.length>limit){
+     for(let i=0;i<word.length;i+=limit){
+      const chunk=word.slice(i,i+limit);
+      if(i+limit<word.length)out.push(chunk);
+      else line=chunk;
+     }
+    }else line=word;
+   }
+   if(line)out.push(line);
+  }
+  return out.length?out:[''];
+ }
+ // Subtract a tiny safety margin so a line sitting within 0.5px of the box edge
+ // wraps identically in SVG and in the textarea despite subpixel rounding.
+ const limitW=Number.isFinite(maxW)&&maxW>0?Math.max(12,maxW-0.5):Infinity;
  for(const para of paragraphs){
   const words=para.trim().split(/\s+/).filter(Boolean);
   if(!words.length){out.push('');continue;}
   let line='';
   for(const word of words){
    const candidate=line?`${line} ${word}`:word;
-   if(candidate.length<=limit){
+   if(estimateTextW(candidate,fontSize,factor,weight,letterSpacing)<=limitW){
     line=candidate;
     continue;
    }
@@ -328,12 +382,18 @@ function wrapNoEllipsis(text,maxChars){
     out.push(line);
     line='';
    }
-   if(word.length>limit){
-    for(let i=0;i<word.length;i+=limit){
-     const chunk=word.slice(i,i+limit);
-     if(i+limit<word.length)out.push(chunk);
-     else line=chunk;
+   if(estimateTextW(word,fontSize,factor,weight,letterSpacing)>limitW){
+    let chunk='';
+    for(const ch of word){
+     const next=chunk+ch;
+     if(chunk&&estimateTextW(next,fontSize,factor,weight,letterSpacing)>limitW){
+      out.push(chunk);
+      chunk=ch;
+     }else{
+      chunk=next;
+     }
     }
+    line=chunk;
    }else{
     line=word;
    }
@@ -343,15 +403,14 @@ function wrapNoEllipsis(text,maxChars){
  return out.length?out:[''];
 }
 
-function wrapLinesForWidth(text,maxW,fontSize,factor=0.62){
+function wrapLinesForWidth(text,maxW,fontSize,factor=0.62,weight=400,letterSpacing=0){
  const clean=String(text??'').replace(/\r\n?/g,'\n').trim();
  if(!clean)return [];
  if(!Number.isFinite(maxW)||maxW<=0)return clean.split('\n');
- const maxChars=Math.max(1,Math.floor(Math.max(24,maxW)/(Math.max(4,fontSize)*factor)));
- return wrapNoEllipsis(clean,maxChars);
+ return wrapNoEllipsis(clean,Math.max(24,maxW),Math.max(4,fontSize),factor,weight,letterSpacing);
 }
 
-function fitTextToBox(text,maxW,maxH,baseSize,{factor=0.62,lineHeight=1.18,minSize=5.5,maxLines=null}={}){
+function fitTextToBox(text,maxW,maxH,baseSize,{factor=0.62,lineHeight=1.18,minSize=5.5,maxLines=null,weight=400,letterSpacing=0}={}){
  const clean=String(text??'').replace(/\r\n?/g,'\n').trim();
  if(!clean)return {lines:[''],size:baseSize,lineHeight,height:baseSize*lineHeight};
  const explicit=clean.split('\n').length;
@@ -360,29 +419,27 @@ function fitTextToBox(text,maxW,maxH,baseSize,{factor=0.62,lineHeight=1.18,minSi
  const safeH=maxH==null?Infinity:Math.max(minSize*lineHeight,maxH);
  for(let size=baseSize;size>=minSize-1e-6;size-=0.5){
   const sz=Math.max(minSize,Math.round(size*2)/2);
-  const maxChars=Math.max(1,Math.floor(safeW/(sz*factor)));
-  const lines=wrapNoEllipsis(clean,maxChars);
-  const maxLineW=Math.max(...lines.map(l=>estimateTextW(l,sz,factor)),0);
+  const lines=wrapNoEllipsis(clean,safeW,sz,factor,weight,letterSpacing);
+  const maxLineW=Math.max(...lines.map(l=>estimateTextW(l,sz,factor,weight,letterSpacing)),0);
   const totalH=lines.length*sz*lineHeight;
   const lineOk=allowedLines==null||lines.length<=allowedLines;
-  if(lineOk&&maxLineW<=safeW+1&&totalH<=safeH+1){
+  if(lineOk&&maxLineW<=safeW+0.5&&totalH<=safeH+1){
    return {lines,size:sz,lineHeight,height:totalH};
   }
  }
  const sz=minSize;
- const maxChars=Math.max(1,Math.floor(safeW/(sz*factor)));
- const lines=wrapNoEllipsis(clean,maxChars);
+ const lines=wrapNoEllipsis(clean,safeW,sz,factor,weight,letterSpacing);
  return {lines,size:sz,lineHeight,height:lines.length*sz*lineHeight};
 }
 
 function renderMultilineText(lines,x,firstY,size,lineHeight,color,anchor='start',weight=400,extraAttrs=''){
- return lines.map((line,index)=>`<text x="${x.toFixed(1)}" y="${(firstY+index*size*lineHeight).toFixed(1)}" text-anchor="${anchor}" font-family="${FONT}" font-size="${size.toFixed(1)}" font-weight="${weight}" fill="${color}"${extraAttrs}>${esc(line)}</text>`).join('');
+ return lines.map((line,index)=>`<text x="${x.toFixed(1)}" y="${(firstY+index*size*lineHeight).toFixed(1)}" text-anchor="${anchor}" font-family="${FONT}" font-size="${size.toFixed(2)}" font-weight="${weight}" fill="${color}"${extraAttrs}>${esc(line)}</text>`).join('');
 }
 
 function renderFittedLines(text,x,topY,width,maxH,size,color,anchor='start',maxLines=null,weight=400,lineHeight=1.22,factor=0.59){
  if(!String(text||'').trim())return {svg:'',size,lines:[],height:0};
- const fit=fitTextToBox(text,width,maxH,size,{factor,lineHeight,minSize:6,maxLines});
- const firstY=topY+fit.size*0.86;
+ const fit=fitTextToBox(text,width,maxH,size,{factor,lineHeight,minSize:6,maxLines,weight});
+ const firstY=topY+fit.size*baselineOffsetRatio(fit.size,weight,fit.lineHeight);
  return {svg:renderMultilineText(fit.lines,x,firstY,fit.size,fit.lineHeight,color,anchor,weight),...fit};
 }
 
@@ -459,34 +516,34 @@ function measureHub(map,{minW=176,maxW=232,minH=92,maxH=172,prefTitle=22,prefSub
  const padX=28;
  const padY=26;
  const innerMaxW=Math.max(68,sMaxW-padX);
- const tLines=wrapLinesForWidth(titleStr,innerMaxW,sPrefTitle,0.67);
- const tFit=fitTextToBox(titleStr,innerMaxW,null,sPrefTitle,{factor:0.67,lineHeight:1.16,minSize:Math.max(6.5,sPrefTitle*0.55),maxLines:null});
+ const tLines=wrapLinesForWidth(titleStr,innerMaxW,sPrefTitle,0.67,700,0);
+ const tFit=fitTextToBox(titleStr,innerMaxW,null,sPrefTitle,{factor:0.67,lineHeight:1.16,minSize:Math.max(6.5,sPrefTitle*0.55),maxLines:null,weight:700});
  // Prefer wrapping at target font size unless total height exceeds generous hub cap
  const targetTH=tLines.length*sPrefTitle*1.16;
  const subSize=clamp(tFit.size*0.54,6.5,sPrefSub);
- const sLines=hasSub?wrapLinesForWidth(subRaw,innerMaxW,subSize,0.76):[];
+ const sLines=hasSub?wrapLinesForWidth(subRaw,innerMaxW,subSize,0.76,700,0.7):[];
  const useWrapped=targetTH+(hasSub?12+sLines.length*subSize*1.25:0)+padY<=Math.max(sMaxH,maxHLimit);
- const titleChoice=useWrapped&&tLines.length&&Math.max(...tLines.map(l=>estimateTextW(l,sPrefTitle,0.67)))<=innerMaxW+2
+ const titleChoice=useWrapped&&tLines.length&&Math.max(...tLines.map(l=>estimateTextW(l,sPrefTitle,0.67,700)))<=innerMaxW+2
   ?{lines:tLines,size:sPrefTitle,lineHeight:1.16,height:targetTH}
   :tFit;
  const chosenSubSize=clamp(titleChoice.size*0.54,6.5,sPrefSub);
- const subChoice=hasSub?fitTextToBox(subRaw,innerMaxW,null,chosenSubSize,{factor:0.76,lineHeight:1.25,minSize:6,maxLines:null}):{lines:[],size:chosenSubSize,lineHeight:1.25,height:0};
+ const subChoice=hasSub?fitTextToBox(subRaw,innerMaxW,null,chosenSubSize,{factor:0.76,lineHeight:1.25,minSize:6,maxLines:null,weight:700,letterSpacing:0.7}):{lines:[],size:chosenSubSize,lineHeight:1.25,height:0};
  let needH=padY+titleChoice.height+(hasSub?12+subChoice.height:0);
  let finalTitle=titleChoice;
  let finalSub=subChoice;
  // Only shrink if height exceeds the viewport-safe limit
  if(needH>Math.max(sMaxH,maxHLimit)){
   for(let ts=titleChoice.size-0.5;ts>=7;ts-=0.5){
-   const tf=fitTextToBox(titleStr,innerMaxW,null,ts,{factor:0.67,lineHeight:1.16,minSize:6.5,maxLines:null});
+   const tf=fitTextToBox(titleStr,innerMaxW,null,ts,{factor:0.67,lineHeight:1.16,minSize:6.5,maxLines:null,weight:700});
    const ss=clamp(tf.size*0.54,6.5,sPrefSub);
-   const sf=hasSub?fitTextToBox(subRaw,innerMaxW,null,ss,{factor:0.76,lineHeight:1.25,minSize:6,maxLines:null}):{lines:[],size:ss,lineHeight:1.25,height:0};
+   const sf=hasSub?fitTextToBox(subRaw,innerMaxW,null,ss,{factor:0.76,lineHeight:1.25,minSize:6,maxLines:null,weight:700,letterSpacing:0.7}):{lines:[],size:ss,lineHeight:1.25,height:0};
    const nh=padY+tf.height+(hasSub?12+sf.height:0);
    finalTitle=tf;finalSub=sf;needH=nh;
    if(nh<=Math.max(sMaxH,maxHLimit))break;
   }
  }
- const widestT=Math.max(...finalTitle.lines.map(l=>estimateTextW(l,finalTitle.size,0.67)),0);
- const widestS=finalSub.lines.length?Math.max(...finalSub.lines.map(l=>estimateTextW(l,finalSub.size,0.76)),0):0;
+ const widestT=Math.max(...finalTitle.lines.map(l=>estimateTextW(l,finalTitle.size,0.67,700)),0);
+ const widestS=finalSub.lines.length?Math.max(...finalSub.lines.map(l=>estimateTextW(l,finalSub.size,0.76,700,0.7)),0):0;
  const w=clamp(Math.max(widestT,widestS)+padX+14,sMinW,sMaxW);
  const h=clamp(needH,sMinH,Math.max(sMaxH,needH));
  return {
@@ -510,9 +567,10 @@ function renderCenterHub(cx,cy,hub,theme,paper,dark,ink,regions=null,bannerMode=
  const divGap=hasSub&&subLines.length?12:0;
  const blockH=totalTitleH+divGap+totalSubH;
  const topTextY=cy-blockH/2;
- const firstTitleY=topTextY+titleSize*0.84;
+ const firstTitleY=topTextY+titleSize*baselineOffsetRatio(titleSize,700,1.16);
  const divY=topTextY+totalTitleH+4;
- const firstSubY=divY+8+subSize*0.82;
+ const subTopY=divY+8;
+ const firstSubY=subTopY+subSize*baselineOffsetRatio(subSize,700,1.25);
  const rx=clamp(bannerMode?18:h*0.2,15,24);
  const ringFill=dark?mixHex(paper,'#ffffff',0.07):'#ffffff';
  const ringStroke=dark?mixHex(paper,'#ffffff',0.24):theme.accent;
@@ -529,22 +587,26 @@ function renderCenterHub(cx,cy,hub,theme,paper,dark,ink,regions=null,bannerMode=
   body+=`<rect x="${(cx-Math.min(44,w*0.22)).toFixed(1)}" y="${(cy-h/2).toFixed(1)}" width="${Math.min(88,w*0.44).toFixed(1)}" height="5" rx="2.5" fill="${theme.accent}"/>`;
  }
  titleLines.forEach((line,i)=>{
-  body+=`<text x="${cx.toFixed(1)}" y="${(firstTitleY+i*titleLineH).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="${titleSize.toFixed(1)}" font-weight="700" fill="${ink}">${esc(line)}</text>`;
+  body+=`<text x="${cx.toFixed(1)}" y="${(firstTitleY+i*titleLineH).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="${titleSize.toFixed(2)}" font-weight="700" fill="${ink}">${esc(line)}</text>`;
  });
  if(hasSub&&subLines.length){
   body+=`<path d="M ${(cx-24).toFixed(1)} ${divY.toFixed(1)} h48" stroke="${theme.accent}" stroke-width="2.4" stroke-linecap="round"/>`;
   subLines.forEach((line,i)=>{
-   body+=`<text x="${cx.toFixed(1)}" y="${(firstSubY+i*subLineH).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="${subSize.toFixed(1)}" font-weight="700" letter-spacing="0.7" fill="${accentText}">${esc(line)}</text>`;
+   body+=`<text x="${cx.toFixed(1)}" y="${(firstSubY+i*subLineH).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="${subSize.toFixed(2)}" font-weight="700" letter-spacing="0.7" fill="${accentText}">${esc(line)}</text>`;
   });
  }
  if(regions){
-  const tBoxW=innerW+12;
+  const tPadX=6;
+  const tBoxW=innerW+tPadX*2;
   const tBoxH=Math.max(titleSize*1.55,totalTitleH+6);
-  regions.push({field:'centerTitle',x:cx-tBoxW/2,y:topTextY-2,w:tBoxW,h:tBoxH,size:titleSize,weight:700,align:'center',color:ink,bg:ringFill,multiline:true,maxLength:120,placeholder:'Título',rx:8});
-  const sBoxW=innerW+12;
-  const sBoxY=hasSub&&subLines.length?firstSubY-subSize*0.98:divY+2;
-  const sBoxH=Math.max(20,totalSubH+8);
-  regions.push({field:'centerSubtitle',x:cx-sBoxW/2,y:sBoxY,w:sBoxW,h:sBoxH,size:subSize,weight:700,align:'center',color:accentText,bg:ringFill,multiline:true,maxLength:120,placeholder:'Subtítulo',rx:5});
+  const tPadV=(tBoxH-totalTitleH)/2;
+  regions.push({field:'centerTitle',x:cx-tBoxW/2,y:topTextY-tPadV,w:tBoxW,h:tBoxH,size:titleSize,lineHeight:1.16,weight:700,letterSpacing:0,padLeft:tPadX,padRight:tPadX,padTop:tPadV,padBottom:tPadV,align:'center',color:ink,bg:ringFill,multiline:true,maxLength:120,placeholder:'Título',rx:8});
+  const sPadX=6;
+  const sBoxW=innerW+sPadX*2;
+  const sBoxH=Math.max(subLineH+6,totalSubH+6);
+  const sPadV=hasSub&&subLines.length?(sBoxH-totalSubH)/2:3;
+  const sBoxY=hasSub&&subLines.length?subTopY-sPadV:divY+2;
+  regions.push({field:'centerSubtitle',x:cx-sBoxW/2,y:sBoxY,w:sBoxW,h:sBoxH,size:subSize,lineHeight:1.25,weight:700,letterSpacing:0.7,padLeft:sPadX,padRight:sPadX,padTop:sPadV,padBottom:sPadV,align:'center',color:accentText,bg:ringFill,multiline:true,maxLength:120,placeholder:'Subtítulo',rx:5});
  }
  return `<g class="mind-center">${body}</g>`;
 }
@@ -556,12 +618,12 @@ function childMetrics(typo){
 }
 
 function childTitleBoxHeight(title,baseChipH,typo,innerW=Infinity,padY=8){
- const lines=wrapLinesForWidth(title,innerW,typo.child,0.63);
+ const lines=wrapLinesForWidth(title,innerW,typo.child,0.63,600);
  return lines.length>1?Math.max(baseChipH,lines.length*typo.child*1.16+padY):baseChipH;
 }
 
 function leafHeight(leaf,typo,innerW=Infinity){
- const lines=wrapLinesForWidth(leaf,innerW,typo.leaf,0.59);
+ const lines=wrapLinesForWidth(leaf,innerW,typo.leaf,0.59,400);
  const count=Math.max(1,lines.length);
  return Math.max(typo.leaf*1.36,count*typo.leaf*1.22+2);
 }
@@ -577,7 +639,7 @@ function childBlockHeight(child,typo,gap=5,includeLeaves=true,childInnerW=Infini
 }
 
 function pillHeightForTitle(title,basePillH,typo,innerW=Infinity,padY=10){
- const lines=wrapLinesForWidth(title,innerW,typo.title,0.67);
+ const lines=wrapLinesForWidth(title,innerW,typo.title,0.67,700);
  return lines.length>1?Math.max(basePillH,lines.length*typo.title*1.15+padY):basePillH;
 }
 
@@ -677,16 +739,19 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
    const slot=slots[index];
    const y=slot.y;
    const titleInnerW=Math.max(24,pillW-28);
-   const titleFit=fitTextToBox(item.title,titleInnerW,null,typo.title,{factor:0.67,lineHeight:1.15,minSize:6,maxLines:null});
+   const titleFit=fitTextToBox(item.title,titleInnerW,null,typo.title,{factor:0.67,lineHeight:1.15,minSize:6,maxLines:null,weight:700});
    const pillH=Math.max(pillHeightForTitle(item.title,basePillH,typo,titleInnerW),titleFit.height+10);
    const hasDesc=!!String(item.text||'').trim();
    const singleDescH=Math.ceil(typo.desc*1.22+6);
-   const dFit=hasDesc?fitTextToBox(item.text,Math.max(24,pillW-14),null,typo.desc,{factor:0.59,lineHeight:1.22,minSize:5.5,maxLines:null}):null;
+   const dFit=hasDesc?fitTextToBox(item.text,Math.max(24,pillW-14),null,typo.desc,{factor:0.59,lineHeight:1.22,minSize:5.5,maxLines:null,weight:400}):null;
    const dLineCount=dFit?dFit.lines.length:0;
    const descBoxH=dFit?Math.max(singleDescH,dFit.height+6):singleDescH;
    const py=y-pillH/2-(hasDesc?Math.min(3,dLineCount)*typo.desc*0.44:0);
    const vis=topicHeaderVisual(pillX,py,pillW,pillH,color,paper,dark,nodeStyle,'right');
-   const tFirstY=py+(pillH-titleFit.height)/2+titleFit.size*0.85;
+   const tPadLeft=nodeStyle==='card'?16:14;
+   const tPadRight=nodeStyle==='card'?12:14;
+   const tPadV=(pillH-titleFit.height)/2;
+   const tFirstY=py+tPadV+titleFit.size*baselineOffsetRatio(titleFit.size,700,titleFit.lineHeight);
    let g='';
    const childGroups=[];
    const activeCls=index===activeIdx?' is-active':'';
@@ -699,20 +764,20 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
    }
    g+=activeHalo(index,pillX,py,pillW,pillH,vis.rx,color);
    g+=vis.svg;
-   g+=renderMultilineText(titleFit.lines,pillX+(nodeStyle==='card'?16:14),tFirstY,titleFit.size,titleFit.lineHeight,vis.ink,'start',700);
+   g+=renderMultilineText(titleFit.lines,pillX+tPadLeft,tFirstY,titleFit.size,titleFit.lineHeight,vis.ink,'start',700);
    if(_regions){
-    _regions.push({field:'topicTitle',topicIndex:index,x:pillX,y:py,w:pillW,h:pillH,size:titleFit.size,weight:700,align:'left',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
-    _regions.push({field:'topicText',topicIndex:index,x:pillX+4,y:py+pillH+2,w:pillW-8,h:descBoxH,size:dFit?dFit.size:typo.desc,weight:400,align:'left',color:muted,bg:paper,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
+    _regions.push({field:'topicTitle',topicIndex:index,x:pillX,y:py,w:pillW,h:pillH,size:titleFit.size,lineHeight:titleFit.lineHeight,weight:700,letterSpacing:0,padLeft:tPadLeft,padRight:tPadRight,padTop:tPadV,padBottom:tPadV,align:'left',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
+    _regions.push({field:'topicText',topicIndex:index,x:pillX+4,y:py+pillH+2,w:pillW-4,h:descBoxH,size:dFit?dFit.size:typo.desc,lineHeight:dFit?dFit.lineHeight:1.22,weight:400,letterSpacing:0,padLeft:6,padRight:4,padTop:3,padBottom:3,topAligned:true,align:'left',color:muted,bg:paper,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
    }
    if(dFit){
-    g+=renderMultilineText(dFit.lines,pillX+10,py+pillH+5+dFit.size*0.84,dFit.size,dFit.lineHeight,muted,'start',400);
+    g+=renderMultilineText(dFit.lines,pillX+10,py+pillH+5+dFit.size*baselineOffsetRatio(dFit.size,400,dFit.lineHeight),dFit.size,dFit.lineHeight,muted,'start',400);
    }
    if(item.children.length){
     const baseLeafW=Math.max(48,childMaxW-24-typo.leaf*1.4);
     const leafW=clamp(Math.round(baseLeafW*ls.level3),48,Math.max(60,VIEW_W-MARGIN_X-childX-24));
     const chipWidths=item.children.map(child=>{
      const title=typeof child==='string'?child:child.title;
-     const longestLine=Math.max(...String(title).split('\n').map(l=>estimateTextW(l,typo.child,0.63)),0);
+     const longestLine=Math.max(...String(title).split('\n').map(l=>estimateTextW(l,typo.child,0.63,600)),0);
      const baseChipW=clamp(Math.max(108,longestLine+24),Math.min(childMaxW-4,108),Math.max(110,childMaxW-4));
      return clamp(Math.round(baseChipW*ls.level2),64,Math.max(72,childMaxW-4));
     });
@@ -726,26 +791,29 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
      const title=typeof child==='string'?child:child.title;
      const chipW=chipWidths[ci];
      const chipInnerW=Math.max(48,chipW-22);
-     const cFit=fitTextToBox(title,chipInnerW,availScale<0.95?Math.max(chipH*0.85,ch-2)-2:null,typo.child,{factor:0.63,lineHeight:1.15,minSize:5.5,maxLines:null});
+     const cFit=fitTextToBox(title,chipInnerW,availScale<0.95?Math.max(chipH*0.85,ch-2)-2:null,typo.child,{factor:0.63,lineHeight:1.15,minSize:5.5,maxLines:null,weight:600});
      const targetChipH=Math.max(childTitleBoxHeight(title,chipH,typo,chipInnerW),cFit.height+8);
      const effChipH=clamp(availScale<0.95?Math.min(targetChipH,Math.max(chipH*0.85,ch-2)):targetChipH,14,targetChipH);
      const chipY=cyCursor+effChipH/2;
-     const cFirstY=chipY-cFit.height/2+cFit.size*0.84;
+     const cPadV=(effChipH-cFit.height)/2;
+     const cFirstY=chipY-effChipH/2+cPadV+cFit.size*baselineOffsetRatio(cFit.size,600,cFit.lineHeight);
      let cSvg='';
      cSvg+=`<path d="${branchPath(pillX+pillW,pillEdgeY,childX,chipY,branchStyle,'horizontal')}" fill="none" stroke="${color}" stroke-width="1.6" stroke-opacity=".85" stroke-linejoin="round"/>`;
      cSvg+=`<rect x="${childX.toFixed(1)}" y="${(chipY-effChipH/2).toFixed(1)}" width="${chipW.toFixed(1)}" height="${effChipH.toFixed(1)}" rx="${Math.min(effChipH/2,nodeStyle==='card'?8:14).toFixed(1)}" fill="${chipFill}" stroke="${color}" stroke-width="1.25"/>`;
      cSvg+=renderMultilineText(cFit.lines,childX+11,cFirstY,cFit.size,cFit.lineHeight,ink,'start',600);
      childGroups.push(`<g class="mind-subtopic${activeCls}" data-mind-topic="${index}" data-mind-level="2" data-mind-child="${ci}" data-side="right">${cSvg}</g>`);
-     if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:childX,y:chipY-effChipH/2,w:chipW,h:effChipH,size:cFit.size,weight:600,align:'left',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(effChipH/2,14)});
+     if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:childX,y:chipY-effChipH/2,w:chipW,h:effChipH,size:cFit.size,lineHeight:cFit.lineHeight,weight:600,letterSpacing:0,padLeft:11,padRight:11,padTop:cPadV,padBottom:cPadV,align:'left',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(effChipH/2,14)});
      if(typeof child==='object'&&child.children?.length){
       let leafY=chipY+effChipH/2+3;
       child.children.forEach((leaf,li)=>{
        const lBoxH=leafHeight(leaf,typo,leafW)*availScale;
-       const lFit=fitTextToBox(leaf,leafW,availScale<0.95?Math.max(11,lBoxH):null,typo.leaf,{factor:0.59,lineHeight:1.2,minSize:5.5,maxLines:null});
-       const firstLY=leafY+lFit.size*0.86;
-       const lLines=lFit.lines.map((ln,k)=>`<text x="${(childX+12).toFixed(1)}" y="${(firstLY+k*lFit.size*lFit.lineHeight).toFixed(1)}" font-family="${FONT}" font-size="${lFit.size.toFixed(1)}" fill="${muted}">${k===0?'• ':'  '}${esc(ln)}</text>`).join('');
+       const lFit=fitTextToBox(leaf,leafW,availScale<0.95?Math.max(11,lBoxH):null,typo.leaf,{factor:0.59,lineHeight:1.2,minSize:5.5,maxLines:null,weight:400});
+       const firstLY=leafY+lFit.size*baselineOffsetRatio(lFit.size,400,lFit.lineHeight);
+       const bulletW=estimateTextW('• ',lFit.size,0.59,400);
+       const lBullet=`<text x="${(childX+12).toFixed(1)}" y="${firstLY.toFixed(1)}" font-family="${FONT}" font-size="${lFit.size.toFixed(2)}" fill="${muted}">•</text>`;
+       const lLines=lBullet+lFit.lines.map((ln,k)=>`<text x="${(childX+12+bulletW).toFixed(1)}" y="${(firstLY+k*lFit.size*lFit.lineHeight).toFixed(1)}" font-family="${FONT}" font-size="${lFit.size.toFixed(2)}" fill="${muted}">${esc(ln)}</text>`).join('');
        childGroups.push(`<g class="mind-leaf${activeCls}" data-mind-topic="${index}" data-mind-level="3" data-mind-child="${ci}" data-mind-leaf="${li}" data-side="right">${lLines}</g>`);
-       if(_regions)_regions.push({field:'leafText',topicIndex:index,childIndex:ci,leafIndex:li,x:childX+10,y:leafY,w:Math.max(48,leafW+10),h:Math.max(1,lBoxH-0.5),size:lFit.size,weight:400,align:'left',color:muted,bg:paper,multiline:true,maxLength:120,placeholder:'Detalhe',rx:3});
+       if(_regions)_regions.push({field:'leafText',topicIndex:index,childIndex:ci,leafIndex:li,x:childX+10,y:leafY,w:Math.max(48,leafW+2+bulletW+4),h:Math.max(1,lBoxH-0.5),size:lFit.size,lineHeight:lFit.lineHeight,weight:400,letterSpacing:0,padLeft:2+bulletW,padRight:4,padTop:0,padBottom:0,topAligned:true,align:'left',color:muted,bg:paper,multiline:true,maxLength:120,placeholder:'Detalhe',rx:3});
        leafY+=lBoxH;
       });
      }
@@ -818,14 +886,15 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
     const colX=startX+k*(colW+gap);
     const colCX=colX+colW/2;
     const headInnerW=Math.max(24,colW-24);
-    const titleFit=fitTextToBox(item.title,headInnerW,null,typo.title,{factor:0.67,lineHeight:1.14,minSize:6,maxLines:null});
+    const titleFit=fitTextToBox(item.title,headInnerW,null,typo.title,{factor:0.67,lineHeight:1.14,minSize:6,maxLines:null,weight:700});
     const headH=Math.max(pillHeightForTitle(item.title,baseHeadH,typo,headInnerW),titleFit.height+10);
     const headY=row.topY+badgeR*0.55;
     const vis=topicHeaderVisual(colX,headY,colW,headH,color,paper,dark,nodeStyle,'right');
-    const tFirstY=headY+(headH-titleFit.height)/2+titleFit.size*0.88;
+    const tPadV=(headH-titleFit.height)/2;
+    const tFirstY=headY+tPadV+titleFit.size*baselineOffsetRatio(titleFit.size,700,titleFit.lineHeight);
     const descW=colW-16;
     const hasDesc=!!String(item.text||'').trim();
-    const dRes=hasDesc?fitTextToBox(item.text,descW,null,typo.desc,{factor:0.59,lineHeight:1.22,minSize:6,maxLines:null}):{lines:[],size:typo.desc,lineHeight:1.22,height:0};
+    const dRes=hasDesc?fitTextToBox(item.text,descW,null,typo.desc,{factor:0.59,lineHeight:1.22,minSize:6,maxLines:null,weight:400}):{lines:[],size:typo.desc,lineHeight:1.22,height:0};
     let g='';
     const childGroups=[];
     const side=colCX>=cx?'right':'left';
@@ -858,11 +927,11 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
     g+=renderMultilineText(titleFit.lines,colCX,tFirstY,titleFit.size,titleFit.lineHeight,vis.ink,'middle',700);
     let cursorY=headY+headH+6;
     if(_regions){
-     _regions.push({field:'topicTitle',topicIndex:index,x:colX,y:headY,w:colW,h:headH,size:titleFit.size,weight:700,align:'center',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
-     _regions.push({field:'topicText',topicIndex:index,x:colX+5,y:headY+headH+2,w:colW-10,h:Math.max(24,dRes.height+6),size:dRes.size,weight:400,align:'center',color:muted,bg:chipFill,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
+     _regions.push({field:'topicTitle',topicIndex:index,x:colX,y:headY,w:colW,h:headH,size:titleFit.size,lineHeight:titleFit.lineHeight,weight:700,letterSpacing:0,padLeft:12,padRight:12,padTop:tPadV,padBottom:tPadV,align:'center',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
+     _regions.push({field:'topicText',topicIndex:index,x:colX+5,y:headY+headH+3,w:colW-10,h:Math.max(24,dRes.height+6),size:dRes.size,lineHeight:dRes.lineHeight,weight:400,letterSpacing:0,padLeft:3,padRight:3,padTop:3,padBottom:3,topAligned:true,align:'center',color:muted,bg:chipFill,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
     }
     if(hasDesc){
-     g+=renderMultilineText(dRes.lines,colCX,cursorY+dRes.size*0.86,dRes.size,dRes.lineHeight,muted,'middle',400);
+     g+=renderMultilineText(dRes.lines,colCX,cursorY+dRes.size*baselineOffsetRatio(dRes.size,400,dRes.lineHeight),dRes.size,dRes.lineHeight,muted,'middle',400);
      cursorY+=dRes.height+6;
     }else{
      cursorY=headY+headH+10;
@@ -873,25 +942,28 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
      const childW=clamp(Math.round((colW-30)*ls.level2),56,Math.max(60,colW-18));
      const ownChipH=childTitleBoxHeight(title,chipH,typo,childW);
      if(cursorY+Math.min(ownChipH,16)>maxChildY)return;
-     const cFit=fitTextToBox(title,childW,null,typo.child,{factor:0.63,lineHeight:1.15,minSize:5.5,maxLines:null});
+     const cFit=fitTextToBox(title,childW,null,typo.child,{factor:0.63,lineHeight:1.15,minSize:5.5,maxLines:null,weight:600});
      const cBoxH=Math.max(ownChipH,cFit.height+6);
-     const cFirstY=cursorY+(cBoxH-cFit.height)/2+cFit.size*0.84;
+     const cPadV=(cBoxH-cFit.height)/2;
+     const cFirstY=cursorY+cPadV+cFit.size*baselineOffsetRatio(cFit.size,600,cFit.lineHeight);
      let cSvg='';
      cSvg+=`<circle cx="${(colX+13).toFixed(1)}" cy="${(cursorY+cBoxH/2).toFixed(1)}" r="${clamp(typo.child*0.24,2.5,4.2).toFixed(1)}" fill="${color}"/>`;
      cSvg+=renderMultilineText(cFit.lines,colX+22,cFirstY,cFit.size,cFit.lineHeight,ink,'start',600);
      childGroups.push(`<g class="mind-subtopic${activeCls}" data-mind-topic="${index}" data-mind-level="2" data-mind-child="${ci}" data-side="${side}">${cSvg}</g>`);
-     if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:colX+18,y:cursorY,w:childW+6,h:cBoxH,size:cFit.size,weight:600,align:'left',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:5});
+     if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:colX+18,y:cursorY,w:childW+8,h:cBoxH,size:cFit.size,lineHeight:cFit.lineHeight,weight:600,letterSpacing:0,padLeft:4,padRight:4,padTop:cPadV,padBottom:cPadV,align:'left',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:5});
      cursorY+=cBoxH+3;
      if(rows===1&&typeof child==='object'&&child.children?.length){
       child.children.forEach((leaf,li)=>{
        const leafW=clamp(Math.round(Math.max(40,colW-38-typo.leaf*1.4)*ls.level3),40,Math.max(48,colW-28));
        const lBoxH=leafHeight(leaf,typo,leafW);
        if(cursorY+typo.leaf*0.9>maxChildY)return;
-       const lFit=fitTextToBox(leaf,leafW,null,typo.leaf,{factor:0.59,lineHeight:1.2,minSize:5.5,maxLines:null});
-       const firstLY=cursorY+lFit.size*0.86;
-       const lLines=lFit.lines.map((ln,j)=>`<text x="${(colX+26).toFixed(1)}" y="${(firstLY+j*lFit.size*lFit.lineHeight).toFixed(1)}" font-family="${FONT}" font-size="${lFit.size.toFixed(1)}" fill="${muted}">${j===0?'– ':'  '}${esc(ln)}</text>`).join('');
+       const lFit=fitTextToBox(leaf,leafW,null,typo.leaf,{factor:0.59,lineHeight:1.2,minSize:5.5,maxLines:null,weight:400});
+       const firstLY=cursorY+lFit.size*baselineOffsetRatio(lFit.size,400,lFit.lineHeight);
+       const dashW=estimateTextW('– ',lFit.size,0.59,400);
+       const lDash=`<text x="${(colX+26).toFixed(1)}" y="${firstLY.toFixed(1)}" font-family="${FONT}" font-size="${lFit.size.toFixed(2)}" fill="${muted}">–</text>`;
+       const lLines=lDash+lFit.lines.map((ln,j)=>`<text x="${(colX+26+dashW).toFixed(1)}" y="${(firstLY+j*lFit.size*lFit.lineHeight).toFixed(1)}" font-family="${FONT}" font-size="${lFit.size.toFixed(2)}" fill="${muted}">${esc(ln)}</text>`).join('');
        childGroups.push(`<g class="mind-leaf${activeCls}" data-mind-topic="${index}" data-mind-level="3" data-mind-child="${ci}" data-mind-leaf="${li}" data-side="${side}">${lLines}</g>`);
-       if(_regions)_regions.push({field:'leafText',topicIndex:index,childIndex:ci,leafIndex:li,x:colX+22,y:cursorY,w:leafW+10,h:Math.max(1,Math.max(lBoxH-0.5,lFit.height+1)),size:lFit.size,weight:400,align:'left',color:muted,bg:chipFill,multiline:true,maxLength:120,placeholder:'Detalhe',rx:3});
+       if(_regions)_regions.push({field:'leafText',topicIndex:index,childIndex:ci,leafIndex:li,x:colX+22,y:cursorY,w:leafW+4+dashW+4,h:Math.max(1,Math.max(lBoxH-0.5,lFit.height+1)),size:lFit.size,lineHeight:lFit.lineHeight,weight:400,letterSpacing:0,padLeft:4+dashW,padRight:4,padTop:0,padBottom:0,topAligned:true,align:'left',color:muted,bg:chipFill,multiline:true,maxLength:120,placeholder:'Detalhe',rx:3});
        cursorY+=Math.max(lBoxH,lFit.height+2);
       });
       cursorY+=2;
@@ -929,12 +1001,12 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
    const y=cy+sinA*ry;
    const color=item.color||theme.colors[index%theme.colors.length];
    const hasChildren=item.children.length>0;
-   const longestT=Math.max(...String(item.title).split('\n').map(l=>estimateTextW(l,typo.title,0.67)),0);
+   const longestT=Math.max(...String(item.title).split('\n').map(l=>estimateTextW(l,typo.title,0.67,700)),0);
    const basePillMaxW=isTopBottom?220:178;
    const basePillW=clamp(longestT+30,118,basePillMaxW);
    const pillW=clamp(Math.round(basePillW*ls.level1),76,isTopBottom?380:280);
    const titleInnerW=Math.max(24,pillW-24);
-   const titleFit=fitTextToBox(item.title,titleInnerW,null,typo.title,{factor:0.67,lineHeight:1.14,minSize:6,maxLines:null});
+   const titleFit=fitTextToBox(item.title,titleInnerW,null,typo.title,{factor:0.67,lineHeight:1.14,minSize:6,maxLines:null,weight:700});
    const pillH=Math.max(pillHeightForTitle(item.title,basePillH,typo,titleInnerW),titleFit.height+10);
 
    let px,py,anchor;
@@ -952,12 +1024,13 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
    const descX=anchor==='middle'?px+pillW/2:side==='right'?px+6:px+pillW-6;
    const descW=isTopBottom?Math.max(220,pillW):pillW+16;
    const hasDesc=!!String(item.text||'').trim();
-   const dRes=hasDesc?fitTextToBox(item.text,descW,null,typo.desc,{factor:0.59,lineHeight:1.2,minSize:6,maxLines:null}):{lines:[],size:typo.desc,lineHeight:1.2,height:0};
+   const dRes=hasDesc?fitTextToBox(item.text,descW,null,typo.desc,{factor:0.59,lineHeight:1.2,minSize:6,maxLines:null,weight:400}):{lines:[],size:typo.desc,lineHeight:1.2,height:0};
    const startX=cx+cosA*(hub.w/2-2);
    const startY=cy+sinA*(hub.h/2-2);
    let g='';
    const childGroups=[];
-   const tFirstY=py+(pillH-titleFit.height)/2+titleFit.size*0.84;
+   const tPadV=(pillH-titleFit.height)/2;
+   const tFirstY=py+tPadV+titleFit.size*baselineOffsetRatio(titleFit.size,700,titleFit.lineHeight);
    g+=`<path d="${branchPath(startX,startY,x,y,branchStyle,isTopBottom?'vertical':'horizontal')}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
    if(showNumbers){
     const badgeInk=inkOn(color);
@@ -968,12 +1041,12 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
    g+=vis.svg;
    g+=renderMultilineText(titleFit.lines,px+pillW/2,tFirstY,titleFit.size,titleFit.lineHeight,vis.ink,'middle',700);
    if(_regions){
-    _regions.push({field:'topicTitle',topicIndex:index,x:px,y:py,w:pillW,h:pillH,size:titleFit.size,weight:700,align:'center',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
-    const dbx=anchor==='middle'?descX-descW/2:side==='right'?px:px-16;
-    _regions.push({field:'topicText',topicIndex:index,x:dbx,y:py+pillH+2,w:descW,h:Math.max(20,dRes.height+6),size:dRes.size,weight:400,align:anchor==='middle'?'center':anchor==='end'?'right':'left',color:muted,bg:paper,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
+    _regions.push({field:'topicTitle',topicIndex:index,x:px,y:py,w:pillW,h:pillH,size:titleFit.size,lineHeight:titleFit.lineHeight,weight:700,letterSpacing:0,padLeft:12,padRight:12,padTop:tPadV,padBottom:tPadV,align:'center',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
+    const dbx=anchor==='middle'?descX-descW/2-4:side==='right'?px:px+pillW-descW-12;
+    _regions.push({field:'topicText',topicIndex:index,x:dbx,y:py+pillH,w:anchor==='middle'?descW+8:descW+12,h:Math.max(20,dRes.height+6),size:dRes.size,lineHeight:dRes.lineHeight,weight:400,letterSpacing:0,padLeft:anchor==='middle'?4:6,padRight:anchor==='middle'?4:6,padTop:3,padBottom:3,topAligned:true,align:anchor==='middle'?'center':anchor==='end'?'right':'left',color:muted,bg:paper,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
    }
    if(hasDesc){
-    g+=renderMultilineText(dRes.lines,descX,py+pillH+3+dRes.size*0.85,dRes.size,dRes.lineHeight,muted,anchor,400);
+    g+=renderMultilineText(dRes.lines,descX,py+pillH+3+dRes.size*baselineOffsetRatio(dRes.size,400,dRes.lineHeight),dRes.size,dRes.lineHeight,muted,anchor,400);
    }
    const activeCls=index===activeIdx?' is-active':'';
    if(hasChildren){
@@ -984,7 +1057,7 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
      const perChipMax=Math.min(Math.max(100,Math.floor((maxRowW-chipGap*(visibleChildren.length-1))/visibleChildren.length)),220);
      const widths=visibleChildren.map(c=>{
       const t=typeof c==='string'?c:c.title;
-      const longest=Math.max(...String(t).split('\n').map(l=>estimateTextW(l,typo.child,0.63)),0);
+      const longest=Math.max(...String(t).split('\n').map(l=>estimateTextW(l,typo.child,0.63,600)),0);
       const baseW=clamp(longest+20,76,Math.min(perChipMax,148));
       return clamp(Math.round(baseW*ls.level2),56,perChipMax);
      });
@@ -995,23 +1068,24 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
       const title=typeof child==='string'?child:child.title;
       const w=widths[ci];
       const chipInnerW=Math.max(24,w-16);
-      const cFit=fitTextToBox(title,chipInnerW,null,typo.child,{factor:0.63,lineHeight:1.15,minSize:5.5,maxLines:null});
+      const cFit=fitTextToBox(title,chipInnerW,null,typo.child,{factor:0.63,lineHeight:1.15,minSize:5.5,maxLines:null,weight:600});
       const ch=Math.max(childTitleBoxHeight(title,baseChipH,typo,chipInnerW),cFit.height+8);
       const yChip=sinA<0?Math.max(MARGIN_Y,py-ch-8):Math.min(VIEW_H-MARGIN_Y-ch,rowY);
-      const cFirstY=yChip+(ch-cFit.height)/2+cFit.size*0.84;
+      const cPadV=(ch-cFit.height)/2;
+      const cFirstY=yChip+cPadV+cFit.size*baselineOffsetRatio(cFit.size,600,cFit.lineHeight);
       let cSvg='';
       cSvg+=`<path d="${branchPath(px+pillW/2,sinA<0?py:py+pillH,xCur+w/2,sinA<0?yChip+ch:yChip,branchStyle,'vertical')}" fill="none" stroke="${color}" stroke-width="1.25" stroke-opacity=".75" stroke-linejoin="round"/>`;
       cSvg+=`<rect x="${xCur.toFixed(1)}" y="${yChip.toFixed(1)}" width="${w.toFixed(1)}" height="${ch.toFixed(1)}" rx="${Math.min(ch/2,nodeStyle==='card'?8:14).toFixed(1)}" fill="${chipFill}" stroke="${color}" stroke-width="1.15"/>`;
       cSvg+=renderMultilineText(cFit.lines,xCur+w/2,cFirstY,cFit.size,cFit.lineHeight,ink,'middle',600);
       childGroups.push(`<g class="mind-subtopic${activeCls}" data-mind-topic="${index}" data-mind-level="2" data-mind-child="${ci}" data-side="${side}">${cSvg}</g>`);
-      if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:xCur,y:yChip,w,h:ch,size:cFit.size,weight:600,align:'center',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(ch/2,14)});
+      if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:xCur,y:yChip,w,h:ch,size:cFit.size,lineHeight:cFit.lineHeight,weight:600,letterSpacing:0,padLeft:8,padRight:8,padTop:cPadV,padBottom:cPadV,align:'center',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(ch/2,14)});
       xCur+=w+chipGap;
      });
     }else{
      const availOuter=side==='right'?VIEW_W-MARGIN_X-(px+pillW+12):px-12-MARGIN_X;
      const chipW=clamp(Math.round(Math.min(Math.max(76,availOuter),144)*ls.level2),56,Math.max(64,availOuter));
      const chipInnerW=Math.max(24,chipW-16);
-     const fits=visibleChildren.map(c=>fitTextToBox(typeof c==='string'?c:c.title,chipInnerW,null,typo.child,{factor:0.63,lineHeight:1.15,minSize:5.5,maxLines:null}));
+     const fits=visibleChildren.map(c=>fitTextToBox(typeof c==='string'?c:c.title,chipInnerW,null,typo.child,{factor:0.63,lineHeight:1.15,minSize:5.5,maxLines:null,weight:600}));
      const heights=visibleChildren.map((c,ci)=>Math.max(childTitleBoxHeight(typeof c==='string'?c:c.title,baseChipH,typo,chipInnerW),fits[ci].height+8));
      const totalH=heights.reduce((a,b)=>a+b,0)+4*(visibleChildren.length-1);
      let cyChip=clamp(py+pillH/2-totalH/2,MARGIN_Y+2,VIEW_H-MARGIN_Y-totalH-2);
@@ -1022,13 +1096,14 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
       const title=typeof child==='string'?child:child.title;
       const ch=heights[ci];
       const cFit=fits[ci];
-      const cFirstY=cyChip+(ch-cFit.height)/2+cFit.size*0.84;
+      const cPadV=(ch-cFit.height)/2;
+      const cFirstY=cyChip+cPadV+cFit.size*baselineOffsetRatio(cFit.size,600,cFit.lineHeight);
       let cSvg='';
       cSvg+=`<path d="${branchPath(edgeStartX,py+pillH/2,edgeEndX,cyChip+ch/2,branchStyle,'horizontal')}" fill="none" stroke="${color}" stroke-width="1.25" stroke-opacity=".8" stroke-linejoin="round"/>`;
       cSvg+=`<rect x="${chipX.toFixed(1)}" y="${cyChip.toFixed(1)}" width="${chipW.toFixed(1)}" height="${ch.toFixed(1)}" rx="${Math.min(ch/2,nodeStyle==='card'?8:14).toFixed(1)}" fill="${chipFill}" stroke="${color}" stroke-width="1.15"/>`;
       cSvg+=renderMultilineText(cFit.lines,chipX+chipW/2,cFirstY,cFit.size,cFit.lineHeight,ink,'middle',600);
       childGroups.push(`<g class="mind-subtopic${activeCls}" data-mind-topic="${index}" data-mind-level="2" data-mind-child="${ci}" data-side="${side}">${cSvg}</g>`);
-      if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:chipX,y:cyChip,w:chipW,h:ch,size:cFit.size,weight:600,align:'center',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(ch/2,14)});
+      if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:chipX,y:cyChip,w:chipW,h:ch,size:cFit.size,lineHeight:cFit.lineHeight,weight:600,letterSpacing:0,padLeft:8,padRight:8,padTop:cPadV,padBottom:cPadV,align:'center',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(ch/2,14)});
       cyChip+=ch+4;
      });
     }
@@ -1117,17 +1192,18 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
     const slot=slots[rowIdx];
     const y=slot.y;
     const titleInnerW=Math.max(24,pillW-24);
-    const titleFit=fitTextToBox(item.title,titleInnerW,null,typo.title,{factor:0.67,lineHeight:1.15,minSize:6,maxLines:null});
+    const titleFit=fitTextToBox(item.title,titleInnerW,null,typo.title,{factor:0.67,lineHeight:1.15,minSize:6,maxLines:null,weight:700});
     const pillH=Math.max(pillHeightForTitle(item.title,basePillH,typo,titleInnerW),titleFit.height+10);
     const hasDesc=!!String(item.text||'').trim();
     const singleDescH=Math.ceil(typo.desc*1.22+6);
-    const dFit=hasDesc?fitTextToBox(item.text,Math.max(24,pillW-12),null,typo.desc,{factor:0.59,lineHeight:1.22,minSize:5.5,maxLines:null}):null;
+    const dFit=hasDesc?fitTextToBox(item.text,Math.max(24,pillW-12),null,typo.desc,{factor:0.59,lineHeight:1.22,minSize:5.5,maxLines:null,weight:400}):null;
     const dLineCount=dFit?dFit.lines.length:0;
     const descBoxH=dFit?Math.max(singleDescH,dFit.height+6):singleDescH;
     const py=y-pillH/2-(hasDesc?Math.min(3,dLineCount)*typo.desc*0.44:0);
     const pillMidY=py+pillH/2;
     const vis=topicHeaderVisual(pillX,py,pillW,pillH,color,paper,dark,nodeStyle,side);
-    const tFirstY=py+(pillH-titleFit.height)/2+titleFit.size*0.84;
+    const tPadV=(pillH-titleFit.height)/2;
+    const tFirstY=py+tPadV+titleFit.size*baselineOffsetRatio(titleFit.size,700,titleFit.lineHeight);
     const startX=side==='right'?cx+hub.w/2-2:cx-hub.w/2+2;
     const startY=cy+clamp((pillMidY-cy)*0.22,-hub.h*0.36,hub.h*0.36);
     const dir=side==='right'?1:-1;
@@ -1145,12 +1221,12 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
     g+=vis.svg;
     g+=renderMultilineText(titleFit.lines,pillX+pillW/2,tFirstY,titleFit.size,titleFit.lineHeight,vis.ink,'middle',700);
     if(_regions){
-     _regions.push({field:'topicTitle',topicIndex:index,x:pillX,y:py,w:pillW,h:pillH,size:titleFit.size,weight:700,align:'center',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
-     _regions.push({field:'topicText',topicIndex:index,x:pillX+2,y:py+pillH+2,w:pillW-4,h:descBoxH,size:dFit?dFit.size:typo.desc,weight:400,align:side==='right'?'left':'right',color:muted,bg:paper,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
+     _regions.push({field:'topicTitle',topicIndex:index,x:pillX,y:py,w:pillW,h:pillH,size:titleFit.size,lineHeight:titleFit.lineHeight,weight:700,letterSpacing:0,padLeft:12,padRight:12,padTop:tPadV,padBottom:tPadV,align:'center',color:vis.ink,bg:vis.bg,border:vis.border,multiline:true,maxLength:120,placeholder:`Tópico ${index+1}`,rx:vis.rx});
+     _regions.push({field:'topicText',topicIndex:index,x:pillX,y:py+pillH+2,w:pillW,h:descBoxH,size:dFit?dFit.size:typo.desc,lineHeight:dFit?dFit.lineHeight:1.22,weight:400,letterSpacing:0,padLeft:6,padRight:6,padTop:3,padBottom:3,topAligned:true,align:side==='right'?'left':'right',color:muted,bg:paper,multiline:true,maxLength:300,placeholder:'Descrição…',rx:5});
     }
     if(dFit){
      const descX=side==='right'?pillX+6:pillX+pillW-6;
-     g+=renderMultilineText(dFit.lines,descX,py+pillH+5+dFit.size*0.84,dFit.size,dFit.lineHeight,muted,side==='right'?'start':'end',400);
+     g+=renderMultilineText(dFit.lines,descX,py+pillH+5+dFit.size*baselineOffsetRatio(dFit.size,400,dFit.lineHeight),dFit.size,dFit.lineHeight,muted,side==='right'?'start':'end',400);
     }
     if(item.children.length){
      const chipInnerW=Math.max(42,subW-18);
@@ -1167,26 +1243,27 @@ export function mindMapSvg(source,{animate=false,effect=null,backgroundColor='#f
      item.children.forEach((child,ci)=>{
       const ch=cHeights[ci]*availScale;
       const title=typeof child==='string'?child:child.title;
-      const cFit=fitTextToBox(title,chipInnerW,availScale<0.95?Math.max(chipH*0.85,ch-2)-2:null,typo.child,{factor:0.63,lineHeight:1.15,minSize:5.5,maxLines:null});
+      const cFit=fitTextToBox(title,chipInnerW,availScale<0.95?Math.max(chipH*0.85,ch-2)-2:null,typo.child,{factor:0.63,lineHeight:1.15,minSize:5.5,maxLines:null,weight:600});
       const targetChipH=Math.max(childTitleBoxHeight(title,chipH,typo,chipInnerW),cFit.height+8);
       const effChipH=clamp(availScale<0.95?Math.min(targetChipH,Math.max(chipH*0.85,ch-2)):targetChipH,14,targetChipH);
       const chipY=cursor+effChipH/2;
-      const cFirstY=chipY-cFit.height/2+cFit.size*0.84;
+      const cPadV=(effChipH-cFit.height)/2;
+      const cFirstY=chipY-effChipH/2+cPadV+cFit.size*baselineOffsetRatio(cFit.size,600,cFit.lineHeight);
       let cSvg='';
       cSvg+=`<path d="${branchPath(edgeStartX,pillMidY,edgeEndX,chipY,branchStyle,'horizontal')}" fill="none" stroke="${color}" stroke-width="1.45" stroke-opacity=".85" stroke-linejoin="round"/>`;
       cSvg+=`<rect x="${subX.toFixed(1)}" y="${(chipY-effChipH/2).toFixed(1)}" width="${subW.toFixed(1)}" height="${effChipH.toFixed(1)}" rx="${Math.min(effChipH/2,nodeStyle==='card'?8:14).toFixed(1)}" fill="${chipFill}" stroke="${color}" stroke-width="1.2"/>`;
       cSvg+=renderMultilineText(cFit.lines,subX+subW/2,cFirstY,cFit.size,cFit.lineHeight,ink,'middle',600);
       childGroups.push(`<g class="mind-subtopic${activeCls}" data-mind-topic="${index}" data-mind-level="2" data-mind-child="${ci}" data-side="${side}">${cSvg}</g>`);
-      if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:subX,y:chipY-effChipH/2,w:subW,h:effChipH,size:cFit.size,weight:600,align:'center',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(effChipH/2,14)});
+      if(_regions)_regions.push({field:'childTitle',topicIndex:index,childIndex:ci,x:subX,y:chipY-effChipH/2,w:subW,h:effChipH,size:cFit.size,lineHeight:cFit.lineHeight,weight:600,letterSpacing:0,padLeft:9,padRight:9,padTop:cPadV,padBottom:cPadV,align:'center',color:ink,bg:chipFill,border:color,multiline:true,maxLength:120,placeholder:'Subtópico',rx:Math.min(effChipH/2,14)});
       if(typeof child==='object'&&child.children?.length){
        let leafY=chipY+effChipH/2+3;
        child.children.forEach((leaf,li)=>{
         const lBoxH=leafHeight(leaf,typo,leafInnerW)*availScale;
-        const lFit=fitTextToBox(leaf,leafInnerW,availScale<0.95?Math.max(11,lBoxH):null,typo.leaf,{factor:0.59,lineHeight:1.2,minSize:5.5,maxLines:null});
-        const firstLY=leafY+lFit.size*0.86;
+        const lFit=fitTextToBox(leaf,leafInnerW,availScale<0.95?Math.max(11,lBoxH):null,typo.leaf,{factor:0.59,lineHeight:1.2,minSize:5.5,maxLines:null,weight:400});
+        const firstLY=leafY+lFit.size*baselineOffsetRatio(lFit.size,400,lFit.lineHeight);
         const lSvg=renderMultilineText(lFit.lines,leafBoxX+leafRegionW/2,firstLY,lFit.size,lFit.lineHeight,muted,'middle',400);
         childGroups.push(`<g class="mind-leaf${activeCls}" data-mind-topic="${index}" data-mind-level="3" data-mind-child="${ci}" data-mind-leaf="${li}" data-side="${side}">${lSvg}</g>`);
-        if(_regions)_regions.push({field:'leafText',topicIndex:index,childIndex:ci,leafIndex:li,x:leafBoxX,y:leafY,w:leafRegionW,h:Math.max(1,lBoxH-0.5),size:lFit.size,weight:400,align:'center',color:muted,bg:paper,multiline:true,maxLength:120,placeholder:'Detalhe',rx:3});
+        if(_regions)_regions.push({field:'leafText',topicIndex:index,childIndex:ci,leafIndex:li,x:leafBoxX,y:leafY,w:leafRegionW,h:Math.max(1,lBoxH-0.5),size:lFit.size,lineHeight:lFit.lineHeight,weight:400,letterSpacing:0,padLeft:2,padRight:2,padTop:0,padBottom:0,topAligned:true,align:'center',color:muted,bg:paper,multiline:true,maxLength:120,placeholder:'Detalhe',rx:3});
         leafY+=lBoxH;
        });
       }

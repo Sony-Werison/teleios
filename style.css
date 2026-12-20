@@ -1022,6 +1022,18 @@ body.dark-theme .stage-bible-pane .scripture-quick-tools button:hover { border-c
 .dock-pane-body>.stage-bible-pane,.dock-pane-body>.sermon-stage { width:100%;height:100%;min-width:0;min-height:0;max-width:none;margin:0;border:0;border-radius:0; }
 .dock-pane-body>.sermon-stage { padding:20px clamp(16px,2vw,30px); }
 #dock-stash[hidden] { display:none!important; }
+.dock-close-confirm-dialog { width:min(400px,calc(100vw - 32px));margin:auto;padding:0;border:1px solid var(--border-strong,var(--border));border-radius:12px;background:var(--surface,#fff);color:var(--foreground,#1c1f1c);box-shadow:0 20px 50px rgba(0,0,0,.28); }
+.dock-close-confirm-dialog::backdrop { background:rgba(15,18,16,.42);backdrop-filter:blur(2px); }
+.dock-close-confirm-dialog form { display:grid;gap:10px;padding:20px; }
+.dock-close-confirm-dialog h2 { margin:0;font-size:15.5px;font-weight:650;line-height:1.35;color:var(--foreground,#1c1f1c); }
+.dock-close-confirm-dialog p { margin:0;font-size:13px;line-height:1.45;color:var(--muted-foreground,#5f6661); }
+.dock-close-confirm-dialog footer { display:flex;justify-content:flex-end;gap:8px;margin-top:8px; }
+.dock-close-confirm-dialog footer button { min-height:34px;padding:0 14px;border-radius:7px;font:600 12.5px/1 var(--font-sans);cursor:pointer; }
+.dock-close-confirm-dialog .dock-close-confirm-btn { border:1px solid #b91c1c;background:#dc2626;color:#fff; }
+.dock-close-confirm-dialog .dock-close-confirm-btn:hover { background:#b91c1c; }
+body.dark-theme .dock-close-confirm-dialog { background:#232623;border-color:#3f443f;color:#eceee9; }
+body.dark-theme .dock-close-confirm-dialog h2 { color:#f2f4f0; }
+body.dark-theme .dock-close-confirm-dialog p { color:#b2b8b3; }
 body.canvas-mode .workspace-layout-controls { display:none; }
 @media(max-width:760px){.dock-layout-hint{display:none}.workflow-layout.dock-grid{grid-template-columns:repeat(var(--dock-count,2),minmax(0,1fr));}.dock-pane-bar{flex-basis:36px;}}
 
@@ -1690,7 +1702,7 @@ body.dark-theme .pulpit-reading#pulpit-reading:not([data-reader-theme="paper"]) 
 .sermon-stage:has(#pulpit-reading[contenteditable="false"]) .pulpit-reading#pulpit-reading { justify-self:center;width:100%;padding:clamp(32px,6vw,80px); }
 
 /* Pulpit viewer modeled on the supplied sermon presentation app */
-.sermon-stage.pulpit-viewer-stage { width:100%;height:100%;min-height:0;padding:0!important;overflow:hidden!important;background:#191919!important; }
+.sermon-stage.pulpit-viewer-stage { width:100%;height:100%;min-height:0;padding:0!important;overflow:hidden!important;background:transparent!important; }
 .sermon-viewer { position:relative;display:flex;width:100%;height:100%;min-height:0;flex-direction:column;overflow:hidden;font-family:Inter,Arial,sans-serif;transition:background-color .2s,color .2s; }
 .sermon-viewer.theme-dark { background:#191919;color:#d1d5db; }
 .sermon-viewer.theme-light { background:#f9fafb;color:#111827; }
@@ -3335,6 +3347,13 @@ body.dark-theme :is(.sermon-properties-grid input,.sermon-properties-grid select
   .app-header>.app-header-left { grid-column:1; }
   .app-header>.workspace-context { grid-column:2;width:100%; }
   .app-header>.header-actions { grid-column:3;justify-self:end; }
+}
+@media(max-width:1099px) {
+  .app-header { display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;height:auto;min-height:52px;padding:6px 12px;flex:0 0 auto; }
+  .app-header>.app-header-left { order:1;flex:0 1 auto;min-width:0; }
+  .app-header>.header-actions { order:2;flex:0 0 auto;margin-left:auto; }
+  .app-header>.workspace-context { order:3;flex:1 0 100%;width:100%;max-width:none;min-height:0;align-items:stretch;padding-top:0; }
+  .app-header .workspace-context>.pulpit-record-fields { flex:1 1 100%;width:100%;max-width:none;margin:0;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,0.9fr); }
 }
 
 /* Diagram commands and contextual controls */
@@ -5005,19 +5024,11 @@ body.dark-theme .diagram-mindmap-topic-card{background:#1f1f1f;border-color:#343
 .diagram-mindmap-node-resize::after{content:'';position:absolute;inset:-6px -8px}
 .diagram-mindmap-node-resize:hover,.diagram-mindmap-inline-hover.is-resizing .diagram-mindmap-node-resize{transform:translateY(-50%) scale(1.18);background:var(--focus,#2f5b48)}
 .diagram-command-group #diagram-mindmap-edit{gap:5px}
-.diagram-mindmap-inline-editor{position:absolute;z-index:10;display:block!important;box-sizing:border-box;margin:0;padding:0 6px;border:1.5px solid var(--focus);font-family:Poppins,Inter,Arial,sans-serif;outline:2px solid color-mix(in srgb,var(--focus) 42%,transparent);outline-offset:1px;box-shadow:0 4px 16px #0000002e;resize:none;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:pre-wrap;pointer-events:auto!important;cursor:text!important;user-select:text!important;-webkit-user-select:text!important;min-width:48px;min-height:13px}
+.diagram-mindmap-inline-editor{position:absolute;z-index:10;display:block!important;box-sizing:border-box;margin:0;padding:0;border:0;font-family:Poppins,Inter,Arial,sans-serif;outline:2px solid color-mix(in srgb,var(--focus) 42%,transparent);outline-offset:1.5px;box-shadow:0 0 0 1.5px var(--focus),0 4px 16px #0000002e;resize:none;overflow:hidden;overflow-wrap:anywhere;word-break:normal;white-space:pre-wrap;pointer-events:auto!important;cursor:text!important;user-select:text!important;-webkit-user-select:text!important;min-width:0;min-height:0}
 .diagram-mindmap-inline-editor::placeholder{color:currentColor;opacity:.52}
 .mindmap-inline-footer{display:flex;flex-shrink:0;width:100%;min-height:38px;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 14px;border-top:1px solid var(--border);background:var(--surface);color:var(--foreground);font:500 11px/1.2 var(--font-sans);box-sizing:border-box;z-index:20}
 .mindmap-inline-footer[hidden]{display:none!important}
 .mm-footer-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.mm-footer-scale{display:inline-flex;align-items:center;gap:4px}
-.mindmap-inline-footer .mm-footer-select,
-body.dark-theme .mindmap-inline-footer .mm-footer-select{height:25px!important;min-height:25px!important;padding:0 7px!important;border:1px solid var(--border-strong)!important;border-radius:6px!important;background:var(--surface-muted)!important;color:var(--foreground)!important;font:600 11px/1 var(--font-sans)!important;cursor:pointer}
-.mindmap-inline-footer .mm-footer-select:focus{outline:2px solid var(--focus);outline-offset:1px}
-.mindmap-inline-footer .mm-footer-step,
-body.dark-theme .mindmap-inline-footer .mm-footer-step{width:25px!important;min-width:25px!important;padding:0!important;font-size:14px!important}
-.mindmap-inline-footer .mm-footer-scale-val,
-body.dark-theme .mindmap-inline-footer .mm-footer-scale-val{min-width:46px!important;padding:0 6px!important;font-variant-numeric:tabular-nums}
 .mm-footer-sep{width:1px;height:18px;background:var(--border-strong);margin:0 2px}
 .mm-footer-label{font-size:10.5px;font-weight:600;color:var(--muted-foreground)}
 .mm-footer-colors{display:flex;align-items:center;gap:5px}
@@ -5063,7 +5074,6 @@ body.dark-theme .diagram-mindmap-node-resize:hover,body.dark-theme .diagram-mind
 body.dark-theme .diagram-mindmap-theme-chip{background:#252525;border-color:#414141;color:#e9e9e7}
 body.dark-theme .mindmap-inline-footer{background:#1d1f1d!important;border-top-color:#3a3e3a!important;color:#e9e9e7!important}
 body.dark-theme .mindmap-inline-footer .mm-footer-btn{background:#2b2f2c!important;border-color:#4c524d!important;color:#f3f4f2!important}
-body.dark-theme .mindmap-inline-footer .mm-footer-select{background:#2b2f2c!important;border-color:#4c524d!important;color:#f3f4f2!important}
 body.dark-theme .mindmap-inline-footer .mm-footer-btn:hover:not(:disabled){background:#374239!important;border-color:#72a384!important;color:#ffffff!important}
 body.dark-theme .mm-footer-shortcuts{color:#b6bbb6}
 body.dark-theme .mm-footer-shortcuts kbd{background:#2a2d2b!important;border-color:#464b47!important;color:#f0f2f0!important}
@@ -5182,7 +5192,12 @@ body.dark-theme .bible-search-library-results .bible-search-status-bar { border-
 .library-drawer-header,
 .library-nav-backdrop,
 .mobile-cat-trigger,
-.mobile-cat-drawer { display:none; }
+.mobile-cat-drawer,
+body:not(.is-phone-viewport) .mobile-cat-trigger,
+body:not(.is-phone-viewport) .mobile-cat-drawer,
+body:not(.is-phone-viewport) .pulpit-editor-toolbar .toolbar-group > .mobile-cat-trigger,
+body:not(.is-phone-viewport) .scripture-quick-tools .mobile-cat-trigger,
+body:not(.is-phone-viewport) .diagram-command-strip .diagram-command-group > .mobile-cat-trigger { display:none !important; }
 .bible-search-options-collapse > summary { display:none; }
 .bible-search-options-body { display:grid;gap:10px; }
 
@@ -5196,6 +5211,9 @@ body.dark-theme .bible-search-library-results .bible-search-status-bar { border-
   .app-header {
     position:relative !important;
     top:auto !important;
+    display:flex !important;
+    flex-wrap:wrap !important;
+    align-items:center !important;
     padding:max(4px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left)) !important;
     min-height:0 !important;
     flex:0 0 auto !important;
@@ -5361,6 +5379,9 @@ body.dark-theme .bible-search-library-results .bible-search-status-bar { border-
 
   /* Compact sermon header fields: remove the giant 37px void & put 3 fields in 1 tight row */
   .app-header .app-header-left {
+    order:1 !important;
+    flex:0 1 auto !important;
+    min-width:0 !important;
     gap:6px;
   }
   .app-header .brand {
@@ -5375,6 +5396,7 @@ body.dark-theme .bible-search-library-results .bible-search-status-bar { border-
   .app-header .workspace-context {
     order:3 !important;
     flex:1 0 100% !important;
+    width:100% !important;
     min-height:0 !important;
     align-items:stretch !important;
     padding-top:0 !important;
@@ -5406,6 +5428,8 @@ body.dark-theme .bible-search-library-results .bible-search-status-bar { border-
   }
   .app-header .header-actions {
     order:2 !important;
+    flex:0 0 auto !important;
+    margin-left:auto !important;
     gap:5px !important;
   }
 
