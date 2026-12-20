@@ -184,3 +184,22 @@ test('removing an entity updates the manifest and prevents its restoration',asyn
 test('failed initial restoration cannot upload startup defaults',async()=>{
  const h=harness([],new Error('offline'));const storage=h.make();await storage.start();h.localStorage.setItem('canvas-biblico-study','startup default');await storage.flush();assert.equal(h.writes.length,0);
 });
+test('sermon trash shards per record and removes permanently deleted shards',async()=>{
+ const key='canvas-biblico-sermon-trash-v1',codec=harness([]);
+ const trash=[{id:'t1',title:'Um',deletedAt:'2026-12-20T12:00:00.000Z',data:{}},{id:'t2',title:'Dois',deletedAt:'2026-12-19T12:00:00.000Z',data:{}}];
+ const encoded=[...codec.encode(key,JSON.stringify(trash))];
+ assert.equal(encoded.length,3);
+ const h=harness(encoded.map(([storage_key,value])=>({storage_key,value})));
+ await h.make().start();const storage=h.make();await storage.start();
+ assert.deepEqual(JSON.parse(h.localStorage.getItem(key)),trash);
+ h.localStorage.setItem(key,JSON.stringify(trash.slice(1)));await storage.flush();
+ assert.ok(h.writes.some(row=>row.value===null));
+ await h.make().start();
+ assert.deepEqual(JSON.parse(h.localStorage.getItem(key)),trash.slice(1));
+});
+test('empty sermon trash local snapshot does not trigger reload',async()=>{
+ const h=harness([]);h.localStorage.setItem('canvas-biblico-sermon-trash-v1','[]');
+ await h.make().start();
+ assert.equal(h.reloads(),0);
+});
+

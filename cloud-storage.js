@@ -92,7 +92,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(value==null||String(value).trim()==='')return true;
     if(key==='canvas-biblico-theme')return value==='light';
     let parsed;try{parsed=JSON.parse(value)}catch{return false}
-    if(key==='canvas-biblico-passages-v1'||key==='canvas-biblico-reader-passages-v1'||key==='canvas-biblico-sermon-library-v1')return Array.isArray(parsed)&&parsed.length===0;
+    if(key==='canvas-biblico-passages-v1'||key==='canvas-biblico-reader-passages-v1'||key==='canvas-biblico-sermon-library-v1'||key==='canvas-biblico-sermon-trash-v1')return Array.isArray(parsed)&&parsed.length===0;
     if(key==='canvas-biblico-web-v1'||key==='canvas-biblico-reader-diagram-v1')return !!parsed&&Array.isArray(parsed.items)&&parsed.items.length===0&&!(parsed.connections||[]).length&&!(parsed.divisions||[]).length;
     if(key==='canvas-biblico-scripture-notes-v1')return !!parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&Object.values(parsed).every(isBlankPassage);
     return !!parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&Object.keys(parsed).length===0;

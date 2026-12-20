@@ -76,8 +76,8 @@ function report(message) {
     diagramFeedbackTimeout = setTimeout(() => { feedback.textContent = ''; }, 3500);
   }
 }
-function settings(){return {reflow:$('reflow').checked,guides:$('guides').checked,indentStep:Math.max(8,Math.min(300,Number($('indent-step').value)||48)),lineStep:Math.max(32,Math.min(300,Number($('line-step').value)||48)),gridVisible:$('grid-visible').checked,gridSize:Number($('grid-size').value)||20,pageOutline:$('page-outline').checked,paperColor:$('paper-color').value,paperTexture:$('paper-texture').checked,connectionsVisible:$('connections-visible').checked,connectionPoints:$('connection-points').checked,documentTitle:$('document-title').value.trim()||'Estudo b\u00edblico'};}
-function restoreSettings(s){$('paper-texture').checked=s?.paperTexture!==false;if(!s||typeof s!=='object')return;const boolIds={reflow:'reflow',guides:'guides',gridVisible:'grid-visible',pageOutline:'page-outline',connectionsVisible:'connections-visible',connectionPoints:'connection-points'};for(const [name,id] of Object.entries(boolIds))if(typeof s[name]==='boolean')$(id).checked=s[name];for(const [name,id,min] of [['indentStep','indent-step',8],['lineStep','line-step',32]])if(Number.isFinite(s[name])&&s[name]>=min&&s[name]<=300)$(id).value=s[name];if([12,20,32].includes(s.gridSize))$('grid-size').value=String(s.gridSize);if(typeof s.paperColor==='string'&&/^#[0-9a-f]{6}$/i.test(s.paperColor))$('paper-color').value=s.paperColor;if(typeof s.documentTitle==='string')$('document-title').value=s.documentTitle;if(!$('viewport').hidden)$('workspace-title').textContent=$('document-title').value.trim()||'Estudo b\u00edblico';}
+function settings(){return {reflow:$('reflow').checked,guides:$('guides').checked,indentStep:Math.max(8,Math.min(300,Number($('indent-step').value)||48)),lineStep:Math.max(32,Math.min(300,Number($('line-step').value)||48)),gridVisible:$('grid-visible').checked,gridSize:Number($('grid-size').value)||20,pageOutline:$('page-outline').checked,paperColor:$('paper-color').value,paperTexture:$('paper-texture').checked,diagramTheme:diagramThemeMode(),connectionsVisible:$('connections-visible').checked,connectionPoints:$('connection-points').checked,documentTitle:$('document-title').value.trim()||'Estudo b\u00edblico'};}
+function restoreSettings(s){$('paper-texture').checked=s?.paperTexture!==false;if($('diagram-theme-mode'))$('diagram-theme-mode').value=['auto','light','dark'].includes(s?.diagramTheme)?s.diagramTheme:'auto';syncDiagramThemeToggle();if(!s||typeof s!=='object')return;const boolIds={reflow:'reflow',guides:'guides',gridVisible:'grid-visible',pageOutline:'page-outline',connectionsVisible:'connections-visible',connectionPoints:'connection-points'};for(const [name,id] of Object.entries(boolIds))if(typeof s[name]==='boolean')$(id).checked=s[name];for(const [name,id,min] of [['indentStep','indent-step',8],['lineStep','line-step',32]])if(Number.isFinite(s[name])&&s[name]>=min&&s[name]<=300)$(id).value=s[name];if([12,20,32].includes(s.gridSize))$('grid-size').value=String(s.gridSize);if(typeof s.paperColor==='string'&&/^#[0-9a-f]{6}$/i.test(s.paperColor))$('paper-color').value=s.paperColor;if(typeof s.documentTitle==='string')$('document-title').value=s.documentTitle;if(!$('viewport').hidden)$('workspace-title').textContent=$('document-title').value.trim()||'Estudo b\u00edblico';}
 function snapshot(){return JSON.stringify({items,connections,divisions:[...divisions],slideCount:manualSlideCount,settings:settings()});}
 function updateHistoryButtons(){$('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;}
 function recordHistory(){const next=snapshot();if(historyCurrent!==null&&historyCurrent!==next){undoStack.push(historyCurrent);if(undoStack.length>100)undoStack.shift();redoStack=[];}historyCurrent=next;updateHistoryButtons();}
@@ -87,17 +87,33 @@ const hasDiagramContent = state => Boolean(state&&state.version===1&&((Array.isA
 const blankDiagramState = () => ({version:1,items:[],connections:[],divisions:[],slideCount:1,settings:settings()});
 const currentDiagramState = () => ({version:1,items:cloneDiagramState(items),connections:cloneDiagramState(connections),divisions:[...divisions],slideCount:manualSlideCount,settings:settings()});
 function migrateLegacyDiagramToSermon(){if(sermonLibrary.some(item=>hasDiagramContent(item.data?.diagram)))return false;const legacy=readStoredDiagram(diagramStorageKey);if(!hasDiagramContent(legacy))return false;const preferredId=(()=>{try{return localStorage.getItem(activeSermonKey)}catch{return ''}})()||activeSermonId;const owner=sermonLibrary.find(item=>item.id===preferredId)||(sermonLibrary.length===1?sermonLibrary[0]:[...sermonLibrary].sort((a,b)=>Date.parse(b.updatedAt||0)-Date.parse(a.updatedAt||0))[0]);if(!owner)return false;owner.data={...owner.data,diagram:cloneDiagramState(legacy)};if(owner.id===activeSermonId)sermonData.diagram=cloneDiagramState(legacy);try{localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary))}catch{}return true}
-function saveActiveDiagramToSermon(){if(key!==diagramStorageKey)return;if(!activeDiagramSermonId){migrateLegacyDiagramToSermon();return}const owner=sermonLibrary.find(item=>item.id===activeDiagramSermonId);if(!owner)return;const current=currentDiagramState();if(hasDiagramContent(current)||hasDiagramContent(owner.data?.diagram)){if(JSON.stringify(owner.data?.diagram||null)!==JSON.stringify(current)){owner.data={...owner.data,diagram:cloneDiagramState(current)};if(owner.id===activeSermonId)sermonData.diagram=cloneDiagramState(current);try{localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary))}catch{}}}}
+function saveActiveDiagramToSermon(){if(key!==diagramStorageKey)return;if(!activeDiagramSermonId){migrateLegacyDiagramToSermon();return}const owner=sermonLibrary.find(item=>item.id===activeDiagramSermonId);if(!owner)return;const current=currentDiagramState();if(!hasDiagramContent(current)&&hasDiagramContent(owner.data?.diagram)&&undoStack.length===0)return;if(hasDiagramContent(current)||hasDiagramContent(owner.data?.diagram)){if(JSON.stringify(owner.data?.diagram||null)!==JSON.stringify(current)){owner.data={...owner.data,diagram:cloneDiagramState(current)};if(owner.id===activeSermonId)sermonData.diagram=cloneDiagramState(current);try{localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary))}catch{}}}}
 function persist(){recordHistory();const data=currentDiagramState();try{localStorage.setItem(key,JSON.stringify(data));}catch{report('Não foi possível salvar automaticamente. Salve o projeto em arquivo.');}if(key===diagramStorageKey&&activeSermonId){sermonData.diagram=cloneDiagramState(data);saveSermon();}}
 function applyHistory(value){const state=JSON.parse(value);items=state.items;connections=state.connections;divisions=new Set(state.divisions||[]);manualSlideCount=normalizeSlideCount(state.slideCount);restoreSettings(state.settings);selected.clear();selectedConnectionIndex=-1;exitConnectionMode();historyCurrent=value;persist();render();}
-function switchDiagramWorkspace(storageKey,blank=false,overrideData=null){key=storageKey;const saved=blank?null:(overrideData||readStoredDiagram(key));let repaired=false;if(saved?.version===1&&Array.isArray(saved.items)){const copy=cloneDiagramState(saved);items=copy.items;connections=Array.isArray(copy.connections)?copy.connections:[];divisions=new Set(Array.isArray(copy.divisions)?copy.divisions:[]);manualSlideCount=normalizeSlideCount(copy.slideCount);repaired=repairDiagramWordBounds(items,widthOf);restoreSettings(copy.settings)}else{items=[];connections=[];divisions=new Set();manualSlideCount=1}selected.clear();selectedConnectionIndex=-1;original=false;historyCurrent=snapshot();undoStack=[];redoStack=[];updateHistoryButtons();try{localStorage.setItem(key,JSON.stringify(currentDiagramState()))}catch{}if(repaired&&key===diagramStorageKey&&activeSermonId){const repairedState=currentDiagramState();sermonData.diagram=repairedState;const owner=sermonLibrary.find(item=>item.id===activeSermonId);if(owner)owner.data={...owner.data,diagram:cloneDiagramState(repairedState)};saveSermon();}render();}
+function switchDiagramWorkspace(storageKey,blank=false,overrideData=null){key=storageKey;const saved=blank?null:(overrideData||readStoredDiagram(key));let repaired=false;if(saved?.version===1&&Array.isArray(saved.items)){const copy=cloneDiagramState(saved);items=copy.items;connections=Array.isArray(copy.connections)?copy.connections:[];divisions=new Set(Array.isArray(copy.divisions)?copy.divisions:[]);manualSlideCount=normalizeSlideCount(copy.slideCount);repaired=repairDiagramWordBounds(items,widthOf);restoreSettings(copy.settings)}else{items=[];connections=[];divisions=new Set();manualSlideCount=1}selected.clear();selectedConnectionIndex=-1;original=false;historyCurrent=snapshot();undoStack=[];redoStack=[];updateHistoryButtons();if(key!==diagramStorageKey||hasDiagramContent(saved)){try{localStorage.setItem(key,JSON.stringify(currentDiagramState()))}catch{}}if(repaired&&key===diagramStorageKey&&activeSermonId){const repairedState=currentDiagramState();sermonData.diagram=repairedState;const owner=sermonLibrary.find(item=>item.id===activeSermonId);if(owner)owner.data={...owner.data,diagram:cloneDiagramState(repairedState)};saveSermon();}diagramAutoFitWidthPending=true;render();if(typeof diagramVisible==='function'&&diagramVisible())syncDiagramViewport();}
 function undo(){if(!undoStack.length)return;redoStack.push(historyCurrent);applyHistory(undoStack.pop());report('Alteração desfeita.');}
 function redo(){if(!redoStack.length)return;undoStack.push(historyCurrent);applyHistory(redoStack.pop());report('Alteração refeita.');}
 $('undo').onclick=undo;$('redo').onclick=redo;
 document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||!['z','y'].includes(e.key.toLowerCase()))return;const target=e.target;if(target instanceof HTMLElement&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))return;e.preventDefault();if(e.key.toLowerCase()==='y'||e.shiftKey)redo();else undo();});
 function widthOf(w){if(isDiagramObject(w))return w.width;if(w.kind==='note')return w.width||240;const ctx=document.createElement('canvas').getContext('2d');ctx.font=`${w.italic?'italic ':''}${w.bold?'bold ':''}28px Arial`;return ctx.measureText(w.text).width;}
 const itemHeight = item => isDiagramObject(item) ? item.height : item.kind==='note' ? (item.height||300) : 40;
-function darkMode(){return document.body.classList.contains('dark-theme')}
+function diagramThemeMode(){const val=$('diagram-theme-mode')?.value;return val==='light'||val==='dark'?val:'auto'}
+function darkMode(){const mode=diagramThemeMode();if(mode==='light')return false;if(mode==='dark')return true;return document.body.classList.contains('dark-theme')}
+function syncDiagramThemeToggle(){
+  const btn=$('diagram-theme-toggle');if(!btn)return;
+  const mode=diagramThemeMode(),isDark=darkMode();
+  const label=$('diagram-theme-toggle-label');
+  if(label)label.textContent=mode==='light'?'Claro':mode==='dark'?'Escuro':'Auto';
+  const desc=mode==='light'?'Tela em modo claro (clique para escuro)':mode==='dark'?'Tela em modo escuro (clique para seguir app)':'Tela seguindo tema do app (clique para claro)';
+  btn.title=desc;btn.setAttribute('aria-label',desc);
+  btn.dataset.diagramTheme=mode;
+  const svg=btn.querySelector('svg');
+  if(svg){
+    svg.innerHTML=isDark
+      ?'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+      :'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/>';
+  }
+}
 function themedTextColor(value){if(!darkMode()||!/^#[0-9a-f]{6}$/i.test(value||''))return value||'#202b38';const rgb=[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)/255),linear=rgb.map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4),luma=.2126*linear[0]+.7152*linear[1]+.0722*linear[2];if(luma>=.48)return value;const mix=Math.min(.88,(.67-luma)/(1-luma));return '#'+rgb.map(c=>Math.round((c+(1-c)*mix)*255).toString(16).padStart(2,'0')).join('')}
 function themedHighlight(value){if(!darkMode()||!/^#[0-9a-f]{6}$/i.test(value||''))return value;const rgb=[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)/255),max=Math.max(...rgb),min=Math.min(...rgb),delta=max-min,luma=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];if(delta<.08)return '#454545';let hue=max===rgb[0]?60*((rgb[1]-rgb[2])/delta%6):max===rgb[1]?60*((rgb[2]-rgb[0])/delta+2):60*((rgb[0]-rgb[1])/delta+4);if(hue<0)hue+=360;const sat=Math.max(.3,Math.min(.62,delta/(1-Math.abs(2*(max+min)/2-1))||.3)),light=.27+Math.min(.09,Math.max(0,(luma-.35)*.13)),c=(1-Math.abs(2*light-1))*sat,x=c*(1-Math.abs((hue/60)%2-1)),m=light-c/2,rgbOut=hue<60?[c,x,0]:hue<120?[x,c,0]:hue<180?[0,c,x]:hue<240?[0,x,c]:hue<300?[x,0,c]:[c,0,x];return '#'+rgbOut.map(v=>Math.round((v+m)*255).toString(16).padStart(2,'0')).join('')}
 function themedPaperColor(value){if(!darkMode())return value;return value.toLowerCase()==='#ffffff'||value.toLowerCase()==='#fff'?'#202020':themedHighlight(value)}
@@ -187,22 +203,25 @@ function renderDiagramObject(item,preview=false) {
     if(preview)return element;
     element.dataset.itemId=item.id;
     element.addEventListener('pointerdown',event=>{
-      if(event.target.closest('.diagram-mindmap-inline-editor,[data-mind-edit]'))return;
+      if(event.target.closest('.diagram-mindmap-inline-editor,.diagram-mindmap-node-resize,[data-mind-edit]'))return;
       startDrag(event,items.find(entry=>entry.id===item.id));
     });
     element.addEventListener('dblclick',event=>{
       if(original||connectionMode||diagramAnnotationTool)return;
-      if(event.target.closest('.diagram-mindmap-inline-editor'))return;
+      if(event.target.closest('.diagram-mindmap-inline-editor,.diagram-mindmap-node-resize'))return;
       event.preventDefault();event.stopPropagation();
     });
     element.addEventListener('pointermove',event=>{
-      if(original||connectionMode||diagramAnnotationTool||event.buttons!==0||element.querySelector('.diagram-mindmap-inline-editor')||activeMindMapDrag){hideMindMapHover(element);return}
+      if(activeMindMapScaleDrag)return;
+      if(original||connectionMode||diagramAnnotationTool||element.querySelector('.diagram-mindmap-inline-editor')||activeMindMapDrag){hideMindMapHover(element);return}
+      if(event.target.closest('.diagram-mindmap-node-resize'))return;
+      if(event.buttons!==0){hideMindMapHover(element);return}
       const current=items.find(entry=>entry.id===item.id);if(!current){hideMindMapHover(element);return}
       const region=mindMapHitRegion(element,current,event.clientX,event.clientY,true);
       if(region)showMindMapHover(element,current,region);else hideMindMapHover(element);
     });
-    element.addEventListener('pointerleave',()=>hideMindMapHover(element));
-    if(isSelected&&selected.size===1&&!connectionMode&&!diagramAnnotationTool){const handle=document.createElement('span');handle.className='diagram-object-resize';handle.title='Redimensionar';handle.addEventListener('pointerdown',event=>resizeDiagramObject(event,item,element));element.append(handle)}
+    element.addEventListener('pointerleave',()=>{if(!activeMindMapScaleDrag)hideMindMapHover(element)});
+    if(isSelected&&selected.size===1&&!connectionMode&&!diagramAnnotationTool){const handle=document.createElement('span');handle.className='diagram-object-resize';handle.title='Redimensionar mapa mental';handle.addEventListener('pointerdown',event=>resizeDiagramObject(event,item,element));element.append(handle)}
     return element;
   }
   const ink=item.stroke===null?'transparent':themedTextColor(item.stroke||diagramObjectDefaults.stroke);
@@ -237,10 +256,11 @@ function renderDiagramObject(item,preview=false) {
 
 const MIND_MAP_VIEW_W=1000,MIND_MAP_VIEW_H=562.5;
 const mindMapFieldPriority={leafText:6,childTitle:5,topicTitle:4,centerSubtitle:3,centerTitle:2,topicText:1};
-const mindMapFieldLabels={centerTitle:'Editar ideia central',centerSubtitle:'Editar subtítulo',topicTitle:'Editar título do tópico',topicText:'Editar descrição do tópico',childTitle:'Editar subtópico',leafText:'Editar detalhe'};
+const mindMapFieldLabels={centerTitle:'Editar título',centerSubtitle:'Editar subtítulo',topicTitle:'Editar título do tópico',topicText:'Editar descrição do tópico',childTitle:'Editar subtópico',leafText:'Editar detalhe'};
 let activeInlineMindMapCleanup=null;
 let activeInlineMindMapState=null;
 let activeMindMapDrag=null;
+let activeMindMapScaleDrag=null;
 let lastMindMapTap=null;
 
 function mindMapContentRect(item){
@@ -269,19 +289,28 @@ function mindMapDistanceToRegion(pt,r){
   const dy=Math.max(r.y-pt.y,0,pt.y-(r.y+r.h));
   return Math.hypot(dx,dy);
 }
+function mindMapRegionCenterDist(pt,r){
+  const cx=r.x+r.w/2,cy=r.y+r.h/2;
+  return Math.hypot((cx-pt.x)*0.5,(cy-pt.y)*1.5);
+}
 function mindMapHitRegion(element,item,clientX,clientY,strict=false){
   const svg=element.querySelector('.mind-map-svg');if(!svg)return null;
   const pt=mindMapClientToViewBox(svg,clientX,clientY);if(!pt)return null;
   const regions=mindMapRegionsFor(item);
   if(!regions.length)return null;
-  const pad=strict?5:9;
+  const exact=regions.filter(r=>pt.x>=r.x&&pt.x<=r.x+r.w&&pt.y>=r.y&&pt.y<=r.y+r.h);
+  if(exact.length){
+    exact.sort((a,b)=>(mindMapFieldPriority[b.field]||0)-(mindMapFieldPriority[a.field]||0)||(mindMapRegionCenterDist(pt,a)-mindMapRegionCenterDist(pt,b))||(a.w*a.h-b.w*b.h));
+    return exact[0];
+  }
+  const pad=strict?3:6;
   const matches=regions.filter(r=>pt.x>=r.x-pad&&pt.x<=r.x+r.w+pad&&pt.y>=r.y-pad&&pt.y<=r.y+r.h+pad);
   if(matches.length){
-    matches.sort((a,b)=>(mindMapFieldPriority[b.field]||0)-(mindMapFieldPriority[a.field]||0)||(a.w*a.h-b.w*b.h));
+    matches.sort((a,b)=>(mindMapDistanceToRegion(pt,a)-mindMapDistanceToRegion(pt,b))||(mindMapRegionCenterDist(pt,a)-mindMapRegionCenterDist(pt,b))||(mindMapFieldPriority[b.field]||0)-(mindMapFieldPriority[a.field]||0)||(a.w*a.h-b.w*b.h));
     return matches[0];
   }
   if(strict)return null;
-  let nearest=null,bestDist=60;
+  let nearest=null,bestDist=48;
   for(const r of regions){
     if(r.field==='topicText')continue;
     const dist=mindMapDistanceToRegion(pt,r);
@@ -297,15 +326,152 @@ function positionMindMapRegionBox(node,item,region,extraPad=0){
   node.style.height=Math.max(18,region.h*c.scale+extraPad*2)+'px';
   return c;
 }
+function mindMapLevelKeyFromField(field){
+  if(field==='centerTitle'||field==='centerSubtitle')return 'center';
+  if(field==='topicTitle'||field==='topicText')return 'level1';
+  if(field==='childTitle')return 'level2';
+  if(field==='leafText')return 'level3';
+  return 'level1';
+}
+function startMindMapLevelResize(event,element,item,region){
+  if(original||connectionMode||diagramAnnotationTool||event.button!==0)return;
+  const current=items.find(entry=>entry.id===item.id);
+  if(!current||current.kind!=='mindmap')return;
+  event.preventDefault();
+  event.stopPropagation();
+  const levelKey=mindMapLevelKeyFromField(region.field);
+  mindMapResizeLevel=levelKey;
+  if(!selected.has(current.id)){
+    selected.clear();
+    selected.add(current.id);
+    syncMindMapSelectionFooter();
+  }
+  const origMap=JSON.parse(JSON.stringify(current.map));
+  const normOrig=normalizeMindMap(origMap);
+  const startScale=normOrig.levelScales[levelKey]??1;
+  const contentRect=mindMapContentRect(current);
+  const isLeftEdge=region.field!=='centerTitle'&&region.field!=='centerSubtitle'&&normOrig.layoutMode==='center'&&(region.x+region.w/2)<MIND_MAP_VIEW_W/2;
+  const baseW=Math.max(80,Math.min(240,region.w*contentRect.scale));
+  const startX=event.clientX;
+  const regionKey=mindMapRegionKey(region);
+  const pointerId=event.pointerId;
+  const badge=document.createElement('div');
+  badge.className='diagram-mindmap-drag-badge';
+  const levelLabel=mindMapLevelLabels[levelKey]||'Nível';
+  const updateBadge=(clientX,clientY,sc)=>{
+    badge.textContent=`${levelLabel} · Largura ${Math.round(sc*100)}%`;
+    badge.style.left=(clientX+14)+'px';
+    badge.style.top=(clientY-26)+'px';
+  };
+  updateBadge(event.clientX,event.clientY,startScale);
+  document.body.append(badge);
+  document.body.classList.add('is-resizing-mind-node');
+  const hoverEl=element.querySelector('.diagram-mindmap-inline-hover');
+  if(hoverEl)hoverEl.classList.add('is-resizing');
+  let lastScale=startScale;
+  const refreshPreview=nextScale=>{
+    const nextMap=normalizeMindMap(origMap);
+    nextMap.levelScales={...nextMap.levelScales,[levelKey]:nextScale};
+    current.map=nextMap;
+    const svg=element.querySelector('.mind-map-svg');
+    if(svg){
+      svg.outerHTML=mindMapSvg(current.map,{backgroundColor:themedPaperColor($('paper-color').value)});
+    }
+    const nextRegions=mindMapRegionsFor(current);
+    const updatedRegion=nextRegions.find(r=>mindMapRegionKey(r)===regionKey)||region;
+    showMindMapHover(element,current,updatedRegion);
+    const footerVal=document.querySelector('.mm-footer-scale-val');
+    if(footerVal)footerVal.textContent=Math.round(nextScale*100)+'%';
+  };
+  const finish=(commit)=>{
+    window.removeEventListener('pointermove',onMove);
+    window.removeEventListener('pointerup',onUp);
+    window.removeEventListener('pointercancel',onCancel);
+    window.removeEventListener('keydown',onKey);
+    badge.remove();
+    document.body.classList.remove('is-resizing-mind-node');
+    const activeHover=element.querySelector('.diagram-mindmap-inline-hover');
+    if(activeHover)activeHover.classList.remove('is-resizing');
+    activeMindMapScaleDrag=null;
+    if(!commit){
+      current.map=origMap;
+      const svg=element.querySelector('.mind-map-svg');
+      if(svg)svg.outerHTML=mindMapSvg(current.map,{backgroundColor:themedPaperColor($('paper-color').value)});
+      syncMindMapSelectionFooter();
+      return;
+    }
+    if(lastScale!==startScale){
+      changed(`Largura de ${levelLabel.toLowerCase()}: ${Math.round(lastScale*100)}%.`);
+    }
+    syncMindMapSelectionFooter();
+  };
+  const onMove=e=>{
+    if(e.pointerId!==pointerId)return;
+    e.preventDefault();
+    const delta=(isLeftEdge?-(e.clientX-startX):(e.clientX-startX))/Math.max(0.25,scale);
+    const nextScale=clampMindMapLevelScale(startScale+delta/baseW);
+    updateBadge(e.clientX,e.clientY,nextScale);
+    if(nextScale!==lastScale){
+      lastScale=nextScale;
+      refreshPreview(nextScale);
+    }
+  };
+  const onUp=e=>{
+    if(e.pointerId!==pointerId)return;
+    finish(true);
+  };
+  const onCancel=e=>{
+    if(e.pointerId!==pointerId)return;
+    finish(false);
+  };
+  const onKey=e=>{
+    if(e.key==='Escape'){
+      e.preventDefault();
+      finish(false);
+    }
+  };
+  activeMindMapScaleDrag={pointerId,levelKey};
+  window.addEventListener('pointermove',onMove,{passive:false});
+  window.addEventListener('pointerup',onUp);
+  window.addEventListener('pointercancel',onCancel);
+  window.addEventListener('keydown',onKey);
+}
 function showMindMapHover(element,item,region){
   let hover=element.querySelector('.diagram-mindmap-inline-hover');
-  if(!hover){hover=document.createElement('div');hover.className='diagram-mindmap-inline-hover';element.append(hover);}
+  if(!hover){
+    hover=document.createElement('div');
+    hover.className='diagram-mindmap-inline-hover';
+    const resizeBtn=document.createElement('button');
+    resizeBtn.type='button';
+    resizeBtn.className='diagram-mindmap-node-resize';
+    resizeBtn.dataset.mindResizeHandle='true';
+    resizeBtn.setAttribute('aria-label','Ajustar largura dos elementos deste nível');
+    resizeBtn.title='Arraste lateralmente para ajustar a largura deste nível';
+    resizeBtn.addEventListener('pointerdown',event=>{
+      if(hover._mindMapItem&&hover._mindMapRegion){
+        startMindMapLevelResize(event,element,hover._mindMapItem,hover._mindMapRegion);
+      }
+    });
+    hover.append(resizeBtn);
+    element.append(hover);
+  }
+  hover._mindMapItem=item;
+  hover._mindMapRegion=region;
+  const levelKey=mindMapLevelKeyFromField(region.field);
+  const isLeftEdge=region.field!=='centerTitle'&&region.field!=='centerSubtitle'&&normalizeMindMap(item.map).layoutMode==='center'&&(region.x+region.w/2)<MIND_MAP_VIEW_W/2;
+  hover.classList.toggle('is-left-edge',isLeftEdge);
+  const resizeBtn=hover.querySelector('.diagram-mindmap-node-resize');
+  if(resizeBtn){
+    const label=mindMapLevelLabels[levelKey]||'este nível';
+    resizeBtn.setAttribute('aria-label',`Ajustar largura de ${label.toLowerCase()}`);
+    resizeBtn.title=`Arraste lateralmente para ajustar a largura de ${label.toLowerCase()}`;
+  }
   const c=positionMindMapRegionBox(hover,item,region,1.5);
   hover.style.borderRadius=Math.max(4,(region.rx||6)*c.scale)+'px';
   hover.hidden=false;
   element.classList.add('is-hovering-mind-field');
   const draggable=region.field==='topicTitle'||region.field==='childTitle'||region.field==='leafText';
-  element.title=draggable?'Clique para editar · Arraste para reordenar ou mudar de nível':'Clique para editar';
+  element.title=draggable?'Clique para editar · Arraste para reordenar · Use a alça lateral para ajustar a largura do nível':'Clique para editar · Use a alça lateral para ajustar a largura do nível';
 }
 function hideMindMapHover(element){
   const hover=element.querySelector('.diagram-mindmap-inline-hover');
@@ -324,7 +490,7 @@ function mindMapNodeFromRegion(region){
 }
 function mindMapNodeLabel(map,node){
   if(!node)return '';
-  if(node.level===0)return String(map.centerTitle||'Ideia central').replace(/\r?\n/g,' ');
+  if(node.level===0)return String(map.centerTitle||'Título').replace(/\r?\n/g,' ');
   const topic=map.topics?.[node.topicIndex];if(!topic)return '';
   if(node.level===1)return String(topic.title||`Tópico ${node.topicIndex+1}`).replace(/\r?\n/g,' ');
   const child=topic.children?.[node.childIndex];if(child==null)return '';
@@ -346,11 +512,11 @@ function mindMapFindRegionForNode(map,node){
 }
 function mindMapChildToObj(child){
   if(typeof child==='string')return {title:child,children:[]};
-  return {title:String(child?.title||''),children:Array.isArray(child?.children)?child.children.slice(0,3).map(String):[]};
+  return {title:String(child?.title||''),children:Array.isArray(child?.children)?child.children.map(String):[]};
 }
 function mindMapObjToChild(obj){
   const title=String(obj?.title||'').trim()||'Subtópico';
-  const details=(Array.isArray(obj?.children)?obj.children:[]).map(s=>String(s||'').trim()).filter(Boolean).slice(0,3);
+  const details=(Array.isArray(obj?.children)?obj.children:[]).map(s=>String(s||'').trim()).filter(Boolean);
   return details.length?{title,children:details}:title;
 }
 function mindMapAddSiblingNode(map,node){
@@ -370,7 +536,6 @@ function mindMapAddSiblingNode(map,node){
   if(node.level===2){
     const topic=map.topics[node.topicIndex];if(!topic)return {ok:false,message:'Tópico não encontrado.'};
     if(!Array.isArray(topic.children))topic.children=[];
-    if(topic.children.length>=6)return {ok:false,message:'Limite de 6 subtópicos por tópico atingido.'};
     const ci=Math.min(topic.children.length,node.childIndex+1);
     topic.children.splice(ci,0,'Novo subtópico');
     return {ok:true,node:{level:2,topicIndex:node.topicIndex,childIndex:ci},message:'Novo subtópico irmão adicionado.'};
@@ -378,7 +543,6 @@ function mindMapAddSiblingNode(map,node){
   if(node.level===3){
     const topic=map.topics[node.topicIndex];if(!topic)return {ok:false,message:'Tópico não encontrado.'};
     const obj=mindMapChildToObj(topic.children?.[node.childIndex]);
-    if(obj.children.length>=3)return {ok:false,message:'Limite de 3 detalhes por subtópico atingido.'};
     const li=Math.min(obj.children.length,node.leafIndex+1);
     obj.children.splice(li,0,'Novo detalhe');
     topic.children[node.childIndex]=mindMapObjToChild(obj);
@@ -397,7 +561,6 @@ function mindMapAddChildNode(map,node){
   if(node.level===1){
     const topic=map.topics[node.topicIndex];if(!topic)return {ok:false,message:'Tópico não encontrado.'};
     if(!Array.isArray(topic.children))topic.children=[];
-    if(topic.children.length>=6)return {ok:false,message:'Limite de 6 subtópicos por tópico atingido.'};
     const ci=topic.children.length;
     topic.children.push('Novo subtópico');
     return {ok:true,node:{level:2,topicIndex:node.topicIndex,childIndex:ci},message:'Novo subtópico adicionado.'};
@@ -405,7 +568,6 @@ function mindMapAddChildNode(map,node){
   if(node.level===2){
     const topic=map.topics[node.topicIndex];if(!topic||topic.children?.[node.childIndex]==null)return {ok:false,message:'Subtópico não encontrado.'};
     const obj=mindMapChildToObj(topic.children[node.childIndex]);
-    if(obj.children.length>=3)return {ok:false,message:'Limite de 3 detalhes por subtópico atingido.'};
     const li=obj.children.length;
     obj.children.push('Novo detalhe');
     topic.children[node.childIndex]=mindMapObjToChild(obj);
@@ -414,7 +576,7 @@ function mindMapAddChildNode(map,node){
   return {ok:false,message:'Limite de 4 níveis atingido. Use Ctrl+Enter para criar um irmão.'};
 }
 function mindMapDeleteNode(map,node){
-  if(!node||node.level===0)return {ok:false,message:'A ideia central não pode ser excluída.'};
+  if(!node||node.level===0)return {ok:false,message:'O título não pode ser excluído.'};
   if(node.level===1){
     if(map.topics.length<=1)return {ok:false,message:'Mantenha ao menos 1 tópico no mapa.'};
     map.topics.splice(node.topicIndex,1);
@@ -472,13 +634,9 @@ function mindMapPlanMove(map,source,target,mode='inside'){
     }
     if(map.topics.length<=1)return {valid:false,warning:true,label:'Mantenha ao menos 1 tópico principal'};
     if(target.level===1&&mode==='inside'){
-      if((tTopic.children?.length||0)>=6)return {valid:false,warning:true,label:`“${targetTitle}” já tem 6 subtópicos`};
       return {valid:true,action:'demote-topic-to-subtopic',label:`Tornar subtópico de “${targetTitle}”`};
     }
     if(target.level===2){
-      if(source.topicIndex!==target.topicIndex&&(tTopic.children?.length||0)>=6){
-        return {valid:false,warning:true,label:`“${mindMapShortLabel(tTopic.title)}” já tem 6 subtópicos`};
-      }
       if(source.topicIndex===target.topicIndex)return {valid:false,label:''};
       return {valid:true,action:'demote-topic-to-subtopic',label:`Mover para “${mindMapShortLabel(tTopic.title)}” como subtópico`};
     }
@@ -492,17 +650,13 @@ function mindMapPlanMove(map,source,target,mode='inside'){
     }
     if(target.level===1&&mode==='inside'){
       if(source.topicIndex===target.topicIndex)return {valid:false,label:''};
-      if((tTopic.children?.length||0)>=6)return {valid:false,warning:true,label:`“${targetTitle}” já tem 6 subtópicos`};
       return {valid:true,action:'reparent-subtopic',label:`Mover para dentro de “${targetTitle}”`};
     }
     if(target.level===2&&mode==='inside'){
-      const tObj=mindMapChildToObj(tTopic.children?.[target.childIndex]);
-      if(tObj.children.length>=3)return {valid:false,warning:true,label:`“${targetTitle}” já tem 3 detalhes`};
       return {valid:true,action:'demote-subtopic-to-leaf',label:`Tornar detalhe de “${targetTitle}”`};
     }
     if(target.level===2&&(mode==='before'||mode==='after')){
       const sameParent=source.topicIndex===target.topicIndex;
-      if(!sameParent&&(tTopic.children?.length||0)>=6)return {valid:false,warning:true,label:`“${mindMapShortLabel(tTopic.title)}” já tem 6 subtópicos`};
       if(sameParent){
         const insertAt=mode==='before'?target.childIndex:target.childIndex+1;
         const adj=insertAt>source.childIndex?insertAt-1:insertAt;
@@ -513,7 +667,7 @@ function mindMapPlanMove(map,source,target,mode='inside'){
     if(target.level===3){
       const tObj=mindMapChildToObj(tTopic.children?.[target.childIndex]);
       const sameSub=source.topicIndex===target.topicIndex&&source.childIndex===target.childIndex;
-      if(sameSub||tObj.children.length>=3)return {valid:false,warning:tObj.children.length>=3,label:tObj.children.length>=3?'Limite de 3 detalhes atingido':''};
+      if(sameSub)return {valid:false,label:''};
       return {valid:true,action:'demote-subtopic-to-leaf',label:`Tornar detalhe de “${mindMapShortLabel(tObj.title)}”`};
     }
   }
@@ -524,23 +678,17 @@ function mindMapPlanMove(map,source,target,mode='inside'){
       return {valid:true,action:'promote-leaf-to-topic',label:mode==='before'?`Promover a tópico antes de “${targetTitle}”`:`Promover a tópico depois de “${targetTitle}”`};
     }
     if(target.level===1&&mode==='inside'){
-      if((tTopic.children?.length||0)>=6)return {valid:false,warning:true,label:`“${targetTitle}” já tem 6 subtópicos`};
       return {valid:true,action:'promote-leaf-to-subtopic',label:`Promover a subtópico de “${targetTitle}”`};
     }
     if(target.level===2&&(mode==='before'||mode==='after')){
-      if((tTopic.children?.length||0)>=6)return {valid:false,warning:true,label:`“${mindMapShortLabel(tTopic.title)}” já tem 6 subtópicos`};
       return {valid:true,action:'promote-leaf-to-subtopic',label:mode==='before'?`Promover antes de “${targetTitle}”`:`Promover depois de “${targetTitle}”`};
     }
     if(target.level===2&&mode==='inside'){
       if(source.topicIndex===target.topicIndex&&source.childIndex===target.childIndex)return {valid:false,label:''};
-      const tObj=mindMapChildToObj(tTopic.children?.[target.childIndex]);
-      if(tObj.children.length>=3)return {valid:false,warning:true,label:`“${targetTitle}” já tem 3 detalhes`};
       return {valid:true,action:'reparent-leaf',label:`Mover detalhe para “${targetTitle}”`};
     }
     if(target.level===3){
       const sameSub=source.topicIndex===target.topicIndex&&source.childIndex===target.childIndex;
-      const tObj=mindMapChildToObj(tTopic.children?.[target.childIndex]);
-      if(!sameSub&&tObj.children.length>=3)return {valid:false,warning:true,label:`“${mindMapShortLabel(tObj.title)}” já tem 3 detalhes`};
       if(sameSub){
         const insertAt=mode==='before'?target.leafIndex:target.leafIndex+1;
         const adj=insertAt>source.leafIndex?insertAt-1:insertAt;
@@ -565,7 +713,7 @@ function mindMapMoveNode(map,source,target,mode='inside'){
     const [moved]=map.topics.splice(source.topicIndex,1);
     const ti=target.topicIndex>source.topicIndex?target.topicIndex-1:target.topicIndex;
     const tTopic=map.topics[ti];if(!Array.isArray(tTopic.children))tTopic.children=[];
-    const details=(moved.children||[]).map(c=>mindMapChildToObj(c).title).filter(Boolean).slice(0,3);
+    const details=(moved.children||[]).map(c=>mindMapChildToObj(c).title).filter(Boolean);
     const entry=mindMapObjToChild({title:moved.title,children:details});
     const ci=target.level===2?(mode==='before'?target.childIndex:target.childIndex+1):tTopic.children.length;
     tTopic.children.splice(Math.min(ci,tTopic.children.length),0,entry);
@@ -575,7 +723,7 @@ function mindMapMoveNode(map,source,target,mode='inside'){
     const sTopic=map.topics[source.topicIndex];
     const [raw]=sTopic.children.splice(source.childIndex,1);
     const obj=mindMapChildToObj(raw);
-    const newTopic={title:obj.title||'Novo tópico',text:'',children:obj.children.slice(0,6)};
+    const newTopic={title:obj.title||'Novo tópico',text:'',children:[...obj.children]};
     let insertAt=target.level===0?map.topics.length:(mode==='before'?target.topicIndex:target.topicIndex+1);
     map.topics.splice(Math.min(insertAt,map.topics.length),0,newTopic);
     return {ok:true,node:{level:1,topicIndex:Math.min(insertAt,map.topics.length-1)},message:'Subtópico promovido a tópico principal.'};
@@ -643,17 +791,23 @@ function mindMapDropHitTest(element,item,clientX,clientY,sourceNode){
   const pt=mindMapClientToViewBox(svg,clientX,clientY);if(!pt)return null;
   const regions=mindMapRegionsFor(item);
   const candidates=regions.filter(r=>r.field==='centerTitle'||r.field==='topicTitle'||r.field==='childTitle'||r.field==='leafText');
-  const pad=8;
-  const hits=candidates.filter(r=>pt.x>=r.x-pad&&pt.x<=r.x+r.w+pad&&pt.y>=r.y-pad&&pt.y<=r.y+r.h+pad);
+  const exact=candidates.filter(r=>pt.x>=r.x&&pt.x<=r.x+r.w&&pt.y>=r.y&&pt.y<=r.y+r.h);
   let targetRegion=null;
-  if(hits.length){
-    hits.sort((a,b)=>(mindMapFieldPriority[b.field]||0)-(mindMapFieldPriority[a.field]||0)||(a.w*a.h-b.w*b.h));
-    targetRegion=hits[0];
+  if(exact.length){
+    exact.sort((a,b)=>(mindMapFieldPriority[b.field]||0)-(mindMapFieldPriority[a.field]||0)||(mindMapRegionCenterDist(pt,a)-mindMapRegionCenterDist(pt,b))||(a.w*a.h-b.w*b.h));
+    targetRegion=exact[0];
   }else{
-    let best=34;
-    for(const r of candidates){
-      const d=mindMapDistanceToRegion(pt,r);
-      if(d<best){best=d;targetRegion=r;}
+    const pad=6;
+    const hits=candidates.filter(r=>pt.x>=r.x-pad&&pt.x<=r.x+r.w+pad&&pt.y>=r.y-pad&&pt.y<=r.y+r.h+pad);
+    if(hits.length){
+      hits.sort((a,b)=>(mindMapDistanceToRegion(pt,a)-mindMapDistanceToRegion(pt,b))||(mindMapRegionCenterDist(pt,a)-mindMapRegionCenterDist(pt,b))||(mindMapFieldPriority[b.field]||0)-(mindMapFieldPriority[a.field]||0)||(a.w*a.h-b.w*b.h));
+      targetRegion=hits[0];
+    }else{
+      let best=34;
+      for(const r of candidates){
+        const d=mindMapDistanceToRegion(pt,r);
+        if(d<best){best=d;targetRegion=r;}
+      }
     }
   }
   if(!targetRegion)return null;
@@ -682,7 +836,7 @@ function getMindMapRegionValue(map,region){
 }
 function setMindMapRegionValue(map,region,rawValue){
   const multiLine=String(rawValue??'').replace(/\r\n?/g,'\n').split('\n').map(line=>line.replace(/[ \t]+/g,' ').trim()).join('\n').replace(/\n{3,}/g,'\n\n').trim();
-  if(region.field==='centerTitle'){map.centerTitle=multiLine||'Ideia central';return true;}
+  if(region.field==='centerTitle'){map.centerTitle=multiLine||'Título';return true;}
   if(region.field==='centerSubtitle'){map.centerSubtitle=multiLine;return true;}
   const topic=map.topics?.[region.topicIndex];if(!topic)return false;
   if(region.field==='topicTitle'){topic.title=multiLine||`Tópico ${region.topicIndex+1}`;return true;}
@@ -723,8 +877,8 @@ function beginInlineMindMapEdit(element,item,region){
   editor.setAttribute('aria-label',mindMapFieldLabels[region.field]||'Editar campo do mapa mental');
   editor.spellcheck=true;
   const c=positionMindMapRegionBox(editor,current,region,0);
-  const baseHeightPx=Math.max(18,region.h*c.scale);
-  const fontSizePx=Math.max(10.5,region.size*c.scale);
+  const baseHeightPx=Math.max(region.field==='leafText'?13:18,region.h*c.scale);
+  const fontSizePx=Math.max(region.field==='leafText'?8.5:10.5,region.size*c.scale);
   const lineHeightPx=fontSizePx*1.16;
   const horizPad=Math.max(4,Math.min(10,6*c.scale));
   editor.style.fontSize=`${fontSizePx}px`;
@@ -999,16 +1153,37 @@ function beginInlineMindMapEdit(element,item,region){
     if(!finished&&editor.isConnected)syncHeight();
   });
 }
+let mindMapResizeLevel='level1';
+const mindMapLevelLabels={center:'Centro',level1:'Tópicos',level2:'Subtópicos',level3:'Detalhes'};
+function clampMindMapLevelScale(value){
+  const n=Number(value);
+  if(!Number.isFinite(n))return 1;
+  return Math.round(Math.max(0.6,Math.min(1.6,n))*100)/100;
+}
 function syncMindMapSelectionFooter(){
   const footerHost=document.querySelector('[data-mindmap-inline-footer]');
   if(!footerHost||footerHost.dataset.mode==='editing')return;
   const sel=!original&&!connectionMode&&!diagramInsertShape?items.filter(item=>selected.has(item.id)):[];
   const mm=sel.length===1&&sel[0].kind==='mindmap'?sel[0]:null;
   if(!mm){footerHost.hidden=true;footerHost.innerHTML='';return;}
+  const ls=normalizeMindMap(mm.map).levelScales;
+  const curScale=ls[mindMapResizeLevel]??1;
+  const pct=Math.round(curScale*100);
+  const anyScaled=Object.values(ls).some(v=>Math.abs((v??1)-1)>0.001);
+  const options=Object.entries(mindMapLevelLabels).map(([key,label])=>`<option value="${key}"${key===mindMapResizeLevel?' selected':''}>${label}</option>`).join('');
   footerHost.innerHTML=`
     <div class="mm-footer-actions">
       <button type="button" class="mm-footer-btn" data-mind-sel="add-topic" title="Adicionar um novo tópico principal">+ Tópico</button>
       <button type="button" class="mm-footer-btn" data-mind-sel="props" title="Abrir propriedades do mapa mental">Propriedades</button>
+      <span class="mm-footer-sep" aria-hidden="true"></span>
+      <div class="mm-footer-scale" role="group" aria-label="Ajustar largura dos elementos do mesmo nível">
+        <span class="mm-footer-label">Largura</span>
+        <select class="mm-footer-select" data-mind-scale-level aria-label="Nível para ajustar a largura" title="Escolher o nível para ajustar a largura">${options}</select>
+        <button type="button" class="mm-footer-btn mm-footer-step" data-mind-sel="scale-down" title="Diminuir largura dos elementos deste nível"${curScale<=0.6?' disabled':''} aria-label="Diminuir largura">−</button>
+        <button type="button" class="mm-footer-btn mm-footer-scale-val" data-mind-sel="scale-reset" title="Clique para resetar este nível para 100%">${pct}%</button>
+        <button type="button" class="mm-footer-btn mm-footer-step" data-mind-sel="scale-up" title="Aumentar largura dos elementos deste nível"${curScale>=1.6?' disabled':''} aria-label="Aumentar largura">+</button>
+        <button type="button" class="mm-footer-btn${anyScaled?' is-accent':''}" data-mind-sel="scale-reset-all" title="Resetar largura de todos os níveis para o padrão (100%)"${anyScaled?'':' disabled'}>Resetar</button>
+      </div>
     </div>
     <div class="mm-footer-shortcuts" aria-label="Atalhos do mapa mental">
       <span>Clique em um campo para editar</span>
@@ -1019,11 +1194,37 @@ function syncMindMapSelectionFooter(){
     </div>`;
   footerHost.hidden=false;
 }
+document.querySelector('[data-mindmap-inline-footer]')?.addEventListener('change',event=>{
+  const select=event.target.closest('[data-mind-scale-level]');if(!select)return;
+  if(mindMapLevelLabels[select.value]){mindMapResizeLevel=select.value;syncMindMapSelectionFooter();}
+});
 document.querySelector('[data-mindmap-inline-footer]')?.addEventListener('click',event=>{
   const btn=event.target.closest('[data-mind-sel]');if(!btn)return;
   const mm=items.find(entry=>selected.has(entry.id)&&entry.kind==='mindmap');if(!mm)return;
-  if(btn.dataset.mindSel==='props'){openMindMapEditor(mm);return;}
-  if(btn.dataset.mindSel==='add-topic'){
+  const action=btn.dataset.mindSel;
+  if(action==='props'){openMindMapEditor(mm);return;}
+  if(action==='scale-reset-all'){
+    const nextMap=normalizeMindMap(mm.map);
+    const alreadyDefault=Object.values(nextMap.levelScales).every(v=>Math.abs((v??1)-1)<=0.001);
+    if(alreadyDefault)return;
+    nextMap.levelScales={center:1,level1:1,level2:1,level3:1};
+    mm.map=normalizeMindMap(nextMap);
+    changed('Larguras restauradas para o padrão.');
+    syncMindMapSelectionFooter();
+    return;
+  }
+  if(action==='scale-down'||action==='scale-up'||action==='scale-reset'){
+    const nextMap=normalizeMindMap(mm.map);
+    const cur=nextMap.levelScales[mindMapResizeLevel]??1;
+    const next=action==='scale-reset'?1:clampMindMapLevelScale(cur+(action==='scale-up'?0.1:-0.1));
+    if(next===cur)return;
+    nextMap.levelScales={...nextMap.levelScales,[mindMapResizeLevel]:next};
+    mm.map=normalizeMindMap(nextMap);
+    changed(`Largura de ${mindMapLevelLabels[mindMapResizeLevel].toLowerCase()}: ${Math.round(next*100)}%.`);
+    syncMindMapSelectionFooter();
+    return;
+  }
+  if(action==='add-topic'){
     const nextMap=normalizeMindMap(mm.map);
     const res=mindMapAddSiblingNode(nextMap,{level:0});
     if(!res.ok){report(res.message);return;}
@@ -1057,12 +1258,24 @@ function renderMindMapThemeStrip(){
     return `<button type="button" class="diagram-mindmap-theme-chip${mindMapDraft.theme===key?' is-selected':''}" data-mindmap-theme-pick="${key}" title="${escapeHtml(val.name)}" aria-label="Paleta ${escapeHtml(val.name)}" aria-pressed="${mindMapDraft.theme===key}">${dots}<em>${escapeHtml(val.name)}</em></button>`;
   }).join('');
 }
+function syncMindMapLevelScaleInputs(){
+  if(!mindMapDraft)return;
+  const ls=mindMapDraft.levelScales||{center:1,level1:1,level2:1,level3:1};
+  mindMapForm.querySelectorAll('[data-mindmap-level-scale]').forEach(input=>{
+    const key=input.dataset.mindmapLevelScale;
+    const pct=Math.round((ls[key]??1)*100);
+    input.value=String(pct);
+    const out=mindMapForm.querySelector(`[data-mindmap-level-scale-out="${key}"]`);
+    if(out)out.textContent=`${pct}%`;
+  });
+}
 function syncMindMapFormFields(){
   mindMapFieldNames.forEach(name=>{
     const field=mindMapForm.elements.namedItem(name);if(!field)return;
     if(field.type==='checkbox')field.checked=!!mindMapDraft[name];
     else field.value=name==='animationSpeed'?String(mindMapDraft[name]):(mindMapDraft[name]??'');
   });
+  syncMindMapLevelScaleInputs();
   renderMindMapThemeStrip();
 }
 function mindMapForDialogPreview(){
@@ -1190,6 +1403,23 @@ mindMapFieldNames.forEach(name=>{
     if(name==='theme'){mindMapDraft.topics.forEach(topic=>{delete topic.color});renderMindMapThemeStrip();renderMindMapTopicEditor()}
     renderMindMapDraftPreview();
   });
+});
+mindMapForm.querySelectorAll('[data-mindmap-level-scale]').forEach(input=>{
+  input.addEventListener('input',event=>{
+    if(!mindMapDraft)return;
+    const key=input.dataset.mindmapLevelScale;
+    const pct=Number(event.target.value);
+    mindMapDraft.levelScales={...(mindMapDraft.levelScales||{center:1,level1:1,level2:1,level3:1}),[key]:clampMindMapLevelScale(pct/100)};
+    const out=mindMapForm.querySelector(`[data-mindmap-level-scale-out="${key}"]`);
+    if(out)out.textContent=`${Math.round(mindMapDraft.levelScales[key]*100)}%`;
+    renderMindMapDraftPreview();
+  });
+});
+mindMapForm.querySelector('[data-mindmap-reset-scales]')?.addEventListener('click',()=>{
+  if(!mindMapDraft)return;
+  mindMapDraft.levelScales={center:1,level1:1,level2:1,level3:1};
+  syncMindMapLevelScaleInputs();
+  renderMindMapDraftPreview();
 });
 mindMapForm.addEventListener('submit',event=>{
   event.preventDefault();mindMapDraft=normalizeMindMap(mindMapDraft);
@@ -1470,7 +1700,7 @@ function diagramAnimationEntries(){
     entries.push({id:`format-${item.id}`,item,memberIds:runWords.map(word=>word.id),kind:'format',label:`${labels.join(' / ')}: ${words.join(' ').slice(0,72)}`,orderField:'formatAnimationOrder',modeField:'formatAnimationWithPrevious'});
   }
   for(const item of items){
-    if(item.kind==='note'||isDiagramObject(item))entries.push({id:item.id,item,kind:item.kind==='note'?'note':item.kind==='mindmap'?'mindmap':'object',label:item.kind==='note'?`Nota: ${item.text}`:item.kind==='mindmap'?`Mapa mental: ${item.map?.centerTitle||'Ideia central'}`:`${diagramShapes[item.shape]?.label||'Forma'}: ${item.text||'sem texto'}`,orderField:'animationOrder',modeField:'animationWithPrevious'});
+    if(item.kind==='note'||isDiagramObject(item))entries.push({id:item.id,item,kind:item.kind==='note'?'note':item.kind==='mindmap'?'mindmap':'object',label:item.kind==='note'?`Nota: ${item.text}`:item.kind==='mindmap'?`Mapa mental: ${item.map?.centerTitle||'Título'}`:`${diagramShapes[item.shape]?.label||'Forma'}: ${item.text||'sem texto'}`,orderField:'animationOrder',modeField:'animationWithPrevious'});
     if(item.kind==='word'&&item.reverse)entries.push({id:`reverse-${item.id}`,item,kind:'reverse',label:`Texto complementar: ${item.reverse.text}`,orderField:'reverseAnimationOrder',modeField:'reverseAnimationWithPrevious'});
   }
   entries.sort((a,b)=>a.item.y-b.item.y||a.item.x-b.item.x);
@@ -1561,7 +1791,9 @@ $('diagram-animation-list').addEventListener('pointerdown',event=>{
 function render(){
  diagramCanvasWidth=Math.max(1200,...items.map(item=>(Number(item?.x)||0)+(item?widthOf(item):0)));board.style.width=diagramCanvasWidth+'px';
  syncDiagramControls();
- board.replaceChildren();board.classList.toggle('paper-textured',$('paper-texture').checked);$('paper-color').disabled=$('paper-texture').checked;board.classList.toggle('grid-visible',$('grid-visible').checked);board.classList.toggle('page-outline-off',!$('page-outline').checked);board.style.setProperty('--paper-color',themedPaperColor($('paper-color').value));board.style.setProperty('--grid-step',`${Number($('grid-size').value)||20}px`);
+ const slideDark=darkMode();
+ board.replaceChildren();board.classList.toggle('diagram-theme-light',!slideDark);board.classList.toggle('diagram-theme-dark',slideDark);board.classList.toggle('paper-textured',$('paper-texture').checked);$('paper-color').disabled=$('paper-texture').checked;board.classList.toggle('grid-visible',$('grid-visible').checked);board.classList.toggle('page-outline-off',!$('page-outline').checked);board.style.setProperty('--paper-color',themedPaperColor($('paper-color').value));board.style.setProperty('--grid-step',`${Number($('grid-size').value)||20}px`);
+ syncDiagramThemeToggle();
 const scene=diagramScene();boardHeight=Math.ceil(Math.max(675,manualSlideCount*675,...scene.map(i=>(original?i.oy:i.y)+itemHeight(i)))/675)*675;board.style.height=boardHeight+'px';applyZoom();for(let n=0;n<boardHeight/675;n++){const frame=document.createElement('div');frame.className='slide-frame';frame.style.top=`${n*675}px`;const label=document.createElement('button');label.type='button';label.className='slide-frame-menu-trigger';label.dataset.slideMenuIndex=String(n);label.setAttribute('aria-label',`Opções do slide ${n+1}`);label.title='Adicionar, duplicar ou excluir slide';label.textContent=`Slide ${n+1} · 16:9　⋯`;label.addEventListener('pointerdown',event=>event.stopPropagation());label.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();openSlideMenu(label)});frame.append(label);board.append(frame);}if(!scene.length){const empty=document.createElement('div');empty.className='empty-state';empty.innerHTML='<button type="button" class="diagram-empty-passage">Abrir seletor de passagem</button>';empty.style.pointerEvents='auto';board.append(empty);}
  const wordNodes=new Map();
  for(const item of scene){
@@ -1631,13 +1863,11 @@ board.addEventListener('keydown',event=>{if(event.key==='Escape')board.querySele
 let suppressDiagramContextMenuUntil=0;
 $('production-workspace').parentElement.append($('diagram-animation-pane'));
 const diagramViewKey = 'canvas-biblico-diagram-viewport-v1';
-const diagramView = {mode:window.innerWidth<=768?'width':'height', zoom:1, x:0, y:0};
-let diagramMobileAutoFitPending = window.innerWidth<=768;
+const diagramView = {mode:'width', zoom:1, x:0, y:0};
+let diagramAutoFitWidthPending = true;
 try {
   const saved = JSON.parse(localStorage.getItem(diagramViewKey) || 'null');
-  if (['height','width','fit','custom'].includes(saved?.mode)) diagramView.mode=saved.mode;
-  for (const key of ['zoom','x','y']) if (Number.isFinite(saved?.[key]) && saved[key]>=0) diagramView[key]=saved[key];
-  if (window.innerWidth<=768) { diagramView.mode='width'; diagramView.x=0; diagramView.y=0; }
+  if (Number.isFinite(saved?.zoom) && saved.zoom>=0) diagramView.zoom=saved.zoom;
 } catch {}
 let restoredScroll = null;
 
@@ -1662,11 +1892,11 @@ function rememberDiagramScroll() {
 }
 function syncDiagramViewport() {
   if (!diagramVisible()) return;
-  if (diagramMobileAutoFitPending && window.innerWidth<=768) {
+  if (diagramAutoFitWidthPending) {
     diagramView.mode='width';
     diagramView.x=0;
     diagramView.y=0;
-    diagramMobileAutoFitPending=false;
+    diagramAutoFitWidthPending=false;
   }
   const css=getComputedStyle(diagramViewport);
   const width=diagramViewport.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
@@ -2146,7 +2376,15 @@ for (const choice of document.querySelectorAll('.connection-choice')) {
     board.focus({preventScroll: true});
   };
 }
-for(const control of ['guides','indent-step','line-step','reflow','grid-visible','grid-size','page-outline','paper-color','paper-texture','connections-visible','connection-points'])$(control).addEventListener('input',()=>{persist();render();});
+for(const control of ['guides','indent-step','line-step','reflow','grid-visible','grid-size','page-outline','paper-color','paper-texture','diagram-theme-mode','connections-visible','connection-points'])$(control)?.addEventListener('input',()=>{persist();render();});
+$('diagram-theme-toggle')?.addEventListener('click',()=>{
+  const select=$('diagram-theme-mode');if(!select)return;
+  const order=['auto','light','dark'];
+  const next=order[(order.indexOf(diagramThemeMode())+1)%order.length];
+  select.value=next;
+  const label=next==='light'?'modo claro':next==='dark'?'modo escuro':'tema do app';
+  changed(`Tela do diagrama: ${label}.`);
+});
 function updateSelectedConnection(property,value){const connection=connections[selectedConnectionIndex];if(!connection)return report('Selecione uma seta no diagrama para editar suas propriedades.');connection[property]=value;changed('Propriedades do conector atualizadas.');}
 for(const [control,property] of [['connector-style','style'],['connector-color','color'],['connector-width','width'],['connector-from-anchor','fromAnchor'],['connector-to-anchor','toAnchor']])$(control).addEventListener('change',()=>updateSelectedConnection(property,property==='width'?Number($(control).value):$(control).value));
 $('delete-connection').onclick=()=>{if(selectedConnectionIndex<0||!connections[selectedConnectionIndex])return report('Selecione uma seta no diagrama para removê-la.');connections.splice(selectedConnectionIndex,1);selectedConnectionIndex=-1;changed('Conector removido.');};
@@ -2730,6 +2968,9 @@ function changePointCount(delta,target=stageRoot){saveSermon();const next=pointC
 function changeApplicationCount(delta,target=stageRoot){saveSermon();const next=applicationCount()+delta;if(next<1||next>12)return;if(delta<0){const n=next+1;for(const key of Object.keys(sermonData))if(key.startsWith(sermonFieldKey(`ap${n}`))||key===sermonFieldKey(`applicationPoint${n}`))delete sermonData[key]}sermonData.applicationCount=next;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));renderStage(currentStage,target)}
 
 const sermonLibraryKey='canvas-biblico-sermon-library-v1';
+const sermonTrashKey='canvas-biblico-sermon-trash-v1';
+const SERMON_TRASH_RETENTION_DAYS=30;
+const SERMON_TRASH_RETENTION_MS=SERMON_TRASH_RETENTION_DAYS*24*60*60*1000;
 const activeSermonKey='canvas-biblico-active-sermon-v1';
 function readSermonStorage(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
@@ -2788,8 +3029,106 @@ function selectSermon(record) {
 function makeExampleSermon(){const data={sermonTitle:'A esperan\u00e7a que n\u00e3o decepciona',h_texto:'Romanos 5:1-11',h_livro:'Paulo',h_data:'2026-12-05',form_dataPregacao:'2026-12-13',form_locais:'Igreja Esperan\u00e7a',form_genre:'ep',sermonOutlineText:'A esperan\u00e7a que n\u00e3o decepciona',sermonOutlineHtml:'<h1>A esperan\u00e7a que n\u00e3o decepciona</h1><p><strong>Texto:</strong> Romanos 5:1-11</p><h2>Introdu\u00e7\u00e3o</h2><p>Em Cristo, a tribula\u00e7\u00e3o n\u00e3o apaga a esperan\u00e7a: Deus derrama seu amor em n\u00f3s.</p><h2>1. Justificados pela f\u00e9</h2><p>Temos paz com Deus por meio de Jesus.</p><h2>2. Esperan\u00e7a formada no sofrimento</h2><p>A perseveran\u00e7a amadurece o car\u00e1ter e fortalece a esperan\u00e7a.</p><h2>3. O amor provado na cruz</h2><p>Cristo morreu por n\u00f3s quando ainda \u00e9ramos pecadores.</p><h2>Conclus\u00e3o e aplica\u00e7\u00e3o</h2><p>Descanse na gra\u00e7a e sirva com esperan\u00e7a.</p>'};const fill=(field,n)=>{const id=String(field.id||'').replaceAll('{n}',String(n));if(field.type==='checkbox')data['form_'+id]=true;else if(field.options?.length){const first=field.options[0];data['form_'+id]=typeof first==='string'?first:first.value}else data['form_'+id]=`Resposta de exemplo: ${String(field.label||field.id||'').replaceAll('{n}',String(n))}.`;};for(const stage of sermonOutlineSource.stages||[])for(const group of stage.groups||[]){const count=group.id==='pontos'?2:group.id==='aplicacoes'?2:group.repeat?.key?Math.max(1,Number(group.repeat.default)||1):1;if(group.repeat?.key)data['repeat_'+group.id]=count;for(let n=1;n<=count;n++)for(const field of group.fields||[])fill(field,n)}for(const field of sermonOutlineSource.genreQuestions?.[data.form_genre]||[])fill(field,1);for(const field of sermonFormSections.flatMap(section=>section.f||[])){const key='form_'+field.k;if(data[key]===undefined&&field.k&&!field.g)data[key]=field.c?true:`Resposta de exemplo: ${String(field.q||field.k).replace(/<[^>]+>/g,'')}.`}data.sermonTitle='A esperan\u00e7a que n\u00e3o decepciona';data.h_texto='Romanos 5:1-11';data.h_livro='Paulo';data.form_genre='ep';data.form_locais='Igreja Esperan\u00e7a';data.form_dataPregacao='2026-12-13';return data}
 function stableJson(value){if(Array.isArray(value))return '['+value.map(stableJson).join(',')+']';if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+stableJson(value[key])).join(',')+'}';return JSON.stringify(value)}
 function isPristineExampleSermon(record){if(record?.id!=='canvas-biblico-example-sermon'||record.title!=='A esperança que não decepciona')return false;return stableJson(record.data)===stableJson(makeExampleSermon())}
-function sanitizeSermonLibraryValue(key,value){if(key!==sermonLibraryKey)return value;try{const serialized=typeof value==='string'?value:JSON.stringify(value),records=JSON.parse(serialized);if(!Array.isArray(records))return value;const filtered=records.filter(record=>!isPristineExampleSermon(record));return filtered.length===records.length?value:typeof value==='string'?JSON.stringify(filtered):filtered}catch{return value}}
+function isExpiredSermonTrashItem(item,now=Date.now()){
+  const deletedMs=Date.parse(item?.deletedAt||'');
+  return !Number.isFinite(deletedMs)||now-deletedMs>=SERMON_TRASH_RETENTION_MS;
+}
+function normalizeSermonTrash(records,now=Date.now()){
+  if(!Array.isArray(records))return [];
+  const byId=new Map();
+  for(const item of records){
+    if(!item||typeof item.id!=='string'||!item.data||typeof item.data!=='object'||Array.isArray(item.data))continue;
+    if(isExpiredSermonTrashItem(item,now))continue;
+    const prev=byId.get(item.id);
+    if(!prev||Date.parse(item.deletedAt)>Date.parse(prev.deletedAt)){
+      byId.set(item.id,{...item,title:String(item.title||'').replace(/\(c\?pia\)$/u,'(cópia)')});
+    }
+  }
+  return [...byId.values()].sort((a,b)=>Date.parse(b.deletedAt)-Date.parse(a.deletedAt));
+}
+const storedSermonTrash=readSermonStorage(sermonTrashKey);
+let sermonTrash=normalizeSermonTrash(storedSermonTrash);
+let lastLibraryNotice=null;
+function persistSermonTrash(){
+  try{localStorage.setItem(sermonTrashKey,JSON.stringify(sermonTrash))}catch{}
+}
+function pruneSermonTrash(persist=false){
+  const before=sermonTrash.length;
+  sermonTrash=normalizeSermonTrash(sermonTrash);
+  const changed=sermonTrash.length!==before;
+  if(changed&&persist)persistSermonTrash();
+  return changed;
+}
+function sermonTrashDaysLeft(item,now=Date.now()){
+  const deletedMs=Date.parse(item?.deletedAt||'');
+  if(!Number.isFinite(deletedMs))return 0;
+  return Math.max(0,Math.ceil((deletedMs+SERMON_TRASH_RETENTION_MS-now)/(24*60*60*1000)));
+}
+function sermonTrashExpiryLabel(item,now=Date.now()){
+  const days=sermonTrashDaysLeft(item,now);
+  if(days<=0)return 'Expira hoje';
+  return days===1?'Resta 1 dia':`Restam ${days} dias`;
+}
+function moveSermonToTrash(record){
+  if(!record)return false;
+  if(activeSermonId===record.id){saveActiveDiagramToSermon();saveSermon();}
+  const current=sermonLibrary.find(item=>item.id===record.id)||record;
+  const trashed={...current,data:JSON.parse(JSON.stringify(current.data||{})),deletedAt:new Date().toISOString()};
+  sermonLibrary=sermonLibrary.filter(item=>item.id!==current.id);
+  sermonTrash=normalizeSermonTrash([trashed,...sermonTrash.filter(item=>item.id!==current.id)]);
+  try{localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary))}catch{}
+  persistSermonTrash();
+  if(activeSermonId===current.id){activeDiagramSermonId='';selectSermon(null);}
+  lastLibraryNotice={type:'trashed',id:current.id,title:current.title||'Sermão sem título'};
+  return true;
+}
+function restoreSermonFromTrash(id){
+  pruneSermonTrash(false);
+  const entry=sermonTrash.find(item=>item.id===id);
+  if(!entry)return null;
+  const restored={...entry,data:JSON.parse(JSON.stringify(entry.data||{}))};
+  delete restored.deletedAt;
+  if(sermonLibrary.some(item=>item.id===restored.id)){
+    restored.id=globalThis.crypto?.randomUUID?.()||`restored-${Date.now()}`;
+  }
+  sermonTrash=sermonTrash.filter(item=>item.id!==id);
+  sermonLibrary.unshift(restored);
+  try{localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary))}catch{}
+  persistSermonTrash();
+  lastLibraryNotice={type:'restored',id:restored.id,title:restored.title||'Sermão sem título'};
+  return restored;
+}
+function permanentlyDeleteSermon(id){
+  const before=sermonTrash.length;
+  sermonTrash=sermonTrash.filter(item=>item.id!==id);
+  if(sermonTrash.length!==before){
+    persistSermonTrash();
+    if(lastLibraryNotice?.type==='trashed'&&lastLibraryNotice.id===id)lastLibraryNotice=null;
+    return true;
+  }
+  return false;
+}
+function emptySermonTrash(){
+  if(!sermonTrash.length)return false;
+  sermonTrash=[];
+  persistSermonTrash();
+  if(lastLibraryNotice?.type==='trashed')lastLibraryNotice=null;
+  return true;
+}
+function sanitizeSermonLibraryValue(key,value){
+  if(key===sermonTrashKey){
+    try{
+      const serialized=typeof value==='string'?value:JSON.stringify(value),records=JSON.parse(serialized);
+      if(!Array.isArray(records))return value;
+      const filtered=normalizeSermonTrash(records);
+      return filtered.length===records.length?value:typeof value==='string'?JSON.stringify(filtered):filtered;
+    }catch{return value}
+  }
+  if(key!==sermonLibraryKey)return value;
+  try{const serialized=typeof value==='string'?value:JSON.stringify(value),records=JSON.parse(serialized);if(!Array.isArray(records))return value;const filtered=records.filter(record=>!isPristineExampleSermon(record));return filtered.length===records.length?value:typeof value==='string'?JSON.stringify(filtered):filtered}catch{return value}
+}
 try { localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary)); } catch {}
+if(Array.isArray(storedSermonTrash)&&storedSermonTrash.length!==sermonTrash.length)persistSermonTrash();
 selectSermon(sermonLibrary.find(record=>record.id===localStorage.getItem(activeSermonKey))||sermonLibrary[0]);
 let stageRoot=$('sermon-stage');let currentStage=Object.keys(sermonStageMeta)[0]||'observacao',pulpitTimer=null,pulpitAutoScroll=null,pulpitSeconds=0,pulpitFontSize=28;
 function saveSermon() {
@@ -2948,7 +3287,7 @@ if(bibleZoomSlider){applyBibleZoom(savedBibleZoom());bibleZoomSlider.addEventLis
 
 const formatPulpitTime=seconds=>`${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,'0')}`;
 const countPulpitWords=text=>(text.match(/\S+/g)||[]).filter(word=>/[\p{L}\p{N}]/u.test(word)).length;
-function bibleReferenceRegex(){const aliases=new Map();for(const row of bibleReferenceBooks){for(const value of [row.name,row.id,...(row.altNames||[])])if(value)aliases.set(normalizeRef(value),String(value).trim())}for(const book of apiBooks){for(const value of [book.name,book.abbrev?.pt,book.abbrev?.en,typeof book.abbrev==='string'?book.abbrev:''])if(value)aliases.set(normalizeRef(value),String(value).trim())}const escaped=[...aliases.values()].sort((a,b)=>b.length-a.length).map(value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+'));if(!escaped.length)return null;return new RegExp(`(^|[^\\p{L}\\p{N}])(${escaped.join('|')})\\s+(\\d+)(?:\\s*[:.]\\s*(\\d+)(?:\\s*[-–—]\\s*(?:(\\d+)\\s*[:.]\\s*)?(\\d+))?)?(?![\\p{L}\\p{N}])`,'giu')}
+function bibleReferenceRegex(){const aliases=new Map();const addExact=value=>{const trimmed=String(value||'').trim();if(trimmed)aliases.set(strictRef(trimmed),trimmed)};for(const row of bibleReferenceBooks){for(const value of [row.name,row.id,...(row.altNames||[])])addExact(value)}for(const book of apiBooks){for(const value of [book.name,book.abbrev?.pt,book.abbrev?.en,typeof book.abbrev==='string'?book.abbrev:''])addExact(value)}for(const value of [...aliases.values()]){const plain=value.normalize('NFD').replace(/[\u0300-\u036f]/g,'');const key=strictRef(plain);if(plain!==value&&key&&!aliases.has(key))aliases.set(key,plain)}const escaped=[...aliases.values()].sort((a,b)=>b.length-a.length).map(value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+'));if(!escaped.length)return null;return new RegExp(`(^|[^\\p{L}\\p{N}])(${escaped.join('|')})\\s+(\\d+)(?:\\s*[:.]\\s*(\\d+)(?:\\s*[-–—]\\s*(?:(\\d+)\\s*[:.]\\s*)?(\\d+))?)?(?![\\p{L}\\p{N}])`,'giu')}
 function linkifyOutlineAtCaret(reading,noteContext=null){
   const selection=document.getSelection();
   if(!selection?.isCollapsed||!selection.rangeCount||!reading.contains(selection.anchorNode))return;
@@ -3131,40 +3470,95 @@ function linkifyBibleReferences(container,noteContext=null){
   }
 }
 function ensurePulpitBibleReferenceSidebar(root){const pane=root.closest('.dock-pane-body');if(!pane)return null;let sidebar=pane.querySelector(':scope > .pulpit-bible-reference-sidebar');if(!sidebar){sidebar=document.createElement('aside');sidebar.className='pulpit-bible-reference-sidebar';sidebar.hidden=true;sidebar.setAttribute('aria-label','Texto da referência bíblica');sidebar.innerHTML='<header><div><strong data-bible-reference-title>Referência bíblica</strong><label class="pulpit-reference-context-picker" hidden>Passagem<select data-bible-reference-context aria-label="Passagem desta referência"></select></label><label class="pulpit-reference-version-picker">Versão<select data-bible-reference-version-select aria-label="Versão do texto bíblico"></select></label></div><button type="button" data-bible-reference-close aria-label="Fechar texto bíblico">×</button></header><div class="pulpit-bible-reference-content" aria-live="polite"></div>';const select=sidebar.querySelector('[data-bible-reference-version-select]');for(const option of translationSelect.options)select.append(option.cloneNode(true));select.value=translationSelect.value;select.onchange=()=>{sidebar.dataset.version=select.value;openPulpitBibleReference(sidebar.dataset.reference,root)};sidebar.querySelector('[data-bible-reference-close]').onclick=()=>{sidebar.hidden=true};pane.append(sidebar)}return sidebar}
-async function openPulpitBibleReference(raw,root=stageRoot){
-  const sidebar=ensurePulpitBibleReferenceSidebar(root);if(!sidebar)return;
-  sidebar.hidden=false;sidebar.dataset.mode='read';sidebar.dataset.reference=raw;
-  const versionSelect=sidebar.querySelector('[data-bible-reference-version-select]');
+function hidePulpitBibleReferencePopup(root=stageRoot){const viewer=root?.querySelector?.('.sermon-viewer');const popup=viewer?.querySelector(':scope > .pulpit-bible-reference-popup');if(popup){popup.hidden=true;delete popup._activeAnchor;delete popup._contextKey}}
+function positionPulpitBibleReferencePopup(popup,anchor,viewer){
+  if(!popup||!anchor?.isConnected||!viewer||popup.hidden)return;
+  const vr=viewer.getBoundingClientRect();
+  const ar=anchor.getBoundingClientRect();
+  const margin=10,gap=8;
+  const maxWidth=Math.max(200,vr.width-margin*2);
+  popup.style.maxWidth=`${Math.min(360,maxWidth)}px`;
+  popup.style.left=`${margin}px`;
+  popup.style.top=`${margin}px`;
+  const pr=popup.getBoundingClientRect();
+  let left=ar.left-vr.left+(ar.width-pr.width)/2;
+  left=Math.max(margin,Math.min(left,vr.width-pr.width-margin));
+  const belowTop=ar.bottom-vr.top+gap;
+  const aboveTop=ar.top-vr.top-pr.height-gap;
+  let top=belowTop+pr.height<=vr.height-margin?belowTop:(aboveTop>=margin?aboveTop:Math.max(margin,vr.height-pr.height-margin));
+  popup.style.left=`${Math.round(left)}px`;
+  popup.style.top=`${Math.round(top)}px`;
+}
+function ensurePulpitBibleReferencePopup(root){
+  const viewer=root?.querySelector?.('.sermon-viewer');if(!viewer)return null;
+  let popup=viewer.querySelector(':scope > .pulpit-bible-reference-popup');
+  if(!popup){
+    popup=document.createElement('div');
+    popup.className='pulpit-bible-reference-popup';
+    popup.hidden=true;
+    popup.setAttribute('role','dialog');
+    popup.setAttribute('aria-modal','false');
+    popup.setAttribute('aria-label','Texto da referência bíblica');
+    popup.innerHTML='<header class="pulpit-ref-popup-header"><div class="pulpit-ref-popup-heading"><strong data-bible-reference-title>Referência bíblica</strong><div class="pulpit-ref-popup-controls"><label class="pulpit-reference-context-picker" hidden>Passagem<select data-bible-reference-context aria-label="Passagem desta referência"></select></label><label class="pulpit-reference-version-picker"><select data-bible-reference-version-select aria-label="Versão do texto bíblico"></select></label></div></div><button type="button" class="pulpit-ref-popup-close" data-bible-reference-close aria-label="Fechar texto bíblico">×</button></header><div class="pulpit-ref-popup-body" aria-live="polite"></div>';
+    popup.querySelector('[data-bible-reference-close]').onclick=event=>{event.stopPropagation();popup.hidden=true;delete popup._activeAnchor};
+    popup.addEventListener('click',event=>event.stopPropagation());
+    popup.addEventListener('wheel',event=>event.stopPropagation(),{passive:true});
+    popup.addEventListener('touchmove',event=>event.stopPropagation(),{passive:true});
+    viewer.append(popup);
+  }
+  return popup;
+}
+async function openPulpitBibleReference(raw,root=stageRoot,anchor=null){
+  const viewer=root?.querySelector?.('.sermon-viewer');
+  const popup=viewer?ensurePulpitBibleReferencePopup(root):null;
+  const host=popup||ensurePulpitBibleReferenceSidebar(root);
+  if(!host)return;
+  if(popup&&anchor&&!popup.hidden&&popup._activeAnchor===anchor){
+    popup.hidden=true;
+    delete popup._activeAnchor;
+    return;
+  }
+  if(popup){
+    // Never leave the old sidebar open while viewing in Pulpit mode.
+    root.closest('.dock-pane-body')?.querySelector(':scope > .pulpit-bible-reference-sidebar')?.setAttribute('hidden','');
+    popup._activeAnchor=anchor||popup._activeAnchor||null;
+  }
+  host.hidden=false;host.dataset.mode='read';host.dataset.reference=raw;
+  const versionSelect=host.querySelector('[data-bible-reference-version-select]');
   versionSelect.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));
-  versionSelect.value=sidebar.dataset.version||translationSelect.value;
-  versionSelect.onchange=()=>{sidebar.dataset.version=versionSelect.value;openPulpitBibleReference(raw,root)};
-  const parsed=choosePulpitReference(sidebar,raw,()=>openPulpitBibleReference(raw,root));
+  versionSelect.value=host.dataset.version||translationSelect.value;
+  versionSelect.onchange=()=>{host.dataset.version=versionSelect.value;openPulpitBibleReference(raw,root,null)};
+  const parsed=choosePulpitReference(host,raw,()=>openPulpitBibleReference(raw,root,null));
   root.querySelectorAll('.viewer-sidebar.open').forEach(panel=>panel.classList.remove('open'));
-  const content=sidebar.querySelector('.pulpit-bible-reference-content'),request=String((Number(sidebar.dataset.request)||0)+1);
-  sidebar.dataset.request=request;content.replaceChildren();content.removeAttribute('aria-busy');
+  const content=host.querySelector(popup?'.pulpit-ref-popup-body':'.pulpit-bible-reference-content'),request=String((Number(host.dataset.request)||0)+1);
+  host.dataset.request=request;content.replaceChildren();content.removeAttribute('aria-busy');
+  const reposition=()=>{if(popup&&viewer)requestAnimationFrame(()=>positionPulpitBibleReferencePopup(popup,popup._activeAnchor,viewer))};
   if(!parsed){
-    sidebar.querySelector('[data-bible-reference-title]').textContent=raw;
+    host.querySelector('[data-bible-reference-title]').textContent=raw;
     content.textContent=pulpitReferenceOptions(raw).length?'Escolha acima a passagem desta referência.':'Selecione uma passagem do sermão para identificar esta referência.';
+    reposition();
     return;
   }
   const title=readableReference(parsed.book.name,parsed.chapter,parsed.start,parsed.end,parsed.endChapter||parsed.chapter),version=versionSelect.value;
-  sidebar.querySelector('[data-bible-reference-title]').textContent=title;
+  host.querySelector('[data-bible-reference-title]').textContent=title;
   const bookId=parsed.book.abbrev?.pt||parsed.book.abbrev,lastChapter=parsed.endChapter||parsed.chapter;
-  if(parsed.book.chapters&&lastChapter>parsed.book.chapters){content.textContent='A referência ultrapassa o último capítulo do livro.';return}
+  if(parsed.book.chapters&&lastChapter>parsed.book.chapters){content.textContent='A referência ultrapassa o último capítulo do livro.';reposition();return}
+  content.textContent='Carregando…';
   content.setAttribute('aria-busy','true');
+  reposition();
   try{
     const verses=[];
     for(let chapter=parsed.chapter;chapter<=lastChapter;chapter++){
       const data=await fetchChapter(version,bookId,chapter);
-      if(sidebar.dataset.request!==request)return;
+      if(host.dataset.request!==request)return;
       for(const verse of data.verses||[]){const number=Number(verse.number??verse.verse);if(!verse.text||chapter===parsed.chapter&&parsed.start&&number<parsed.start||chapter===lastChapter&&parsed.end&&number>parsed.end)continue;verses.push({chapter,number,text:verse.text})}
     }
     if(!verses.length)throw new Error('Nenhum versículo encontrado.');
     const fragment=document.createDocumentFragment();
     for(const verse of verses){const p=document.createElement('p'),sup=document.createElement('sup');sup.textContent=`${verse.chapter}:${verse.number}`;p.append(sup,document.createTextNode(' '+verse.text));fragment.append(p)}
     content.replaceChildren(fragment);
-  }catch(error){if(sidebar.dataset.request===request)content.textContent=error.status===401?'N\u00e3o foi poss\u00edvel autenticar a consulta. Entre novamente e confira a chave compartilhada.':error.status===403?'A chave compartilhada n\u00e3o inclui esta tradu\u00e7\u00e3o.':error.status===429?'Limite da API atingido. Tente novamente mais tarde.':'Não foi possível carregar o texto bíblico dessa referência.'}
-  finally{if(sidebar.dataset.request===request)content.removeAttribute('aria-busy')}
+  }catch(error){if(host.dataset.request===request)content.textContent=error.status===401?'N\u00e3o foi poss\u00edvel autenticar a consulta. Entre novamente e confira a chave compartilhada.':error.status===403?'A chave compartilhada n\u00e3o inclui esta tradu\u00e7\u00e3o.':error.status===429?'Limite da API atingido. Tente novamente mais tarde.':'Não foi possível carregar o texto bíblico dessa referência.'}
+  finally{if(host.dataset.request===request){content.removeAttribute('aria-busy');reposition()}}
 }
 async function getPulpitReferenceVerses(parsed,version){const bookId=parsed.book.abbrev?.pt||parsed.book.abbrev,lastChapter=parsed.endChapter||parsed.chapter;if(parsed.book.chapters&&lastChapter>parsed.book.chapters)throw new Error('O intervalo ultrapassa o último capítulo do livro.');const verses=[];for(let chapter=parsed.chapter;chapter<=lastChapter;chapter++){const data=await fetchChapter(version,bookId,chapter);for(const verse of data.verses||[]){const number=Number(verse.number??verse.verse);if(!verse.text||chapter===parsed.chapter&&parsed.start&&number<parsed.start||chapter===lastChapter&&parsed.end&&number>parsed.end)continue;verses.push({chapter,number,text:verse.text})}}if(!verses.length)throw new Error('Nenhum versículo encontrado.');return verses}
 async function openOutlineReferenceInserter(raw,reading,anchor){
@@ -3266,7 +3660,7 @@ function saveOutlineEditor(editor,immediate=false){
 function renderPulpit(targetRoot=stageRoot){const root=targetRoot;ensurePulpitRecordFields();if(!Object.prototype.hasOwnProperty.call(sermonData,'sermonOutlineText'))sermonData.sermonOutlineText=initialOutlineDraft();if(!sermonData.sermonOutlineHtml)sermonData.sermonOutlineHtml=markdownOutlineHtml(sermonData.sermonOutlineText);const html=sanitizeOutlineHtml(sermonData.sermonOutlineHtml);root.innerHTML=`<div class="pulpit-editor-toolbar" role="toolbar" aria-label="Ferramentas de edi&#231;&#227;o do esbo&#231;o"><div class="toolbar-group" role="group" aria-label="Formata&#231;&#227;o em linha"><button type="button" data-command="bold" title="Negrito" aria-label="Negrito" aria-pressed="false"><b>B</b></button><button type="button" data-command="italic" title="It&#225;lico" aria-label="It&#225;lico" aria-pressed="false"><i>I</i></button><button type="button" data-command="underline" title="Sublinhar" aria-label="Sublinhar" aria-pressed="false"><u>U</u></button><button type="button" data-command="strikeThrough" title="Tachado" aria-label="Tachado" aria-pressed="false"><s>S</s></button></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group pulpit-block-tools" role="group" aria-label="Blocos e listas"><button type="button" data-command="formatBlock" data-value="h1" title="Aplicar título" aria-label="Aplicar título"><strong>H</strong></button><button type="button" data-command="formatBlock" data-value="blockquote" title="Formatar como cita&ccedil;&atilde;o" aria-label="Formatar como cita&ccedil;&atilde;o"><span aria-hidden="true">❝</span></button><button type="button" data-command="insertUnorderedList" title="Lista com marcadores" aria-label="Lista com marcadores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg></button><button type="button" data-command="insertOrderedList" title="Lista numerada" aria-label="Lista numerada"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 5h1v3M4 11c0-1 2-1 2 0 0 .7-2 1-2 2h2M4 17c0-1 2-1 2 0 0 .5-.4.8-1 .9.6.1 1 .4 1 1 0 1-2 1-2 0"/></svg></button><button type="button" data-command="indent" title="Aumentar recuo" aria-label="Aumentar recuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h9M11 9h9M11 15h9M11 19h9M4 8l4 4-4 4"/></svg></button><button type="button" data-command="outdent" title="Diminuir recuo" aria-label="Diminuir recuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h9M11 9h9M11 15h9M11 19h9M8 8l-4 4 4 4"/></svg></button><button type="button" data-command="insertHorizontalRule" title="Inserir linha divis&oacute;ria" aria-label="Inserir linha divis&oacute;ria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M7 7h10M7 17h10"/></svg></button></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group" role="group" aria-label="Cores do texto"><label class="outline-color-control" title="Cor do texto" aria-label="Cor do texto"><span>A</span><input type="color" id="outline-text-color" value="#26332a" aria-label="Cor do texto"></label><label class="outline-highlight-control" title="Cor do realce" aria-label="Cor do realce"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg><input type="color" id="outline-highlight-color" value="#ffe793" aria-label="Cor do realce"></label></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group" role="group" aria-label="Alinhamento"><button type="button" data-command="justifyLeft" title="Alinhar &agrave; esquerda" aria-label="Alinhar &agrave; esquerda" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h11M4 14h16M4 18h11"/></svg></button><button type="button" data-command="justifyCenter" title="Centralizar" aria-label="Centralizar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button><button type="button" data-command="justifyRight" title="Alinhar &agrave; direita" aria-label="Alinhar &agrave; direita" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 10h11M4 14h16M9 18h11"/></svg></button></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group" role="group" aria-label="Hist&oacute;rico e limpeza"><button type="button" data-command="undo" title="Desfazer" aria-label="Desfazer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 7 7v2"/></svg></button><button type="button" data-command="redo" title="Refazer" aria-label="Refazer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a7 7 0 0 0-7 7v2"/></svg></button><button type="button" id="outline-clear-format" title="Limpar formata&#231;&#227;o" aria-label="Limpar formata&#231;&#227;o"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 7-7 8 8-4 4H8zM9 10l7 8m1-11 3 3M4 21h16"/></svg></button></div></div><div class="pulpit-editor-layout"><article class="pulpit-reading" id="pulpit-reading" data-reader-theme="paper" contenteditable="true" role="textbox" aria-label="Esbo&#231;o do serm&#227;o" aria-multiline="true" data-placeholder="Escreva aqui o esbo&#231;o do serm&#227;o">${html}</article></div><footer class="outline-statusbar" aria-label="Estat?sticas e zoom do esbo?o"><div class="outline-metrics"><output data-outline-words aria-live="off"></output><output data-outline-time aria-live="off"></output></div><label class="outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="100" data-outline-zoom aria-label="Zoom do esbo?o em porcentagem"><output data-outline-zoom-value>100%</output></label></footer>`;const reading=root.querySelector('#pulpit-reading'),toolbar=root.querySelector('.pulpit-editor-toolbar'),updateToolbarState=()=>toolbar.querySelectorAll('[data-command][aria-pressed]').forEach(button=>{try{button.setAttribute('aria-pressed',String(document.queryCommandState(button.dataset.command)))}catch{button.setAttribute('aria-pressed','false')}});linkifyBibleReferences(reading);reading.addEventListener('click',event=>{const link=event.target.closest('.pulpit-bible-reference');if(!link)return;event.preventDefault();event.stopPropagation();openOutlineReferenceInserter(link.dataset.bibleReference,reading,link)});reading.addEventListener('input',event=>{saveOutlineEditor(reading);if(!event.isComposing){linkifyOutlineAtCaret(reading);saveOutlineEditor(reading)}});reading.addEventListener('blur',()=>{saveOutlineEditor(reading,true);linkifyBibleReferences(reading)});reading.addEventListener('keyup',updateToolbarState);reading.addEventListener('mouseup',updateToolbarState);toolbar.querySelectorAll('[data-command]').forEach(button=>{button.onmousedown=event=>event.preventDefault();button.onclick=()=>{reading.focus();if(button.dataset.command==='foreColor'||button.dataset.command==='hiliteColor')document.execCommand('styleWithCSS',false,true);document.execCommand(button.dataset.command,false,button.dataset.command==='hiliteColor'?toolbar.querySelector('#outline-highlight-color').value:(button.dataset.value||null));saveOutlineEditor(reading);updateToolbarState()}});toolbar.querySelector('#outline-text-color').oninput=event=>{toolbar.style.setProperty('--outline-color',event.target.value);reading.focus();document.execCommand('styleWithCSS',false,true);document.execCommand('foreColor',false,event.target.value);saveOutlineEditor(reading)};toolbar.querySelector('#outline-highlight-color').oninput=event=>{toolbar.style.setProperty('--highlight-color',event.target.value);reading.focus();document.execCommand('styleWithCSS',false,true);document.execCommand('hiliteColor',false,event.target.value);saveOutlineEditor(reading)};toolbar.querySelector('#outline-clear-format').onclick=()=>{reading.focus();document.execCommand('removeFormat',false,null);document.execCommand('formatBlock',false,'p');saveOutlineEditor(reading)};enableOutlineMarkdown(reading);mountOutlineChrome(root,toolbar,reading);initMobileToolbarCategories(toolbar,['Texto','Blocos','Cor','Alinhar','Mais'],'below');}
 let activePulpitViewerCleanup=null;
 function stopPulpitViewer(){if(activePulpitViewerCleanup){activePulpitViewerCleanup();activePulpitViewerCleanup=null}document.querySelectorAll('.pulpit-bible-reference-sidebar').forEach(sidebar=>sidebar.hidden=true)}
-function renderPulpitViewer(targetRoot=stageRoot){stopPulpitViewer();const root=targetRoot,storageKey=pulpitViewerSettingsKey,defaults={theme:document.body.classList.contains('dark-theme')?'dark':'light',displayMode:'slides',fontFamily:'serif',fontSize:2,lineHeight:'loose',textAlign:'justify',contentWidth:'standard',wpm:defaultPulpitWpm};let settings={...defaults};try{settings={...settings,...JSON.parse(localStorage.getItem(storageKey)||'{}')}}catch{}settings.theme=document.body.classList.contains('dark-theme')?'dark':'light';settings.displayMode='scroll';settings.textAlign='justify';settings.zoom=Number(settings.zoom)||100;settings.wpm=normalizePulpitWpm(settings.wpm);const source=sanitizeOutlineHtml(sermonData.sermonOutlineHtml||markdownOutlineHtml(sermonData.sermonOutlineText||'')),parse=html=>{const temp=document.createElement('div');temp.innerHTML=html;
+function renderPulpitViewer(targetRoot=stageRoot){stopPulpitViewer();const root=targetRoot,storageKey=pulpitViewerSettingsKey,defaults={theme:document.body.classList.contains('dark-theme')?'dark':'light',displayMode:'slides',fontFamily:'serif',fontSize:2,lineHeight:'loose',textAlign:'left',contentWidth:'standard',wpm:defaultPulpitWpm};let settings={...defaults};try{settings={...settings,...JSON.parse(localStorage.getItem(storageKey)||'{}')}}catch{}settings.theme=document.body.classList.contains('dark-theme')?'dark':'light';settings.displayMode='scroll';settings.textAlign='left';settings.zoom=Number(settings.zoom)||100;settings.wpm=normalizePulpitWpm(settings.wpm);const source=sanitizeOutlineHtml(sermonData.sermonOutlineHtml||markdownOutlineHtml(sermonData.sermonOutlineText||'')),parse=html=>{const temp=document.createElement('div');temp.innerHTML=html;
 let paragraph=null;
 for(const node of [...temp.childNodes]){
   const block=node.nodeType===Node.ELEMENT_NODE&&/^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|HR|TABLE)$/.test(node.tagName);
@@ -3275,7 +3669,7 @@ for(const node of [...temp.childNodes]){
   if(!paragraph){paragraph=document.createElement('p');temp.insertBefore(paragraph,node)}
   paragraph.append(node);
 }
-for(const paragraph of [...temp.querySelectorAll('p')]){const match=paragraph.textContent.trim().match(/^(\/|[\p{Extended_Pictographic}\u2190-\u21ff])\s*/u);if(match){const callout=document.createElement('div');callout.className='pulpit-callout';callout.innerHTML=`<span>${escapeHtml(match[1])}</span><div>${paragraph.innerHTML.replace(/^(?:\/|[\p{Extended_Pictographic}\u2190-\u21ff])\s*/u,'')}</div>`;paragraph.replaceWith(callout)}}return [...temp.children]};let rawElements=parse(source);let currentSlide=0,overallSeconds=0,pageSeconds=0,pageTimeHistory={},timerInterval=null,clockInterval=null,autoFrame=0,isTimerRunning=false,isAutoScrolling=false;const outlineHeading=()=>rawElements.find(el=>el.tagName?.toLowerCase()==='h1')?.textContent?.trim(),viewerTitle=()=>String(sermonData.sermonTitle||outlineHeading()||sermonData.h_texto||sermonData.texto||'Serm\u00e3o').trim()||'Serm\u00e3o',slidesFromRaw=()=>{if(settings.displayMode==='scroll')return [rawElements];const slides=[];let current=[];for(const el of rawElements){if(el.tagName.toLowerCase()==='h1'&&current.length){slides.push(current);current=[]}current.push(el)}if(current.length)slides.push(current);return slides.length?slides:[[]]};let slides=slidesFromRaw();root.classList.add('pulpit-viewer-stage');root.innerHTML=`<section class="sermon-viewer theme-${settings.theme}" aria-label="Modo p\u00falpito"><header class="sermon-viewer-header"><div class="sermon-viewer-header-start"><span class="viewer-clock" id="viewer-clock"></span></div><h1 class="viewer-title" id="viewer-title">${escapeHtml(viewerTitle())}</h1><div class="sermon-viewer-header-end"><button type="button" class="viewer-icon-button" data-viewer-action="autoscroll" aria-label="Iniciar rolagem autom\u00e1tica" title="Iniciar rolagem autom\u00e1tica"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"></path></svg></button><button type="button" class="viewer-icon-button" data-viewer-action="fullscreen" aria-label="Entrar em tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"></path></svg></button><button type="button" class="viewer-icon-button viewer-settings-button" data-viewer-action="settings" aria-label="Abrir ajustes" title="Ajustes">&#9881;</button></div></header><main class="sermon-viewer-main" id="viewer-scroll"><article class="sermon-viewer-content font-${settings.fontFamily}" id="viewer-content"></article></main><footer class="sermon-viewer-footer"><div class="viewer-footer-actions"><button type="button" class="viewer-icon-button viewer-text-button" data-viewer-action="timer" aria-label="Iniciar cron\u00f4metro"><span class="viewer-button-label">Iniciar cron\u00f4metro</span><span id="viewer-total-time">0:00</span></button><button type="button" class="viewer-icon-button" data-viewer-action="history" aria-label="Navega\u00e7\u00e3o / hist\u00f3rico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button></div><div class="viewer-footer-progress"><div id="viewer-page-label"></div><div class="viewer-progress-track"><span id="viewer-progress"></span><div class="viewer-progress-markers" id="viewer-progress-markers" aria-label="T?tulos do esbo?o"></div></div><small id="viewer-remaining"></small></div><label class="viewer-zoom outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="${settings.zoom}" data-viewer-zoom aria-label="Zoom da pregação"><output data-viewer-zoom-value role="button" tabindex="0" aria-label="Restaurar zoom para 100%" title="Restaurar zoom para 100%">${settings.zoom}%</output></label><div class="viewer-footer-nav"><button type="button" class="viewer-icon-button" data-viewer-action="previous" aria-label="P\u00e1gina anterior">&#8249;</button><button type="button" class="viewer-icon-button" data-viewer-action="next" aria-label="Pr\u00f3xima p\u00e1gina">&#8250;</button></div></footer><aside class="viewer-sidebar viewer-history" id="viewer-history"><header><strong>Navega\u00e7\u00e3o</strong><button type="button" data-viewer-action="close" aria-label="Fechar">&times;</button></header><nav id="viewer-history-list"></nav></aside><aside class="viewer-sidebar viewer-settings" id="viewer-settings"><header><strong>Ajustes</strong><button type="button" data-viewer-action="close" aria-label="Fechar">&times;</button></header><div class="viewer-settings-content"><section><h2>Largura do texto</h2><div class="viewer-choice-row"><button data-viewer-setting="contentWidth" data-value="narrow">Estreita</button><button data-viewer-setting="contentWidth" data-value="standard">Padrão</button><button data-viewer-setting="contentWidth" data-value="wide">Ampla</button><button data-viewer-setting="contentWidth" data-value="full">Tela inteira</button></div></section><section><h2>Fonte</h2><div class="viewer-font-list"><button data-viewer-setting="fontFamily" data-value="serif">Aa <span>Padrão · Georgia</span></button><button data-viewer-setting="fontFamily" data-value="sans">Aa <span>Arial</span></button><button data-viewer-setting="fontFamily" data-value="display">Aa <span>Poppins</span></button><button data-viewer-setting="fontFamily" data-value="lora">Aa <span>Lora</span></button><button data-viewer-setting="fontFamily" data-value="baskerville">Aa <span>Baskerville</span></button></div></section><section><h2>Velocidade de leitura (PPM)</h2><p>Tamb\u00e9m ajusta a velocidade da rolagem autom\u00e1tica.</p><div class="viewer-choice-row"><button data-viewer-action="wpm-minus">&minus;</button><output id="viewer-wpm"></output><button data-viewer-action="wpm-plus">+</button></div></section></div></aside></section>`;const viewer=root.querySelector('.sermon-viewer'),scroll=root.querySelector('#viewer-scroll'),content=root.querySelector('#viewer-content'),history=root.querySelector('#viewer-history'),settingsPanel=root.querySelector('#viewer-settings'),formatTime=formatPulpitTime,countWords=els=>els.reduce((sum,el)=>sum+countPulpitWords(el.textContent),0),updateSettings=()=>{content.className=`sermon-viewer-content font-${settings.fontFamily} leading-${settings.lineHeight}`;content.style.fontSize=`${1.65*settings.zoom/100}rem`;content.style.textAlign=settings.textAlign||'justify';content.style.setProperty('--viewer-content-width',({narrow:'720px',standard:'1050px',wide:'1320px',full:'100%'})[settings.contentWidth]||'1050px');content.querySelectorAll('h1').forEach(el=>el.style.fontSize=`${(1.65*settings.zoom/100)*1.8}rem`);content.querySelectorAll('h2').forEach(el=>el.style.fontSize=`${(1.65*settings.zoom/100)*1.5}rem`);content.querySelectorAll('h3').forEach(el=>el.style.fontSize=`${(1.65*settings.zoom/100)*1.25}rem`);viewer.className=`sermon-viewer theme-${settings.theme}`;root.querySelector('#viewer-wpm').textContent=settings.wpm;root.querySelectorAll('[data-viewer-setting]').forEach(button=>button.classList.toggle('active',String(settings[button.dataset.viewerSetting])===button.dataset.value));try{localStorage.setItem(storageKey,JSON.stringify(settings))}catch{};renderProgressMarkers()},renderHistory=()=>{
+for(const paragraph of [...temp.querySelectorAll('p')]){const match=paragraph.textContent.trim().match(/^(\/|[\p{Extended_Pictographic}\u2190-\u21ff])\s*/u);if(match){const callout=document.createElement('div');callout.className='pulpit-callout';callout.innerHTML=`<span>${escapeHtml(match[1])}</span><div>${paragraph.innerHTML.replace(/^(?:\/|[\p{Extended_Pictographic}\u2190-\u21ff])\s*/u,'')}</div>`;paragraph.replaceWith(callout)}}return [...temp.children]};let rawElements=parse(source);let currentSlide=0,overallSeconds=0,pageSeconds=0,pageTimeHistory={},timerInterval=null,clockInterval=null,autoFrame=0,isTimerRunning=false,isAutoScrolling=false;const outlineHeading=()=>rawElements.find(el=>el.tagName?.toLowerCase()==='h1')?.textContent?.trim(),viewerTitle=()=>String(sermonData.sermonTitle||outlineHeading()||sermonData.h_texto||sermonData.texto||'Serm\u00e3o').trim()||'Serm\u00e3o',slidesFromRaw=()=>{if(settings.displayMode==='scroll')return [rawElements];const slides=[];let current=[];for(const el of rawElements){if(el.tagName.toLowerCase()==='h1'&&current.length){slides.push(current);current=[]}current.push(el)}if(current.length)slides.push(current);return slides.length?slides:[[]]};let slides=slidesFromRaw();root.classList.add('pulpit-viewer-stage');root.innerHTML=`<section class="sermon-viewer theme-${settings.theme}" aria-label="Modo p\u00falpito"><header class="sermon-viewer-header"><div class="sermon-viewer-header-start"><span class="viewer-clock" id="viewer-clock"></span></div><h1 class="viewer-title" id="viewer-title">${escapeHtml(viewerTitle())}</h1><div class="sermon-viewer-header-end"><button type="button" class="viewer-icon-button" data-viewer-action="autoscroll" aria-label="Iniciar rolagem autom\u00e1tica" title="Iniciar rolagem autom\u00e1tica"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"></path></svg></button><button type="button" class="viewer-icon-button" data-viewer-action="fullscreen" aria-label="Entrar em tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"></path></svg></button><button type="button" class="viewer-icon-button viewer-settings-button" data-viewer-action="settings" aria-label="Abrir ajustes" title="Ajustes">&#9881;</button></div></header><main class="sermon-viewer-main" id="viewer-scroll"><article class="sermon-viewer-content font-${settings.fontFamily}" id="viewer-content"></article></main><footer class="sermon-viewer-footer"><div class="viewer-footer-actions"><button type="button" class="viewer-icon-button viewer-text-button" data-viewer-action="timer" aria-label="Iniciar cron\u00f4metro"><span class="viewer-button-label">Iniciar cron\u00f4metro</span><span id="viewer-total-time">0:00</span></button><button type="button" class="viewer-icon-button" data-viewer-action="history" aria-label="Navega\u00e7\u00e3o / hist\u00f3rico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button></div><div class="viewer-footer-progress"><div id="viewer-page-label"></div><div class="viewer-progress-track"><span id="viewer-progress"></span><div class="viewer-progress-markers" id="viewer-progress-markers" aria-label="T?tulos do esbo?o"></div></div><small id="viewer-remaining"></small></div><label class="viewer-zoom outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="${settings.zoom}" data-viewer-zoom aria-label="Zoom da pregação"><output data-viewer-zoom-value role="button" tabindex="0" aria-label="Restaurar zoom para 100%" title="Restaurar zoom para 100%">${settings.zoom}%</output></label><div class="viewer-footer-nav"><button type="button" class="viewer-icon-button" data-viewer-action="previous" aria-label="P\u00e1gina anterior">&#8249;</button><button type="button" class="viewer-icon-button" data-viewer-action="next" aria-label="Pr\u00f3xima p\u00e1gina">&#8250;</button></div></footer><aside class="viewer-sidebar viewer-history" id="viewer-history"><header><strong>Navega\u00e7\u00e3o</strong><button type="button" data-viewer-action="close" aria-label="Fechar">&times;</button></header><nav id="viewer-history-list"></nav></aside><aside class="viewer-sidebar viewer-settings" id="viewer-settings"><header><strong>Ajustes</strong><button type="button" data-viewer-action="close" aria-label="Fechar">&times;</button></header><div class="viewer-settings-content"><section><h2>Largura do texto</h2><div class="viewer-choice-row"><button data-viewer-setting="contentWidth" data-value="narrow">Estreita</button><button data-viewer-setting="contentWidth" data-value="standard">Padrão</button><button data-viewer-setting="contentWidth" data-value="wide">Ampla</button><button data-viewer-setting="contentWidth" data-value="full">Tela inteira</button></div></section><section><h2>Fonte</h2><div class="viewer-font-list"><button data-viewer-setting="fontFamily" data-value="serif">Aa <span>Padrão · Georgia</span></button><button data-viewer-setting="fontFamily" data-value="sans">Aa <span>Arial</span></button><button data-viewer-setting="fontFamily" data-value="display">Aa <span>Poppins</span></button><button data-viewer-setting="fontFamily" data-value="lora">Aa <span>Lora</span></button><button data-viewer-setting="fontFamily" data-value="baskerville">Aa <span>Baskerville</span></button></div></section><section><h2>Velocidade de leitura (PPM)</h2><p>Tamb\u00e9m ajusta a velocidade da rolagem autom\u00e1tica.</p><div class="viewer-choice-row"><button data-viewer-action="wpm-minus">&minus;</button><output id="viewer-wpm"></output><button data-viewer-action="wpm-plus">+</button></div></section></div></aside></section>`;const viewer=root.querySelector('.sermon-viewer'),scroll=root.querySelector('#viewer-scroll'),content=root.querySelector('#viewer-content'),history=root.querySelector('#viewer-history'),settingsPanel=root.querySelector('#viewer-settings'),formatTime=formatPulpitTime,countWords=els=>els.reduce((sum,el)=>sum+countPulpitWords(el.textContent),0),updateSettings=()=>{content.className=`sermon-viewer-content font-${settings.fontFamily} leading-${settings.lineHeight}`;content.style.fontSize='';content.style.setProperty('--viewer-zoom',String(settings.zoom/100));content.style.textAlign=settings.textAlign||'left';content.style.setProperty('--viewer-content-width',({narrow:'720px',standard:'1050px',wide:'1320px',full:'100%'})[settings.contentWidth]||'1050px');content.querySelectorAll('h1,h2,h3').forEach(el=>el.style.fontSize='');viewer.className=`sermon-viewer theme-${settings.theme}`;root.querySelector('#viewer-wpm').textContent=settings.wpm;root.querySelectorAll('[data-viewer-setting]').forEach(button=>button.classList.toggle('active',String(settings[button.dataset.viewerSetting])===button.dataset.value));try{localStorage.setItem(storageKey,JSON.stringify(settings))}catch{};renderProgressMarkers()},renderHistory=()=>{
  const list=root.querySelector('#viewer-history-list');list.replaceChildren();
  const headings=[...content.querySelectorAll('h1,h2,h3,h4')];history.classList.add('viewer-heading-index');history.hidden=!headings.length;
  root.querySelectorAll('[data-viewer-action="history"]').forEach(button=>button.hidden=true);
@@ -3306,8 +3700,8 @@ window._updatePulpitViewerOutline=html=>{const position=scroll.scrollTop;rawElem
 const setViewerZoom=zoom=>{settings.zoom=zoom;root.querySelector('[data-viewer-zoom]').value=zoom;root.querySelector('[data-viewer-zoom-value]').textContent=zoom+'%';updateSettings()};
 root.querySelector('[data-viewer-zoom]').oninput=event=>setViewerZoom(Number(event.target.value));
 const zoomReset=root.querySelector('[data-viewer-zoom-value]');zoomReset.onclick=()=>setViewerZoom(100);zoomReset.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setViewerZoom(100)}};
-renderSlide();tickClock();clockInterval=setInterval(tickClock,1000);scroll.addEventListener('scroll',updateProgress);root.addEventListener('click',event=>{const referenceLink=event.target.closest('.pulpit-bible-reference');if(referenceLink){event.preventDefault();event.stopPropagation();openPulpitBibleReference(referenceLink.dataset.bibleReference,root);return}const settingButton=event.target.closest('[data-viewer-setting]');if(settingButton){const key=settingButton.dataset.viewerSetting,value=settingButton.dataset.value;if(key==='theme'){applyTheme(value==='dark');return}settings[key]=Number.isNaN(Number(value))?value:Number(value);if(key==='displayMode'){currentSlide=0;renderSlide()}else updateSettings();return}const action=event.target.closest('[data-viewer-action]')?.dataset.viewerAction;if(action==='previous')goToSlide(currentSlide-1);else if(action==='next')goToSlide(currentSlide+1);else if(action==='history'){settingsPanel.classList.remove('open');history.classList.toggle('open')}else if(action==='settings'){history.classList.remove('open');settingsPanel.classList.toggle('open')}else if(action==='fullscreen'){const viewer=root.querySelector('.sermon-viewer');if(document.fullscreenElement)document.exitFullscreen?.();else viewer.requestFullscreen?.()}else if(action==='close')closePanels();else if(action==='timer')toggleTimer();else if(action==='autoscroll')toggleAuto();else if(action==='wpm-minus'||action==='wpm-plus'){settings.wpm=Math.max(20,Math.min(500,settings.wpm+(action==='wpm-plus'?10:-10)));updateSettings();updateProgress();refreshOutlineTimes(settings.wpm)}});const onKey=event=>{if(!root.isConnected)return;if(event.key==='Escape'){closePanels();root.closest('.dock-pane-body')?.querySelector('.pulpit-bible-reference-sidebar')?.setAttribute('hidden','');return}if(settingsPanel.classList.contains('open')||history.classList.contains('open'))return;if(event.target.closest('input,textarea,select,[contenteditable="true"],button'))return;if(settings.displayMode==='slides'){if(event.key==='ArrowRight'||event.key===' ')goToSlide(currentSlide+1);else if(event.key==='ArrowLeft')goToSlide(currentSlide-1)}};document.addEventListener('keydown',onKey);activePulpitViewerCleanup=()=>{window.removeEventListener('resize',fitViewerViewport);document.removeEventListener('fullscreenchange',fitViewerViewport);clearInterval(timerInterval);clearInterval(clockInterval);cancelAnimationFrame(autoFrame);progressObserver.disconnect();scroll.removeEventListener('scroll',updateProgress);document.removeEventListener('keydown',onKey);if(window._syncPulpitViewerTheme)delete window._syncPulpitViewerTheme;if(window._syncPulpitViewerTitle)delete window._syncPulpitViewerTitle;if(window._updatePulpitViewerOutline)delete window._updatePulpitViewerOutline;root.classList.remove('pulpit-viewer-stage')}}
-let dockPanes=[],dockPaneCounter=0;function initDocking(){const layout=$('workflow-layout'),dialog=$('passage-picker-dialog'),bible=$('stage-bible-pane'),diagram=$('production-workspace'),primaryStage=stageRoot,empty=document.createElement('div');layout.classList.add('dock-grid');diagram.hidden=true;empty.className='dock-empty-state';empty.innerHTML='<div><strong>Nenhuma aba aberta</strong><span>Use + para criar uma aba e escolha uma etapa na barra superior.</span></div>';const stash=document.createElement('div');stash.id='dock-stash';stash.hidden=true;stash.append(bible,diagram,primaryStage);dialog.remove();layout.replaceChildren(empty,stash);document.body.append(dialog);function update(){dockPanes=dockPanes.filter(item=>item.element.isConnected);layout.style.setProperty('--dock-count',String(Math.max(1,dockPanes.length)));layout.classList.toggle('dock-empty',dockPanes.length===0);empty.hidden=dockPanes.length!==0;empty.style.display=dockPanes.length?'none':'flex';document.querySelectorAll('.sermon-step').forEach(button=>{const key=button.id==='sermon-properties-tab'?'sermon-properties':button.dataset.stage||button.dataset.workspaceTab;const opened=dockPanes.some(item=>(item.view==='bible'&&key==='bible')||(item.view==='diagram'&&key==='diagram')||(item.view==='stage'&&item.stage===key));button.classList.toggle('is-open',opened);button.classList.toggle('active',dockPanes.some(item=>item.view==='stage'&&item.stage===key&&item.element.classList.contains('dock-pane-focused')))});}function openPane(view,stage='observacao',existingRoot=null,replaceActive=false,beside=null){const found=dockPanes.find(item=>item.element!==beside&&item.view===view&&(!['stage','passage'].includes(view)||item.stage===stage));if(found){dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===found));if(found.view==='stage'&&found.root){stageRoot=found.root;currentStage=found.stage}update();return found}let before=beside?.nextSibling,replaceRecord=null;if(replaceActive){replaceRecord=dockPanes.find(item=>item.element.classList.contains('dock-pane-focused'))||dockPanes[0]||null;if(replaceRecord)before=replaceRecord.element.nextSibling}const id='dock-pane-'+(++dockPaneCounter),pane=document.createElement('section');pane.className='dock-pane dock-pane-focused';pane.dataset.paneId=id;const bar=document.createElement('header');bar.className='dock-pane-bar';const tab=document.createElement('button');tab.className='dock-pane-tab';tab.type='button';tab.draggable=true;tab.textContent=view==='bible'?'Bíblia':view==='diagram'?'Diagrama':view==='passage'?(passageTabs.find(entry=>entry.id===stage)?.label||'Passagem'):view==='bible-copy'?'Bíblia':view==='comparison'?'Comparar vers\u00f5es':view==='xref'?'Refer\u00eancias cruzadas':view==='empty'?'Nova aba':(stage==='flow'?'Fluxo':stage==='pulpito'?'P\u00falpito':stage==='esboco'?'Esbo\u00e7o':sermonStageMeta[stage]?.title||'Etapa');bar.append(tab);let root=null;if(view==='stage'||view==='passage'||view==='bible-copy'||view==='comparison'||view==='xref'){root=existingRoot||document.createElement('section');if(view==='comparison')root.classList.add('translation-comparison-panel');else if(view==='xref')root.classList.add('xref-panel');else root.classList.add(view==='passage'||view==='bible-copy'?'parallel-passage-pane':'sermon-stage');if(!existingRoot)root.id=(view==='passage'?'parallel-passage-':view==='bible-copy'?'parallel-bible-':view==='comparison'?'translation-comparison-':view==='xref'?'xref-panel-':'sermon-stage-')+dockPaneCounter;root.dataset.dockRoot='true'}const close=document.createElement('button');close.className='dock-pane-close';close.type='button';close.textContent='\u00D7';close.setAttribute('aria-label','Fechar aba '+tab.textContent);bar.append(close);const body=document.createElement('div');body.className='dock-pane-body';pane.append(bar,body);dockPanes.forEach(item=>item.element.classList.remove('dock-pane-focused'));if(view==='bible')body.append(bible);else if(view==='bible-copy')body.append(root);else if(view==='diagram'){diagram.hidden=false;body.append(diagram)}else if(view==='empty'){const note=document.createElement('div');note.className='dock-empty-tab';note.innerHTML='<div><strong>Aba vazia</strong><span>Escolha uma etapa na barra superior para abri-la aqui.</span></div>';body.append(note)}else body.append(root);layout.insertBefore(pane,replaceRecord?.element?.parentNode===layout?replaceRecord.element:before?.parentNode===layout?before:empty);if(replaceRecord){if(replaceRecord.stage==='pulpito')stopPulpitViewer();if(replaceRecord.view==='diagram'&&view!=='diagram'){closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(replaceRecord.view==='bible'&&view!=='bible')stash.append(bible);else if(replaceRecord.root&&replaceRecord.root!==root)replaceRecord.root.remove();replaceRecord.element.remove();dockPanes=dockPanes.filter(item=>item!==replaceRecord);}const record={id,view,stage,element:pane,body,root,tab,pairedPaneId:view==='comparison'?beside?.dataset.paneId:null};dockPanes.push(record);if(view==='passage')renderParallelPassage(root,passageTabs.find(entry=>entry.id===stage));if(view==='bible-copy')renderParallelBible(root);if(view==='stage'){stageRoot=root;renderStage(stage==='sermon-properties'?'flow':stage,root)}if(view==='diagram')requestAnimationFrame(()=>{if(window.innerWidth<=768)diagramMobileAutoFitPending=true;syncDiagramViewport()});if(view==='bible')requestAnimationFrame(()=>{if(!passageTabs.length&&!document.body.classList.contains('auth-required')&&!document.body.classList.contains('sermon-library-open'))showPassagePicker()});close.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();removePane(record)});tab.onclick=()=>{dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===record));if(record.view==='stage'&&record.root){stageRoot=record.root;currentStage=record.stage}if(activeSermonId){sermonData.lastWorkspaceTab=record.view==='stage'?record.stage:record.view;saveSermon()}update()};tab.addEventListener('dragstart',event=>{event.dataTransfer.setData('text/plain',id);event.dataTransfer.effectAllowed='move'});pane.addEventListener('dragover',event=>{event.preventDefault();pane.classList.add('drop-target')});pane.addEventListener('dragleave',()=>pane.classList.remove('drop-target'));pane.addEventListener('drop',event=>{event.preventDefault();pane.classList.remove('drop-target');const source=dockPanes.find(item=>item.id===event.dataTransfer.getData('text/plain'));if(!source||source===record)return;const rect=pane.getBoundingClientRect();layout.insertBefore(source.element,event.clientX<rect.left+rect.width/2?pane:pane.nextSibling);dockPanes.sort((a,b)=>{const all=[...layout.querySelectorAll('.dock-pane')];return all.indexOf(a.element)-all.indexOf(b.element)})});update();return record}function removePane(record){if(record.stage==='pulpito')stopPulpitViewer();record.element.remove();if(record.view==='diagram'){closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(record.view==='bible')stash.append(bible);else if(record.root)record.root.remove();dockPanes=dockPanes.filter(item=>item!==record);if(record.root===stageRoot)stageRoot=dockPanes.find(item=>item.view==='stage')?.root||null;if(dockPanes.length){const focused=dockPanes[dockPanes.length-1];focused.element.classList.add('dock-pane-focused');if(focused.view==='stage'&&focused.root)stageRoot=focused.root}else stageRoot=null;update()}window.openWorkspacePane=(key,replaceActive=true,beside=null)=>{
+renderSlide();tickClock();clockInterval=setInterval(tickClock,1000);scroll.addEventListener('scroll',updateProgress);root.addEventListener('click',event=>{const referenceLink=event.target.closest('.pulpit-bible-reference');if(referenceLink){event.preventDefault();event.stopPropagation();openPulpitBibleReference(referenceLink.dataset.bibleReference,root,referenceLink);return}if(!event.target.closest('.pulpit-bible-reference-popup'))hidePulpitBibleReferencePopup(root);const settingButton=event.target.closest('[data-viewer-setting]');if(settingButton){const key=settingButton.dataset.viewerSetting,value=settingButton.dataset.value;if(key==='theme'){applyTheme(value==='dark');return}settings[key]=Number.isNaN(Number(value))?value:Number(value);if(key==='displayMode'){currentSlide=0;renderSlide()}else updateSettings();return}const action=event.target.closest('[data-viewer-action]')?.dataset.viewerAction;if(action==='previous')goToSlide(currentSlide-1);else if(action==='next')goToSlide(currentSlide+1);else if(action==='history'){settingsPanel.classList.remove('open');history.classList.toggle('open')}else if(action==='settings'){history.classList.remove('open');settingsPanel.classList.toggle('open')}else if(action==='fullscreen'){const viewer=root.querySelector('.sermon-viewer');if(document.fullscreenElement)document.exitFullscreen?.();else viewer.requestFullscreen?.()}else if(action==='close')closePanels();else if(action==='timer')toggleTimer();else if(action==='autoscroll')toggleAuto();else if(action==='wpm-minus'||action==='wpm-plus'){settings.wpm=Math.max(20,Math.min(500,settings.wpm+(action==='wpm-plus'?10:-10)));updateSettings();updateProgress();refreshOutlineTimes(settings.wpm)}});const onKey=event=>{if(!root.isConnected)return;if(event.key==='Escape'){const popup=viewer.querySelector(':scope > .pulpit-bible-reference-popup:not([hidden])');if(popup){event.preventDefault();hidePulpitBibleReferencePopup(root);return}closePanels();root.closest('.dock-pane-body')?.querySelector('.pulpit-bible-reference-sidebar')?.setAttribute('hidden','');return}if(settingsPanel.classList.contains('open')||history.classList.contains('open'))return;if(event.target.closest('input,textarea,select,[contenteditable="true"],button'))return;if(settings.displayMode==='slides'){if(event.key==='ArrowRight'||event.key===' ')goToSlide(currentSlide+1);else if(event.key==='ArrowLeft')goToSlide(currentSlide-1)}};document.addEventListener('keydown',onKey);activePulpitViewerCleanup=()=>{hidePulpitBibleReferencePopup(root);window.removeEventListener('resize',fitViewerViewport);document.removeEventListener('fullscreenchange',fitViewerViewport);clearInterval(timerInterval);clearInterval(clockInterval);cancelAnimationFrame(autoFrame);progressObserver.disconnect();scroll.removeEventListener('scroll',updateProgress);document.removeEventListener('keydown',onKey);if(window._syncPulpitViewerTheme)delete window._syncPulpitViewerTheme;if(window._syncPulpitViewerTitle)delete window._syncPulpitViewerTitle;if(window._updatePulpitViewerOutline)delete window._updatePulpitViewerOutline;root.classList.remove('pulpit-viewer-stage')}}
+let dockPanes=[],dockPaneCounter=0;function initDocking(){const layout=$('workflow-layout'),dialog=$('passage-picker-dialog'),bible=$('stage-bible-pane'),diagram=$('production-workspace'),primaryStage=stageRoot,empty=document.createElement('div');layout.classList.add('dock-grid');diagram.hidden=true;empty.className='dock-empty-state';empty.innerHTML='<div><strong>Nenhuma aba aberta</strong><span>Use + para criar uma aba e escolha uma etapa na barra superior.</span></div>';const stash=document.createElement('div');stash.id='dock-stash';stash.hidden=true;stash.append(bible,diagram,primaryStage);dialog.remove();layout.replaceChildren(empty,stash);document.body.append(dialog);function update(){dockPanes=dockPanes.filter(item=>item.element.isConnected);layout.style.setProperty('--dock-count',String(Math.max(1,dockPanes.length)));layout.classList.toggle('dock-empty',dockPanes.length===0);empty.hidden=dockPanes.length!==0;empty.style.display=dockPanes.length?'none':'flex';document.querySelectorAll('.sermon-step').forEach(button=>{const key=button.id==='sermon-properties-tab'?'sermon-properties':button.dataset.stage||button.dataset.workspaceTab;const opened=dockPanes.some(item=>(item.view==='bible'&&key==='bible')||(item.view==='diagram'&&key==='diagram')||(item.view==='stage'&&item.stage===key));button.classList.toggle('is-open',opened);button.classList.toggle('active',dockPanes.some(item=>item.view==='stage'&&item.stage===key&&item.element.classList.contains('dock-pane-focused')))});}function openPane(view,stage='observacao',existingRoot=null,replaceActive=false,beside=null){const found=dockPanes.find(item=>item.element!==beside&&item.view===view&&(!['stage','passage'].includes(view)||item.stage===stage));if(found){dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===found));if(found.view==='stage'&&found.root){stageRoot=found.root;currentStage=found.stage}update();return found}let before=beside?.nextSibling,replaceRecord=null;if(replaceActive){replaceRecord=dockPanes.find(item=>item.element.classList.contains('dock-pane-focused'))||dockPanes[0]||null;if(replaceRecord)before=replaceRecord.element.nextSibling}const id='dock-pane-'+(++dockPaneCounter),pane=document.createElement('section');pane.className='dock-pane dock-pane-focused';pane.dataset.paneId=id;const bar=document.createElement('header');bar.className='dock-pane-bar';const tab=document.createElement('button');tab.className='dock-pane-tab';tab.type='button';tab.draggable=true;tab.textContent=view==='bible'?'Bíblia':view==='diagram'?'Diagrama':view==='passage'?(passageTabs.find(entry=>entry.id===stage)?.label||'Passagem'):view==='bible-copy'?'Bíblia':view==='comparison'?'Comparar vers\u00f5es':view==='xref'?'Refer\u00eancias cruzadas':view==='empty'?'Nova aba':(stage==='flow'?'Fluxo':stage==='pulpito'?'P\u00falpito':stage==='esboco'?'Esbo\u00e7o':sermonStageMeta[stage]?.title||'Etapa');bar.append(tab);let root=null;if(view==='stage'||view==='passage'||view==='bible-copy'||view==='comparison'||view==='xref'){root=existingRoot||document.createElement('section');if(view==='comparison')root.classList.add('translation-comparison-panel');else if(view==='xref')root.classList.add('xref-panel');else root.classList.add(view==='passage'||view==='bible-copy'?'parallel-passage-pane':'sermon-stage');if(!existingRoot)root.id=(view==='passage'?'parallel-passage-':view==='bible-copy'?'parallel-bible-':view==='comparison'?'translation-comparison-':view==='xref'?'xref-panel-':'sermon-stage-')+dockPaneCounter;root.dataset.dockRoot='true'}const close=document.createElement('button');close.className='dock-pane-close';close.type='button';close.textContent='\u00D7';close.setAttribute('aria-label','Fechar aba '+tab.textContent);bar.append(close);const body=document.createElement('div');body.className='dock-pane-body';pane.append(bar,body);dockPanes.forEach(item=>item.element.classList.remove('dock-pane-focused'));if(view==='bible')body.append(bible);else if(view==='bible-copy')body.append(root);else if(view==='diagram'){diagram.hidden=false;body.append(diagram)}else if(view==='empty'){const note=document.createElement('div');note.className='dock-empty-tab';note.innerHTML='<div><strong>Aba vazia</strong><span>Escolha uma etapa na barra superior para abri-la aqui.</span></div>';body.append(note)}else body.append(root);layout.insertBefore(pane,replaceRecord?.element?.parentNode===layout?replaceRecord.element:before?.parentNode===layout?before:empty);if(replaceRecord){if(replaceRecord.stage==='pulpito')stopPulpitViewer();if(replaceRecord.view==='diagram'&&view!=='diagram'){closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(replaceRecord.view==='bible'&&view!=='bible')stash.append(bible);else if(replaceRecord.root&&replaceRecord.root!==root)replaceRecord.root.remove();replaceRecord.element.remove();dockPanes=dockPanes.filter(item=>item!==replaceRecord);}const record={id,view,stage,element:pane,body,root,tab,pairedPaneId:view==='comparison'?beside?.dataset.paneId:null};dockPanes.push(record);if(view==='passage')renderParallelPassage(root,passageTabs.find(entry=>entry.id===stage));if(view==='bible-copy')renderParallelBible(root);if(view==='stage'){stageRoot=root;renderStage(stage==='sermon-properties'?'flow':stage,root)}if(view==='diagram')requestAnimationFrame(()=>{diagramAutoFitWidthPending=true;syncDiagramViewport()});if(view==='bible')requestAnimationFrame(()=>{if(!passageTabs.length&&!document.body.classList.contains('auth-required')&&!document.body.classList.contains('sermon-library-open'))showPassagePicker()});close.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();removePane(record)});tab.onclick=()=>{dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===record));if(record.view==='stage'&&record.root){stageRoot=record.root;currentStage=record.stage}if(activeSermonId){sermonData.lastWorkspaceTab=record.view==='stage'?record.stage:record.view;saveSermon()}update()};tab.addEventListener('dragstart',event=>{event.dataTransfer.setData('text/plain',id);event.dataTransfer.effectAllowed='move'});pane.addEventListener('dragover',event=>{event.preventDefault();pane.classList.add('drop-target')});pane.addEventListener('dragleave',()=>pane.classList.remove('drop-target'));pane.addEventListener('drop',event=>{event.preventDefault();pane.classList.remove('drop-target');const source=dockPanes.find(item=>item.id===event.dataTransfer.getData('text/plain'));if(!source||source===record)return;const rect=pane.getBoundingClientRect();layout.insertBefore(source.element,event.clientX<rect.left+rect.width/2?pane:pane.nextSibling);dockPanes.sort((a,b)=>{const all=[...layout.querySelectorAll('.dock-pane')];return all.indexOf(a.element)-all.indexOf(b.element)})});update();return record}function removePane(record){if(record.stage==='pulpito')stopPulpitViewer();record.element.remove();if(record.view==='diagram'){closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(record.view==='bible')stash.append(bible);else if(record.root)record.root.remove();dockPanes=dockPanes.filter(item=>item!==record);if(record.root===stageRoot)stageRoot=dockPanes.find(item=>item.view==='stage')?.root||null;if(dockPanes.length){const focused=dockPanes[dockPanes.length-1];focused.element.classList.add('dock-pane-focused');if(focused.view==='stage'&&focused.root)stageRoot=focused.root}else stageRoot=null;update()}window.openWorkspacePane=(key,replaceActive=true,beside=null)=>{
   const focusedPane=dockPanes.find(item=>item.element.classList.contains('dock-pane-focused'));const comparisonPane=replaceActive?(focusedPane?.view==='comparison'?focusedPane:dockPanes.find(item=>item.view==='comparison')):null;if(comparisonPane){const companion=dockPanes.find(item=>item.id===comparisonPane.pairedPaneId)||dockPanes.find(item=>item!==comparisonPane);if(companion){dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===companion));beside=companion}}
   if(key==='sermon-properties')key='flow';if(key==='translation-comparison')return openPane('comparison','translations',null,replaceActive,beside);if(key.startsWith('passage:'))return openPane('passage',key.slice(8),null,false,beside);
   if(activeSermonId&&key!=='empty'){sermonData.lastWorkspaceTab=key;saveSermon()}
@@ -3327,7 +3721,71 @@ function isoToBrDate(value){const match=String(value||'').match(/^(\d{4})-(\d{2}
 function brToIsoDate(value){const match=String(value||'').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!match)return '';const [,day,month,year]=match,check=new Date(Number(year),Number(month)-1,Number(day));return check.getFullYear()===Number(year)&&check.getMonth()===Number(month)-1&&check.getDate()===Number(day)?`${year}-${month}-${day}`:''}
 function renderSermonPropertiesStage(targetRoot=null){let root=targetRoot;let dockRecord=root?dockPanes.find(item=>item.root===root):dockPanes.find(item=>item.stage==='sermon-properties');if(!root&&dockRecord){dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===dockRecord));stageRoot=dockRecord.root;root=dockRecord.root}else if(!root||!root.closest('.dock-pane-body')){const pane=window.openWorkspacePane?.('sermon-properties',true);root=pane?.root||stageRoot;dockRecord=pane}if(!root)return;dockRecord=dockPanes.find(item=>item.root===root)||dockRecord;if(dockRecord){dockRecord.stage='sermon-properties';dockRecord.tab.textContent='Propriedades';dockRecord.element.querySelector('.dock-pane-close')?.setAttribute('aria-label','Fechar aba Propriedades')}stageRoot=root;document.querySelector('#sermon-properties-tab')?.classList.add('active');document.querySelector('#sermon-properties-tab')?.setAttribute('aria-current','page');document.querySelectorAll('.sermon-step[data-stage]').forEach(button=>{button.classList.remove('active');button.removeAttribute('aria-current')});const fields=`<header class="stage-heading"><div><h1>Propriedades do serm\u00e3o</h1><p>Informa\u00e7\u00f5es gerais usadas na biblioteca e nas etapas do estudo.</p></div><span class="stage-save">Salvo automaticamente</span></header><div class="stage-fields form-sections"><section class="form-section"><header><h2>Identifica\u00e7\u00e3o</h2></header><div class="form-section-fields sermon-properties-inline-grid"><label class="sermon-field">Nome do serm\u00e3o<input data-sermon-property="sermonTitle" maxlength="100" value="${escapeHtml(sermonData.sermonTitle||'')}" placeholder="Nome do serm\u00e3o"></label><label class="sermon-field">Local de prega\u00e7\u00e3o<input data-sermon-property="form_locais" value="${escapeHtml(sermonData.form_locais||'')}" placeholder="Onde ser\u00e1 pregado?"></label><label class="sermon-field">Data de prega\u00e7\u00e3o<input data-sermon-property="form_dataPregacao" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" value="${escapeHtml(isoToBrDate(sermonData.form_dataPregacao)||sermonData.form_dataPregacao||'')}"></label></div></section></div>`;root.innerHTML=fields+structureProfileStageMarkup();root.querySelector('[data-stage-structure-profile]').onchange=event=>{sermonData.structureProfileId=event.target.value;applySermonProfile(event.target.value);saveSermon()};root.dataset.stage='sermon-properties';root.querySelectorAll('[data-sermon-property]').forEach(input=>input.addEventListener('input',()=>{const key=input.dataset.sermonProperty;if(key==='form_dataPregacao'){maskBrDateInput(input);const iso=brToIsoDate(input.value);input.setCustomValidity(input.value.trim()&&!iso?'Use o formato dd/mm/aaaa.':'');if(input.value.trim()&&!iso)return;sermonData[key]=iso}else sermonData[key]=input.value;if(key==='sermonTitle'){sermonData.sermonTitle=input.value;const top=document.querySelector('#pulpit-sermon-title');if(top)top.value=input.value;window._syncPulpitViewerTitle?.()}if(key==='h_texto'){const top=document.querySelector('[data-pulpit-record="h_texto"]');if(top)top.value=input.value}if(key==='form_locais'){const top=document.querySelector('[data-pulpit-record="form_locais"]');if(top)top.value=input.value}if(key==='form_dataPregacao'){const top=document.querySelector('[data-pulpit-record="form_dataPregacao"]');if(top)top.value=input.value}try{localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData))}catch{}saveSermon()}));}
 function openSermonPropertiesEditor(id){const record=sermonLibrary.find(item=>item.id===id);if(!record)return;let dialog=document.querySelector('#sermon-properties-dialog');if(!dialog){dialog=document.createElement('dialog');dialog.id='sermon-properties-dialog';dialog.className='sermon-properties-dialog';dialog.innerHTML='<form method="dialog"><header><div><span class="library-eyebrow">BIBLIOTECA</span><h2>Propriedades do serm\u00e3o</h2><p>Atualize os dados usados na biblioteca e nas etapas do estudo.</p></div><button class="dialog-close" value="cancel" aria-label="Fechar">&times;</button></header><div class="sermon-properties-grid"><label>Nome do serm\u00e3o<input name="title" maxlength="100" required></label><label>Passagem ou tema<input name="passage" placeholder="Ex.: Romanos 5:1-11"></label><label>G\u00eanero liter\u00e1rio<select name="genre"><option value="">Escolha uma op\u00e7\u00e3o</option></select></label><label>Perfil de estrutura<select name="structureProfile"></select></label><label>Local de prega\u00e7\u00e3o<input name="location" placeholder="Onde ser\u00e1 pregado?"></label><label>Data de prega\u00e7\u00e3o<input name="date" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa"></label></div><footer><button type="button" class="quiet-button" data-cancel>Cancelar</button><button type="submit" class="primary">Salvar propriedades</button></footer></form>';document.body.append(dialog);const genre=dialog.querySelector('[name=genre]');genre.insertAdjacentHTML('beforeend',Object.entries(sermonGenres).map(([key,label])=>`<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join(''));const profileSelect=dialog.querySelector('[name=structureProfile]'),profileState=getStructureProfiles();profileSelect.innerHTML=profileState.profiles.map(profile=>`<option value="${escapeHtml(profile.id)}">${escapeHtml(profile.name)}</option>`).join('');dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();dialog.querySelector('form').onsubmit=event=>{event.preventDefault();const form=event.currentTarget,date=form.querySelector('[name=date]').value.trim(),iso=brToIsoDate(date);if(date&&!iso){form.querySelector('[name=date]').setCustomValidity('Use o formato dd/mm/aaaa.');form.querySelector('[name=date]').reportValidity();return}form.querySelector('[name=date]').setCustomValidity('');const data={...record.data,sermonTitle:form.querySelector('[name=title]').value.trim(),h_texto:form.querySelector('[name=passage]').value.trim(),form_genre:form.querySelector('[name=genre]').value,form_locais:form.querySelector('[name=location]').value.trim(),form_dataPregacao:iso,structureProfileId:form.querySelector('[name=structureProfile]').value};record.title=data.sermonTitle;record.data=data;record.updatedAt=new Date().toISOString();if(activeSermonId===record.id){sermonData={...sermonData,...data};localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));const top=document.querySelector('#pulpit-sermon-title');if(top)top.value=record.title;window._syncPulpitViewerTitle?.()}localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary));dialog.close();renderSermonLibrary()}}const form=dialog.querySelector('form');form.querySelector('[name=title]').value=record.title||record.data.sermonTitle||'';form.querySelector('[name=passage]').value=record.data.h_texto||record.data.texto||'';form.querySelector('[name=genre]').value=record.data.form_genre||'';const currentProfiles=getStructureProfiles(),currentProfileSelect=form.querySelector('[name=structureProfile]');currentProfileSelect.innerHTML=currentProfiles.profiles.map(profile=>`<option value="${escapeHtml(profile.id)}">${escapeHtml(profile.name)}</option>`).join('');currentProfileSelect.value=record.data.structureProfileId||currentProfiles.activeId||'principal';form.querySelector('[name=location]').value=record.data.form_locais||'';form.querySelector('[name=date]').value=isoToBrDate(record.data.form_dataPregacao)||'';dialog.showModal()}
-function renderSermonLibrary(){const list=document.querySelector('#sermon-library-list');if(!list)return;const pageSize=10,query=(list.querySelector('#sermon-library-search')?.value||'').trim().toLocaleLowerCase('pt-BR'),monthStart=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth(),1),monthEnd=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+1,1);let records=sermonLibrary.filter(item=>!query||`${item.title||''} ${item.data?.h_texto||item.data?.texto||''} ${item.data?.form_locais||''}`.toLocaleLowerCase('pt-BR').includes(query));records.sort((a,b)=>{const av=sermonLibrarySort==='title'?(a.title||''):sermonLibrarySort==='location'?(a.data?.form_locais||''):sermonLibrarySort==='preachingDate'?(a.data?.form_dataPregacao||''):a.updatedAt||'',bv=sermonLibrarySort==='title'?(b.title||''):sermonLibrarySort==='location'?(b.data?.form_locais||''):sermonLibrarySort==='preachingDate'?(b.data?.form_dataPregacao||''):b.updatedAt||'';return String(av).localeCompare(String(bv),'pt-BR')*(sermonLibraryDirection==='asc'?1:-1)});const totalPages=Math.max(1,Math.ceil(records.length/pageSize));sermonLibraryPage=Math.min(sermonLibraryPage,totalPages-1);const esc=escapeHtml;const openButton=item=>`<button class="library-row-open" type="button" data-open-sermon="${esc(item.id)}"><span>${esc(item.title||'Serm\u00e3o sem t\u00edtulo')}</span></button>`;let content='';if(!sermonLibrary.length){content='<div class="sermon-library-empty"><span aria-hidden="true">?</span><h2>Sua biblioteca est\u00e1 vazia</h2><p>Crie seu primeiro serm\u00e3o para come\u00e7ar a organizar estudos, aplica\u00e7\u00f5es e revis\u00f5es.</p></div>'}else if(sermonLibraryView==='calendar'){const firstWeekday=monthStart.getDay(),daysInMonth=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+1,0).getDate(),monthRecords=records.filter(item=>{const date=item.data?.form_dataPregacao;return date&&new Date(`${date}T12:00:00`)>=monthStart&&new Date(`${date}T12:00:00`)<monthEnd}),cells=Array.from({length:Math.ceil((firstWeekday+daysInMonth)/7)*7},(_,index)=>{const day=index-firstWeekday+1;if(day<1||day>daysInMonth)return '<div class="library-calendar-day is-empty" aria-hidden="true"></div>';const date=`${sermonLibraryMonth.getFullYear()}-${String(sermonLibraryMonth.getMonth()+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`,entries=monthRecords.filter(item=>item.data?.form_dataPregacao===date);return `<div class="library-calendar-day"><span class="library-calendar-day-number">${day}</span>${entries.map(item=>`<button type="button" data-open-sermon="${esc(item.id)}" title="${esc(item.title)}">${esc(item.title||'Serm\u00e3o sem t\u00edtulo')}</button>`).join('')}</div>`}).join('');content=`<div class="library-calendar"><div class="library-calendar-weekdays">${['Dom','Seg','Ter','Qua','Qui','Sex','S\u00e1b'].map(day=>`<span>${day}</span>`).join('')}</div><div class="library-calendar-grid">${cells}</div>${monthRecords.length?'':'<p class="library-calendar-empty">Nenhum serm\u00e3o com data de prega\u00e7\u00e3o neste m\u00eas.</p>'}</div>`}else{const visible=records.slice(sermonLibraryPage*pageSize,(sermonLibraryPage+1)*pageSize);content=`<div class="library-table-scroll"><table class="library-table"><thead><tr><th>Nome</th><th>Local de prega\u00e7\u00e3o</th><th>Data de prega\u00e7\u00e3o</th><th>Modificado em</th><th aria-label="A\u00e7\u00f5es"></th></tr></thead><tbody>${visible.map((item,index)=>{const title=esc(item.title||'Serm\u00e3o sem t\u00edtulo'),passage=esc(item.data?.h_texto||item.data?.texto||'\u2014'),location=esc(item.data?.form_locais||'\u2014'),preachingDate=item.data?.form_dataPregacao?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(`${item.data.form_dataPregacao}T12:00:00`)):'\u2014',updated=item.updatedAt?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(item.updatedAt)):'Agora';return `<tr data-sermon-row><td>${openButton(item)}</td><td>${location}</td><td class="library-date-cell">${preachingDate}</td><td class="library-date-cell">${updated}</td><td class="library-actions-cell">${renderSermonRowMenu(item,index)}</td></tr>`}).join('')}</tbody></table></div><nav class="library-pagination" aria-label="Pagina\u00e7\u00e3o dos serm\u00f5es"><span>${records.length?`${sermonLibraryPage*pageSize+1}-${Math.min((sermonLibraryPage+1)*pageSize,records.length)} de ${records.length}`:'0 serm\u00f5es'}</span><div><button type="button" data-library-page="prev" ${sermonLibraryPage===0?'disabled':''} aria-label="P\u00e1gina anterior">&lsaquo;</button><span>P\u00e1gina ${sermonLibraryPage+1} de ${totalPages}</span><button type="button" data-library-page="next" ${sermonLibraryPage>=totalPages-1?'disabled':''} aria-label="Pr\u00f3xima p\u00e1gina">&rsaquo;</button></div></nav>`}list.innerHTML=`<div class="library-table-toolbar"><label class="library-search"><span aria-hidden="true">&#8981;</span><input id="sermon-library-search" type="search" placeholder="Buscar serm\u00f5es\u2026" aria-label="Buscar serm\u00f5es" value="${esc(query)}"></label><label class="library-sort-label">Ordenar por<select id="sermon-library-sort"><option value="preachingDate">Data de prega\u00e7\u00e3o</option><option value="updatedAt">Modificado</option><option value="title">Nome</option><option value="location">Local</option></select></label><button type="button" class="library-sort-direction" id="library-sort-direction" aria-label="${sermonLibraryDirection==='asc'?'Ordem crescente':'Ordem decrescente'}">${sermonLibraryDirection==='asc'?'\u2191':'\u2193'}</button><div class="library-view-switch" role="group" aria-label="Visualiza\u00e7\u00e3o da biblioteca"><button type="button" data-library-view="table" class="${sermonLibraryView==='table'?'active':''}">Tabela</button><button type="button" data-library-view="calendar" class="${sermonLibraryView==='calendar'?'active':''}">Calend\u00e1rio</button></div><span class="library-table-count">${records.length} ${records.length===1?'serm\u00e3o':'serm\u00f5es'}</span>${sermonLibraryView==='calendar'?`<div class="library-month-nav"><button type="button" data-library-month="prev" aria-label="M\u00eas anterior">&lsaquo;</button><strong>${new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(sermonLibraryMonth)}</strong><button type="button" data-library-month="next" aria-label="Pr\u00f3ximo m\u00eas">&rsaquo;</button></div>`:''}</div>${content}`;bindSermonRowMenus(list);list.querySelector('#sermon-library-sort').value=sermonLibrarySort;list.querySelector('#sermon-library-search').oninput=event=>{const value=event.target.value,caret=event.target.selectionStart;sermonLibraryPage=0;renderSermonLibrary();const search=list.querySelector('#sermon-library-search');search?.focus();search?.setSelectionRange(caret,caret)};list.querySelector('#sermon-library-sort').onchange=e=>{sermonLibrarySort=e.target.value;sermonLibraryPage=0;renderSermonLibrary()};list.querySelector('#library-sort-direction').onclick=()=>{sermonLibraryDirection=sermonLibraryDirection==='asc'?'desc':'asc';renderSermonLibrary()};list.querySelectorAll('[data-library-view]').forEach(button=>button.onclick=()=>{sermonLibraryView=button.dataset.libraryView;renderSermonLibrary()});list.querySelectorAll('[data-library-page]').forEach(button=>button.onclick=()=>{sermonLibraryPage+=button.dataset.libraryPage==='next'?1:-1;renderSermonLibrary()});list.querySelectorAll('[data-library-month]').forEach(button=>button.onclick=()=>{sermonLibraryMonth=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+(button.dataset.libraryMonth==='next'?1:-1),1);renderSermonLibrary()});list.querySelectorAll('[data-open-sermon]').forEach(button=>button.onclick=()=>{const record=sermonLibrary.find(item=>item.id===button.dataset.openSermon);if(record)openSermon(record)});list.querySelectorAll('[data-rename-sermon]').forEach(button=>button.onclick=()=>{const record=sermonLibrary.find(item=>item.id===button.dataset.renameSermon);if(!record)return;const next=prompt('Nome do serm\u00e3o',record.title||'Serm\u00e3o sem t\u00edtulo');if(next===null)return;record.title=next.trim().slice(0,100)||'Serm\u00e3o sem t\u00edtulo';record.data={...record.data,sermonTitle:record.title};if(record.id===activeSermonId){sermonData.sermonTitle=record.title;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));const top=document.querySelector('#pulpit-sermon-title');if(top)top.value=record.title;window._syncPulpitViewerTitle?.()}localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary));renderSermonLibrary()});list.querySelectorAll('[data-edit-sermon-properties]').forEach(button=>button.onclick=()=>openSermonPropertiesEditor(button.dataset.editSermonProperties));list.querySelectorAll('[data-duplicate-sermon]').forEach(button=>button.onclick=()=>{saveActiveDiagramToSermon();const source=sermonLibrary.find(item=>item.id===button.dataset.duplicateSermon);if(!source)return;const copy={...source,id:globalThis.crypto?.randomUUID?.()||String(Date.now()),title:(source.title||'Sermão sem título')+' (cópia)',updatedAt:new Date().toISOString(),data:JSON.parse(JSON.stringify(source.data||{}))};copy.data.sermonTitle=copy.title;sermonLibrary.unshift(copy);sermonLibraryPage=0;localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary));renderSermonLibrary()});list.querySelectorAll('[data-delete-sermon]').forEach(button=>button.onclick=()=>{const record=sermonLibrary.find(item=>item.id===button.dataset.deleteSermon);if(!record||!confirm('Excluir "'+record.title+'" da biblioteca?'))return;sermonLibrary=sermonLibrary.filter(item=>item!==record);localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary));if(activeSermonId===record.id){activeDiagramSermonId='';selectSermon(null);}renderSermonLibrary()})}
+function renderSermonLibrary(){
+  const list=document.querySelector('#sermon-library-list');if(!list)return;
+  pruneSermonTrash(true);
+  const pageSize=10,query=(list.querySelector('#sermon-library-search')?.value||'').trim().toLocaleLowerCase('pt-BR'),monthStart=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth(),1),monthEnd=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+1,1);
+  const isTrash=sermonLibraryView==='trash',trashCount=sermonTrash.length;
+  const esc=escapeHtml;
+  const matchesQuery=item=>!query||`${item.title||''} ${item.data?.h_texto||item.data?.texto||''} ${item.data?.form_locais||''}`.toLocaleLowerCase('pt-BR').includes(query);
+  let records;
+  if(isTrash){
+    records=sermonTrash.filter(matchesQuery).sort((a,b)=>Date.parse(b.deletedAt)-Date.parse(a.deletedAt));
+  }else{
+    records=sermonLibrary.filter(matchesQuery);
+    records.sort((a,b)=>{const av=sermonLibrarySort==='title'?(a.title||''):sermonLibrarySort==='location'?(a.data?.form_locais||''):sermonLibrarySort==='preachingDate'?(a.data?.form_dataPregacao||''):a.updatedAt||'',bv=sermonLibrarySort==='title'?(b.title||''):sermonLibrarySort==='location'?(b.data?.form_locais||''):sermonLibrarySort==='preachingDate'?(b.data?.form_dataPregacao||''):b.updatedAt||'';return String(av).localeCompare(String(bv),'pt-BR')*(sermonLibraryDirection==='asc'?1:-1)});
+  }
+  const totalPages=Math.max(1,Math.ceil(records.length/pageSize));
+  sermonLibraryPage=Math.min(sermonLibraryPage,totalPages-1);
+  const openButton=item=>`<button class="library-row-open" type="button" data-open-sermon="${esc(item.id)}"><span>${esc(item.title||'Serm\u00e3o sem t\u00edtulo')}</span></button>`;
+  const noticeMarkup=lastLibraryNotice
+    ? (lastLibraryNotice.type==='trashed'
+        ? `<div class="library-notice" role="status" aria-live="polite"><span><strong>${esc(lastLibraryNotice.title)}</strong> foi movido para a lixeira. Você pode restaurá-lo por ${SERMON_TRASH_RETENTION_DAYS} dias.</span><div class="library-notice-actions"><button type="button" data-notice-undo="${esc(lastLibraryNotice.id)}">Desfazer</button>${isTrash?'':'<button type="button" data-notice-open-trash>Ver lixeira</button>'}<button type="button" class="library-notice-close" data-notice-dismiss aria-label="Fechar aviso">×</button></div></div>`
+        : `<div class="library-notice" role="status" aria-live="polite"><span><strong>${esc(lastLibraryNotice.title)}</strong> foi restaurado para a biblioteca.</span><div class="library-notice-actions">${isTrash?'<button type="button" data-notice-open-library>Ver biblioteca</button>':''}<button type="button" class="library-notice-close" data-notice-dismiss aria-label="Fechar aviso">×</button></div></div>`)
+    : '';
+  let content='';
+  const countLabel=isTrash?`${records.length} na lixeira`:`${records.length} ${records.length===1?'serm\u00e3o':'serm\u00f5es'}`;
+  const rangeLabel=records.length?`${sermonLibraryPage*pageSize+1}-${Math.min((sermonLibraryPage+1)*pageSize,records.length)} de ${records.length} ${isTrash?'na lixeira':(records.length===1?'serm\u00e3o':'serm\u00f5es')}`:(isTrash?'0 na lixeira':'0 serm\u00f5es');
+  if(isTrash){
+    const banner=`<div class="library-trash-banner"><div class="library-trash-banner-text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg><span>Os sermões excluídos ficam na lixeira por <strong>${SERMON_TRASH_RETENTION_DAYS} dias</strong> antes de serem removidos definitivamente.</span></div>${trashCount?`<button type="button" class="library-trash-empty-btn" data-empty-trash>Esvaziar lixeira</button>`:''}</div>`;
+    if(!trashCount){
+      content=`${banner}<div class="sermon-library-empty library-trash-empty"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></span><h2>A lixeira está vazia</h2><p>Sermões excluídos aparecerão aqui por ${SERMON_TRASH_RETENTION_DAYS} dias antes da exclusão automática.</p></div>`;
+    }else if(!records.length){
+      content=`${banner}<div class="sermon-library-empty library-trash-empty"><h2>Nenhum sermão encontrado</h2><p>Tente buscar com outro termo.</p></div>`;
+    }else{
+      const visible=records.slice(sermonLibraryPage*pageSize,(sermonLibraryPage+1)*pageSize);
+      const dateFmt=new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'});
+      content=`${banner}<div class="library-table-scroll"><table class="library-table library-trash-table"><thead><tr><th>Nome</th><th>Excluído em</th><th>Expira em</th><th class="library-trash-actions-col">Ações</th></tr></thead><tbody>${visible.map(item=>{const id=esc(item.id),title=esc(item.title||'Serm\u00e3o sem t\u00edtulo'),passage=esc(item.data?.h_texto||item.data?.texto||''),deletedLabel=dateFmt.format(new Date(item.deletedAt)),daysLeft=sermonTrashDaysLeft(item),expiryLabel=sermonTrashExpiryLabel(item);return `<tr data-trash-row="${id}"><td><div class="library-trash-title">${title}${passage?`<small>${passage}</small>`:''}</div></td><td class="library-date-cell">${deletedLabel}</td><td class="library-date-cell${daysLeft<=5?' library-trash-expiring':''}">${expiryLabel}</td><td class="library-trash-actions-cell"><div class="library-trash-actions"><button type="button" class="library-trash-restore" data-restore-sermon="${id}">Restaurar</button><button type="button" class="library-trash-delete-forever" data-delete-sermon-forever="${id}" aria-label="Excluir ${title} definitivamente">Excluir</button></div></td></tr>`}).join('')}</tbody></table></div><nav class="library-pagination" aria-label="Pagina\u00e7\u00e3o da lixeira"><div class="library-pagination-summary"><span>${rangeLabel}</span></div><div class="library-pagination-controls"><button type="button" data-library-page="prev" ${sermonLibraryPage===0?'disabled':''} aria-label="P\u00e1gina anterior">&lsaquo;</button><span>P\u00e1gina ${sermonLibraryPage+1} de ${totalPages}</span><button type="button" data-library-page="next" ${sermonLibraryPage>=totalPages-1?'disabled':''} aria-label="Pr\u00f3xima p\u00e1gina">&rsaquo;</button></div></nav>`;
+    }
+  }else if(!sermonLibrary.length){content='<div class="sermon-library-empty"><span aria-hidden="true">?</span><h2>Sua biblioteca est\u00e1 vazia</h2><p>Crie seu primeiro serm\u00e3o para come\u00e7ar a organizar estudos, aplica\u00e7\u00f5es e revis\u00f5es.</p></div>'}else if(sermonLibraryView==='calendar'){const firstWeekday=monthStart.getDay(),daysInMonth=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+1,0).getDate(),monthRecords=records.filter(item=>{const date=item.data?.form_dataPregacao;return date&&new Date(`${date}T12:00:00`)>=monthStart&&new Date(`${date}T12:00:00`)<monthEnd}),cells=Array.from({length:Math.ceil((firstWeekday+daysInMonth)/7)*7},(_,index)=>{const day=index-firstWeekday+1;if(day<1||day>daysInMonth)return '<div class="library-calendar-day is-empty" aria-hidden="true"></div>';const date=`${sermonLibraryMonth.getFullYear()}-${String(sermonLibraryMonth.getMonth()+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`,entries=monthRecords.filter(item=>item.data?.form_dataPregacao===date);return `<div class="library-calendar-day"><span class="library-calendar-day-number">${day}</span>${entries.map(item=>`<button type="button" data-open-sermon="${esc(item.id)}" title="${esc(item.title)}">${esc(item.title||'Serm\u00e3o sem t\u00edtulo')}</button>`).join('')}</div>`}).join('');content=`<div class="library-calendar"><div class="library-calendar-weekdays">${['Dom','Seg','Ter','Qua','Qui','Sex','S\u00e1b'].map(day=>`<span>${day}</span>`).join('')}</div><div class="library-calendar-grid">${cells}</div>${monthRecords.length?'':'<p class="library-calendar-empty">Nenhum serm\u00e3o com data de prega\u00e7\u00e3o neste m\u00eas.</p>'}</div><div class="library-pagination library-calendar-footer"><div class="library-pagination-summary"><span class="library-table-count">${countLabel}</span></div></div>`}else{const visible=records.slice(sermonLibraryPage*pageSize,(sermonLibraryPage+1)*pageSize);content=`<div class="library-table-scroll"><table class="library-table"><thead><tr><th>Nome</th><th>Local de prega\u00e7\u00e3o</th><th>Data de prega\u00e7\u00e3o</th><th>Modificado em</th><th aria-label="A\u00e7\u00f5es"></th></tr></thead><tbody>${visible.map((item,index)=>{const title=esc(item.title||'Serm\u00e3o sem t\u00edtulo'),passage=esc(item.data?.h_texto||item.data?.texto||'\u2014'),location=esc(item.data?.form_locais||'\u2014'),preachingDate=item.data?.form_dataPregacao?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(`${item.data.form_dataPregacao}T12:00:00`)):'\u2014',updated=item.updatedAt?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(item.updatedAt)):'Agora';return `<tr data-sermon-row><td>${openButton(item)}</td><td>${location}</td><td class="library-date-cell">${preachingDate}</td><td class="library-date-cell">${updated}</td><td class="library-actions-cell">${renderSermonRowMenu(item,index)}</td></tr>`}).join('')}</tbody></table></div><nav class="library-pagination" aria-label="Pagina\u00e7\u00e3o dos serm\u00f5es"><div class="library-pagination-summary"><span>${rangeLabel}</span></div><div class="library-pagination-controls"><button type="button" data-library-page="prev" ${sermonLibraryPage===0?'disabled':''} aria-label="P\u00e1gina anterior">&lsaquo;</button><span>P\u00e1gina ${sermonLibraryPage+1} de ${totalPages}</span><button type="button" data-library-page="next" ${sermonLibraryPage>=totalPages-1?'disabled':''} aria-label="Pr\u00f3xima p\u00e1gina">&rsaquo;</button></div></nav>`}
+  list.innerHTML=`${noticeMarkup}<div class="library-table-toolbar"><label class="library-search"><span aria-hidden="true">&#8981;</span><input id="sermon-library-search" type="search" placeholder="${isTrash?'Buscar na lixeira\u2026':'Buscar serm\u00f5es\u2026'}" aria-label="${isTrash?'Buscar na lixeira':'Buscar serm\u00f5es'}" value="${esc(query)}"></label>${isTrash?'':`<label class="library-sort-label">Ordenar por<select id="sermon-library-sort"><option value="preachingDate">Data de prega\u00e7\u00e3o</option><option value="updatedAt">Modificado</option><option value="title">Nome</option><option value="location">Local</option></select></label><button type="button" class="library-sort-direction" id="library-sort-direction" aria-label="${sermonLibraryDirection==='asc'?'Ordem crescente':'Ordem decrescente'}">${sermonLibraryDirection==='asc'?'\u2191':'\u2193'}</button>`}<div class="library-view-switch" role="group" aria-label="Visualiza\u00e7\u00e3o da biblioteca"><button type="button" data-library-view="table" class="${sermonLibraryView==='table'?'active':''}">Tabela</button><button type="button" data-library-view="calendar" class="${sermonLibraryView==='calendar'?'active':''}">Calend\u00e1rio</button><button type="button" data-library-view="trash" class="${sermonLibraryView==='trash'?'active':''}">Lixeira${trashCount?` <span class="library-view-badge">${trashCount}</span>`:''}</button></div>${sermonLibraryView==='calendar'?`<div class="library-month-nav"><button type="button" data-library-month="prev" aria-label="M\u00eas anterior">&lsaquo;</button><strong>${new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(sermonLibraryMonth)}</strong><button type="button" data-library-month="next" aria-label="Pr\u00f3ximo m\u00eas">&rsaquo;</button></div>`:''}</div>${content}`;
+  bindSermonRowMenus(list);
+  const sortSelect=list.querySelector('#sermon-library-sort');
+  if(sortSelect){sortSelect.value=sermonLibrarySort;sortSelect.onchange=e=>{sermonLibrarySort=e.target.value;sermonLibraryPage=0;renderSermonLibrary()}}
+  const sortDir=list.querySelector('#library-sort-direction');
+  if(sortDir)sortDir.onclick=()=>{sermonLibraryDirection=sermonLibraryDirection==='asc'?'desc':'asc';renderSermonLibrary()};
+  list.querySelector('#sermon-library-search').oninput=event=>{const caret=event.target.selectionStart;sermonLibraryPage=0;renderSermonLibrary();const search=list.querySelector('#sermon-library-search');search?.focus();search?.setSelectionRange(caret,caret)};
+  list.querySelectorAll('[data-library-view]').forEach(button=>button.onclick=()=>{sermonLibraryView=button.dataset.libraryView;sermonLibraryPage=0;renderSermonLibrary()});
+  list.querySelectorAll('[data-library-page]').forEach(button=>button.onclick=()=>{sermonLibraryPage+=button.dataset.libraryPage==='next'?1:-1;renderSermonLibrary()});
+  list.querySelectorAll('[data-library-month]').forEach(button=>button.onclick=()=>{sermonLibraryMonth=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+(button.dataset.libraryMonth==='next'?1:-1),1);renderSermonLibrary()});
+  list.querySelectorAll('[data-open-sermon]').forEach(button=>button.onclick=()=>{const record=sermonLibrary.find(item=>item.id===button.dataset.openSermon);if(record){lastLibraryNotice=null;openSermon(record)}});
+  list.querySelectorAll('[data-rename-sermon]').forEach(button=>button.onclick=()=>{const record=sermonLibrary.find(item=>item.id===button.dataset.renameSermon);if(!record)return;const next=prompt('Nome do serm\u00e3o',record.title||'Serm\u00e3o sem t\u00edtulo');if(next===null)return;record.title=next.trim().slice(0,100)||'Serm\u00e3o sem t\u00edtulo';record.data={...record.data,sermonTitle:record.title};if(record.id===activeSermonId){sermonData.sermonTitle=record.title;localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));const top=document.querySelector('#pulpit-sermon-title');if(top)top.value=record.title;window._syncPulpitViewerTitle?.()}localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary));renderSermonLibrary()});
+  list.querySelectorAll('[data-edit-sermon-properties]').forEach(button=>button.onclick=()=>openSermonPropertiesEditor(button.dataset.editSermonProperties));
+  list.querySelectorAll('[data-duplicate-sermon]').forEach(button=>button.onclick=()=>{saveActiveDiagramToSermon();const source=sermonLibrary.find(item=>item.id===button.dataset.duplicateSermon);if(!source)return;const copy={...source,id:globalThis.crypto?.randomUUID?.()||String(Date.now()),title:(source.title||'Sermão sem título')+' (cópia)',updatedAt:new Date().toISOString(),data:JSON.parse(JSON.stringify(source.data||{}))};copy.data.sermonTitle=copy.title;sermonLibrary.unshift(copy);sermonLibraryPage=0;localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary));renderSermonLibrary()});
+  list.querySelectorAll('[data-delete-sermon]').forEach(button=>button.onclick=()=>{const record=sermonLibrary.find(item=>item.id===button.dataset.deleteSermon);if(!record||!confirm('Mover "'+(record.title||'Sermão sem título')+'" para a lixeira? Você poderá restaurá-lo por '+SERMON_TRASH_RETENTION_DAYS+' dias.'))return;moveSermonToTrash(record);renderSermonLibrary()});
+  list.querySelectorAll('[data-restore-sermon]').forEach(button=>button.onclick=()=>{restoreSermonFromTrash(button.dataset.restoreSermon);renderSermonLibrary()});
+  list.querySelectorAll('[data-delete-sermon-forever]').forEach(button=>button.onclick=()=>{const item=sermonTrash.find(entry=>entry.id===button.dataset.deleteSermonForever);if(!item||!confirm('Excluir definitivamente "'+(item.title||'Sermão sem título')+'"? Essa ação não poderá ser desfeita.'))return;permanentlyDeleteSermon(item.id);renderSermonLibrary()});
+  const emptyTrashBtn=list.querySelector('[data-empty-trash]');
+  if(emptyTrashBtn)emptyTrashBtn.onclick=()=>{const count=sermonTrash.length;if(!count||!confirm(`Excluir definitivamente ${count===1?'o sermão':'todos os '+count+' sermões'} da lixeira? Essa ação não poderá ser desfeita.`))return;emptySermonTrash();renderSermonLibrary()};
+  const undoBtn=list.querySelector('[data-notice-undo]');
+  if(undoBtn)undoBtn.onclick=()=>{restoreSermonFromTrash(undoBtn.dataset.noticeUndo);renderSermonLibrary()};
+  const openTrashBtn=list.querySelector('[data-notice-open-trash]');
+  if(openTrashBtn)openTrashBtn.onclick=()=>{sermonLibraryView='trash';sermonLibraryPage=0;renderSermonLibrary()};
+  const openLibBtn=list.querySelector('[data-notice-open-library]');
+  if(openLibBtn)openLibBtn.onclick=()=>{sermonLibraryView='table';sermonLibraryPage=0;renderSermonLibrary()};
+  const dismissBtn=list.querySelector('[data-notice-dismiss]');
+  if(dismissBtn)dismissBtn.onclick=()=>{lastLibraryNotice=null;renderSermonLibrary()};
+}
 function renderSermonRowMenu(item,index) {
   const popoverId='sermon-row-options-'+index;
   const id=escapeHtml(item.id);
@@ -3337,7 +3795,7 @@ function renderSermonRowMenu(item,index) {
       <button type="button" data-rename-sermon="${id}">Renomear</button>
       <button type="button" data-edit-sermon-properties="${id}">Alterar propriedades</button>
       <button type="button" data-duplicate-sermon="${id}">Duplicar</button>
-      <button type="button" class="library-menu-danger" data-delete-sermon="${id}">Excluir</button>
+      <button type="button" class="library-menu-danger" data-delete-sermon="${id}">Mover para a lixeira</button>
     </div>`;
 }
 
@@ -5094,6 +5552,8 @@ function closeEscapeSurface(event){
   if(footnoteEditor){event.preventDefault();event.stopImmediatePropagation();footnoteEditor.querySelector('button')?.click();return}
   const floatingMenu=[...document.querySelectorAll('.translation-version-menu,.independent-reader-presets')].at(-1);
   if(floatingMenu){event.preventDefault();event.stopImmediatePropagation();floatingMenu.remove();return}
+  const openRefPopup=[...document.querySelectorAll('.pulpit-bible-reference-popup:not([hidden])')].at(-1);
+  if(openRefPopup){event.preventDefault();event.stopImmediatePropagation();openRefPopup.hidden=true;delete openRefPopup._activeAnchor;return}
   const openFootnote=[...document.querySelectorAll('.footnote-anchor.open')].at(-1);
   if(openFootnote){event.preventDefault();event.stopImmediatePropagation();openFootnote.classList.remove('open');const pop=footnotePopoverFor(openFootnote.querySelector('.inline-footnote-ref'));if(pop)clearPopoverPosition(pop);return}
   const selector='.chapter-annotation-sidebar,.shared-highlight-preset-sidebar,.scripture-note-sidebar,.study-notebook-sidebar,.bible-search-sidebar,.pulpit-bible-reference-sidebar,.related-questions-pane,.diagram-animation-pane';
@@ -6720,7 +7180,29 @@ cloudDialog?.querySelector('[data-cloud-cancel]')?.addEventListener('click',()=>
 cloudForm?.addEventListener('submit',async event=>{event.preventDefault();const url=cloudForm.elements.url.value.trim(),publishableKey=cloudForm.elements.publishableKey.value.trim();cloudConnectButton.disabled=true;cloudStatus.textContent='Conectando ao projeto…';try{const connected=await cloudStorage.configure({url,publishableKey});if(connected){cloudAccountFields.hidden=true;cloudConnectButton.hidden=true;cloudLoginOptions.hidden=false;cloudStatus.textContent='Projeto conectado. Escolha como deseja entrar.'}}catch(error){cloudStatus.textContent='Não foi possível conectar. Confira a URL e a chave publicável do projeto.'}finally{cloudConnectButton.disabled=false}});
 window.teleiosCloudStorage=cloudStorage;
 void cloudStorage.start();
-window.addEventListener('teleios:cloud-update',()=>{if(cloudStatus)cloudStatus.textContent='Outro dispositivo sincronizou alterações. Recarregue a página para carregar os dados atualizados.'});
+window.addEventListener('teleios:cloud-update',event=>{
+  const updatedKey=event?.detail?.key;
+  if(updatedKey===sermonLibraryKey){
+    const incoming=readSermonStorage(sermonLibraryKey);
+    if(Array.isArray(incoming)){
+      sermonLibrary=incoming.filter(item=>item&&typeof item.id==='string'&&item.data&&typeof item.data==='object'&&!isPristineExampleSermon(item));
+      const activeRecord=sermonLibrary.find(item=>item.id===activeSermonId);
+      if(activeRecord&&activeDiagramSermonId===activeRecord.id&&hasDiagramContent(activeRecord.data?.diagram)&&undoStack.length===0&&JSON.stringify(activeRecord.data.diagram)!==JSON.stringify(currentDiagramState())){
+        switchDiagramWorkspace(diagramStorageKey,false,activeRecord.data.diagram);
+      }
+      if(!document.querySelector('#sermon-library-screen')?.hidden)renderSermonLibrary();
+    }
+  }else if(updatedKey===sermonTrashKey){
+    sermonTrash=normalizeSermonTrash(readSermonStorage(sermonTrashKey));
+    if(!document.querySelector('#sermon-library-screen')?.hidden)renderSermonLibrary();
+  }else if(updatedKey===diagramStorageKey&&undoStack.length===0&&key===diagramStorageKey){
+    const incomingDiagram=readStoredDiagram(diagramStorageKey);
+    if(hasDiagramContent(incomingDiagram)&&!hasDiagramContent(currentDiagramState())){
+      switchDiagramWorkspace(diagramStorageKey,false,incomingDiagram);
+    }
+  }
+  if(cloudStatus)cloudStatus.textContent='Outro dispositivo sincronizou alterações. Os dados atualizados foram carregados.';
+});
 
 // Profile changes rebuild the stage navigation, then resume the requested sermon once.
 const resumeSermonId=sessionStorage.getItem(resumeSermonKey);
@@ -6817,6 +7299,16 @@ function manageNotebook(action,dialog){
      });
    }
  }
+ function isPhoneViewport(){
+   const shortSide=Math.min(window.screen?.width||window.innerWidth,window.screen?.height||window.innerHeight);
+   return shortSide<=600&&window.innerWidth<=768;
+ }
+ function syncPhoneToolbarClass(){
+   document.body.classList.toggle('is-phone-viewport',isPhoneViewport());
+ }
+ syncPhoneToolbarClass();
+ window.addEventListener('resize',syncPhoneToolbarClass);
+ window.addEventListener('orientationchange',syncPhoneToolbarClass);
  function initMobileToolbarCategories(toolbar,labels,direction='below'){
    if(!toolbar||toolbar.dataset.mobileCatInit)return;
    toolbar.dataset.mobileCatInit='1';
@@ -6874,7 +7366,7 @@ function manageNotebook(action,dialog){
      if(event.key==='Escape'&&activeGroup)restoreActive();
    });
    window.addEventListener('resize',()=>{
-     if(window.innerWidth>768&&activeGroup)restoreActive();
+     if(!isPhoneViewport()&&activeGroup)restoreActive();
    });
  }
  document.querySelectorAll('.scripture-quick-tools.pulpit-editor-toolbar').forEach(tb=>initMobileToolbarCategories(tb,['Texto','Cor','Editar','Notas'],'above'));

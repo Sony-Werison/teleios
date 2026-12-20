@@ -80,6 +80,13 @@ export function enableOutlineMarkdown(editor) {
     }
   });
 
+  editor.addEventListener('keydown',event=>{
+    if(event.key!=='Tab'||event.ctrlKey||event.metaKey||event.altKey||event.isComposing)return;
+    event.preventDefault();
+    document.execCommand(event.shiftKey?'outdent':'indent',false,null);
+    editor.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+
   editor.addEventListener('beforeinput',event=>{
     if(event.isComposing||!['insertText','insertParagraph'].includes(event.inputType))return;
     const selection=document.getSelection();
@@ -89,7 +96,29 @@ export function enableOutlineMarkdown(editor) {
     const prefix=node.data.slice(0,offset);
     const parent=node.parentElement;
     const block=parent.closest('p,div,h1,h2,h3,h4,h5,h6,li,blockquote')||editor;
-    const atBlockStart=block.textContent===prefix;
+    const cleanText=value=>String(value||'').replace(/\u200b/g,'');
+    const isLineStart=()=>{
+      const range=document.createRange();
+      if(block!==editor){
+        range.setStart(block,0);
+      }else{
+        let startNode=node;
+        while(startNode.parentNode&&startNode.parentNode!==editor)startNode=startNode.parentNode;
+        let prev=startNode.previousSibling;
+        while(prev){
+          if(prev.nodeType===Node.ELEMENT_NODE&&/^(BR|P|DIV|H[1-6]|UL|OL|LI|BLOCKQUOTE|HR|PRE)$/.test(prev.tagName)){
+            range.setStartAfter(prev);
+            break;
+          }
+          prev=prev.previousSibling;
+        }
+        if(!prev)range.setStart(editor,0);
+      }
+      range.setEnd(node,offset);
+      return cleanText(range.toString())===cleanText(prefix);
+    };
+    const atBlockStart=isLineStart();
+    const wholeBlockIsPrefix=cleanText(block.textContent)===cleanText(prefix);
     const replace=(start,command,value)=>{
       event.preventDefault();
       const range=document.createRange();range.setStart(node,start);range.setEnd(node,offset);
@@ -97,13 +126,19 @@ export function enableOutlineMarkdown(editor) {
       if(command==='insertHTML')document.execCommand(command,false,value);
       else {document.execCommand('delete');document.execCommand(command,false,value);}
     };
-    if(atBlockStart&&event.data===' '){
+    if(atBlockStart&&(event.data===' '||event.data==='\u00a0')){
       if(/^#{1,6}$/.test(prefix))return replace(0,'formatBlock','h'+prefix.length);
-      if(/^[-+*]$/.test(prefix))return replace(0,'insertUnorderedList');
-      if(/^\d+\.$/.test(prefix))return replace(0,'insertOrderedList');
+      if(/^[-+*]$/.test(prefix)){
+        if(block.tagName==='LI'&&block.parentElement?.tagName==='UL')return;
+        return replace(0,'insertUnorderedList');
+      }
+      if(/^\d+\.$/.test(prefix)){
+        if(block.tagName==='LI'&&block.parentElement?.tagName==='OL')return;
+        return replace(0,'insertOrderedList');
+      }
       if(prefix==='>')return replace(0,'formatBlock','blockquote');
     }
-    if(atBlockStart&&event.inputType==='insertParagraph'){
+    if(wholeBlockIsPrefix&&event.inputType==='insertParagraph'){
       if(isRule(prefix))return replace(0,'insertHorizontalRule');
       if(prefix==='```')return replace(0,'formatBlock','pre');
     }

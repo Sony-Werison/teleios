@@ -267,6 +267,9 @@
               <button type="button" popovertarget="diagram-view">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM8 15v-4m4 4V9m4 6v-3"/></svg> Visualizar
               </button>
+              <button id="diagram-theme-toggle" type="button" title="Alternar tema da tela do diagrama (Claro / Escuro / Seguir app)" aria-label="Tema da tela do diagrama">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg> <span id="diagram-theme-toggle-label">Auto</span>
+              </button>
             </div>
             <div class="diagram-command-group" role="group" aria-label="Anima&#231;&#245;es">
               <button id="diagram-animations-toggle" type="button" aria-pressed="false" aria-controls="diagram-animation-pane" title="Abrir painel de anima&#231;&#245;es">
@@ -313,12 +316,12 @@
 
         <dialog id="diagram-mindmap-editor" class="diagram-mindmap-dialog" aria-labelledby="diagram-mindmap-title">
           <form method="dialog" class="diagram-mindmap-shell" id="diagram-mindmap-form">
-            <header class="diagram-mindmap-header"><div><span class="eyebrow">DIAGRAMA · MAPA MENTAL</span><h2 id="diagram-mindmap-title">Criar mapa mental</h2><p>Organize a ideia central, tópicos e subtópicos com layout automático sem sobreposição.</p></div><button type="button" data-mindmap-close aria-label="Fechar editor">×</button></header>
+            <header class="diagram-mindmap-header"><div><span class="eyebrow">DIAGRAMA · MAPA MENTAL</span><h2 id="diagram-mindmap-title">Criar mapa mental</h2><p>Organize o título, subtítulo, tópicos e subtópicos com layout automático sem sobreposição.</p></div><button type="button" data-mindmap-close aria-label="Fechar editor">×</button></header>
             <div class="diagram-mindmap-content">
               <section class="diagram-mindmap-settings" aria-label="Configurações do mapa">
                 <div class="diagram-mindmap-fields">
-                  <label class="diagram-mindmap-field-wide">Tema central<textarea name="centerTitle" rows="1" maxlength="120" required></textarea></label>
-                  <label class="diagram-mindmap-field-wide">Subtítulo<textarea name="centerSubtitle" rows="1" maxlength="120" placeholder="Ex.: MAPA MENTAL"></textarea></label>
+                  <label class="diagram-mindmap-field-wide">Título<textarea name="centerTitle" rows="1" maxlength="120" required></textarea></label>
+                  <label class="diagram-mindmap-field-wide">Subtítulo<textarea name="centerSubtitle" rows="1" maxlength="120" placeholder="Ex.: Subtítulo"></textarea></label>
                   <label>Distribuição<select name="layoutMode"><option value="center">Centro · esquerda e direita</option><option value="radial360">Radial · 360°</option><option value="left">Fluxo · esquerda → direita</option><option value="top">Hierarquia · cima → baixo</option></select></label>
                   <label>Estilo dos nós<select name="nodeStyle"><option value="pill">Pílulas</option><option value="card">Cartões</option><option value="minimal">Minimalista</option></select></label>
                   <label>Estilo das linhas<select name="branchStyle"><option value="curve">Curvas suaves</option><option value="straight">Retas</option><option value="elbow">Angulares</option></select></label>
@@ -329,6 +332,34 @@
                   <label>Velocidade<select name="animationSpeed"><option value="250">Rápida</option><option value="450">Normal</option><option value="750">Suave</option></select></label>
                   <label class="diagram-mindmap-grid-toggle"><span>Mostrar numeração</span><input name="showNumbers" type="checkbox"></label>
                   <label class="diagram-mindmap-grid-toggle"><span>Usar fundo da paleta</span><input name="useThemeBg" type="checkbox"></label>
+                  <div class="diagram-mindmap-scales diagram-mindmap-field-wide" role="group" aria-labelledby="diagram-mindmap-scales-title">
+                    <div class="diagram-mindmap-scales-head">
+                      <span id="diagram-mindmap-scales-title">Largura por nível</span>
+                      <button type="button" data-mindmap-reset-scales title="Resetar largura de todos os níveis para 100%">Resetar padrão</button>
+                    </div>
+                    <div class="diagram-mindmap-scales-grid">
+                      <label class="diagram-mindmap-scale-row">
+                        <span>Centro</span>
+                        <input type="range" min="60" max="160" step="5" value="100" data-mindmap-level-scale="center" aria-label="Largura do nível centro">
+                        <output data-mindmap-level-scale-out="center">100%</output>
+                      </label>
+                      <label class="diagram-mindmap-scale-row">
+                        <span>Tópicos</span>
+                        <input type="range" min="60" max="160" step="5" value="100" data-mindmap-level-scale="level1" aria-label="Largura dos tópicos principais">
+                        <output data-mindmap-level-scale-out="level1">100%</output>
+                      </label>
+                      <label class="diagram-mindmap-scale-row">
+                        <span>Subtópicos</span>
+                        <input type="range" min="60" max="160" step="5" value="100" data-mindmap-level-scale="level2" aria-label="Largura dos subtópicos">
+                        <output data-mindmap-level-scale-out="level2">100%</output>
+                      </label>
+                      <label class="diagram-mindmap-scale-row">
+                        <span>Detalhes</span>
+                        <input type="range" min="60" max="160" step="5" value="100" data-mindmap-level-scale="level3" aria-label="Largura dos detalhes">
+                        <output data-mindmap-level-scale-out="level3">100%</output>
+                      </label>
+                    </div>
+                  </div>
                   <div class="diagram-mindmap-theme-strip diagram-mindmap-field-wide" role="group" aria-label="Paletas visuais" data-mindmap-theme-strip></div>
                 </div>
               </section>
@@ -457,6 +488,7 @@
               <label class="diagram-checkbox"><input id="grid-visible" type="checkbox" checked> Mostrar grade</label>
               <label class="diagram-view-field">Espa&#231;amento<select id="grid-size"><option value="12">12 px</option><option value="20" selected>20 px</option><option value="32">32 px</option></select></label>
               <label class="diagram-checkbox"><input id="page-outline" type="checkbox" checked> Limites da p&#225;gina</label>
+              <label class="diagram-view-field">Tema da tela<select id="diagram-theme-mode"><option value="auto">Seguir app</option><option value="light">Claro</option><option value="dark">Escuro</option></select></label>
               <label class="diagram-checkbox"><input id="paper-texture" type="checkbox" checked> Usar textura de papel</label>
               <label class="diagram-view-field">Cor do papel<input id="paper-color" type="color" value="#ffffff"></label>
               <label class="diagram-checkbox"><input id="connections-visible" type="checkbox" checked> Conex&#245;es</label>

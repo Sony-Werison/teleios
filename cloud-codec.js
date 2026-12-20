@@ -12,7 +12,7 @@ export function encodeCloudValue(key,value){
  if(value===null){result.set(key,null);return result}
  let parsed;try{parsed=JSON.parse(value)}catch{result.set(key,value);return result}
  let kind,entries,meta={};
- if(key==='canvas-biblico-sermon-library-v1'&&Array.isArray(parsed)&&parsed.every(item=>typeof item?.id==='string')){kind='array';entries=parsed.map(item=>[item.id,item])}
+ if((key==='canvas-biblico-sermon-library-v1'||key==='canvas-biblico-sermon-trash-v1')&&Array.isArray(parsed)&&parsed.every(item=>typeof item?.id==='string')){kind='array';entries=parsed.map(item=>[item.id,item])}
  else if(key==='canvas-biblico-sermon-structure-profiles-v1'&&Array.isArray(parsed?.profiles)){kind='profiles';entries=parsed.profiles.map(item=>[item.id,item]);meta={...parsed};delete meta.profiles}
  else if(key==='canvas-biblico-scripture-notes-v1'&&parsed&&typeof parsed==='object'&&!Array.isArray(parsed)){kind='object';entries=Object.entries(parsed).map(([id,data])=>[id,cleanChapter(data)])}
  else if(key.startsWith('canvas-biblico-independent-reader-v1:')&&parsed?.cache){kind='reader';entries=Object.entries(parsed.cache).map(([id,data])=>[id,cleanChapter(data)]);meta={...parsed};delete meta.cache;delete meta.zoom}
