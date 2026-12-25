@@ -1711,11 +1711,11 @@ body.dark-theme .pulpit-reading#pulpit-reading:not([data-reader-theme="paper"]) 
 .sermon-viewer.theme-dark { --viewer-bg:#191919;--viewer-border:#374151;--viewer-muted:#9ca3af;--viewer-active:#475569;--viewer-hover:#30343a; }
 .sermon-viewer.theme-light { --viewer-bg:#fff;--viewer-border:#e5e7eb;--viewer-muted:#6b7280;--viewer-active:#dbeafe;--viewer-hover:#f3f4f6; }
 .sermon-viewer.theme-sepia { --viewer-bg:#f4e8d1;--viewer-border:#c9bc9d;--viewer-muted:#806b57;--viewer-active:#e5d7b7;--viewer-hover:#eaddc2; }
-.sermon-viewer-header { min-height:58px;border-bottom:1px solid var(--viewer-border); }
+.sermon-viewer-header { display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;min-height:58px;border-bottom:1px solid var(--viewer-border); }
 .sermon-viewer-header-start,.sermon-viewer-header-end,.viewer-footer-nav { display:flex;min-width:0;align-items:center;gap:8px; }
-.sermon-viewer-header-start,.sermon-viewer-header-end { flex:0 0 auto; }
-.sermon-viewer-header-end { justify-content:flex-end; }
-.viewer-title { flex:1 1 auto;min-width:0;max-width:none;margin:0;overflow:hidden;color:inherit;font-size:14px;font-weight:650;text-align:center;text-overflow:ellipsis;white-space:nowrap; }
+.sermon-viewer-header-start { grid-column:1;justify-self:start; }
+.sermon-viewer-header-end { grid-column:3;justify-self:end;justify-content:flex-end; }
+.viewer-title { grid-column:2;justify-self:center;min-width:0;max-width:100%;margin:0;overflow:hidden;color:inherit;font-size:14px;font-weight:650;text-align:center;text-overflow:ellipsis;white-space:nowrap; }
 .viewer-clock,.viewer-icon-button { color:var(--viewer-muted);font-variant-numeric:tabular-nums; }
 .viewer-clock { padding-left:4px;font-size:14px; }
 .viewer-icon-button { display:inline-flex;min-width:38px;min-height:38px;align-items:center;justify-content:center;padding:6px;border:1px solid transparent;border-radius:10px;background:transparent;font:500 14px/1 Inter,Arial,sans-serif;cursor:pointer!important; }
@@ -7004,3 +7004,1252 @@ body.dark-theme .library-trash-delete-forever:hover {
   background:#fff;
   color:#111827;
 }
+
+/* Bible reader illustrated backdrop (Sweet Publishing / FreeBibleimages CC BY-SA 3.0 test) */
+.stage-bible-pane .passage-reader.has-bible-art {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding-inline: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: #ecebe6;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 40%;
+  opacity: 0;
+  transform: scale(1.08);
+  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art.is-bible-art-loaded > .bible-art-backdrop img {
+  opacity: 1;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(249, 248, 245, 0.30) 0%,
+    rgba(249, 248, 245, 0.08) 18%,
+    rgba(249, 248, 245, 0.08) 82%,
+    rgba(249, 248, 245, 0.32) 100%
+  );
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > :not(.bible-art-backdrop) {
+  position: relative;
+  z-index: 2;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > .reader-toolbar {
+  padding: 12px clamp(16px, 2.2vw, 28px) 10px;
+  border-bottom: 1px solid rgba(32, 33, 31, 0.10);
+  background: rgba(249, 248, 245, 0.80);
+  backdrop-filter: blur(18px) saturate(1.12);
+  -webkit-backdrop-filter: blur(18px) saturate(1.12);
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > .reference-state {
+  margin: 0 auto;
+  width: min(740px, 100%);
+  padding: 8px clamp(20px, 3.5vw, 44px) 0;
+  background: rgba(249, 248, 245, 0.80);
+  backdrop-filter: blur(20px) saturate(1.12);
+  -webkit-backdrop-filter: blur(20px) saturate(1.12);
+  border-inline: 1px solid rgba(255, 255, 255, 0.55);
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > .passage-heading {
+  margin: 0 auto;
+  width: min(740px, 100%);
+  padding: 20px clamp(20px, 3.5vw, 44px) 10px;
+  background: rgba(249, 248, 245, 0.80);
+  backdrop-filter: blur(20px) saturate(1.12);
+  -webkit-backdrop-filter: blur(20px) saturate(1.12);
+  border-inline: 1px solid rgba(255, 255, 255, 0.55);
+  border-bottom: 1px solid rgba(32, 33, 31, 0.08);
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > .passage-text {
+  margin: 0 auto;
+  width: min(740px, 100%);
+  padding: 16px clamp(20px, 3.5vw, 44px) 28px;
+  background: rgba(249, 248, 245, 0.80);
+  backdrop-filter: blur(20px) saturate(1.12);
+  -webkit-backdrop-filter: blur(20px) saturate(1.12);
+  border-inline: 1px solid rgba(255, 255, 255, 0.55);
+  color: #1d1f1c;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > .footnote-editor {
+  margin: 8px auto 0;
+  width: min(740px, calc(100% - 24px));
+  background: rgba(252, 251, 248, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools {
+  margin: 8px auto 6px;
+  background: rgba(252, 251, 248, 0.88);
+  backdrop-filter: blur(18px) saturate(1.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  border-color: rgba(32, 33, 31, 0.14);
+  box-shadow: 0 6px 22px rgba(20, 22, 18, 0.10);
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > .reader-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 6px clamp(14px, 2vw, 22px);
+  border-top: 1px solid rgba(32, 33, 31, 0.10);
+  background: rgba(249, 248, 245, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+/* Dark theme overrides for illustrated backdrop */
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop {
+  background: #171717;
+}
+
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop::after {
+  background: linear-gradient(
+    to bottom,
+    rgba(16, 16, 16, 0.56) 0%,
+    rgba(16, 16, 16, 0.34) 22%,
+    rgba(16, 16, 16, 0.34) 78%,
+    rgba(16, 16, 16, 0.60) 100%
+  );
+}
+
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art {
+  background: transparent !important;
+}
+
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .reader-toolbar {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  background: rgba(24, 24, 24, 0.82) !important;
+}
+
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .reference-state,
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .passage-heading,
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .passage-text {
+  background: rgba(24, 24, 24, 0.84) !important;
+  border-inline-color: rgba(255, 255, 255, 0.08);
+  color: #efefe9 !important;
+}
+
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .passage-heading {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools {
+  background: rgba(28, 28, 28, 0.88) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.38);
+}
+
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .reader-footer {
+  border-top-color: rgba(255, 255, 255, 0.08);
+  background: rgba(22, 22, 22, 0.86) !important;
+  color: #c2c2bc;
+}
+
+/* Attribution text (quiet unboxed metadata) */
+.bible-art-credit {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.bible-art-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-underline-offset: 2px;
+  opacity: 0.88;
+}
+
+.bible-art-credit a:hover {
+  opacity: 1;
+}
+
+/* Statusbar toggle button */
+.bible-zoom-statusbar .bible-art-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  min-height: 26px;
+  margin-inline: 12px 10px;
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.bible-zoom-statusbar .bible-art-toggle svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: 0 0 auto;
+}
+
+.bible-zoom-statusbar .bible-art-toggle:hover {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+
+.bible-zoom-statusbar .bible-art-toggle[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--foreground);
+}
+
+.bible-zoom-statusbar .bible-art-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+body.dark-theme .bible-zoom-statusbar .bible-art-toggle {
+  border-color: #3c3c3c;
+  color: #b4b4ae;
+}
+
+body.dark-theme .bible-zoom-statusbar .bible-art-toggle[aria-pressed="true"] {
+  border-color: #5b7a62;
+  background: rgba(145, 181, 155, 0.16);
+  color: #e6efe8;
+}
+
+@media (max-width: 760px) {
+  .stage-bible-pane .passage-reader.has-bible-art > .reference-state,
+  .stage-bible-pane .passage-reader.has-bible-art > .passage-heading,
+  .stage-bible-pane .passage-reader.has-bible-art > .passage-text {
+    width: 100%;
+    padding-inline: 16px;
+    border-inline: 0;
+    background: rgba(249, 248, 245, 0.88);
+  }
+
+  body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .reference-state,
+  body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .passage-heading,
+  body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .passage-text {
+    background: rgba(24, 24, 24, 0.90) !important;
+  }
+
+  .bible-zoom-statusbar .bible-art-toggle {
+    margin-inline: 0 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop img,
+  .bible-zoom-statusbar .bible-art-toggle {
+    transition: none;
+  }
+}
+
+/* =====================================================================
+   Unified top bar across all 5 screens
+   (Biblioteca de sermões, Leitor bíblico avulso, Biblioteca de cadernos,
+    Editor de sermão, Pesquisar na Bíblia)
+   ===================================================================== */
+:root {
+  --app-topbar-height: 56px;
+}
+
+.app-header,
+.library-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: var(--app-topbar-height);
+  margin: 0;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  box-sizing: border-box;
+}
+
+.library-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--app-topbar-height);
+  flex: 0 0 var(--app-topbar-height);
+  flex-wrap: nowrap;
+}
+
+.app-header {
+  z-index: 20;
+  flex: 0 0 auto;
+  min-height: var(--app-topbar-height);
+}
+
+/* Shared brand lockup */
+.app-header .app-header-left {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: 18px;
+}
+
+.app-header .brand,
+.library-header .library-brand {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 9px;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 7px;
+  padding: 3px 4px 3px 0;
+  transition: opacity 0.14s ease;
+}
+
+.app-header .brand:hover,
+.library-header .library-brand:hover {
+  opacity: 0.85;
+}
+
+.app-header .brand-mark,
+.library-header .library-brand-icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--surface-muted);
+  object-fit: contain;
+  padding: 2px;
+}
+
+.app-header .brand-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.app-header .brand-name,
+.library-header .library-brand-label {
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+body.dark-theme .app-header .brand-mark,
+body.dark-theme .library-header .library-brand-icon {
+  border-color: #3a453c;
+  background: #292d29;
+}
+
+/* Brand logo navigation switcher button */
+.brand-nav-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.brand-nav-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  min-height: 38px;
+  padding: 4px 9px 4px 5px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: 550 13.5px/1 var(--font-sans);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.brand-nav-trigger:hover {
+  background: var(--surface-muted);
+  border-color: var(--border-strong);
+}
+
+.brand-nav-trigger[aria-expanded="true"] {
+  background: var(--surface-muted);
+  border-color: var(--border-strong);
+}
+
+.brand-nav-trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.brand-nav-trigger .library-brand-icon {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--surface-muted);
+  object-fit: contain;
+}
+
+body.dark-theme .brand-nav-trigger {
+  border-color: #343734;
+  background: #202120;
+  color: #f0f1ee;
+}
+
+body.dark-theme .brand-nav-trigger:hover:not(:disabled),
+body.dark-theme .brand-nav-trigger[aria-expanded="true"] {
+  border-color: #464c46;
+  background: #292b29;
+}
+
+body.dark-theme .brand-nav-trigger .library-brand-icon {
+  border-color: #3a453c;
+  background: #292d29;
+}
+
+.brand-nav-brand {
+  color: var(--foreground);
+  font-size: 13.5px;
+  font-weight: 660;
+  letter-spacing: -0.025em;
+}
+
+.brand-nav-sep {
+  color: var(--border-strong);
+  font-size: 13px;
+  font-weight: 400;
+  user-select: none;
+}
+
+.brand-nav-current {
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  font-weight: 520;
+}
+
+.brand-nav-chevron {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  margin-left: 1px;
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.16s ease, stroke 0.14s ease;
+}
+
+.brand-nav-trigger:hover .brand-nav-chevron,
+.brand-nav-trigger[aria-expanded="true"] .brand-nav-chevron {
+  stroke: var(--foreground);
+}
+
+.brand-nav-trigger[aria-expanded="true"] .brand-nav-chevron {
+  transform: rotate(180deg);
+}
+
+.brand-nav-menu {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  z-index: 1600;
+  display: grid;
+  width: min(268px, calc(100vw - 24px));
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 14px 36px rgba(18, 28, 22, 0.14), 0 2px 6px rgba(18, 28, 22, 0.06);
+}
+
+.brand-nav-menu[hidden] {
+  display: none;
+}
+
+body.dark-theme .brand-nav-menu {
+  border-color: #3a3d3a;
+  background: #222322;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.brand-nav-menu-heading {
+  padding: 6px 10px 5px;
+  color: var(--muted-foreground);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.brand-nav-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.brand-nav-menu > button:hover,
+.brand-nav-menu > button:focus-visible {
+  background: var(--surface-muted);
+  outline: none;
+}
+
+.brand-nav-menu > button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.brand-nav-menu > button.is-active,
+.brand-nav-menu > button[aria-current="page"] {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+body.dark-theme .brand-nav-menu > button {
+  border: 0;
+  background: transparent;
+  color: #f0f1ee;
+}
+
+body.dark-theme .brand-nav-menu > button:hover:not(:disabled),
+body.dark-theme .brand-nav-menu > button:focus-visible {
+  border: 0;
+  background: #2c2f2c;
+}
+
+body.dark-theme .brand-nav-menu > button.is-active,
+body.dark-theme .brand-nav-menu > button[aria-current="page"] {
+  border: 0;
+  background: rgba(145, 181, 155, 0.14);
+}
+
+.brand-nav-item-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--surface-muted);
+  color: var(--muted-foreground);
+}
+
+.brand-nav-item-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.brand-nav-menu > button.is-active .brand-nav-item-icon,
+.brand-nav-menu > button[aria-current="page"] .brand-nav-item-icon {
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface));
+  color: var(--primary);
+}
+
+body.dark-theme .brand-nav-item-icon {
+  background: #2c2e2c;
+  color: #adb3ae;
+}
+
+body.dark-theme .brand-nav-menu > button.is-active .brand-nav-item-icon,
+body.dark-theme .brand-nav-menu > button[aria-current="page"] .brand-nav-item-icon {
+  background: rgba(145, 181, 155, 0.22);
+  color: #a8d8b6;
+}
+
+.brand-nav-item-copy {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 1px;
+}
+
+.brand-nav-item-label {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.brand-nav-item-desc {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-nav-check {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+body.dark-theme .brand-nav-check {
+  stroke: #9ed0ad;
+}
+
+.brand-nav-menu > button.is-active .brand-nav-check,
+.brand-nav-menu > button[aria-current="page"] .brand-nav-check {
+  opacity: 1;
+}
+
+/* Shared right utility zone */
+.app-header .header-actions,
+.library-header .library-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.app-header .history-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.app-header .history-actions button {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+
+.header-util-divider {
+  display: inline-block;
+  width: 1px;
+  height: 18px;
+  flex: 0 0 1px;
+  margin-inline: 2px;
+  background: var(--border);
+}
+
+.app-header .theme-button,
+.library-header .theme-button {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+}
+
+.library-header .library-header-actions > button.primary,
+.app-header .header-actions > button.primary {
+  min-height: 34px;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.app-header .account-menu-wrap,
+.library-header .account-menu-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 2px;
+}
+
+.app-header .account-avatar-button,
+.library-header .account-avatar-button {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.app-header .library-account-name,
+.library-header .library-account-name {
+  max-width: 150px;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bible-search-library-subtitle {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Workspace context (only visible in sermon editor mode) */
+body:not(.sermon-editor-mode) .app-header .workspace-context {
+  display: none;
+}
+
+body.sermon-editor-mode .app-header .workspace-context {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+}
+
+body.sermon-editor-mode .app-header .workspace-context > .pulpit-record-fields {
+  display: grid;
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 0.85fr);
+  gap: 8px;
+}
+
+/* Desktop (>= 1080px): single crisp 56px top bar with brand switcher + inline sermon metadata */
+@media (min-width: 1080px) {
+  .app-header {
+    display: flex;
+    flex-wrap: nowrap;
+    height: var(--app-topbar-height);
+    padding: 0 20px;
+    gap: 16px;
+  }
+
+  .app-header > .app-header-left {
+    order: 1;
+    flex: 0 0 auto;
+  }
+
+  .app-header > .workspace-context {
+    order: 2;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+
+  .app-header > .header-actions {
+    order: 3;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+}
+
+/* Tablet (769px–1079px): uniform top row + slim metadata strip when editing a sermon */
+@media (min-width: 769px) and (max-width: 1079px) {
+  .app-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    height: auto;
+    min-height: var(--app-topbar-height);
+    padding: 0;
+    gap: 0;
+  }
+
+  .app-header > .app-header-left {
+    order: 1;
+    height: var(--app-topbar-height);
+    padding-left: 18px;
+    flex: 0 0 auto;
+  }
+
+  .app-header > .header-actions {
+    order: 2;
+    height: var(--app-topbar-height);
+    padding-right: 18px;
+    margin-left: auto;
+    flex: 0 0 auto;
+  }
+
+  body.sermon-editor-mode .app-header > .workspace-context {
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+    max-width: none;
+    padding: 7px 18px 8px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-muted);
+    justify-content: flex-start;
+  }
+
+  body.sermon-editor-mode .app-header .workspace-context > .pulpit-record-fields {
+    max-width: 720px;
+    margin-inline: 0;
+  }
+}
+
+/* Hide account display name below 900px so controls always breathe */
+@media (max-width: 900px) {
+  .app-header .library-account-name,
+  .library-header .library-account-name {
+    display: none !important;
+  }
+}
+
+/* Mobile & tablet (<= 768px): logo switcher IS the navigation button */
+@media (max-width: 768px) {
+  .app-header,
+  .library-header {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    height: auto !important;
+    min-height: 52px !important;
+    margin: 0 !important;
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)) !important;
+    gap: 6px !important;
+  }
+
+  .library-header {
+    flex-wrap: nowrap !important;
+  }
+
+  .app-header > .app-header-left {
+    order: 1 !important;
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+  }
+
+  .app-header > .header-actions,
+  .library-header > .library-header-actions {
+    order: 2 !important;
+    flex: 0 0 auto !important;
+    width: auto !important;
+    margin-left: auto !important;
+    gap: 5px !important;
+  }
+
+  .brand-nav-trigger {
+    height: 36px;
+    min-height: 36px;
+    padding: 3px 8px 3px 4px;
+    gap: 6px;
+  }
+
+  .brand-nav-sep,
+  .brand-nav-current,
+  .header-util-divider,
+  .bible-search-library-subtitle {
+    display: none !important;
+  }
+
+  body.sermon-editor-mode .app-header > .workspace-context {
+    order: 3 !important;
+    flex: 1 0 100% !important;
+    width: 100% !important;
+    padding: 6px 0 0 !important;
+    border-top: 1px solid var(--border);
+    background: transparent;
+  }
+
+  body.sermon-editor-mode .app-header .workspace-context > .pulpit-record-fields {
+    max-width: none !important;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.88fr) !important;
+    gap: 5px !important;
+  }
+}
+
+@media (max-width: 420px) {
+  #sermon-library-screen .brand-nav-brand,
+  .notebook-library-screen .brand-nav-brand {
+    display: none;
+  }
+
+  .library-header .library-header-actions > button.primary {
+    padding-inline: 9px !important;
+    font-size: 11.5px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-nav-trigger,
+  .brand-nav-chevron,
+  .brand-nav-menu > button,
+  .sync-status-chip,
+  .sync-status-dot {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* ============================================================
+   Offline read-only mode & discreet sync status indicator
+   ============================================================ */
+.sync-status-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted, #5c6670);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, padding 160ms ease;
+}
+
+.sync-status-chip[hidden] {
+  display: none !important;
+}
+
+.sync-status-chip[data-compact="true"] {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
+
+.sync-status-chip[data-compact="true"] .sync-status-label {
+  display: none;
+}
+
+.sync-status-chip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--surface-2, #f1f3f5) 85%, transparent);
+  border-color: var(--border, rgba(15, 23, 42, 0.12));
+}
+
+.sync-status-chip:focus-visible {
+  outline: 2px solid var(--accent, #2f6f55);
+  outline-offset: 2px;
+}
+
+.sync-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #8c96a0;
+  flex-shrink: 0;
+}
+
+.sync-status-chip[data-state="offline"] {
+  color: #8a5607;
+  background: rgba(217, 119, 6, 0.10);
+  border-color: rgba(217, 119, 6, 0.24);
+}
+
+.sync-status-chip[data-state="offline"] .sync-status-dot,
+.viewer-offline-badge .sync-status-dot {
+  background: #d97706;
+}
+
+.sync-status-chip[data-state="syncing"] {
+  color: var(--muted, #5c6670);
+  background: rgba(100, 116, 139, 0.08);
+  border-color: rgba(100, 116, 139, 0.18);
+}
+
+.sync-status-chip[data-state="syncing"] .sync-status-dot {
+  background: #64748b;
+  animation: sync-dot-pulse 1.2s ease-in-out infinite;
+}
+
+.sync-status-chip[data-state="synced"] {
+  color: var(--muted-foreground, #5c6670);
+  background: transparent;
+  border-color: transparent;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+.sync-status-chip[data-state="synced"]:hover:not(:disabled) {
+  color: #1f7a4d;
+  background: transparent;
+  border-color: transparent;
+}
+
+.sync-status-chip[data-state="synced"] .sync-status-dot {
+  width: 6px;
+  height: 6px;
+  background: #1f7a4d;
+}
+
+.sync-status-chip[data-state="error"] {
+  color: #9e322a;
+  background: rgba(184, 74, 64, 0.10);
+  border-color: rgba(184, 74, 64, 0.24);
+}
+
+.sync-status-chip[data-state="error"] .sync-status-dot {
+  background: #b84a40;
+}
+
+@keyframes sync-dot-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+body.dark-theme .sync-status-chip:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: #b4bcc4;
+}
+
+body.dark-theme .sync-status-chip:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+body.dark-theme .sync-status-chip[data-state="offline"]:not(:disabled) {
+  color: #f0b35e;
+  background: rgba(240, 179, 94, 0.11);
+  border-color: rgba(240, 179, 94, 0.24);
+}
+
+body.dark-theme .sync-status-chip[data-state="offline"]:not(:disabled) .sync-status-dot,
+body.dark-theme .viewer-offline-badge .sync-status-dot {
+  background: #f0b35e;
+}
+
+body.dark-theme .sync-status-chip[data-state="syncing"]:not(:disabled) {
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.11);
+  border-color: rgba(148, 163, 184, 0.20);
+}
+
+body.dark-theme .sync-status-chip[data-state="syncing"]:not(:disabled) .sync-status-dot {
+  background: #cbd5e1;
+}
+
+body.dark-theme .sync-status-chip[data-state="synced"]:not(:disabled) {
+  color: #9aa3ad;
+  background: transparent;
+  border-color: transparent;
+}
+
+body.dark-theme .sync-status-chip[data-state="synced"]:hover:not(:disabled) {
+  color: #7cc592;
+  background: transparent;
+  border-color: transparent;
+}
+
+body.dark-theme .sync-status-chip[data-state="synced"]:not(:disabled) .sync-status-dot {
+  background: #7cc592;
+}
+
+body.dark-theme .sync-status-chip[data-state="error"]:not(:disabled) {
+  color: #e59b94;
+  background: rgba(229, 155, 148, 0.11);
+  border-color: rgba(229, 155, 148, 0.24);
+}
+
+body.dark-theme .sync-status-chip[data-state="error"]:not(:disabled) .sync-status-dot {
+  background: #e59b94;
+}
+
+/* Preaching / pulpit mode discreet offline indicator */
+.sermon-viewer-header-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.viewer-offline-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #8a5607;
+  background: rgba(217, 119, 6, 0.10);
+  border: 1px solid rgba(217, 119, 6, 0.24);
+  white-space: nowrap;
+}
+
+.viewer-offline-badge[hidden] {
+  display: none !important;
+}
+
+.sermon-viewer.theme-dark .viewer-offline-badge,
+body.dark-theme .viewer-offline-badge {
+  color: #f0b35e;
+  background: rgba(240, 179, 94, 0.11);
+  border-color: rgba(240, 179, 94, 0.24);
+}
+
+/* Subtle read-only cues when offline (text remains fully readable & selectable) */
+body.offline-readonly [data-offline-locked="true"] {
+  opacity: 0.5;
+  cursor: not-allowed !important;
+}
+
+body.offline-readonly [data-offline-readonly="true"] {
+  cursor: default;
+  border-style: dashed;
+}
+
+/* Footer placement */
+.library-footer-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.library-footer.sync-only-footer {
+  justify-content: flex-start;
+  padding-top: 16px;
+}
+
+.library-footer .sync-status-chip {
+  font-size: 11px;
+  min-height: 22px;
+  height: 22px;
+}
+
+.library-footer .sync-status-chip[data-state="offline"],
+.library-footer .sync-status-chip[data-state="error"],
+.library-footer .sync-status-chip[data-state="syncing"] {
+  padding: 0 8px;
+}
+
+.sync-status-dock {
+  position: fixed;
+  left: 12px;
+  bottom: 10px;
+  z-index: 45;
+  display: none;
+  align-items: center;
+  pointer-events: none;
+}
+
+.sync-status-dock .sync-status-chip {
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--surface, #ffffff) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-color: var(--border, rgba(15, 23, 42, 0.10));
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+  padding: 0 9px;
+  min-height: 24px;
+  height: 24px;
+}
+
+body.dark-theme .sync-status-dock .sync-status-chip[data-state="synced"]:not(:disabled) {
+  background: color-mix(in srgb, #1c1f22 86%, transparent);
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+body.sermon-editor-mode .sync-status-dock,
+body.independent-reader-mode .sync-status-dock {
+  display: flex;
+}
+
+body.sermon-viewer-open .sync-status-dock,
+body.auth-required .sync-status-dock,
+body.auth-pending .sync-status-dock {
+  display: none !important;
+}
+
+@media (max-width: 768px) {
+  .sync-status-chip {
+    min-height: 24px;
+    height: 24px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+
+  .sync-status-dock {
+    left: 10px;
+    bottom: 8px;
+  }
+
+  .viewer-offline-badge > span:last-child {
+    display: none;
+  }
+
+  .viewer-offline-badge {
+    padding: 4px;
+  }
+}
+
+
+

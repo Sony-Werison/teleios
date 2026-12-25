@@ -8,6 +8,7 @@ const TABLE='user_app_state';
 const SHARED_PROFILES_TABLE='shared_structure_profiles';
 const AVATAR_BUCKET='teleios-profile-avatars';
 const RESTORE_KEY='teleios-cloud-restore-v1';
+const LAST_SYNC_KEY='teleios-last-synced-v1';
 const native={
   set:Storage.prototype.setItem,
   remove:Storage.prototype.removeItem,
@@ -51,11 +52,14 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   const saveCache=()=>{try{sessionStorage.setItem(cacheKey(),JSON.stringify([...wire].map(([key,value])=>[key,value,revisions.get(key)])))}catch{/* A full read remains the safe fallback when cache storage is unavailable. */}};
   const loadCache=()=>{try{const rows=JSON.parse(sessionStorage.getItem(cacheKey())||'[]');wire=new Map(rows.map(([key,value])=>[key,value]));revisions=new Map(rows.map(([key,,version])=>[key,revision(version)]))}catch{wire=new Map();revisions=new Map()}};
 
+  const isBrowserOffline=()=>typeof navigator!=='undefined'&&navigator.onLine===false;
+  const readLastSync=()=>{try{const raw=native.get.call(localStorage,LAST_SYNC_KEY);const parsed=raw?JSON.parse(raw):null;return parsed?.at||null}catch{return null}};
+  const writeLastSync=(at=new Date().toISOString())=>{try{native.set.call(localStorage,LAST_SYNC_KEY,JSON.stringify({url:readConfig().url,userId:session?.user?.id||'',at}))}catch{}return at};
   const scopedKeys=()=>Object.keys(localStorage).filter(key=>isCloudKey(key)&&!isShardKey(key));
   const applyStorage=(key,value)=>value===null?native.remove.call(localStorage,key):native.set.call(localStorage,key,value);
   const flush=async()=>{
     if(flushPromise){const ok=await flushPromise;return ok&&queued.size?flush():ok}
-    if(syncing)return false;
+    if(syncing||isBrowserOffline())return false;
     if(!session||!queued.size)return true;
     clearTimeout(timer);retryBlocked=false;syncing=true;const batch=[...queued].filter(([key,value])=>!wire.has(key)||wire.get(key)!==value);queued.clear();inFlight=new Map(batch);
     flushPromise=(async()=>{
@@ -63,20 +67,20 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
         const updated_at=new Date().toISOString(),writes=batch.map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at}));
         if(writes.length){const {error}=await client.from(TABLE).upsert(writes,{onConflict:'user_id,storage_key'});if(error)throw error}
         for(const [key,value] of batch){wire.set(key,value);revisions.set(key,updated_at)}
-        saveCache();retryCount=0;retryAt=0;onStatus('synced');return true;
+        writeLastSync(updated_at);saveCache();retryCount=0;retryAt=0;onStatus('synced');return true;
       }catch(error){
         for(const [key,value] of batch)if(!queued.has(key))queued.set(key,value);
         retryCount++;
         const status=Number(error?.status||error?.statusCode),permanent=status>=400&&status<500&&![408,429].includes(status)||/^(22|23|42|PGRST)/.test(String(error?.code||''));
         retryBlocked=permanent||retryCount>=6;
         retryAt=Date.now()+Math.min(60000,2000*2**Math.min(retryCount-1,5));onStatus('error',error);return false;
-      }finally{syncing=false;inFlight.clear();if(queued.size&&!retryBlocked)queueFlush()}
+      }finally{syncing=false;inFlight.clear();if(queued.size&&!retryBlocked&&!isBrowserOffline())queueFlush()}
     })();
     try{return await flushPromise}finally{flushPromise=null}
   };
-  const queueFlush=(delay=1200)=>{clearTimeout(timer);if(retryBlocked)return;timer=setTimeout(()=>void flush(),Math.max(delay,retryAt-Date.now()))};
+  const queueFlush=(delay=1200)=>{clearTimeout(timer);if(retryBlocked||isBrowserOffline())return;timer=setTimeout(()=>void flush(),Math.max(delay,retryAt-Date.now()))};
   const enqueue=(key,value)=>{
-    if(!session||restoredUserId!==session.user.id||hydrating||!isCloudKey(key)||isShardKey(key))return;
+    if(!session||restoredUserId!==session.user.id||hydrating||isBrowserOffline()||!isCloudKey(key)||isShardKey(key))return;
     const encoded=encodeCloudValue(key,value),baseline=new Map([...wire,...inFlight]);
     for(const child of ownedShardKeys(key,queued))if(!encoded.has(child)&&!baseline.has(child))queued.delete(child);
     for(const child of ownedShardKeys(key,baseline))if(!encoded.has(child))encoded.set(child,null);
@@ -132,10 +136,11 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
       for(const [key,value] of remote)if(comparableCloudValue(key,local.get(key)??null)!==comparableCloudValue(key,value)){applyStorage(key,value);changed=true}
       restoredSnapshot=snapshotMarker(JSON.stringify([session.user.id,[...remote].sort(([a],[b])=>a.localeCompare(b))]));
       restoredUserId=session.user.id;
+      writeLastSync();
       onStatus('synced');
       return changed;
     }catch(error){onStatus('error',error);return false}
-    finally{clearTimeout(syncDeadline);hydrating=false;syncing=false;if(queued.size)queueFlush()}
+    finally{clearTimeout(syncDeadline);hydrating=false;syncing=false;if(queued.size&&!isBrowserOffline())queueFlush()}
   };
 
   const stopRealtime=()=>{realtimeGeneration++;clearTimeout(electionTimer);releaseLease?.();releaseLease=null;broadcast?.close();broadcast=null;if(channel){void client?.removeChannel(channel);channel=null}channelUserId=null};
@@ -428,10 +433,10 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(error)throw error;session=data.user?{...session,user:data.user}:session;return session.user;
   };
   const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}stopRealtime();for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}window.location.reload()};
-  const state=()=>({configured:!!client,session,passwordRecovery:passwordRecoveryActive});
-  window.addEventListener?.('online',()=>{if(queued.size){retryBlocked=false;retryCount=0;retryAt=0;queueFlush(0)}});
-  globalThis.document?.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden'&&queued.size&&session&&!retryBlocked)void flush()});
-  window.addEventListener?.('pagehide',()=>{if(queued.size&&session&&!retryBlocked)void flush()});
+  const state=()=>({configured:!!client,session,passwordRecovery:passwordRecoveryActive,offline:isBrowserOffline(),lastSyncedAt:readLastSync()});
+  window.addEventListener?.('online',()=>{if(!session)return;if(queued.size){retryBlocked=false;retryCount=0;retryAt=0;queueFlush(0)}else{void syncFromCloud().then(changed=>{if(changed)reloadRestoredSnapshot();else startRealtime()})}});
+  globalThis.document?.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden'&&queued.size&&session&&!retryBlocked&&!isBrowserOffline())void flush()});
+  window.addEventListener?.('pagehide',()=>{if(queued.size&&session&&!retryBlocked&&!isBrowserOffline())void flush()});
   const sync=async()=>{
     // On entry the cloud is authoritative; after entry, an explicit retry must
     // save pending user edits before reading remote data, never erase them.

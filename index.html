@@ -79,17 +79,13 @@
   </main>
   <header class="app-header">
     <div class="app-header-left">
-    <a class="brand" href="#" aria-label="T&#233;leios - in&#237;cio">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none"><path d="M5 7.5c3.7-1.4 7.3-1 11 1.3v16c-3.7-2.3-7.3-2.7-11-1.3v-16Zm22 0c-3.7-1.4-7.3-1-11 1.3v16c3.7-2.3 7.3-2.7 11-1.3v-16Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12c1.5-.2 3 .1 4.2.7M23 12c-1.5-.2-3 .1-4.2.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-        <img src="./assets/teleios-icon.png" alt="">
-      </span>
-      <span class="brand-name">T&#233;leios</span>
-    </a>
-      <div class="action-group history-actions" aria-label="Hist&#243;rico">
-        <button id="undo" class="icon-button" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg></button>
-        <button id="redo" class="icon-button" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5m5 5h-9a7 7 0 0 0 0 14h2"/></svg></button>
-      </div>
+      <a class="brand" href="#" aria-label="T&#233;leios - in&#237;cio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none"><path d="M5 7.5c3.7-1.4 7.3-1 11 1.3v16c-3.7-2.3-7.3-2.7-11-1.3v-16Zm22 0c-3.7-1.4-7.3-1-11 1.3v16c3.7-2.3 7.3-2.7 11-1.3v-16Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 12c1.5-.2 3 .1 4.2.7M23 12c-1.5-.2 3 .1-4.2.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <img src="./assets/teleios-icon.png" alt="">
+        </span>
+        <span class="brand-name">T&#233;leios</span>
+      </a>
     </div>
 
     <div class="workspace-context">
@@ -99,15 +95,21 @@
 
     <div class="header-actions">
       <button class="primary" id="ppt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg><span>Exportar quadro</span></button>
+      <div class="action-group history-actions" aria-label="Hist&#243;rico">
+        <button id="undo" class="icon-button" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg></button>
+        <button id="redo" class="icon-button" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5m5 5h-9a7 7 0 0 0 0 14h2"/></svg></button>
+      </div>
+      <span class="header-util-divider" aria-hidden="true"></span>
       <button id="theme-toggle" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button>
       <div class="account-menu-wrap">
+        <span class="library-account-name" data-library-account-name hidden></span>
         <button id="cloud-account-button" class="account-avatar-button" type="button" data-account-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Abrir opções da conta" title="Conta">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg>
         </button>
         <div class="account-context-menu" role="menu" hidden>
           <span class="account-email" data-account-email></span>
           <button type="button" role="menuitem" data-account-settings>Configurações</button>
-          <button type="button" role="menuitem" data-account-sign-out>Sair da conta</button>
+          <button type="button" role="menuitem" data-account-sign-out hidden>Sair da conta</button>
         </div>
       </div>
       <input id="file" type="file" accept=".json,.canvasbiblico,application/json" hidden>
