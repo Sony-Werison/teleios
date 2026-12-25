@@ -9,168 +9,119 @@ const fadeTimers = new WeakMap();
 const crossfadeTimers = new WeakMap();
 const readerStates = new WeakMap();
 const preloadedArtUrls = new Set();
+const nextChapterTimers = new WeakMap();
+const BIBLE_ART_CATALOG_CACHE_KEY = 'teleios-bible-art-catalog-v1';
+const BIBLE_ART_CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
 
-const SOURCE_SITE = 'Wikimedia Commons / FreeBibleimages.org';
-const SOURCE_ARTIST = 'Jim Padgett (Sweet Publishing)';
-const SOURCE_LICENSE = 'CC BY-SA 3.0';
+const DEFAULT_BIBLE_ART_BASE_URL = 'https://jddepijzyaiufsaaazxn.supabase.co/storage/v1/object/public/bible-art';
+const SOURCE_SITE = 'The Anselm Project';
+const SOURCE_URL = 'https://www.anselm-project.com/';
 
-export const BIBLE_ART_COLLECTION = [
-  {
-    id: 'jo-6-feeding',
-    url: './assets/bible-art/jo-6-10.jpg',
-    title: 'A multiplicação dos pães',
-    book: 'jo',
-    chapters: [6],
-    verseRange: [1, 15],
-    objectPosition: '50% 42%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gospel_of_John_Chapter_6-10_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
-  },
-  {
-    id: 'jo-6-walking',
-    url: './assets/bible-art/jo-6-14.jpg',
-    title: 'Jesus anda sobre as águas',
-    book: 'jo',
-    chapters: [6],
-    verseRange: [16, 24],
-    objectPosition: '50% 35%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gospel_of_John_Chapter_6-14_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
-  },
-  {
-    id: 'jo-6-bread-of-life',
-    url: './assets/bible-art/jo-6-1.jpg',
-    title: 'A multidão busca Jesus',
-    book: 'jo',
-    chapters: [6],
-    verseRange: [25, 71],
-    isChapterDefault: true,
-    objectPosition: '50% 38%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gospel_of_John_Chapter_6-1_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
-  },
-  {
-    id: 'jo-3-nicodemus',
-    url: './assets/bible-art/jo-3-1.jpg',
-    title: 'Nicodemos visita Jesus à noite',
-    book: 'jo',
-    chapters: [3],
-    objectPosition: '50% 30%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gospel_of_John_Chapter_3-1_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
-  },
-  {
-    id: 'jo-20-resurrection',
-    url: './assets/bible-art/jo-20-2.jpg',
-    title: 'O anjo no túmulo vazio',
-    book: 'jo',
-    chapters: [20],
-    objectPosition: '50% 38%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gospel_of_John_Chapter_20-2_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
-  },
-  {
-    id: 'gn-1-creation',
-    url: './assets/bible-art/gn-1-10.jpg',
-    title: 'A criação da terra e das plantas',
-    book: 'gn',
-    chapters: [1],
-    objectPosition: '50% 45%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Book_of_Genesis_Chapter_1-10_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
-  },
-  {
-    id: 'sl-23-shepherd',
-    url: './assets/bible-art/sl-23-1.jpg',
-    title: 'O Bom Pastor',
-    book: 'sl',
-    chapters: [23],
-    objectPosition: '50% 45%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Psalms_Chapter_23-1_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
-  },
-  {
-    id: 'mt-5-sermon',
-    url: './assets/bible-art/mt-5-1.jpg',
-    title: 'O Sermão do Monte',
-    book: 'mt',
-    chapters: [5],
-    objectPosition: '50% 35%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gospel_of_Matthew_Chapter_5-1_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
-  },
-  {
-    id: 'mc-4-storm',
-    url: './assets/bible-art/mc-4-14.jpg',
-    title: 'Jesus na tempestade',
-    book: 'mc',
-    chapters: [4],
-    objectPosition: '50% 40%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gospel_of_Mark_Chapter_4-14_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
-  },
-  {
-    id: 'lc-15-prodigal',
-    url: './assets/bible-art/lc-15-10.jpg',
-    title: 'O pai e o filho mais velho',
-    book: 'lc',
-    chapters: [15],
-    objectPosition: '50% 35%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gospel_of_Luke_Chapter_15-10_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
-  },
-  {
-    id: 'at-2-pentecost',
-    url: './assets/bible-art/at-2-2.jpg',
-    title: 'O Dia de Pentecostes',
-    book: 'at',
-    chapters: [2],
-    objectPosition: '50% 40%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Acts_of_the_Apostles_Chapter_2-2_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
-  },
-  {
-    id: 'ap-1-revelation',
-    url: './assets/bible-art/ap-1-1.jpg',
-    title: 'A revelação dada a João',
-    book: 'ap',
-    chapters: [1],
-    objectPosition: '50% 38%',
-    artist: SOURCE_ARTIST,
-    source: SOURCE_SITE,
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Book_of_Revelation_Chapter_1-1_(Bible_Illustrations_by_Sweet_Media).jpg',
-    license: SOURCE_LICENSE
+export function getBibleArtBaseUrl() {
+  try {
+    const override = typeof window !== 'undefined' ? window.__TELEIOS_BIBLE_ART_BASE_URL__ : '';
+    if (override) return String(override).replace(/\/+$/, '');
+  } catch {}
+  return DEFAULT_BIBLE_ART_BASE_URL;
+}
+
+export const BIBLE_ART_COLLECTION = [];
+
+let catalogData = null;
+let catalogPromise = null;
+let catalogFailed = false;
+let catalogCachedAt = 0;
+
+function readCachedCatalog() {
+  try {
+    const raw = localStorage.getItem(BIBLE_ART_CATALOG_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.data?.chapters || typeof parsed.data !== 'object') return null;
+    return { data: parsed.data, savedAt: Number(parsed.savedAt) || 0, baseUrl: String(parsed.baseUrl || '') };
+  } catch {
+    return null;
   }
-];
+}
+
+function writeCachedCatalog(data, baseUrl) {
+  try {
+    localStorage.setItem(BIBLE_ART_CATALOG_CACHE_KEY, JSON.stringify({ data, savedAt: Date.now(), baseUrl }));
+  } catch {}
+}
+
+// Hidrata o catálogo sincronamente do localStorage para zero espera ao abrir o capítulo
+(function hydrateCatalogOnBoot() {
+  const cached = readCachedCatalog();
+  if (cached && (!cached.baseUrl || cached.baseUrl === getBibleArtBaseUrl())) {
+    catalogData = cached.data;
+    catalogCachedAt = cached.savedAt;
+  }
+})();
 
 function normalizeBookId(book) {
-  return String(book || '')
-    .trim()
-    .toLowerCase()
+  const raw = String(book || '').trim().toLowerCase();
+  if (!raw) return '';
+  // Preserva distinção entre Jó (Job) e Jo (João), que colidiriam sem acento
+  if (raw === 'jó' || raw === 'job') return 'jó';
+  if (raw === 'fp') return 'fl';
+  return raw
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+}
+
+function hydrateCatalogEntry(bookId, chapterNumber, entry, index) {
+  if (!Array.isArray(entry) || !entry[0]) return null;
+  const filename = String(entry[0]);
+  const startVerse = Number(entry[1]);
+  const endVerse = Number(entry[2]);
+  const label = String(entry[3] || '');
+  const baseUrl = getBibleArtBaseUrl();
+  const hasRange = Number.isFinite(startVerse) && Number.isFinite(endVerse);
+  return {
+    id: `${bookId}-${chapterNumber}-${filename}-${index}`,
+    url: `${baseUrl}/images/${encodeURIComponent(filename)}`,
+    title: label || filename.replace(/\.webp$/i, ''),
+    book: bookId,
+    chapters: [chapterNumber],
+    verseRange: hasRange ? [startVerse, endVerse] : undefined,
+    objectPosition: '50% 40%',
+    artist: SOURCE_SITE,
+    source: catalogData?.source || SOURCE_SITE,
+    sourceUrl: catalogData?.sourceUrl || SOURCE_URL,
+    license: ''
+  };
+}
+
+export function loadBibleArtCatalog({ forceRefresh = false } = {}) {
+  if (catalogData && !forceRefresh) return Promise.resolve(catalogData);
+  if (catalogPromise) return catalogPromise;
+  if (catalogFailed && !forceRefresh) return Promise.resolve(null);
+  const baseUrl = getBibleArtBaseUrl();
+  const url = `${baseUrl}/catalog.json`;
+  catalogPromise = fetch(url, { mode: 'cors' })
+    .then(response => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    })
+    .then(data => {
+      if (!data || typeof data !== 'object' || !data.chapters) {
+        throw new Error('Catálogo de arte inválido');
+      }
+      catalogData = data;
+      catalogCachedAt = Date.now();
+      catalogFailed = false;
+      writeCachedCatalog(data, baseUrl);
+      return catalogData;
+    })
+    .catch(() => {
+      if (!catalogData) catalogFailed = true;
+      return catalogData;
+    })
+    .finally(() => {
+      catalogPromise = null;
+    });
+  return catalogPromise;
 }
 
 export function isBibleArtEnabled() {
@@ -198,10 +149,14 @@ export function findChapterBibleArtworks(book, chapter) {
   const bookId = normalizeBookId(book);
   const chapterNumber = Number(chapter);
   if (!bookId || !Number.isFinite(chapterNumber) || chapterNumber < 1) return [];
+  if (!catalogData?.chapters) return [];
 
-  const matches = BIBLE_ART_COLLECTION.filter(
-    item => item.book === bookId && Array.isArray(item.chapters) && item.chapters.includes(chapterNumber)
-  );
+  const list = catalogData.chapters[bookId]?.[String(chapterNumber)];
+  if (!Array.isArray(list) || !list.length) return [];
+
+  const matches = list
+    .map((entry, index) => hydrateCatalogEntry(bookId, chapterNumber, entry, index))
+    .filter(Boolean);
   if (matches.length <= 1) return matches;
 
   return [...matches].sort((a, b) => {
@@ -279,24 +234,65 @@ function ensureBackdropLayer(reader) {
   return layer;
 }
 
-function ensureAttributionSlot(reader) {
-  const footer = reader.querySelector('.reader-footer');
-  if (!footer) return null;
-  let slot = footer.querySelector('.bible-art-credit');
+function ensureBibleArtControlsRight(paneRoot) {
+  if (!paneRoot) return null;
+  const statusBar = paneRoot.querySelector('.bible-zoom-statusbar');
+  if (!statusBar) return null;
+  let wrap = statusBar.querySelector('[data-bible-art-controls-right]');
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.className = 'bible-art-controls-right';
+    wrap.dataset.bibleArtControlsRight = '';
+    const artBtn = statusBar.querySelector('[data-bible-art-toggle]');
+    const zoomControl = statusBar.querySelector('.outline-zoom');
+    if (artBtn && artBtn.nextSibling) statusBar.insertBefore(wrap, artBtn.nextSibling);
+    else if (zoomControl) statusBar.insertBefore(wrap, zoomControl);
+    else statusBar.append(wrap);
+  }
+  return wrap;
+}
+
+function ensureAttributionSlot(paneRoot) {
+  const host = ensureBibleArtControlsRight(paneRoot) || paneRoot?.querySelector?.('.bible-zoom-statusbar');
+  if (!host) return null;
+  let slot = host.querySelector('.bible-art-credit');
   if (!slot) {
-    slot = document.createElement('span');
-    slot.className = 'bible-art-credit';
-    slot.hidden = true;
-    footer.append(slot);
+    // Migra eventual slot legado que ainda esteja no .reader-footer
+    const legacy = paneRoot?.querySelector?.('.reader-footer .bible-art-credit');
+    if (legacy) {
+      slot = legacy;
+      host.append(slot);
+    } else {
+      slot = document.createElement('span');
+      slot.className = 'bible-art-credit';
+      slot.hidden = true;
+      host.append(slot);
+    }
   }
   return slot;
 }
 
-function syncBibleArtOnlyButton(paneRoot, available = false) {
+function setControlsRightDisabled(paneRoot, disabled) {
+  const wrap = paneRoot?.querySelector?.('[data-bible-art-controls-right]');
+  if (!wrap) return;
+  wrap.classList.toggle('is-disabled', Boolean(disabled));
+  if (disabled) wrap.setAttribute('aria-disabled', 'true');
+  else wrap.removeAttribute('aria-disabled');
+  wrap.querySelectorAll('.bible-art-scene-btn').forEach(btn => {
+    btn.disabled = Boolean(disabled);
+  });
+  wrap.querySelectorAll('.bible-art-credit a').forEach(link => {
+    if (disabled) link.setAttribute('tabindex', '-1');
+    else link.removeAttribute('tabindex');
+  });
+}
+
+function syncBibleArtOnlyButton(paneRoot, available = false, { disabled = false } = {}) {
   if (!paneRoot) return null;
   const statusBar = paneRoot.querySelector('.bible-zoom-statusbar');
   const reader = paneRoot.querySelector('.passage-reader');
   if (!statusBar || !reader) return null;
+  const rightSlot = ensureBibleArtControlsRight(paneRoot) || statusBar;
   let btn = statusBar.querySelector('[data-bible-art-only-toggle]');
   if (!btn) {
     btn = document.createElement('button');
@@ -304,15 +300,14 @@ function syncBibleArtOnlyButton(paneRoot, available = false) {
     btn.className = 'bible-art-only-toggle';
     btn.dataset.bibleArtOnlyToggle = '';
     btn.hidden = true;
-    const artBtn = statusBar.querySelector('[data-bible-art-toggle]');
-    const zoomControl = statusBar.querySelector('.outline-zoom');
-    if (artBtn && artBtn.nextSibling) statusBar.insertBefore(btn, artBtn.nextSibling);
-    else if (zoomControl) statusBar.insertBefore(btn, zoomControl);
-    else statusBar.append(btn);
+    rightSlot.prepend(btn);
+  } else if (btn.parentNode !== rightSlot) {
+    rightSlot.prepend(btn);
   }
   if (!btn.dataset.bibleArtOnlyBound) {
     btn.dataset.bibleArtOnlyBound = '1';
     btn.addEventListener('click', () => {
+      if (btn.disabled) return;
       const currentReader = paneRoot.querySelector('.passage-reader');
       if (!currentReader?.classList.contains('has-bible-art') || currentReader.classList.contains('is-bible-art-fading-out')) return;
       const next = !currentReader.classList.contains('is-bible-art-only');
@@ -321,13 +316,16 @@ function syncBibleArtOnlyButton(paneRoot, available = false) {
       syncBibleArtOnlyButton(paneRoot, true);
     });
   }
-  const active = available && reader.classList.contains('is-bible-art-only');
+  const active = available && !disabled && reader.classList.contains('is-bible-art-only');
   btn.hidden = !available;
+  btn.disabled = Boolean(available && disabled);
   btn.setAttribute('aria-pressed', String(active));
   btn.innerHTML = `${getEyeIconSvg(active)}<span>${active ? 'Mostrar texto' : 'Ocultar texto'}</span>`;
-  btn.title = active
-    ? 'Mostrar texto bíblico novamente'
-    : 'Ocultar texto bíblico e ver apenas a arte de fundo';
+  btn.title = disabled
+    ? 'Ative "Arte de fundo" para ocultar o texto'
+    : active
+      ? 'Mostrar texto bíblico novamente'
+      : 'Ocultar texto bíblico e ver apenas a arte de fundo';
   return btn;
 }
 
@@ -346,6 +344,7 @@ export function ensureBibleArtToggle(paneRoot, onToggle) {
     if (zoomControl) statusBar.insertBefore(btn, zoomControl);
     else statusBar.append(btn);
   }
+  ensureBibleArtControlsRight(paneRoot);
   btn.setAttribute('aria-pressed', String(isBibleArtEnabled()));
   if (!btn.dataset.bibleArtBound) {
     btn.dataset.bibleArtBound = '1';
@@ -518,7 +517,7 @@ function updateToggleButton(paneRoot, enabled, art) {
     ? 'Ativar ilustração de fundo nesta leitura'
     : art
       ? `Ocultar ilustração (${art.title})`
-      : 'Sem ilustração cadastrada para este capítulo (teste disponível em Jo 3, Jo 6, Jo 20, Gn 1, Sl 23, Mt 5, Mc 4, Lc 15, At 2 e Ap 1)';
+      : 'Sem ilustração disponível para este capítulo no momento';
 }
 
 function scrollToPericopeStart(state, art) {
@@ -579,7 +578,7 @@ function cycleChapterScene(state, delta, focusedAttr) {
   applyArtwork(paneRoot, reader, state, nextArt);
   scrollToPericopeStart(state, nextArt);
   if (focusedAttr) {
-    reader.querySelector(`.bible-art-scene-switcher [${focusedAttr}]`)?.focus({ preventScroll: true });
+    paneRoot.querySelector(`.bible-art-scene-switcher [${focusedAttr}]`)?.focus({ preventScroll: true });
   }
 }
 
@@ -642,10 +641,10 @@ function renderCredit(slot, art, state = null) {
   textSpan.replaceChildren();
   const prefix = document.createTextNode(`Arte: ${art.title} · `);
   const link = document.createElement('a');
-  link.href = art.sourceUrl;
+  link.href = art.sourceUrl || SOURCE_URL;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.textContent = `${art.artist} / FreeBibleimages (${art.license})`;
+  link.textContent = art.source || SOURCE_SITE;
   textSpan.append(prefix, link);
 
   if (switcher) {
@@ -660,9 +659,10 @@ function renderCredit(slot, art, state = null) {
   slot.hidden = false;
 }
 
-function finalizeClearBibleArt(paneRoot, reader) {
+function finalizeClearBibleArt(paneRoot, reader, { keepDimmedControls = false } = {}) {
   clearTimer(fadeTimers, reader);
   clearTimer(crossfadeTimers, reader);
+  clearTimer(nextChapterTimers, reader);
   const state = readerStates.get(reader);
   if (state) {
     clearScrollTimer(state);
@@ -684,21 +684,53 @@ function finalizeClearBibleArt(paneRoot, reader) {
       img.removeAttribute('src');
     }
   }
-  renderCredit(reader.querySelector('.bible-art-credit'), null);
-  syncBibleArtOnlyButton(paneRoot, false);
+  const fallbackArt = keepDimmedControls && state?.scenes?.length
+    ? (resolveEffectiveArtwork(state, reader.querySelector('.passage-text')) || state.scenes[0])
+    : null;
+  if (fallbackArt) {
+    renderCredit(ensureAttributionSlot(paneRoot), fallbackArt, state);
+    syncBibleArtOnlyButton(paneRoot, true, { disabled: true });
+    setControlsRightDisabled(paneRoot, true);
+  } else {
+    renderCredit(paneRoot.querySelector('.bible-art-credit'), null);
+    syncBibleArtOnlyButton(paneRoot, false);
+    setControlsRightDisabled(paneRoot, false);
+  }
 }
 
-function preloadChapterArtworks(scenes) {
+function preloadArtUrl(url) {
+  if (!url || preloadedArtUrls.has(url)) return;
+  preloadedArtUrls.add(url);
+  const img = new Image();
+  img.decoding = 'async';
+  img.referrerPolicy = 'no-referrer';
+  try { img.fetchPriority = 'low'; } catch {}
+  img.src = url;
+  img.decode?.().catch(() => {});
+}
+
+function preloadChapterArtworks(scenes, skipId = '') {
   if (!Array.isArray(scenes) || scenes.length <= 1) return;
   for (const item of scenes) {
-    if (!item?.url || preloadedArtUrls.has(item.url)) continue;
-    preloadedArtUrls.add(item.url);
-    const img = new Image();
-    img.decoding = 'async';
-    img.referrerPolicy = 'no-referrer';
-    img.src = item.url;
-    img.decode?.().catch(() => {});
+    if (!item?.url || item.id === skipId) continue;
+    preloadArtUrl(item.url);
   }
+}
+
+function scheduleNeighborPreload(reader, state) {
+  clearTimer(nextChapterTimers, reader);
+  const bookId = state.book;
+  const nextChapter = Number(state.chapter) + 1;
+  const activeArtId = state.activeArtId;
+  const scenesSnapshot = state.scenes;
+  const timer = window.setTimeout(() => {
+    nextChapterTimers.delete(reader);
+    if (!isBibleArtEnabled() || state.book !== bookId || state.chapter !== nextChapter - 1) return;
+    if (scenesSnapshot.length > 1) preloadChapterArtworks(scenesSnapshot, activeArtId);
+    const nextScenes = findChapterBibleArtworks(bookId, nextChapter);
+    if (nextScenes[0]?.url) preloadArtUrl(nextScenes[0].url);
+  }, 1200);
+  nextChapterTimers.set(reader, timer);
 }
 
 function scheduleFadeIn(callback) {
@@ -791,13 +823,14 @@ function applyArtwork(paneRoot, reader, state, art) {
   reader.classList.remove('is-bible-art-fading-out');
 
   const layer = ensureBackdropLayer(reader);
-  const credit = ensureAttributionSlot(reader);
+  const credit = ensureAttributionSlot(paneRoot);
   const activeImg = layer.querySelector('img:not(.is-exiting)');
 
   reader.classList.add('has-bible-art');
   paneRoot.classList.add('has-bible-art');
   renderCredit(credit, art, state);
-  syncBibleArtOnlyButton(paneRoot, true);
+  syncBibleArtOnlyButton(paneRoot, true, { disabled: false });
+  setControlsRightDisabled(paneRoot, false);
 
   if (activeImg && activeImg.dataset.artId === art.id && activeImg.complete && activeImg.naturalWidth > 0) {
     activeImg.style.objectPosition = art.objectPosition || '50% 40%';
@@ -851,6 +884,7 @@ function applyArtwork(paneRoot, reader, state, art) {
 
   nextImg.style.objectPosition = art.objectPosition || '50% 40%';
   nextImg.dataset.artId = art.id;
+  try { nextImg.fetchPriority = 'high'; } catch {}
 
   const reveal = () => {
     if (reader.dataset.bibleArtToken !== requestToken) return;
@@ -861,6 +895,7 @@ function applyArtwork(paneRoot, reader, state, art) {
       nextImg.classList.add('is-active');
       reader.classList.add('is-bible-art-loaded');
       if (shouldCrossfade) pruneExitingImages(reader, layer);
+      scheduleNeighborPreload(reader, state);
     });
   };
 
@@ -882,15 +917,17 @@ function applyArtwork(paneRoot, reader, state, art) {
   return art;
 }
 
-export function clearBibleArtBackdrop(paneRoot, { immediate = false } = {}) {
+export function clearBibleArtBackdrop(paneRoot, { immediate = false, keepDimmedControls = false } = {}) {
   const reader = paneRoot?.querySelector?.('.passage-reader');
   if (!reader) return;
   const state = readerStates.get(reader);
   if (state) clearScrollTimer(state);
+  clearTimer(nextChapterTimers, reader);
+  const canDimControls = Boolean(keepDimmedControls && state?.scenes?.length);
   const isShown = reader.classList.contains('has-bible-art');
   const isLoaded = reader.classList.contains('is-bible-art-loaded');
   if (immediate || !isShown || !isLoaded || prefersReducedMotion()) {
-    finalizeClearBibleArt(paneRoot, reader);
+    finalizeClearBibleArt(paneRoot, reader, { keepDimmedControls: canDimControls });
     return;
   }
   if (reader.classList.contains('is-bible-art-fading-out')) return;
@@ -908,10 +945,16 @@ export function clearBibleArtBackdrop(paneRoot, { immediate = false } = {}) {
     node.onerror = null;
     node.classList.remove('is-active');
   });
-  syncBibleArtOnlyButton(paneRoot, false);
+  if (canDimControls) {
+    syncBibleArtOnlyButton(paneRoot, true, { disabled: true });
+    setControlsRightDisabled(paneRoot, true);
+  } else {
+    syncBibleArtOnlyButton(paneRoot, false);
+    setControlsRightDisabled(paneRoot, false);
+  }
 
   const timer = window.setTimeout(() => {
-    finalizeClearBibleArt(paneRoot, reader);
+    finalizeClearBibleArt(paneRoot, reader, { keepDimmedControls: canDimControls });
   }, BIBLE_ART_FADE_OUT_MS);
   fadeTimers.set(reader, timer);
 }
@@ -956,15 +999,50 @@ export function updateBibleArtBackdrop(paneRoot, book, chapter, range = null) {
   ensurePericopeListeners(paneRoot, reader, state);
 
   const enabled = isBibleArtEnabled();
-  if (enabled && state.scenes.length > 1) preloadChapterArtworks(state.scenes);
+  if (!enabled) {
+    updateToggleButton(paneRoot, false, null);
+    clearBibleArtBackdrop(paneRoot, { keepDimmedControls: state.scenes.length > 0 });
+    return null;
+  }
+
+  if (!catalogData && !catalogFailed) {
+    updateToggleButton(paneRoot, true, null);
+    const expectedBook = bookId;
+    const expectedChapter = chapterNumber;
+    loadBibleArtCatalog().then(loaded => {
+      if (!loaded || !isBibleArtEnabled()) return;
+      if (state.book !== expectedBook || state.chapter !== expectedChapter) return;
+      if (!paneRoot.isConnected || !reader.isConnected) return;
+      state.scenes = findChapterBibleArtworks(expectedBook, expectedChapter);
+      const nextArt = resolveEffectiveArtwork(state, reader.querySelector('.passage-text'));
+      updateToggleButton(paneRoot, true, nextArt);
+      if (nextArt) applyArtwork(paneRoot, reader, state, nextArt);
+      else clearBibleArtBackdrop(paneRoot);
+    });
+    return null;
+  }
+
+  if (catalogData && Date.now() - catalogCachedAt > BIBLE_ART_CATALOG_TTL_MS) {
+    loadBibleArtCatalog({ forceRefresh: true });
+  }
+
   const passageText = reader.querySelector('.passage-text');
   const art = resolveEffectiveArtwork(state, passageText);
   updateToggleButton(paneRoot, enabled, art);
 
-  if (!enabled || !art) {
+  if (!art) {
     clearBibleArtBackdrop(paneRoot);
     return null;
   }
 
   return applyArtwork(paneRoot, reader, state, art);
+}
+
+// Pré-carrega o catálogo em segundo plano assim que o app abre (se Arte de fundo estiver ativa)
+if (typeof window !== 'undefined' && isBibleArtEnabled()) {
+  if (!catalogData) {
+    loadBibleArtCatalog();
+  } else if (Date.now() - catalogCachedAt > BIBLE_ART_CATALOG_TTL_MS) {
+    window.setTimeout(() => loadBibleArtCatalog({ forceRefresh: true }), 2500);
+  }
 }

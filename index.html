@@ -52,7 +52,9 @@
   <link rel="icon" type="image/svg+xml" href="./assets/teleios-pwa.svg?v=20261208-13">
   <link rel="apple-touch-icon" href="./assets/teleios-app-180.png">
   <title>T&#233;leios</title>
-  <link rel="stylesheet" href="./style.css?v=20261225-19">
+  <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
+  <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
+  <link rel="stylesheet" href="./style.css?v=20261225-28">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -207,7 +209,7 @@
   </div>
   <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
   <div class="toolbar-group toolbar-note-group" role="group" aria-label="Notas e pesquisa"><button id="add-footnote" title="Adicionar nota ao trecho selecionado (Alt+N; Ctrl para incluir outros trechos)" aria-label="Adicionar nota ao trecho selecionado" aria-keyshortcuts="Alt+N"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v12H9l-3 4zM9 8h6m-6 4h4"/></svg></button><button id="chapter-annotation-button" type="button" data-reader-chapter-note title="Anotações do capítulo" aria-label="Anotações do capítulo" aria-expanded="false" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10v14H5zM8 8h4m-4 3h4m2 6 4-4 3 3-4 4-4 1 1-4Z"/></svg></button><button type="button" data-reader-study-notebooks title="Cadernos de estudo" aria-label="Cadernos de estudo" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Zm0 12.5h14M8 8h7m-7 3h7"/></svg></button><button type="button" data-reader-bible-search title="Pesquisar versículos na Bíblia" aria-label="Pesquisar versículos na Bíblia" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button></div>
-</div><footer class="reader-footer"><span class="independent-reader-status" data-reader-status role="status"></span><span>Texto local. Selecione um trecho, vers&iacute;culo ou par&aacute;grafo.</span></footer>
+</div><footer class="reader-footer"><span class="independent-reader-status" data-reader-status role="status"></span><span class="reader-footer-hint">Texto local. Selecione um trecho, vers&iacute;culo ou par&aacute;grafo.</span></footer>
       </section>
         <footer class="bible-zoom-statusbar" aria-label="Zoom e atalhos do texto b&#237;blico"><span class="bible-shortcut-hint">Alt+N: nota &middot; Ctrl+arrastar: m&#250;ltiplos trechos &middot; Alt+B: passagem &middot; Alt+setas: cap&#237;tulo</span><label class="outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="100" data-bible-zoom aria-label="Zoom do texto b&#237;blico em porcentagem"><output data-bible-zoom-value>100%</output></label></footer>
        </section>
@@ -522,6 +524,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261225-19"></script>
+  <script type="module" src="./app.bundle.js?v=20261225-28"></script>
 </body>
 </html>

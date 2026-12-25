@@ -1,5 +1,7 @@
-const CACHE_NAME = 'teleios-shell-v154';
-const BIBLE_ART_CACHE = 'teleios-bible-art-v1';
+const CACHE_NAME = 'teleios-shell-v163';
+const BIBLE_ART_CACHE = 'teleios-bible-art-v2';
+const BIBLE_ART_MAX_ENTRIES = 150;
+const BIBLE_ART_PUBLIC_PREFIX = '/storage/v1/object/public/bible-art/';
 const APP_SHELL = [
   './',
   './index.html',
@@ -28,6 +30,16 @@ const APP_SHELL = [
 const SHELL_PATHNAMES = new Set(APP_SHELL.map(path => new URL(path, self.location.href).pathname));
 const NETWORK_FIRST_PATHS = ['/app.bundle.js', '/style.css', '/manifest.webmanifest'];
 
+async function trimBibleArtCache(cache) {
+  try {
+    const keys = await cache.keys();
+    const excess = keys.length - BIBLE_ART_MAX_ENTRIES;
+    if (excess > 0) {
+      await Promise.all(keys.slice(0, excess).map(key => cache.delete(key)));
+    }
+  } catch {}
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache =>
@@ -43,7 +55,10 @@ self.addEventListener('activate', event => {
       .then(keys =>
         Promise.all(
           keys
-            .filter(key => key.startsWith('teleios-shell-') && key !== CACHE_NAME)
+            .filter(key =>
+              (key.startsWith('teleios-shell-') && key !== CACHE_NAME) ||
+              (key.startsWith('teleios-bible-art-') && key !== BIBLE_ART_CACHE)
+            )
             .map(key => caches.delete(key))
         )
       )
@@ -54,7 +69,45 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (request.method !== 'GET') return;
+
+  // On-demand cache for Bible backdrop art hosted in Supabase Storage
+  if (url.pathname.includes(BIBLE_ART_PUBLIC_PREFIX)) {
+    if (url.pathname.endsWith('/catalog.json')) {
+      event.respondWith(
+        caches.open(CACHE_NAME).then(cache =>
+          cache.match(request).then(cached => {
+            const networkFetch = fetch(request)
+              .then(response => {
+                if (response.ok) cache.put(request, response.clone()).catch(() => {});
+                return response;
+              })
+              .catch(() => cached);
+            return cached || networkFetch;
+          })
+        )
+      );
+      return;
+    }
+    if (url.pathname.toLowerCase().endsWith('.webp')) {
+      event.respondWith(
+        caches.open(BIBLE_ART_CACHE).then(cache =>
+          cache.match(request).then(cached => {
+            if (cached) return cached;
+            return fetch(request).then(response => {
+              if (response.ok) {
+                cache.put(request, response.clone()).then(() => trimBibleArtCache(cache)).catch(() => {});
+              }
+              return response;
+            });
+          })
+        )
+      );
+      return;
+    }
+  }
+
+  if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('/auth-callback.html') || url.pathname.includes('/api/')) return;
 
   if (request.mode === 'navigate') {
@@ -67,22 +120,6 @@ self.addEventListener('fetch', event => {
           return response;
         })
         .catch(() => caches.match('./index.html', { ignoreSearch: true }))
-    );
-    return;
-  }
-
-  // On-demand cache for optional Bible backdrop art (only caches images actually viewed)
-  if (url.pathname.includes('/assets/bible-art/')) {
-    event.respondWith(
-      caches.open(BIBLE_ART_CACHE).then(cache =>
-        cache.match(request).then(cached => {
-          if (cached) return cached;
-          return fetch(request).then(response => {
-            if (response.ok) cache.put(request, response.clone()).catch(() => {});
-            return response;
-          });
-        })
-      )
     );
     return;
   }

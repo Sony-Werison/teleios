@@ -529,3 +529,145 @@ export async function getOriginalVerseWords(book0, chapter, verse) {
     words
   };
 }
+
+export async function getOriginalChapter(book0, chapter) {
+  const book = await loadOriginalBook(book0);
+  const verseMap = book.chapters.get(Number(chapter));
+  if (!verseMap || !verseMap.size) {
+    throw Object.assign(new Error('A passagem não existe no texto original.'), { status: 404 });
+  }
+  const verses = [...verseMap.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([number, words]) => ({
+      number: Number(number),
+      text: words.map(w => w.text).filter(Boolean).join(' ')
+    }))
+    .filter(v => v.text);
+  return {
+    language: book.language,
+    dir: book.dir,
+    langLabel: book.langLabel,
+    sourceName: book.sourceName,
+    sourceUrl: book.sourceUrl,
+    license: book.license,
+    verses
+  };
+}
+
+// ── Concordância Strong (todas as ocorrências nos 66 livros) ───────────────
+const STRONGS_KJV_URL = 'https://raw.githubusercontent.com/voltemosapalavra1-bit/B-blia_Strong/main/data/kjv.json';
+const KJV_BOOKS = [
+  'Genesis', 'Exodus', 'Leviticus', 'Numbers', 'Deuteronomy',
+  'Joshua', 'Judges', 'Ruth', '1 Samuel', '2 Samuel',
+  '1 Kings', '2 Kings', '1 Chronicles', '2 Chronicles', 'Ezra',
+  'Nehemiah', 'Esther', 'Job', 'Psalms', 'Proverbs',
+  'Ecclesiastes', 'Song of Solomon', 'Isaiah', 'Jeremiah', 'Lamentations',
+  'Ezekiel', 'Daniel', 'Hosea', 'Joel', 'Amos',
+  'Obadiah', 'Jonah', 'Micah', 'Nahum', 'Habakkuk',
+  'Zephaniah', 'Haggai', 'Zechariah', 'Malachi',
+  'Matthew', 'Mark', 'Luke', 'John', 'Acts',
+  'Romans', '1 Corinthians', '2 Corinthians', 'Galatians', 'Ephesians',
+  'Philippians', 'Colossians', '1 Thessalonians', '2 Thessalonians', '1 Timothy',
+  '2 Timothy', 'Titus', 'Philemon', 'Hebrews', 'James',
+  '1 Peter', '2 Peter', '1 John', '2 John', '3 John',
+  'Jude', 'Revelation'
+];
+const STRONGS_TAG_RE = /\{([HG]0*(\d+))\}/g;
+
+let concordanceIndex = null;
+let concordancePromise = null;
+
+export function normalizeStrongsCode(code) {
+  const m = String(code || '').trim().toUpperCase().match(/^([HG])0*(\d+)$/);
+  return m ? `${m[1]}${Number(m[2])}` : '';
+}
+
+function buildConcordanceIndex(kjvData) {
+  const index = new Map(); // strongsCode -> { refs: number[], rawCount: number }
+  const bookKeyLookup = new Map(Object.keys(kjvData || {}).map(k => [k.toLowerCase(), k]));
+
+  for (let book0 = 0; book0 < KJV_BOOKS.length; book0++) {
+    const canonical = KJV_BOOKS[book0];
+    const key = kjvData[canonical] ? canonical : bookKeyLookup.get(canonical.toLowerCase());
+    const bookObj = key ? kjvData[key] : null;
+    if (!bookObj || typeof bookObj !== 'object') continue;
+
+    for (const [chKey, verses] of Object.entries(bookObj)) {
+      const ch = Number(chKey);
+      if (!Number.isFinite(ch) || ch < 1 || !Array.isArray(verses)) continue;
+      for (const item of verses) {
+        const v = Number(item?.v);
+        const t = item?.t;
+        if (!Number.isFinite(v) || v < 1 || typeof t !== 'string') continue;
+        const packed = (book0 << 16) | (ch << 8) | v;
+        STRONGS_TAG_RE.lastIndex = 0;
+        let match;
+        while ((match = STRONGS_TAG_RE.exec(t)) !== null) {
+          const code = `${match[1][0]}${Number(match[2])}`;
+          let bucket = index.get(code);
+          if (!bucket) {
+            bucket = { refs: [], rawCount: 0, lastPacked: -1 };
+            index.set(code, bucket);
+          }
+          bucket.rawCount++;
+          if (bucket.lastPacked !== packed) {
+            bucket.refs.push(packed);
+            bucket.lastPacked = packed;
+          }
+        }
+      }
+    }
+  }
+  return index;
+}
+
+export function loadStrongsConcordance() {
+  if (concordanceIndex) return Promise.resolve(concordanceIndex);
+  if (!concordancePromise) {
+    concordancePromise = fetch(STRONGS_KJV_URL)
+      .then(res => {
+        if (!res.ok) throw new Error(`Não foi possível carregar o índice Strong (${res.status}).`);
+        return res.json();
+      })
+      .then(data => {
+        concordanceIndex = buildConcordanceIndex(data);
+        return concordanceIndex;
+      })
+      .catch(err => {
+        concordancePromise = null;
+        throw err;
+      });
+  }
+  return concordancePromise;
+}
+
+export async function getStrongsOccurrences(strongsCode) {
+  const code = normalizeStrongsCode(strongsCode);
+  if (!code) return { code: '', totalOccurrences: 0, totalVerses: 0, books: [], verses: [] };
+  const idx = await loadStrongsConcordance();
+  const bucket = idx.get(code);
+  if (!bucket || !bucket.refs.length) {
+    return { code, totalOccurrences: 0, totalVerses: 0, books: [], verses: [] };
+  }
+  const bookMap = new Map();
+  const verses = new Array(bucket.refs.length);
+  for (let i = 0; i < bucket.refs.length; i++) {
+    const packed = bucket.refs[i];
+    const book0 = (packed >> 16) & 0xff;
+    const chapter = (packed >> 8) & 0xff;
+    const verse = packed & 0xff;
+    verses[i] = { book0, chapter, verse };
+    bookMap.set(book0, (bookMap.get(book0) || 0) + 1);
+  }
+  const books = [...bookMap.entries()]
+    .map(([book0, count]) => ({ book0, count }))
+    .sort((a, b) => a.book0 - b.book0);
+  return {
+    code,
+    totalOccurrences: bucket.rawCount,
+    totalVerses: verses.length,
+    books,
+    verses
+  };
+}
+
