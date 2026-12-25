@@ -7664,6 +7664,399 @@ body.dark-theme .brand-nav-check {
   opacity: 1;
 }
 
+/* Corner semicircle radial navigation (all screens) */
+.library-header:has(.brand-nav-wrap.is-open),
+.app-header:has(.brand-nav-wrap.is-open) {
+  z-index: 1500;
+}
+
+.brand-nav-wrap.is-corner-arc {
+  --arc-size: 230px;
+  --arc-inner: 118px;
+  --arc-r: 174px;
+  --arc-item-icon: 34px;
+  --arc-item-w: 54px;
+  position: relative;
+  z-index: 1550;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-trigger {
+  position: relative;
+  z-index: 1610;
+  gap: 8px;
+  padding: 4px 11px 4px 5px;
+  border-color: transparent;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-trigger .library-brand-icon {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 9px;
+  padding: 2px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.18s ease;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-trigger:hover {
+  background: var(--surface-muted);
+  border-color: var(--border);
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger,
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:hover {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:focus-visible {
+  outline: none;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:focus-visible .library-brand-icon {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-brand {
+  display: none;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-trigger:hover .library-brand-icon,
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger .library-brand-icon {
+  transform: scale(1.06);
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-sep,
+.brand-nav-wrap.is-corner-arc .brand-nav-current,
+.brand-nav-wrap.is-corner-arc .brand-nav-chevron {
+  display: none;
+}
+
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-trigger {
+  border-color: transparent;
+  background: transparent;
+  color: #f0f1ee;
+}
+
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-trigger:hover:not(:disabled) {
+  border-color: #3c423c;
+  background: #272a27;
+}
+
+body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger,
+body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-trigger:hover .library-brand-icon,
+body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger .library-brand-icon {
+  border-color: rgba(145, 181, 155, 0.55);
+  box-shadow: 0 0 0 3px rgba(145, 181, 155, 0.18);
+}
+
+.brand-nav-arc-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1580;
+  background: rgba(18, 28, 22, 0.12);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.24s ease, visibility 0.24s ease;
+}
+
+body.dark-theme .brand-nav-arc-backdrop {
+  background: rgba(0, 0, 0, 0.36);
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-backdrop {
+  opacity: 1;
+  visibility: visible;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open[data-open-mode="touch"] .brand-nav-arc-backdrop,
+.brand-nav-wrap.is-corner-arc.is-open[data-open-mode="click"] .brand-nav-arc-backdrop {
+  pointer-events: auto;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1595;
+  display: block;
+  width: var(--arc-size);
+  height: var(--arc-size);
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-right: 1px solid color-mix(in srgb, var(--border-strong) 80%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-strong) 80%, transparent);
+  border-radius: 0 0 100% 0;
+  background:
+    radial-gradient(circle at 0 0, color-mix(in srgb, var(--primary) 12%, transparent) 0%, transparent 58%),
+    color-mix(in srgb, var(--surface) 95%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 8px 10px 28px rgba(18, 28, 22, 0.14), 2px 3px 8px rgba(18, 28, 22, 0.06);
+  transform-origin: top left;
+  transform: scale(0.14);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: visible;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    visibility 0.28s ease;
+}
+
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu {
+  border-right-color: rgba(145, 181, 155, 0.22);
+  border-bottom-color: rgba(145, 181, 155, 0.22);
+  background:
+    radial-gradient(circle at 0 0, rgba(145, 181, 155, 0.16) 0%, transparent 58%),
+    rgba(28, 30, 28, 0.94);
+  box-shadow: 10px 12px 32px rgba(0, 0, 0, 0.52), 2px 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu {
+  transform: scale(1);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.brand-nav-arc-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--arc-inner);
+  height: var(--arc-inner);
+  border-right: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+  border-radius: 0 0 100% 0;
+  background: color-mix(in srgb, var(--surface) 42%, transparent);
+  pointer-events: none;
+}
+
+body.dark-theme .brand-nav-arc-ring {
+  border-right-color: rgba(145, 181, 155, 0.16);
+  border-bottom-color: rgba(145, 181, 155, 0.16);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-nav-target] {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  width: var(--arc-item-w);
+  min-height: 0;
+  padding: 1px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--foreground);
+  text-align: center;
+  transform: translate(-50%, -50%) scale(0.72);
+  opacity: 0;
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease,
+    background-color 0.14s ease;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="0"] {
+  left: calc(var(--arc-r) * 0.1908);
+  top: calc(var(--arc-r) * 0.9816);
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="1"] {
+  left: calc(var(--arc-r) * 0.5519);
+  top: calc(var(--arc-r) * 0.8339);
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="2"] {
+  left: calc(var(--arc-r) * 0.8339);
+  top: calc(var(--arc-r) * 0.5519);
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="3"] {
+  left: calc(var(--arc-r) * 0.9816);
+  top: calc(var(--arc-r) * 0.1908);
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="0"] {
+  transition-delay: 0.02s;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="1"] {
+  transition-delay: 0.05s;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="2"] {
+  transition-delay: 0.08s;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="3"] {
+  transition-delay: 0.11s;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-nav-target] {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-nav-target]:hover,
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-nav-target]:focus-visible,
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-nav-target].is-active,
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-nav-target][aria-current="page"] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-item-icon {
+  position: relative;
+  width: var(--arc-item-icon);
+  height: var(--arc-item-icon);
+  flex: 0 0 var(--arc-item-icon);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: 0 4px 12px rgba(18, 28, 22, 0.08);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-item-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:hover .brand-nav-item-icon {
+  transform: scale(1.09);
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
+  box-shadow: 0 6px 16px rgba(18, 28, 22, 0.13);
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:focus-visible .brand-nav-item-icon {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button.is-active .brand-nav-item-icon,
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[aria-current="page"] .brand-nav-item-icon {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface));
+  color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent), 0 5px 14px rgba(18, 28, 22, 0.1);
+}
+
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-item-icon {
+  border-color: #3c413c;
+  background: #282b28;
+  color: #e4e9e4;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.36);
+}
+
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:hover .brand-nav-item-icon {
+  border-color: rgba(145, 181, 155, 0.55);
+  background: #2f3831;
+  color: #b4dfc0;
+}
+
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button.is-active .brand-nav-item-icon,
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[aria-current="page"] .brand-nav-item-icon {
+  border-color: rgba(145, 181, 155, 0.65);
+  background: rgba(145, 181, 155, 0.22);
+  color: #bfe7c9;
+  box-shadow: 0 0 0 3px rgba(145, 181, 155, 0.16), 0 6px 16px rgba(0, 0, 0, 0.38);
+}
+
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:hover:not(:disabled),
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:focus-visible,
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button.is-active,
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[aria-current="page"] {
+  background: transparent;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-item-copy {
+  flex: 0 0 auto;
+  display: block;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-item-label {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-item-desc,
+.brand-nav-wrap.is-corner-arc .brand-nav-check {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .brand-nav-wrap.is-corner-arc {
+    --arc-size: 208px;
+    --arc-inner: 104px;
+    --arc-r: 156px;
+    --arc-item-icon: 32px;
+    --arc-item-w: 50px;
+  }
+
+  .brand-nav-wrap.is-corner-arc .brand-nav-item-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .brand-nav-wrap.is-corner-arc .brand-nav-item-label {
+    font-size: 9px;
+  }
+}
+
+@media (max-width: 420px) {
+  .brand-nav-wrap.is-corner-arc {
+    --arc-inner: 84px;
+  }
+
+  .brand-nav-wrap.is-corner-arc .brand-nav-trigger {
+    padding: 3px;
+    gap: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-nav-wrap.is-corner-arc .brand-nav-trigger,
+  .brand-nav-wrap.is-corner-arc .brand-nav-trigger .library-brand-icon,
+  .brand-nav-arc-backdrop,
+  .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu,
+  .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-nav-target],
+  .brand-nav-wrap.is-corner-arc .brand-nav-item-icon {
+    transition: none;
+    transition-delay: 0s;
+  }
+}
+
 /* Shared right utility zone */
 .app-header .header-actions,
 .library-header .library-header-actions {
@@ -7699,7 +8092,12 @@ body.dark-theme .brand-nav-check {
 }
 
 .app-header .theme-button,
-.library-header .theme-button {
+.library-header .theme-button,
+.app-header .new-window-button,
+.library-header .new-window-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 34px;
   min-width: 34px;
   height: 34px;
@@ -7707,6 +8105,43 @@ body.dark-theme .brand-nav-check {
   padding: 0;
   border: 0;
   border-radius: 7px;
+  background: transparent;
+  color: var(--foreground);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.app-header .new-window-button svg,
+.library-header .new-window-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-header .new-window-button:hover,
+.library-header .new-window-button:hover {
+  background: var(--surface-muted);
+}
+
+.app-header .new-window-button:focus-visible,
+.library-header .new-window-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+body.dark-theme .app-header .new-window-button,
+body.dark-theme .library-header .new-window-button {
+  color: #e4e9e4;
+}
+
+body.dark-theme .app-header .new-window-button:hover,
+body.dark-theme .library-header .new-window-button:hover {
+  background: #2b2e2b;
 }
 
 .library-header .library-header-actions > button.primary,
@@ -7924,8 +8359,7 @@ body.sermon-editor-mode .app-header .workspace-context > .pulpit-record-fields {
 }
 
 @media (max-width: 420px) {
-  #sermon-library-screen .brand-nav-brand,
-  .notebook-library-screen .brand-nav-brand {
+  .brand-nav-wrap.is-corner-arc .brand-nav-brand {
     display: none;
   }
 

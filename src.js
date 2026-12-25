@@ -3939,11 +3939,32 @@ const UNIFIED_NAV_ITEMS=[
 ];
 const BRAND_CHEVRON_SVG='<svg class="brand-nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>';
 const BRAND_CHECK_SVG='<svg class="brand-nav-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-function closeAllBrandNavMenus(){
-  document.querySelectorAll('.brand-nav-menu:not([hidden])').forEach(menu=>{
-    menu.hidden=true;
-    const trigger=menu.closest('.brand-nav-wrap')?.querySelector('.brand-nav-trigger');
-    if(trigger)trigger.setAttribute('aria-expanded','false');
+function closeAllBrandNavMenus(exceptWrap=null){
+  document.querySelectorAll('.brand-nav-wrap').forEach(wrap=>{
+    if(wrap===exceptWrap)return;
+    if(wrap._brandNavCloseTimer){
+      clearTimeout(wrap._brandNavCloseTimer);
+      wrap._brandNavCloseTimer=null;
+    }
+    const menu=wrap.querySelector('.brand-nav-menu');
+    const trigger=wrap.querySelector('.brand-nav-trigger');
+    const isCornerArc=wrap.classList.contains('is-corner-arc');
+    if(isCornerArc){
+      if(wrap.classList.contains('is-open')){
+        wrap.classList.remove('is-open');
+        delete wrap.dataset.openMode;
+        if(menu){
+          menu.setAttribute('aria-hidden','true');
+          menu.inert=true;
+        }
+        if(trigger)trigger.setAttribute('aria-expanded','false');
+      }
+      return;
+    }
+    if(menu&&!menu.hidden){
+      menu.hidden=true;
+      if(trigger)trigger.setAttribute('aria-expanded','false');
+    }
   });
 }
 function closeAllHeaderDrawers(){
@@ -4007,71 +4028,186 @@ function navigateToAppScreen(target){
     openBibleSearchLibrary();
   }
 }
-function createBrandNavSwitcher({menuId,itemIds={}}={}){
+function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
+  const isCornerArc=variant==='corner-arc';
   const wrap=document.createElement('div');
-  wrap.className='brand-nav-wrap';
+  wrap.className=isCornerArc?'brand-nav-wrap is-corner-arc':'brand-nav-wrap';
   const trigger=document.createElement('button');
   trigger.type='button';
   trigger.className='brand-nav-trigger';
   trigger.setAttribute('aria-haspopup','menu');
   trigger.setAttribute('aria-expanded','false');
   if(menuId)trigger.setAttribute('aria-controls',menuId);
-  trigger.title='Navegar entre as telas';
+  trigger.title=isCornerArc?'Passe o cursor ou toque para navegar':'Navegar entre as telas';
   trigger.innerHTML=`<img src="./assets/teleios-icon.png" alt="" class="library-brand-icon"><span class="brand-nav-brand">Téleios</span><span class="brand-nav-sep" aria-hidden="true">/</span><span class="brand-nav-current">Sermões</span>${BRAND_CHEVRON_SVG}`;
 
   const menu=document.createElement('div');
-  menu.className='brand-nav-menu';
+  menu.className=isCornerArc?'brand-nav-menu brand-nav-arc-menu':'brand-nav-menu';
   menu.setAttribute('role','menu');
   menu.setAttribute('aria-label','Navegação principal');
   if(menuId)menu.id=menuId;
-  menu.hidden=true;
+  if(isCornerArc){
+    menu.hidden=false;
+    menu.setAttribute('aria-hidden','true');
+    menu.inert=true;
+  }else{
+    menu.hidden=true;
+  }
 
-  const heading=document.createElement('div');
-  heading.className='brand-nav-menu-heading';
-  heading.textContent='Navegar para';
-  menu.append(heading);
+  let backdrop=null;
+  if(isCornerArc){
+    backdrop=document.createElement('div');
+    backdrop.className='brand-nav-arc-backdrop';
+    backdrop.setAttribute('aria-hidden','true');
+    const innerRing=document.createElement('span');
+    innerRing.className='brand-nav-arc-ring';
+    innerRing.setAttribute('aria-hidden','true');
+    menu.append(innerRing);
+  }else{
+    const heading=document.createElement('div');
+    heading.className='brand-nav-menu-heading';
+    heading.textContent='Navegar para';
+    menu.append(heading);
+  }
 
-  for(const item of UNIFIED_NAV_ITEMS){
+  UNIFIED_NAV_ITEMS.forEach((item,index)=>{
     const btn=document.createElement('button');
     btn.type='button';
     btn.setAttribute('role','menuitem');
     btn.dataset.navTarget=item.id;
+    if(isCornerArc)btn.dataset.arcIndex=String(index);
     if(itemIds[item.id])btn.id=itemIds[item.id];
     btn.setAttribute('aria-label',item.ariaLabel);
+    btn.title=item.description?`${item.label} — ${item.description}`:item.label;
     btn.innerHTML=`<span class="brand-nav-item-icon" aria-hidden="true">${item.icon}</span><span class="brand-nav-item-copy"><span class="brand-nav-item-label">${item.label}</span><span class="brand-nav-item-desc">${item.description}</span></span>${BRAND_CHECK_SVG}`;
     btn.onclick=()=>navigateToAppScreen(item.id);
     menu.append(btn);
-  }
+  });
 
-  const toggleMenu=(force)=>{
-    const opening=typeof force==='boolean'?force:menu.hidden;
-    closeAccountMenus();
-    closeAllBrandNavMenus();
-    menu.hidden=!opening;
-    trigger.setAttribute('aria-expanded',String(opening));
-    if(opening){
-      const focusTarget=menu.querySelector('button[aria-current="page"]')||menu.querySelector('button[data-nav-target]');
-      focusTarget?.focus({preventScroll:true});
+  const cancelCloseTimer=()=>{
+    if(wrap._brandNavCloseTimer){
+      clearTimeout(wrap._brandNavCloseTimer);
+      wrap._brandNavCloseTimer=null;
     }
   };
+  const setMenuOpen=(opening,{mode='click',focus=false}={})=>{
+    cancelCloseTimer();
+    if(opening){
+      closeAccountMenus();
+      closeAllBrandNavMenus(wrap);
+      if(isCornerArc){
+        wrap.dataset.openMode=mode;
+        wrap.classList.add('is-open');
+        menu.setAttribute('aria-hidden','false');
+        menu.inert=false;
+      }else{
+        menu.hidden=false;
+      }
+      trigger.setAttribute('aria-expanded','true');
+      if(focus){
+        const focusTarget=menu.querySelector('button[aria-current="page"]')||menu.querySelector('button[data-nav-target]');
+        focusTarget?.focus({preventScroll:true});
+      }
+    }else{
+      if(isCornerArc){
+        wrap.classList.remove('is-open');
+        delete wrap.dataset.openMode;
+        menu.setAttribute('aria-hidden','true');
+        menu.inert=true;
+      }else{
+        menu.hidden=true;
+      }
+      trigger.setAttribute('aria-expanded','false');
+    }
+  };
+  const toggleMenu=(force,opts={})=>{
+    const isCurrentlyOpen=isCornerArc?wrap.classList.contains('is-open'):!menu.hidden;
+    const opening=typeof force==='boolean'?force:!isCurrentlyOpen;
+    setMenuOpen(opening,{mode:opts.mode||'click',focus:opts.focus??opening});
+  };
 
-  trigger.addEventListener('click',event=>{
-    event.stopPropagation();
-    toggleMenu();
-  });
+  if(isCornerArc){
+    let lastTouchAt=0;
+    const hoverQuery=window.matchMedia?.('(hover: hover) and (pointer: fine)');
+    const scheduleHoverClose=()=>{
+      cancelCloseTimer();
+      wrap._brandNavCloseTimer=setTimeout(()=>{
+        wrap._brandNavCloseTimer=null;
+        if(wrap.dataset.openMode==='hover'){
+          setMenuOpen(false);
+        }
+      },170);
+    };
+
+    trigger.addEventListener('pointerdown',event=>{
+      if(event.pointerType==='touch'){
+        lastTouchAt=Date.now();
+      }
+    });
+    trigger.addEventListener('pointerenter',event=>{
+      if(event.pointerType!=='mouse')return;
+      if(Date.now()-lastTouchAt<700)return;
+      cancelCloseTimer();
+      if(!wrap.classList.contains('is-open')){
+        setMenuOpen(true,{mode:'hover',focus:false});
+      }
+    });
+    trigger.addEventListener('pointerleave',event=>{
+      if(event.pointerType!=='mouse')return;
+      if(wrap.dataset.openMode==='hover')scheduleHoverClose();
+    });
+    menu.addEventListener('pointerenter',event=>{
+      if(event.pointerType!=='mouse')return;
+      cancelCloseTimer();
+    });
+    menu.addEventListener('pointerleave',event=>{
+      if(event.pointerType!=='mouse')return;
+      if(wrap.dataset.openMode==='hover')scheduleHoverClose();
+    });
+    backdrop.addEventListener('click',event=>{
+      event.stopPropagation();
+      setMenuOpen(false);
+    });
+    trigger.addEventListener('click',event=>{
+      event.stopPropagation();
+      if(event.detail===0){
+        toggleMenu(undefined,{mode:'keyboard',focus:true});
+        return;
+      }
+      const isTouchClick=(Date.now()-lastTouchAt<700)||!(hoverQuery?.matches);
+      if(isTouchClick){
+        toggleMenu(undefined,{mode:'touch',focus:false});
+        return;
+      }
+      if(wrap.classList.contains('is-open')&&wrap.dataset.openMode==='hover'){
+        wrap.dataset.openMode='click';
+        return;
+      }
+      toggleMenu(undefined,{mode:'click',focus:false});
+    });
+  }else{
+    trigger.addEventListener('click',event=>{
+      event.stopPropagation();
+      toggleMenu(undefined,{mode:'click',focus:true});
+    });
+  }
+
   trigger.addEventListener('keydown',event=>{
-    if(event.key==='ArrowDown'){
+    if(event.key==='ArrowDown'||event.key==='ArrowRight'){
+      if(!isCornerArc&&event.key==='ArrowRight')return;
       event.preventDefault();
-      toggleMenu(true);
+      setMenuOpen(true,{mode:'keyboard',focus:true});
     }
   });
   menu.addEventListener('keydown',event=>{
     const items=[...menu.querySelectorAll('button[data-nav-target]')];
     const index=items.indexOf(document.activeElement);
-    if(event.key==='ArrowDown'){
+    if(event.key==='ArrowDown'||event.key==='ArrowRight'){
+      if(!isCornerArc&&event.key==='ArrowRight')return;
       event.preventDefault();
       items[(index+1)%items.length]?.focus();
-    }else if(event.key==='ArrowUp'){
+    }else if(event.key==='ArrowUp'||event.key==='ArrowLeft'){
+      if(!isCornerArc&&event.key==='ArrowLeft')return;
       event.preventDefault();
       items[(index-1+items.length)%items.length]?.focus();
     }else if(event.key==='Home'){
@@ -4083,12 +4219,13 @@ function createBrandNavSwitcher({menuId,itemIds={}}={}){
     }else if(event.key==='Escape'){
       event.preventDefault();
       event.stopPropagation();
-      toggleMenu(false);
+      setMenuOpen(false);
       trigger.focus();
     }
   });
 
-  wrap.append(trigger,menu);
+  if(backdrop)wrap.append(backdrop,trigger,menu);
+  else wrap.append(trigger,menu);
   return wrap;
 }
 if(!window._brandNavGlobalEventsBound){
@@ -4097,9 +4234,11 @@ if(!window._brandNavGlobalEventsBound){
     if(!(event.target instanceof Element)||!event.target.closest('.brand-nav-wrap'))closeAllBrandNavMenus();
   });
   document.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&document.querySelector('.brand-nav-menu:not([hidden])')){
-      const openMenu=document.querySelector('.brand-nav-menu:not([hidden])');
-      const trigger=openMenu?.closest('.brand-nav-wrap')?.querySelector('.brand-nav-trigger');
+    if(event.key!=='Escape')return;
+    const openWrap=document.querySelector('.brand-nav-wrap.is-open');
+    const openMenu=openWrap?.querySelector('.brand-nav-menu')||document.querySelector('.brand-nav-menu:not(.brand-nav-arc-menu):not([hidden])');
+    if(openMenu){
+      const trigger=openMenu.closest('.brand-nav-wrap')?.querySelector('.brand-nav-trigger');
       closeAllBrandNavMenus();
       trigger?.focus();
     }
@@ -4115,6 +4254,14 @@ function createUnifiedUtilitiesFragment(){
   const divider=document.createElement('span');
   divider.className='header-util-divider';
   divider.setAttribute('aria-hidden','true');
+  const newWindowLink=document.createElement('a');
+  newWindowLink.className='icon-button new-window-button';
+  newWindowLink.href='./';
+  newWindowLink.target='_blank';
+  newWindowLink.rel='noopener noreferrer';
+  newWindowLink.title='Abrir em nova janela';
+  newWindowLink.setAttribute('aria-label','Abrir app em nova janela');
+  newWindowLink.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>';
   const themeBtn=document.createElement('button');
   themeBtn.type='button';
   themeBtn.className='icon-button theme-button';
@@ -4144,7 +4291,7 @@ function createUnifiedUtilitiesFragment(){
     await cloudStorage.signOut();
     btn.disabled=false;
   });
-  frag.append(divider,themeBtn,accountWrap);
+  frag.append(divider,newWindowLink,themeBtn,accountWrap);
   return frag;
 }
 function attachUnifiedHeaderToOverlay(screen,menuId){
@@ -4684,7 +4831,7 @@ function renderStructureEditor() {
 }
 async function requestCloseStructureManager(){clearTimeout(structureAutoSaveTimer);structureAutoSaveTimer=null;if(await persistStructureDraft({flushCloud:true}))document.querySelector('#structure-manager-dialog').close()}
 function openStructureManager(){const dialog=document.querySelector('#structure-manager-dialog'),profiles=getStructureProfiles(),requested=sermonData.structureProfileId,profile=profiles.profiles.find(item=>item.id===requested)||profiles.profiles.find(item=>item.id===profiles.activeId)||profiles.profiles[0];selectedStructureProfileId=profile?.id||'';structureDraft=JSON.parse(JSON.stringify(profile?.structure||sermonOutlineSource));structureSelection={stage:0,group:0};renderStructureEditor();setStructureAutoSaveStatus('Alterações salvas automaticamente');dialog.showModal()}
-document.body.insertAdjacentHTML('beforeend','<section id="sermon-library-screen" class="sermon-library-screen" aria-labelledby="sermon-library-title"><div class="sermon-library-shell"><header class="library-header"><a class="library-brand" href="#"><span class="library-brand-mark" aria-hidden="true">✦</span> Arquitexto</a><div class="library-header-actions"><button type="button" id="create-sermon" class="primary">＋ Novo sermão</button><span class="header-util-divider" aria-hidden="true"></span><button type="button" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button><div class="account-menu-wrap"><span class="library-account-name" data-library-account-name hidden></span><button type="button" id="cloud-library-account-button" class="account-avatar-button" data-account-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Abrir opções da conta" title="Conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg></button><div class="account-context-menu" role="menu" hidden><span class="account-email" data-account-email></span><button type="button" role="menuitem" data-account-settings>Configurações</button><button type="button" role="menuitem" data-account-sign-out hidden>Sair da conta</button></div></div></div></header><main class="sermon-library-main"><h1 id="sermon-library-title">Biblioteca de sermões</h1><div id="sermon-library-list" class="sermon-library-list"></div><footer class="library-footer"><span>Seus sermões ficam salvos neste navegador.</span><button type="button" id="library-structure-link">Etapas, itens e relações</button></footer></main></div></section><dialog id="structure-manager-dialog" class="structure-manager-dialog" closedby="none"><form method="dialog" class="structure-manager-form"><header><div><span class="library-eyebrow">CONFIGURAÇÃO DO MÉTODO</span><h2>Gerenciar etapas e itens</h2><p>Selecione uma etapa e seção para editar os campos, suas opções e as respostas relacionadas.</p></div><button type="button" class="dialog-close" aria-label="Fechar">×</button></header><div id="structure-editor-app" class="structure-editor-app"></div><div class="structure-editor-error" role="alert" hidden></div><footer><span class="structure-autosave-status" id="structure-autosave-status" role="status">Alterações salvas automaticamente</span><button type="button" class="primary" id="close-structure-edit">Fechar</button></footer></form></dialog>');
+document.body.insertAdjacentHTML('beforeend','<section id="sermon-library-screen" class="sermon-library-screen" aria-labelledby="sermon-library-title"><div class="sermon-library-shell"><header class="library-header"><a class="library-brand" href="#"><span class="library-brand-mark" aria-hidden="true">✦</span> Arquitexto</a><div class="library-header-actions"><button type="button" id="create-sermon" class="primary">＋ Novo sermão</button><span class="header-util-divider" aria-hidden="true"></span><a class="icon-button new-window-button" href="./" target="_blank" rel="noopener noreferrer" title="Abrir em nova janela" aria-label="Abrir app em nova janela"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></a><button type="button" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button><div class="account-menu-wrap"><span class="library-account-name" data-library-account-name hidden></span><button type="button" id="cloud-library-account-button" class="account-avatar-button" data-account-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Abrir opções da conta" title="Conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg></button><div class="account-context-menu" role="menu" hidden><span class="account-email" data-account-email></span><button type="button" role="menuitem" data-account-settings>Configurações</button><button type="button" role="menuitem" data-account-sign-out hidden>Sair da conta</button></div></div></div></header><main class="sermon-library-main"><h1 id="sermon-library-title">Biblioteca de sermões</h1><div id="sermon-library-list" class="sermon-library-list"></div><footer class="library-footer"><span>Seus sermões ficam salvos neste navegador.</span><button type="button" id="library-structure-link">Etapas, itens e relações</button></footer></main></div></section><dialog id="structure-manager-dialog" class="structure-manager-dialog" closedby="none"><form method="dialog" class="structure-manager-form"><header><div><span class="library-eyebrow">CONFIGURAÇÃO DO MÉTODO</span><h2>Gerenciar etapas e itens</h2><p>Selecione uma etapa e seção para editar os campos, suas opções e as respostas relacionadas.</p></div><button type="button" class="dialog-close" aria-label="Fechar">×</button></header><div id="structure-editor-app" class="structure-editor-app"></div><div class="structure-editor-error" role="alert" hidden></div><footer><span class="structure-autosave-status" id="structure-autosave-status" role="status">Alterações salvas automaticamente</span><button type="button" class="primary" id="close-structure-edit">Fechar</button></footer></form></dialog>');
 document.querySelector('#create-sermon').onclick=createSermon;document.querySelector('#library-structure-link').onclick=openStructureManager;document.querySelector('#structure-manager-dialog form').onsubmit=event=>event.preventDefault();
 for(const button of document.querySelectorAll('#structure-manager-dialog .dialog-close, #close-structure-edit'))button.onclick=requestCloseStructureManager;
 document.querySelector('#structure-manager-dialog').addEventListener('cancel',event=>event.preventDefault());
@@ -7868,7 +8015,8 @@ function manageNotebook(action,dialog){
    if(libHeader&&libBrand){
      libBrand.replaceWith(createBrandNavSwitcher({
        menuId:'library-brand-nav-menu',
-       itemIds:{bible:'open-library-bible',search:'open-library-search'}
+       itemIds:{bible:'open-library-bible',search:'open-library-search'},
+       variant:'corner-arc'
      }));
    }
    const appHeader=document.querySelector('header.app-header');
