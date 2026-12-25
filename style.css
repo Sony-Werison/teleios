@@ -4104,9 +4104,29 @@ body.dark-theme .annotation-badge-verses { border-color:#202020;background:#2d7d
 .dock-pane { border:0;border-radius:0; }
 .dock-pane+.dock-pane { border-left:1px solid var(--border); }
 .passage-heading-reference { position:relative; }
-.translation-version-menu { position:absolute;z-index:30;top:calc(100% + 6px);right:0;display:flex;min-width:210px;max-width:min(300px,80vw);max-height:min(360px,60vh);flex-direction:column;gap:2px;overflow:auto;padding:5px;border:1px solid var(--border);border-radius:9px;background:var(--surface);box-shadow:0 8px 24px #17231b24; }
-.translation-version-menu button { display:flex;flex:none;justify-content:flex-start;min-height:34px;padding:7px 9px;border:0;border-radius:6px;background:transparent;color:var(--foreground);font-size:12px;text-align:left; }
+.stage-bible-pane .passage-reader > .passage-heading { position:relative;z-index:15; }
+.translation-version-menu { position:absolute;z-index:40;top:calc(100% + 6px);right:0;display:flex;min-width:248px;max-width:min(336px,calc(100vw - 24px));max-height:min(360px,60vh);flex-direction:column;gap:2px;overflow:auto;padding:5px;border:1px solid var(--border);border-radius:9px;background:var(--surface);box-shadow:0 12px 30px #17231b2b; }
+.translation-version-option-row { display:flex;align-items:center;gap:2px;min-width:0; }
+.translation-version-menu button { display:flex;flex:none;justify-content:flex-start;min-height:34px;padding:7px 9px;border:0;border-radius:6px;background:transparent;color:var(--foreground);font-size:12px;text-align:left;cursor:pointer; }
+.translation-version-menu .translation-version-choice { flex:1 1 auto;min-width:0; }
+.translation-version-menu .translation-version-favorite { flex:0 0 30px;width:30px;min-width:30px;height:30px;min-height:30px;padding:0;align-items:center;justify-content:center;color:var(--muted-foreground);font-size:15px;line-height:1; }
+.translation-version-menu .translation-version-favorite:hover,
+.translation-version-menu .translation-version-favorite:focus-visible { background:var(--surface-muted);color:#c28a1d; }
+.translation-version-menu .translation-version-favorite[aria-pressed="true"] { color:#c28a1d; }
 .translation-version-menu button[aria-selected="true"] { background:var(--surface-muted);color:var(--primary);font-weight:650; }
+.translation-version-menu button:hover:not([aria-selected="true"]):not(.translation-version-favorite) { background:var(--surface-muted); }
+body.dark-theme .translation-version-menu { border-color:#444;background:#242422;box-shadow:0 14px 34px rgba(0,0,0,.55); }
+body.dark-theme .translation-version-menu button { color:#ecece8;background:transparent; }
+body.dark-theme .translation-version-menu button[aria-selected="true"] { background:#2e3a31;color:#bfe0c7; }
+body.dark-theme .translation-version-menu .translation-version-favorite { color:#8f928d; }
+body.dark-theme .translation-version-menu .translation-version-favorite[aria-pressed="true"],
+body.dark-theme .translation-version-menu .translation-version-favorite:hover { color:#eab949; }
+.repository-edition-row .repository-preferred-button { flex:0 0 30px;width:30px;min-width:30px;height:28px;min-height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted-foreground);font-size:15px;line-height:1;cursor:pointer; }
+.repository-edition-row .repository-preferred-button:hover,
+.repository-edition-row .repository-preferred-button:focus-visible { background:var(--surface-muted);color:#c28a1d; }
+.repository-edition-row .repository-preferred-button[aria-pressed="true"] { color:#c28a1d; }
+body.dark-theme .repository-edition-row .repository-preferred-button[aria-pressed="true"],
+body.dark-theme .repository-edition-row .repository-preferred-button:hover { color:#eab949; }
 .translation-version-menu button:hover { background:var(--surface-muted); }
 .passage-title-button>span { display:none!important; }
 .stage-bible-pane .passage-reader>.scripture-quick-tools.pulpit-editor-toolbar {
@@ -4897,6 +4917,84 @@ body.dark-theme .xref-relevance-fill { background:linear-gradient(90deg,#64896c,
 .xref-credit a { color:inherit;text-decoration:underline; }
 body.dark-theme .xref-ref.xref-at { border-color:#5b8ec5; }
 body.dark-theme .xref-ref.xref-nt { border-color:#9d7cba; }
+
+/* ── Painel de texto original (Hebraico / Grego interlinear) ────────────────── */
+.original-panel { --original-accent:#a64324;--original-card-bg:#f5f1ea;--original-card-border:#e2dbd0;display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0;padding:16px 18px 12px;gap:10px;overflow:hidden;background:var(--surface);color:var(--foreground);box-sizing:border-box; }
+.original-panel[hidden] { display:none; }
+.original-header { display:flex;flex:0 0 auto;align-items:flex-start;justify-content:space-between;gap:12px; }
+.original-header>div { min-width:0; }
+.original-header .eyebrow { display:block;margin:0 0 3px;color:var(--subtle-foreground);font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase; }
+.original-header h2 { margin:0;color:var(--foreground);font-family:Georgia,"Iowan Old Style","Palatino Linotype","Times New Roman",serif;font-size:21px;font-weight:500;line-height:1.18;letter-spacing:-.01em;overflow-wrap:anywhere; }
+.original-close { display:inline-grid;flex:0 0 30px;place-items:center;width:30px;min-width:30px;height:30px;min-height:30px;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted-foreground);font-size:20px;line-height:1;cursor:pointer;transition:background .14s ease,color .14s ease,border-color .14s ease; }
+.original-close:hover { background:var(--surface-muted);color:var(--foreground);border-color:var(--border); }
+.original-close:focus-visible,.original-verse-tab:focus-visible,.original-word-card:focus-visible,.original-retry:focus-visible { outline:2px solid var(--focus);outline-offset:2px; }
+
+.original-verse-tabs { display:flex;flex:0 0 auto;align-items:center;gap:4px;padding:3px;overflow-x:auto;border:1px solid var(--border);border-radius:9px;background:var(--surface-muted);scrollbar-width:thin; }
+.original-verse-tabs[hidden] { display:none; }
+.original-verse-tab { flex:0 0 auto;min-height:28px;padding:4px 11px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted-foreground);font:500 12px/1.2 var(--font-sans);cursor:pointer;transition:background .14s ease,color .14s ease,box-shadow .14s ease,border-color .14s ease; }
+.original-verse-tab:hover { color:var(--foreground);background:color-mix(in srgb,var(--surface) 60%,transparent); }
+.original-verse-tab.is-active { background:var(--surface);border-color:var(--border);color:var(--foreground);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.07); }
+
+.original-scroll { display:flex;flex:1 1 0;flex-direction:column;min-height:0;gap:14px;overflow-y:auto;overflow-x:hidden;padding:2px 2px 6px;scrollbar-width:thin; }
+.original-translation { margin:0;padding:0 0 12px;border-bottom:1px solid var(--border);color:var(--foreground);font-family:Georgia,"Iowan Old Style","Palatino Linotype","Times New Roman",serif;font-size:15.5px;line-height:1.54; }
+.original-translation[hidden] { display:none; }
+
+.original-status { display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--muted-foreground);font-size:12px;line-height:1.45; }
+.original-status:empty { display:none; }
+.original-retry { min-height:28px;padding:4px 10px;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface);color:var(--foreground);font:600 11.5px/1.2 var(--font-sans);cursor:pointer; }
+.original-retry:hover { border-color:var(--focus);background:var(--surface-muted); }
+
+.original-words-grid { display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;gap:10px 6px;padding:2px 0 10px; }
+.original-words-grid:empty { display:none; }
+.original-word-card { display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;min-width:46px;max-width:146px;padding:6px 8px 7px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--foreground);text-align:center;cursor:pointer;transition:background .14s ease,border-color .14s ease,box-shadow .14s ease; }
+.original-word-card:hover { background:color-mix(in srgb,var(--foreground) 5%,transparent);border-color:color-mix(in srgb,var(--border) 75%,transparent); }
+.original-word-card.is-active { background:color-mix(in srgb,var(--original-accent) 9%,var(--surface));border-color:color-mix(in srgb,var(--original-accent) 34%,transparent);box-shadow:0 1px 2px color-mix(in srgb,var(--original-accent) 12%,transparent); }
+.original-word-script { display:block;color:var(--foreground);font-weight:400;line-height:1.34;transition:color .14s ease; }
+.original-word-script.is-hebrew { font-family:"Ezra SIL","SBL Hebrew","Frank Ruhl Libre","Taamey Frank CLM","Noto Serif Hebrew","Times New Roman",serif;font-size:23px;letter-spacing:0; }
+.original-word-script.is-greek { font-family:"SBL Greek","Gentium Plus","Palatino Linotype","Noto Serif",Georgia,serif;font-size:18px; }
+.original-word-card.is-active .original-word-script { color:var(--original-accent); }
+.original-word-translit { display:block;max-width:100%;color:var(--muted-foreground);font-size:10.5px;font-style:italic;line-height:1.22;overflow-wrap:anywhere; }
+.original-word-gloss { display:block;max-width:100%;color:color-mix(in srgb,var(--foreground) 72%,var(--muted-foreground));font-size:10.5px;line-height:1.24;overflow-wrap:anywhere; }
+.original-word-card.is-active .original-word-translit,.original-word-card.is-active .original-word-gloss { color:var(--foreground); }
+
+.original-detail-hint { flex:0 0 auto;margin:0;padding:10px 14px;border:1px dashed var(--original-card-border);border-radius:10px;background:color-mix(in srgb,var(--original-card-bg) 55%,transparent);color:var(--muted-foreground);font-size:12px;line-height:1.45;text-align:center; }
+.original-detail-hint[hidden] { display:none; }
+.original-detail { display:grid;flex:0 0 auto;gap:6px;max-height:38%;overflow-y:auto;padding:12px 14px;border:1px solid var(--original-card-border);border-radius:12px;background:var(--original-card-bg);color:var(--foreground);box-shadow:0 2px 10px rgba(0,0,0,.04);scrollbar-width:thin; }
+.original-detail[hidden] { display:none; }
+.original-detail-head { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px; }
+.original-detail-word-row { display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:8px;min-width:0; }
+.original-detail-script { color:var(--original-accent);line-height:1.2;font-weight:400; }
+.original-detail-script.is-hebrew { font-family:"Ezra SIL","SBL Hebrew","Frank Ruhl Libre","Taamey Frank CLM","Noto Serif Hebrew","Times New Roman",serif;font-size:25px; }
+.original-detail-script.is-greek { font-family:"SBL Greek","Gentium Plus","Palatino Linotype","Noto Serif",Georgia,serif;font-size:20px; }
+.original-detail-translit { color:var(--foreground);font-family:Georgia,"Times New Roman",serif;font-size:14.5px;font-style:italic; }
+.original-detail-badges { display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px; }
+.original-strong-badge,.original-lang-chip { display:inline-flex;align-items:center;padding:2px 6px;border:1px solid var(--original-card-border);border-radius:5px;background:var(--surface);color:var(--muted-foreground);font-size:10px;font-weight:600;line-height:1.3;letter-spacing:.02em; }
+.original-strong-badge { color:var(--original-accent);border-color:color-mix(in srgb,var(--original-accent) 28%,var(--original-card-border)); }
+.original-detail-morph { margin:0;color:var(--foreground);font-size:12.5px;font-weight:500;line-height:1.45; }
+.original-detail-meta { display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted-foreground);font-size:11.5px;line-height:1.4; }
+.original-detail-lemma strong { color:var(--foreground);font-weight:500;font-size:14px; }
+.original-detail-def { margin:2px 0 0;padding-top:7px;border-top:1px solid color-mix(in srgb,var(--original-card-border) 85%,transparent);color:color-mix(in srgb,var(--foreground) 86%,var(--muted-foreground));font-size:12px;line-height:1.52; }
+
+.original-credit { flex:0 0 auto;margin:0;padding-top:6px;border-top:1px solid var(--border);color:var(--muted-foreground);font-size:10px;line-height:1.4; }
+.original-credit:empty { display:none; }
+.original-credit a { color:inherit;text-decoration:underline;text-underline-offset:2px; }
+.original-credit a:hover { color:var(--foreground); }
+
+body.dark-theme .original-panel { --original-accent:#e39474;--original-card-bg:#262320;--original-card-border:#3e3933; }
+body.dark-theme .original-verse-tab.is-active { box-shadow:0 1px 3px rgba(0,0,0,.35); }
+body.dark-theme .original-detail { box-shadow:0 4px 16px rgba(0,0,0,.28); }
+body.dark-theme .original-strong-badge,body.dark-theme .original-lang-chip { background:color-mix(in srgb,var(--surface) 88%,transparent); }
+body.dark-theme .original-word-card.is-active { background:color-mix(in srgb,var(--original-accent) 14%,var(--surface));border-color:color-mix(in srgb,var(--original-accent) 42%,transparent); }
+
+@media(max-width:640px) {
+  .original-panel { padding:12px 12px 10px;gap:8px; }
+  .original-header h2 { font-size:18px; }
+  .original-translation { font-size:14.5px; }
+  .original-word-card { min-width:40px;padding:5px 6px 6px; }
+  .original-word-script.is-hebrew { font-size:21px; }
+  .original-word-script.is-greek { font-size:16.5px; }
+  .original-detail { max-height:42%;padding:10px 12px; }
+}
 .diagram-command-group #diagram-mindmap-open { gap:6px; }
 .diagram-mind-map-object { overflow:hidden!important; background:transparent!important; border:0!important; }
 .diagram-mind-map-object.selected,
@@ -7021,10 +7119,24 @@ body.dark-theme .library-trash-delete-forever:hover {
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
-  background: #ecebe6;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stage-bible-pane .passage-reader.has-bible-art.is-bible-art-loaded > .bible-art-backdrop {
+  opacity: 1;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art.is-bible-art-fading-out > .bible-art-backdrop {
+  opacity: 0;
+  transition: opacity 220ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
@@ -7032,18 +7144,33 @@ body.dark-theme .library-trash-delete-forever:hover {
   object-position: 50% 40%;
   opacity: 0;
   transform: scale(1.08);
-  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
   user-select: none;
 }
 
-.stage-bible-pane .passage-reader.has-bible-art.is-bible-art-loaded > .bible-art-backdrop img {
+.stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop img.is-exiting {
+  z-index: 0;
   opacity: 1;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop img.is-active {
+  z-index: 1;
+  opacity: 1;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art.is-bible-art-fading-out > .bible-art-backdrop img,
+.stage-bible-pane .passage-reader.has-bible-art.is-bible-art-fading-out > .bible-art-backdrop img.is-exiting {
+  opacity: 0;
+  transition: opacity 220ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop::after {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 2;
+  transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
   background: linear-gradient(
     to bottom,
     rgba(249, 248, 245, 0.30) 0%,
@@ -7059,6 +7186,7 @@ body.dark-theme .library-trash-delete-forever:hover {
 }
 
 .stage-bible-pane .passage-reader.has-bible-art > .reader-toolbar {
+  z-index: 12;
   padding: 12px clamp(16px, 2.2vw, 28px) 10px;
   border-bottom: 1px solid rgba(32, 33, 31, 0.10);
   background: rgba(249, 248, 245, 0.80);
@@ -7067,6 +7195,7 @@ body.dark-theme .library-trash-delete-forever:hover {
 }
 
 .stage-bible-pane .passage-reader.has-bible-art > .reference-state {
+  z-index: 8;
   margin: 0 auto;
   width: min(740px, 100%);
   padding: 8px clamp(20px, 3.5vw, 44px) 0;
@@ -7077,6 +7206,7 @@ body.dark-theme .library-trash-delete-forever:hover {
 }
 
 .stage-bible-pane .passage-reader.has-bible-art > .passage-heading {
+  z-index: 15;
   margin: 0 auto;
   width: min(740px, 100%);
   padding: 20px clamp(20px, 3.5vw, 44px) 10px;
@@ -7088,6 +7218,7 @@ body.dark-theme .library-trash-delete-forever:hover {
 }
 
 .stage-bible-pane .passage-reader.has-bible-art > .passage-text {
+  z-index: 2;
   margin: 0 auto;
   width: min(740px, 100%);
   padding: 16px clamp(20px, 3.5vw, 44px) 28px;
@@ -7099,6 +7230,7 @@ body.dark-theme .library-trash-delete-forever:hover {
 }
 
 .stage-bible-pane .passage-reader.has-bible-art > .footnote-editor {
+  z-index: 8;
   margin: 8px auto 0;
   width: min(740px, calc(100% - 24px));
   background: rgba(252, 251, 248, 0.94);
@@ -7106,32 +7238,68 @@ body.dark-theme .library-trash-delete-forever:hover {
   -webkit-backdrop-filter: blur(18px);
 }
 
-.stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools {
-  margin: 8px auto 6px;
+.stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools,
+.stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools.pulpit-editor-toolbar {
+  z-index: 5;
+  box-sizing: border-box;
+  margin: 0 auto;
+  width: min(740px, 100%);
+  max-width: 100%;
+  justify-content: safe center;
+  border-radius: 0;
+  border-inline: 1px solid rgba(255, 255, 255, 0.55);
+  border-top: 1px solid rgba(32, 33, 31, 0.10);
+  border-bottom: 0;
   background: rgba(252, 251, 248, 0.88);
   backdrop-filter: blur(18px) saturate(1.1);
   -webkit-backdrop-filter: blur(18px) saturate(1.1);
-  border-color: rgba(32, 33, 31, 0.14);
-  box-shadow: 0 6px 22px rgba(20, 22, 18, 0.10);
+  box-shadow: none;
 }
 
 .stage-bible-pane .passage-reader.has-bible-art > .reader-footer {
+  z-index: 4;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px 14px;
-  margin: 0;
+  margin: 0 auto;
+  width: min(740px, 100%);
   padding: 6px clamp(14px, 2vw, 22px);
+  border-inline: 1px solid rgba(255, 255, 255, 0.55);
   border-top: 1px solid rgba(32, 33, 31, 0.10);
   background: rgba(249, 248, 245, 0.82);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
 
+/* Image-only mode when viewing background artwork without text */
+.stage-bible-pane .passage-reader.has-bible-art.is-bible-art-only {
+  min-height: 280px;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art > :not(.bible-art-backdrop) {
+  transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stage-bible-pane .passage-reader.has-bible-art.is-bible-art-only > :not(.bible-art-backdrop) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art.is-bible-art-only > .bible-art-backdrop::after {
+  opacity: 0;
+}
+
+.stage-bible-pane .passage-reader.has-bible-art.is-bible-art-fading-out .bible-art-credit {
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+
 /* Dark theme overrides for illustrated backdrop */
 body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop {
-  background: #171717;
+  background: transparent;
 }
 
 body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop::after {
@@ -7165,13 +7333,17 @@ body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .passage-headi
   border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
-body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools {
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools,
+body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools.pulpit-editor-toolbar {
   background: rgba(28, 28, 28, 0.88) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.38);
+  border-inline-color: rgba(255, 255, 255, 0.08) !important;
+  border-top-color: rgba(255, 255, 255, 0.08) !important;
+  border-bottom-color: transparent !important;
+  box-shadow: none;
 }
 
 body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .reader-footer {
+  border-inline-color: rgba(255, 255, 255, 0.08);
   border-top-color: rgba(255, 255, 255, 0.08);
   background: rgba(22, 22, 22, 0.86) !important;
   color: #c2c2bc;
@@ -7179,9 +7351,17 @@ body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .reader-footer
 
 /* Attribution text (quiet unboxed metadata) */
 .bible-art-credit {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   color: var(--muted-foreground);
   font-size: 11px;
   line-height: 1.35;
+}
+
+.bible-art-credit[hidden] {
+  display: none;
 }
 
 .bible-art-credit a {
@@ -7196,14 +7376,156 @@ body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .reader-footer
   opacity: 1;
 }
 
-/* Statusbar toggle button */
-.bible-zoom-statusbar .bible-art-toggle {
+.bible-art-scene-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 2px;
+  border: 1px solid rgba(32, 33, 31, 0.14);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.45);
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.bible-art-scene-btn {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.bible-art-scene-btn:hover {
+  background: rgba(32, 33, 31, 0.08);
+}
+
+.bible-art-scene-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.bible-art-scene-counter {
+  min-width: 24px;
+  padding-inline: 2px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+body.dark-theme .bible-art-scene-switcher {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6ebe7;
+}
+
+body.dark-theme .bible-art-scene-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+body.dark-theme .bible-art-scene-counter {
+  color: #b9bab3;
+}
+
+@keyframes verseNumberPericopePulse {
+  0% {
+    background-color: #2f5e3e;
+    color: #ffffff;
+    box-shadow: 0 0 0 5px rgba(47, 94, 62, 0.30);
+  }
+  20% {
+    background-color: #2f5e3e;
+    color: #ffffff;
+    box-shadow: 0 0 0 8px rgba(47, 94, 62, 0.20);
+  }
+  58% {
+    background-color: #2f5e3e;
+    color: #ffffff;
+    box-shadow: 0 0 0 4px rgba(47, 94, 62, 0.16);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(47, 94, 62, 0);
+  }
+}
+
+@keyframes verseNumberPericopePulseDark {
+  0% {
+    background-color: #7fb88e;
+    color: #102016;
+    box-shadow: 0 0 0 5px rgba(127, 184, 142, 0.36);
+  }
+  20% {
+    background-color: #7fb88e;
+    color: #102016;
+    box-shadow: 0 0 0 8px rgba(127, 184, 142, 0.24);
+  }
+  58% {
+    background-color: #7fb88e;
+    color: #102016;
+    box-shadow: 0 0 0 4px rgba(127, 184, 142, 0.18);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(127, 184, 142, 0);
+  }
+}
+
+.verse-number.is-pericope-pulse {
+  position: relative;
+  top: auto;
+  left: auto;
+  z-index: 4;
+  animation: verseNumberPericopePulse 2800ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+body.dark-theme .verse-number.is-pericope-pulse {
+  animation-name: verseNumberPericopePulseDark;
+}
+
+/* Statusbar centered art toggle buttons */
+.bible-zoom-statusbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0;
+}
+
+.bible-zoom-statusbar .bible-shortcut-hint {
+  grid-column: 1;
+  justify-self: start;
+  max-width: 100%;
+  margin-inline-end: 0;
+  padding-inline-end: 12px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bible-zoom-statusbar .outline-zoom {
+  grid-column: 4;
+  justify-self: end;
+  padding-inline-start: 12px;
+}
+
+.bible-zoom-statusbar .bible-art-toggle,
+.bible-zoom-statusbar .bible-art-only-toggle {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex: 0 0 auto;
   min-height: 26px;
-  margin-inline: 12px 10px;
+  margin-inline: 0;
   padding: 2px 9px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -7217,7 +7539,23 @@ body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .reader-footer
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
-.bible-zoom-statusbar .bible-art-toggle svg {
+.bible-zoom-statusbar .bible-art-toggle {
+  grid-column: 2;
+  justify-self: end;
+}
+
+.bible-zoom-statusbar .bible-art-only-toggle {
+  grid-column: 3;
+  justify-self: start;
+  margin-inline-start: 6px;
+}
+
+.bible-zoom-statusbar .bible-art-only-toggle[hidden] {
+  display: none;
+}
+
+.bible-zoom-statusbar .bible-art-toggle svg,
+.bible-zoom-statusbar .bible-art-only-toggle svg {
   width: 13px;
   height: 13px;
   fill: none;
@@ -7228,28 +7566,33 @@ body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .reader-footer
   flex: 0 0 auto;
 }
 
-.bible-zoom-statusbar .bible-art-toggle:hover {
+.bible-zoom-statusbar .bible-art-toggle:hover,
+.bible-zoom-statusbar .bible-art-only-toggle:hover {
   background: var(--surface-muted);
   color: var(--foreground);
 }
 
-.bible-zoom-statusbar .bible-art-toggle[aria-pressed="true"] {
+.bible-zoom-statusbar .bible-art-toggle[aria-pressed="true"],
+.bible-zoom-statusbar .bible-art-only-toggle[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
   background: color-mix(in srgb, var(--primary) 12%, transparent);
   color: var(--foreground);
 }
 
-.bible-zoom-statusbar .bible-art-toggle:focus-visible {
+.bible-zoom-statusbar .bible-art-toggle:focus-visible,
+.bible-zoom-statusbar .bible-art-only-toggle:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
 }
 
-body.dark-theme .bible-zoom-statusbar .bible-art-toggle {
+body.dark-theme .bible-zoom-statusbar .bible-art-toggle,
+body.dark-theme .bible-zoom-statusbar .bible-art-only-toggle {
   border-color: #3c3c3c;
   color: #b4b4ae;
 }
 
-body.dark-theme .bible-zoom-statusbar .bible-art-toggle[aria-pressed="true"] {
+body.dark-theme .bible-zoom-statusbar .bible-art-toggle[aria-pressed="true"],
+body.dark-theme .bible-zoom-statusbar .bible-art-only-toggle[aria-pressed="true"] {
   border-color: #5b7a62;
   background: rgba(145, 181, 155, 0.16);
   color: #e6efe8;
@@ -7258,7 +7601,10 @@ body.dark-theme .bible-zoom-statusbar .bible-art-toggle[aria-pressed="true"] {
 @media (max-width: 760px) {
   .stage-bible-pane .passage-reader.has-bible-art > .reference-state,
   .stage-bible-pane .passage-reader.has-bible-art > .passage-heading,
-  .stage-bible-pane .passage-reader.has-bible-art > .passage-text {
+  .stage-bible-pane .passage-reader.has-bible-art > .passage-text,
+  .stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools,
+  .stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools.pulpit-editor-toolbar,
+  .stage-bible-pane .passage-reader.has-bible-art > .reader-footer {
     width: 100%;
     padding-inline: 16px;
     border-inline: 0;
@@ -7267,19 +7613,53 @@ body.dark-theme .bible-zoom-statusbar .bible-art-toggle[aria-pressed="true"] {
 
   body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .reference-state,
   body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .passage-heading,
-  body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .passage-text {
+  body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .passage-text,
+  body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools,
+  body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .scripture-quick-tools.pulpit-editor-toolbar,
+  body.dark-theme .stage-bible-pane .passage-reader.has-bible-art > .reader-footer {
     background: rgba(24, 24, 24, 0.90) !important;
   }
 
+  .bible-zoom-statusbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 8px;
+  }
+
+  .bible-zoom-statusbar .outline-zoom {
+    padding-inline-start: 0;
+  }
+
   .bible-zoom-statusbar .bible-art-toggle {
-    margin-inline: 0 6px;
+    margin-inline: 0;
+  }
+
+  .bible-zoom-statusbar .bible-art-only-toggle {
+    margin-inline: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop,
+  .stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop::after,
   .stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop img,
-  .bible-zoom-statusbar .bible-art-toggle {
+  .stage-bible-pane .passage-reader.has-bible-art > :not(.bible-art-backdrop),
+  .stage-bible-pane .passage-reader.has-bible-art.is-bible-art-fading-out .bible-art-credit,
+  .bible-zoom-statusbar .bible-art-toggle,
+  .bible-zoom-statusbar .bible-art-only-toggle {
     transition: none;
+  }
+
+  .verse-number.is-pericope-pulse {
+    animation: none;
+    background-color: #2f5e3e;
+    color: #ffffff;
+  }
+
+  body.dark-theme .verse-number.is-pericope-pulse {
+    background-color: #7fb88e;
+    color: #102016;
   }
 }
 
@@ -7671,11 +8051,12 @@ body.dark-theme .brand-nav-check {
 }
 
 .brand-nav-wrap.is-corner-arc {
-  --arc-size: 230px;
-  --arc-inner: 118px;
-  --arc-r: 174px;
-  --arc-item-icon: 34px;
-  --arc-item-w: 54px;
+  --arc-cx: 40px;
+  --arc-cy: 28px;
+  --arc-size: 324px;
+  --arc-inner: 76px;
+  --arc-r: 118px;
+  --arc-item-icon: 42px;
   position: relative;
   z-index: 1550;
 }
@@ -7702,8 +8083,8 @@ body.dark-theme .brand-nav-check {
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-trigger:hover {
-  background: var(--surface-muted);
-  border-color: var(--border);
+  background: transparent;
+  border-color: transparent;
 }
 
 .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger,
@@ -7735,7 +8116,7 @@ body.dark-theme .brand-nav-check {
   pointer-events: none;
 }
 
-.brand-nav-wrap.is-corner-arc .brand-nav-trigger:hover .library-brand-icon,
+.brand-nav-wrap.is-corner-arc .brand-nav-trigger .library-brand-icon:hover,
 .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger .library-brand-icon {
   transform: scale(1.06);
   border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
@@ -7755,8 +8136,8 @@ body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-trigger {
 }
 
 body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-trigger:hover:not(:disabled) {
-  border-color: #3c423c;
-  background: #272a27;
+  border-color: transparent !important;
+  background: transparent !important;
 }
 
 body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger,
@@ -7769,7 +8150,7 @@ body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:focus-v
   box-shadow: none !important;
 }
 
-body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-trigger:hover .library-brand-icon,
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-trigger .library-brand-icon:hover,
 body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger .library-brand-icon {
   border-color: rgba(145, 181, 155, 0.55);
   box-shadow: 0 0 0 3px rgba(145, 181, 155, 0.18);
@@ -7802,43 +8183,46 @@ body.dark-theme .brand-nav-arc-backdrop {
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu {
   position: fixed;
-  top: 0;
-  left: 0;
+  top: calc(var(--arc-cy) - (var(--arc-size) / 2));
+  left: calc(var(--arc-cx) - (var(--arc-size) / 2));
   z-index: 1595;
   display: block;
   width: var(--arc-size);
   height: var(--arc-size);
   padding: 0;
   gap: 0;
-  border: 0;
-  border-right: 1px solid color-mix(in srgb, var(--border-strong) 80%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--border-strong) 80%, transparent);
-  border-radius: 0 0 100% 0;
+  border: 1px solid color-mix(in srgb, var(--border-strong) 80%, transparent);
+  border-radius: 50%;
   background:
-    radial-gradient(circle at 0 0, color-mix(in srgb, var(--primary) 12%, transparent) 0%, transparent 58%),
-    color-mix(in srgb, var(--surface) 95%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
-  backdrop-filter: blur(18px) saturate(1.2);
-  box-shadow: 8px 10px 28px rgba(18, 28, 22, 0.14), 2px 3px 8px rgba(18, 28, 22, 0.06);
-  transform-origin: top left;
-  transform: scale(0.14);
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--primary) 10%, transparent) 0%, transparent 48%),
+    color-mix(in srgb, var(--surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+  backdrop-filter: blur(20px) saturate(1.25);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.58),
+    0 14px 36px rgba(18, 28, 22, 0.14),
+    0 3px 10px rgba(18, 28, 22, 0.05);
+  transform-origin: center center;
+  transform: scale(0.18);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   overflow: visible;
   transition:
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.2s ease,
-    visibility 0.28s ease;
+    transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.18s ease,
+    visibility 0.22s ease;
 }
 
 body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu {
-  border-right-color: rgba(145, 181, 155, 0.22);
-  border-bottom-color: rgba(145, 181, 155, 0.22);
+  border-color: rgba(145, 181, 155, 0.24);
   background:
-    radial-gradient(circle at 0 0, rgba(145, 181, 155, 0.16) 0%, transparent 58%),
-    rgba(28, 30, 28, 0.94);
-  box-shadow: 10px 12px 32px rgba(0, 0, 0, 0.52), 2px 3px 10px rgba(0, 0, 0, 0.3);
+    radial-gradient(circle at 50% 50%, rgba(145, 181, 155, 0.15) 0%, transparent 48%),
+    rgba(26, 29, 27, 0.94);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 16px 40px rgba(0, 0, 0, 0.58),
+    0 4px 12px rgba(0, 0, 0, 0.34);
 }
 
 .brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu {
@@ -7846,89 +8230,115 @@ body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+  transition:
+    transform 0.34s cubic-bezier(0.34, 1.24, 0.64, 1),
+    opacity 0.2s ease,
+    visibility 0.34s ease;
 }
 
 .brand-nav-arc-ring {
   position: absolute;
-  top: 0;
-  left: 0;
+  top: 50%;
+  left: 50%;
   width: var(--arc-inner);
   height: var(--arc-inner);
-  border-right: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
-  border-bottom: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
-  border-radius: 0 0 100% 0;
-  background: color-mix(in srgb, var(--surface) 42%, transparent);
+  transform: translate(-50%, -50%) scale(0.68);
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface) 45%);
+  opacity: 0;
   pointer-events: none;
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.18s ease;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-ring {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+  transition:
+    transform 0.38s cubic-bezier(0.34, 1.32, 0.64, 1) 0.03s,
+    opacity 0.22s ease 0.02s;
 }
 
 body.dark-theme .brand-nav-arc-ring {
-  border-right-color: rgba(145, 181, 155, 0.16);
-  border-bottom-color: rgba(145, 181, 155, 0.16);
-  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(145, 181, 155, 0.2);
+  background: rgba(145, 181, 155, 0.06);
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-nav-target] {
+  --btn-cos: 0;
+  --btn-sin: 1;
   position: absolute;
+  left: calc(50% + var(--arc-r) * var(--btn-cos));
+  top: calc(50% + var(--arc-r) * var(--btn-sin));
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  gap: 3px;
-  width: var(--arc-item-w);
+  justify-content: center;
+  width: var(--arc-item-icon);
+  height: var(--arc-item-icon);
+  min-width: 0;
   min-height: 0;
-  padding: 1px;
+  padding: 0;
   border: 0;
-  border-radius: 14px;
+  border-radius: 50%;
   background: transparent;
   color: var(--foreground);
   text-align: center;
-  transform: translate(-50%, -50%) scale(0.72);
+  transform: translate(
+      calc(-50% - var(--btn-cos) * 30px),
+      calc(-50% - var(--btn-sin) * 30px)
+    )
+    scale(0.46);
   opacity: 0;
   transition:
-    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.18s ease,
-    background-color 0.14s ease;
+    transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.15s ease;
+  transition-delay: 0s;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="0"] {
-  left: calc(var(--arc-r) * 0.1908);
-  top: calc(var(--arc-r) * 0.9816);
+  --btn-cos: 0.0698;
+  --btn-sin: 0.9976;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="1"] {
-  left: calc(var(--arc-r) * 0.5519);
-  top: calc(var(--arc-r) * 0.8339);
+  --btn-cos: 0.5150;
+  --btn-sin: 0.8572;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="2"] {
-  left: calc(var(--arc-r) * 0.8339);
-  top: calc(var(--arc-r) * 0.5519);
+  --btn-cos: 0.8480;
+  --btn-sin: 0.5299;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="3"] {
-  left: calc(var(--arc-r) * 0.9816);
-  top: calc(var(--arc-r) * 0.1908);
-}
-
-.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="0"] {
-  transition-delay: 0.02s;
-}
-
-.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="1"] {
-  transition-delay: 0.05s;
-}
-
-.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="2"] {
-  transition-delay: 0.08s;
-}
-
-.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="3"] {
-  transition-delay: 0.11s;
+  --btn-cos: 0.9962;
+  --btn-sin: 0.0872;
 }
 
 .brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-nav-target] {
   transform: translate(-50%, -50%) scale(1);
   opacity: 1;
+  transition:
+    transform 0.36s cubic-bezier(0.34, 1.38, 0.64, 1),
+    opacity 0.2s ease;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="0"] {
+  transition-delay: 0.04s;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="1"] {
+  transition-delay: 0.08s;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="2"] {
+  transition-delay: 0.12s;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-arc-index="3"] {
+  transition-delay: 0.16s;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-nav-target]:hover,
@@ -7950,21 +8360,30 @@ body.dark-theme .brand-nav-arc-ring {
   border-radius: 50%;
   background: var(--surface);
   color: var(--foreground);
-  box-shadow: 0 4px 12px rgba(18, 28, 22, 0.08);
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  box-shadow: 0 5px 14px rgba(18, 28, 22, 0.1);
+  transition:
+    transform 0.2s cubic-bezier(0.34, 1.4, 0.64, 1),
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.18s ease;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-item-icon svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:hover .brand-nav-item-icon {
-  transform: scale(1.09);
-  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
-  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  transform: scale(1.12) translateY(-1px);
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+  background: color-mix(in srgb, var(--primary) 11%, var(--surface));
   color: var(--primary);
-  box-shadow: 0 6px 16px rgba(18, 28, 22, 0.13);
+  box-shadow: 0 8px 20px rgba(18, 28, 22, 0.16);
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:active .brand-nav-item-icon {
+  transform: scale(0.96);
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:focus-visible .brand-nav-item-icon {
@@ -7974,31 +8393,32 @@ body.dark-theme .brand-nav-arc-ring {
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button.is-active .brand-nav-item-icon,
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[aria-current="page"] .brand-nav-item-icon {
-  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+  border-color: color-mix(in srgb, var(--primary) 58%, var(--border));
   background: color-mix(in srgb, var(--primary) 16%, var(--surface));
   color: var(--primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent), 0 5px 14px rgba(18, 28, 22, 0.1);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent), 0 6px 16px rgba(18, 28, 22, 0.12);
 }
 
 body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-item-icon {
-  border-color: #3c413c;
+  border-color: #3e453f;
   background: #282b28;
-  color: #e4e9e4;
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.36);
+  color: #e6ebe6;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
 }
 
 body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:hover .brand-nav-item-icon {
-  border-color: rgba(145, 181, 155, 0.55);
-  background: #2f3831;
-  color: #b4dfc0;
+  border-color: rgba(145, 181, 155, 0.6);
+  background: #303b33;
+  color: #bfe7c9;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.46);
 }
 
 body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button.is-active .brand-nav-item-icon,
 body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[aria-current="page"] .brand-nav-item-icon {
-  border-color: rgba(145, 181, 155, 0.65);
-  background: rgba(145, 181, 155, 0.22);
-  color: #bfe7c9;
-  box-shadow: 0 0 0 3px rgba(145, 181, 155, 0.16), 0 6px 16px rgba(0, 0, 0, 0.38);
+  border-color: rgba(145, 181, 155, 0.68);
+  background: rgba(145, 181, 155, 0.24);
+  color: #c8edd1;
+  box-shadow: 0 0 0 3px rgba(145, 181, 155, 0.18), 0 6px 18px rgba(0, 0, 0, 0.42);
 }
 
 body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:hover:not(:disabled),
@@ -8008,20 +8428,78 @@ body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[aria-
   background: transparent;
 }
 
-.brand-nav-wrap.is-corner-arc .brand-nav-item-copy {
-  flex: 0 0 auto;
-  display: block;
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--primary) 14%, var(--border));
+  stroke-width: 1;
+  stroke-dasharray: 2.5 5;
+  opacity: 0.7;
 }
 
-.brand-nav-wrap.is-corner-arc .brand-nav-item-label {
-  display: block;
-  font-size: 9.5px;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.015em;
-  white-space: nowrap;
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-track {
+  stroke: rgba(145, 181, 155, 0.22);
 }
 
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-labels {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-labels {
+  opacity: 1;
+  transition: opacity 0.24s ease 0.1s;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-label {
+  fill: var(--muted-foreground);
+  font-size: 8.5px;
+  font-weight: 650;
+  letter-spacing: 0.11em;
+  transition: fill 0.16s ease;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="0"]:hover) .brand-nav-arc-label[data-arc-label="0"],
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="0"].is-active) .brand-nav-arc-label[data-arc-label="0"],
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="0"][aria-current="page"]) .brand-nav-arc-label[data-arc-label="0"],
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="1"]:hover) .brand-nav-arc-label[data-arc-label="1"],
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="1"].is-active) .brand-nav-arc-label[data-arc-label="1"],
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="1"][aria-current="page"]) .brand-nav-arc-label[data-arc-label="1"],
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="2"]:hover) .brand-nav-arc-label[data-arc-label="2"],
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="2"].is-active) .brand-nav-arc-label[data-arc-label="2"],
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="2"][aria-current="page"]) .brand-nav-arc-label[data-arc-label="2"],
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="3"]:hover) .brand-nav-arc-label[data-arc-label="3"],
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="3"].is-active) .brand-nav-arc-label[data-arc-label="3"],
+.brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="3"][aria-current="page"]) .brand-nav-arc-label[data-arc-label="3"] {
+  fill: var(--primary);
+  font-weight: 700;
+}
+
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-label {
+  fill: #a7b0a9;
+}
+
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="0"]:hover) .brand-nav-arc-label[data-arc-label="0"],
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="0"].is-active) .brand-nav-arc-label[data-arc-label="0"],
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="0"][aria-current="page"]) .brand-nav-arc-label[data-arc-label="0"],
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="1"]:hover) .brand-nav-arc-label[data-arc-label="1"],
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="1"].is-active) .brand-nav-arc-label[data-arc-label="1"],
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="1"][aria-current="page"]) .brand-nav-arc-label[data-arc-label="1"],
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="2"]:hover) .brand-nav-arc-label[data-arc-label="2"],
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="2"].is-active) .brand-nav-arc-label[data-arc-label="2"],
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="2"][aria-current="page"]) .brand-nav-arc-label[data-arc-label="2"],
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="3"]:hover) .brand-nav-arc-label[data-arc-label="3"],
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="3"].is-active) .brand-nav-arc-label[data-arc-label="3"],
+body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu:has(> button[data-arc-index="3"][aria-current="page"]) .brand-nav-arc-label[data-arc-label="3"] {
+  fill: #c8edd1;
+}
+
+.brand-nav-wrap.is-corner-arc .brand-nav-item-copy,
 .brand-nav-wrap.is-corner-arc .brand-nav-item-desc,
 .brand-nav-wrap.is-corner-arc .brand-nav-check {
   display: none;
@@ -8029,28 +8507,24 @@ body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[aria-
 
 @media (max-width: 480px) {
   .brand-nav-wrap.is-corner-arc {
-    --arc-size: 208px;
-    --arc-inner: 104px;
-    --arc-r: 156px;
-    --arc-item-icon: 32px;
-    --arc-item-w: 50px;
+    --arc-size: 288px;
+    --arc-inner: 66px;
+    --arc-r: 105px;
+    --arc-item-icon: 37px;
   }
 
   .brand-nav-wrap.is-corner-arc .brand-nav-item-icon svg {
-    width: 15px;
-    height: 15px;
+    width: 17px;
+    height: 17px;
   }
 
-  .brand-nav-wrap.is-corner-arc .brand-nav-item-label {
+  .brand-nav-wrap.is-corner-arc .brand-nav-arc-label {
     font-size: 9px;
+    letter-spacing: 0.1em;
   }
 }
 
 @media (max-width: 420px) {
-  .brand-nav-wrap.is-corner-arc {
-    --arc-inner: 84px;
-  }
-
   .brand-nav-wrap.is-corner-arc .brand-nav-trigger {
     padding: 3px;
     gap: 0;
@@ -8063,8 +8537,12 @@ body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[aria-
   .brand-nav-wrap.is-corner-arc .brand-nav-brand,
   .brand-nav-arc-backdrop,
   .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu,
+  .brand-nav-arc-ring,
+  .brand-nav-wrap.is-corner-arc .brand-nav-arc-labels,
+  .brand-nav-wrap.is-corner-arc .brand-nav-arc-label,
   .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-nav-target],
-  .brand-nav-wrap.is-corner-arc .brand-nav-item-icon {
+  .brand-nav-wrap.is-corner-arc .brand-nav-item-icon,
+  .brand-nav-wrap.is-corner-arc .brand-nav-item-label {
     transition: none;
     transition-delay: 0s;
   }
