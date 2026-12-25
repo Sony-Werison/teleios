@@ -7707,10 +7707,13 @@ body.dark-theme .brand-nav-check {
 }
 
 .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger,
-.brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:hover {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:hover,
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:hover:not(:disabled),
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:active,
+.brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:focus-visible {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
 .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:focus-visible {
@@ -7722,8 +7725,14 @@ body.dark-theme .brand-nav-check {
   outline-offset: 2px;
 }
 
+.brand-nav-wrap.is-corner-arc .brand-nav-brand {
+  transition: opacity 0.14s ease, visibility 0.14s ease;
+}
+
 .brand-nav-wrap.is-corner-arc.is-open .brand-nav-brand {
-  display: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-trigger:hover .library-brand-icon,
@@ -7751,10 +7760,13 @@ body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-trigger:hover:not(:disa
 }
 
 body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger,
-body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:hover:not(:disabled) {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
+body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:hover,
+body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:hover:not(:disabled),
+body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:active,
+body.dark-theme .brand-nav-wrap.is-corner-arc.is-open .brand-nav-trigger:focus-visible {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-trigger:hover .library-brand-icon,
@@ -8048,6 +8060,7 @@ body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[aria-
 @media (prefers-reduced-motion: reduce) {
   .brand-nav-wrap.is-corner-arc .brand-nav-trigger,
   .brand-nav-wrap.is-corner-arc .brand-nav-trigger .library-brand-icon,
+  .brand-nav-wrap.is-corner-arc .brand-nav-brand,
   .brand-nav-arc-backdrop,
   .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu,
   .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-nav-target],
@@ -8074,7 +8087,8 @@ body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[aria-
   gap: 2px;
 }
 
-.app-header .history-actions button {
+.app-header .history-actions button,
+.app-header .app-header-left .history-actions button {
   width: 32px;
   min-width: 32px;
   height: 32px;
