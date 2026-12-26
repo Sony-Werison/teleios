@@ -54,7 +54,7 @@
   <title>T&#233;leios</title>
   <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
-  <link rel="stylesheet" href="./style.css?v=20261225-29">
+  <link rel="stylesheet" href="./style.css?v=20261225-31">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -184,7 +184,7 @@
 
         <div class="reader-model-fields" hidden><select id="book"><option value="jo">Jo&#227;o</option></select><input id="chapter" type="number" min="1" value="3"><button id="load-passage" type="button"></button></div>
         <div class="reference-state" aria-live="polite"><span>Defina o intervalo do serm&#227;o (ex.: Jo 3:16-4:3)</span><button id="change-passage" type="button">Selecionar no &#237;ndice</button></div>
-        <div class="passage-heading"><div class="passage-heading-reference"><button id="chapter-prev" class="chapter-nav-button" type="button" aria-label="Capítulo anterior" title="Capítulo anterior (Alt + seta esquerda)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 18-6-6 6-6"/></svg></button><button id="passage-title-trigger" class="passage-title-button" type="button" aria-label="Escolher outra passagem"><h1 id="passage-title">Selecionar passagem</h1></button><button type="button" class="chapter-note-reference-indicator" data-chapter-note-indicator aria-label="Adicionar anotação do capítulo" title="Anotação do capítulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></button><button id="chapter-next" class="chapter-nav-button" type="button" aria-label="Próximo capítulo" title="Próximo capítulo (Alt + seta direita)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 18 6-6-6-6"/></svg></button><button id="translation-badge" class="translation-badge" type="button" aria-label="Alterar versão bíblica">&#8212;</button></div></div>
+        <div class="passage-heading"><div class="passage-heading-reference"><button id="chapter-prev" class="chapter-nav-button" type="button" aria-label="Capítulo anterior" title="Capítulo anterior (Alt + seta esquerda)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 18-6-6 6-6"/></svg></button><button id="passage-title-trigger" class="passage-title-button" type="button" aria-label="Escolher outra passagem"><h1 id="passage-title">Selecionar passagem</h1></button><button type="button" class="chapter-note-reference-indicator" data-chapter-note-indicator aria-label="Adicionar anotação do capítulo" title="Anotação do capítulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></button><button id="chapter-next" class="chapter-nav-button" type="button" aria-label="Próximo capítulo" title="Próximo capítulo (Alt + seta direita)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 18 6-6-6-6"/></svg></button><button id="translation-badge" class="translation-badge" type="button" aria-label="Alterar versão bíblica">&#8212;</button><select class="reader-notebook-select" data-reader-notebook-select aria-label="Alternar caderno de estudo" title="Caderno de estudo ativo"></select></div></div>
         <div id="passage-text" class="passage-text" aria-live="polite"><p class="reader-placeholder">Carregando tradu&#231;&#245;es b&#237;blicas...</p></div>
         <div id="footnote-editor" class="footnote-editor" hidden><label for="footnote-input">Nota para o texto selecionado</label><textarea id="footnote-input" rows="2" placeholder="Escreva uma nota de estudo..."></textarea><div><button id="cancel-footnote" class="quiet-button">Cancelar</button><button id="save-footnote" class="primary">Salvar nota</button></div></div>
         <div class="scripture-quick-tools pulpit-editor-toolbar" role="toolbar" aria-label="Formatação do texto bíblico">
@@ -524,6 +524,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261225-29"></script>
+  <script type="module" src="./app.bundle.js?v=20261225-36"></script>
 </body>
 </html>

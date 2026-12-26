@@ -29,7 +29,7 @@ import {enableOutlineMarkdown,markdownOutlineHtml} from './outline-markdown.js';
 import {diagramObjectDefaults,diagramObjectSvg,diagramShapeGroups,diagramShapes,isDiagramObject} from './diagram-objects.js';
 import {createMindMap,normalizeMindMap,mindMapThemes,mindMapTemplates,mindMapSvg,mindMapEditableRegions} from './mind-map.js';
 import {ensureBibleArtToggle,updateBibleArtBackdrop,clearBibleArtBackdrop,refreshBibleArtPericope} from './bible-art.js';
-import {getOriginalChapter,getOriginalVerseWords,getStrongsOccurrences} from './bible-original.js';
+import {getOriginalChapter,getOriginalVerseWords,getStrongsOccurrences,searchOriginalLexicon,getOriginalLexiconEntry} from './bible-original.js';
 const $ = id => document.getElementById(id);
 const board = $('board'), status = $('status');
 const diagramStorageKey = 'canvas-biblico-web-v1';
@@ -3751,7 +3751,7 @@ const setViewerZoom=zoom=>{settings.zoom=zoom;root.querySelector('[data-viewer-z
 root.querySelector('[data-viewer-zoom]').oninput=event=>setViewerZoom(Number(event.target.value));
 const zoomReset=root.querySelector('[data-viewer-zoom-value]');zoomReset.onclick=()=>setViewerZoom(100);zoomReset.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setViewerZoom(100)}};
 renderSlide();tickClock();clockInterval=setInterval(tickClock,1000);scroll.addEventListener('scroll',updateProgress);root.addEventListener('click',event=>{const referenceLink=event.target.closest('.pulpit-bible-reference');if(referenceLink){event.preventDefault();event.stopPropagation();openPulpitBibleReference(referenceLink.dataset.bibleReference,root,referenceLink);return}if(!event.target.closest('.pulpit-bible-reference-popup'))hidePulpitBibleReferencePopup(root);const settingButton=event.target.closest('[data-viewer-setting]');if(settingButton){const key=settingButton.dataset.viewerSetting,value=settingButton.dataset.value;if(key==='theme'){applyTheme(value==='dark');return}settings[key]=Number.isNaN(Number(value))?value:Number(value);if(key==='displayMode'){currentSlide=0;renderSlide()}else updateSettings();return}const action=event.target.closest('[data-viewer-action]')?.dataset.viewerAction;if(action==='previous')goToSlide(currentSlide-1);else if(action==='next')goToSlide(currentSlide+1);else if(action==='history'){settingsPanel.classList.remove('open');history.classList.toggle('open')}else if(action==='settings'){history.classList.remove('open');settingsPanel.classList.toggle('open')}else if(action==='fullscreen'){const viewer=root.querySelector('.sermon-viewer');if(document.fullscreenElement)document.exitFullscreen?.();else viewer.requestFullscreen?.()}else if(action==='close')closePanels();else if(action==='timer')toggleTimer();else if(action==='autoscroll')toggleAuto();else if(action==='wpm-minus'||action==='wpm-plus'){settings.wpm=Math.max(20,Math.min(500,settings.wpm+(action==='wpm-plus'?10:-10)));updateSettings();updateProgress();refreshOutlineTimes(settings.wpm)}});const onKey=event=>{if(!root.isConnected)return;if(event.key==='Escape'){const popup=viewer.querySelector(':scope > .pulpit-bible-reference-popup:not([hidden])');if(popup){event.preventDefault();hidePulpitBibleReferencePopup(root);return}closePanels();root.closest('.dock-pane-body')?.querySelector('.pulpit-bible-reference-sidebar')?.setAttribute('hidden','');return}if(settingsPanel.classList.contains('open')||history.classList.contains('open'))return;if(event.target.closest('input,textarea,select,[contenteditable="true"],button'))return;if(settings.displayMode==='slides'){if(event.key==='ArrowRight'||event.key===' ')goToSlide(currentSlide+1);else if(event.key==='ArrowLeft')goToSlide(currentSlide-1)}};document.addEventListener('keydown',onKey);activePulpitViewerCleanup=()=>{hidePulpitBibleReferencePopup(root);window.removeEventListener('resize',fitViewerViewport);document.removeEventListener('fullscreenchange',fitViewerViewport);clearInterval(timerInterval);clearInterval(clockInterval);cancelAnimationFrame(autoFrame);progressObserver.disconnect();scroll.removeEventListener('scroll',updateProgress);document.removeEventListener('keydown',onKey);if(window._syncPulpitViewerTheme)delete window._syncPulpitViewerTheme;if(window._syncPulpitViewerTitle)delete window._syncPulpitViewerTitle;if(window._updatePulpitViewerOutline)delete window._updatePulpitViewerOutline;root.classList.remove('pulpit-viewer-stage')}}
-let dockPanes=[],dockPaneCounter=0;function initDocking(){const layout=$('workflow-layout'),dialog=$('passage-picker-dialog'),bible=$('stage-bible-pane'),diagram=$('production-workspace'),primaryStage=stageRoot,empty=document.createElement('div');layout.classList.add('dock-grid');diagram.hidden=true;empty.className='dock-empty-state';empty.innerHTML='<div><strong>Nenhuma aba aberta</strong><span>Use + para criar uma aba e escolha uma etapa na barra superior.</span></div>';const stash=document.createElement('div');stash.id='dock-stash';stash.hidden=true;stash.append(bible,diagram,primaryStage);dialog.remove();layout.replaceChildren(empty,stash);document.body.append(dialog);function update(){dockPanes=dockPanes.filter(item=>item.element.isConnected);layout.style.setProperty('--dock-count',String(Math.max(1,dockPanes.length)));layout.classList.toggle('dock-empty',dockPanes.length===0);empty.hidden=dockPanes.length!==0;empty.style.display=dockPanes.length?'none':'flex';document.querySelectorAll('.sermon-step').forEach(button=>{const key=button.id==='sermon-properties-tab'?'sermon-properties':button.dataset.stage||button.dataset.workspaceTab;const opened=dockPanes.some(item=>(item.view==='bible'&&key==='bible')||(item.view==='diagram'&&key==='diagram')||(item.view==='stage'&&item.stage===key));button.classList.toggle('is-open',opened);button.classList.toggle('active',dockPanes.some(item=>item.view==='stage'&&item.stage===key&&item.element.classList.contains('dock-pane-focused')))});}function openPane(view,stage='observacao',existingRoot=null,replaceActive=false,beside=null){const found=dockPanes.find(item=>item.element!==beside&&item.view===view&&(!['stage','passage'].includes(view)||item.stage===stage));if(found){dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===found));if(found.view==='stage'&&found.root){stageRoot=found.root;currentStage=found.stage}update();return found}let before=beside?.nextSibling,replaceRecord=null;if(replaceActive){replaceRecord=dockPanes.find(item=>item.element.classList.contains('dock-pane-focused'))||dockPanes[0]||null;if(replaceRecord)before=replaceRecord.element.nextSibling}const id='dock-pane-'+(++dockPaneCounter),pane=document.createElement('section');pane.className='dock-pane dock-pane-focused';pane.dataset.paneId=id;const bar=document.createElement('header');bar.className='dock-pane-bar';const tab=document.createElement('button');tab.className='dock-pane-tab';tab.type='button';tab.draggable=true;tab.textContent=view==='bible'?'Bíblia':view==='diagram'?'Diagrama':view==='passage'?(passageTabs.find(entry=>entry.id===stage)?.label||'Passagem'):view==='bible-copy'?'Bíblia':view==='comparison'?'Comparar vers\u00f5es':view==='xref'?'Refer\u00eancias cruzadas':view==='original'?'Original':view==='empty'?'Nova aba':(stage==='flow'?'Fluxo':stage==='pulpito'?'P\u00falpito':stage==='esboco'?'Esbo\u00e7o':sermonStageMeta[stage]?.title||'Etapa');bar.append(tab);let root=null;if(view==='stage'||view==='passage'||view==='bible-copy'||view==='comparison'||view==='xref'||view==='original'){root=existingRoot||document.createElement('section');if(view==='comparison')root.classList.add('translation-comparison-panel');else if(view==='xref')root.classList.add('xref-panel');else if(view==='original')root.classList.add('original-panel');else root.classList.add(view==='passage'||view==='bible-copy'?'parallel-passage-pane':'sermon-stage');if(!existingRoot)root.id=(view==='passage'?'parallel-passage-':view==='bible-copy'?'parallel-bible-':view==='comparison'?'translation-comparison-':view==='xref'?'xref-panel-':view==='original'?'original-panel-':'sermon-stage-')+dockPaneCounter;root.dataset.dockRoot='true'}const close=document.createElement('button');close.className='dock-pane-close';close.type='button';close.textContent='\u00D7';close.setAttribute('aria-label','Fechar aba '+tab.textContent);bar.append(close);const body=document.createElement('div');body.className='dock-pane-body';pane.append(bar,body);dockPanes.forEach(item=>item.element.classList.remove('dock-pane-focused'));if(view==='bible')body.append(bible);else if(view==='bible-copy')body.append(root);else if(view==='diagram'){diagram.hidden=false;body.append(diagram)}else if(view==='empty'){const note=document.createElement('div');note.className='dock-empty-tab';note.innerHTML='<div><strong>Aba vazia</strong><span>Escolha uma etapa na barra superior para abri-la aqui.</span></div>';body.append(note)}else body.append(root);layout.insertBefore(pane,replaceRecord?.element?.parentNode===layout?replaceRecord.element:before?.parentNode===layout?before:empty);if(replaceRecord){if(replaceRecord.stage==='pulpito'||replaceRecord.root?.querySelector('.sermon-viewer'))stopPulpitViewer();replaceRecord.root?._alignObserver?.disconnect();if(replaceRecord.view==='diagram'&&view!=='diagram'){if(activeInlineMindMapCleanup&&activeInlineMindMapState)activeInlineMindMapCleanup(false);if(activeMindMapScaleDragCleanup)activeMindMapScaleDragCleanup(false);closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(replaceRecord.view==='bible'&&view!=='bible')stash.append(bible);else if(replaceRecord.root&&replaceRecord.root!==root)replaceRecord.root.remove();replaceRecord.element.remove();dockPanes=dockPanes.filter(item=>item!==replaceRecord);}const record={id,view,stage,element:pane,body,root,tab,pairedPaneId:view==='comparison'?beside?.dataset.paneId:null};dockPanes.push(record);update();if(view==='passage')renderParallelPassage(root,passageTabs.find(entry=>entry.id===stage));if(view==='bible-copy')renderParallelBible(root);if(view==='stage'){stageRoot=root;renderStage(stage==='sermon-properties'?'flow':stage,root)}if(view==='diagram')requestAnimationFrame(()=>{diagramAutoFitWidthPending=true;syncDiagramViewport()});if(view==='bible')requestAnimationFrame(()=>{if(!passageTabs.length&&!document.body.classList.contains('auth-required')&&!document.body.classList.contains('sermon-library-open'))showPassagePicker()});close.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(close.dataset.skipConfirm==='1'){delete close.dataset.skipConfirm;removePane(record);return}confirmClosePane(record)});tab.onclick=()=>{dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===record));if(record.view==='stage'&&record.root){stageRoot=record.root;currentStage=record.stage}if(activeSermonId){sermonData.lastWorkspaceTab=record.view==='stage'?record.stage:record.view;saveSermon()}update()};tab.addEventListener('dragstart',event=>{event.dataTransfer.setData('text/plain',id);event.dataTransfer.effectAllowed='move'});pane.addEventListener('dragover',event=>{event.preventDefault();pane.classList.add('drop-target')});pane.addEventListener('dragleave',()=>pane.classList.remove('drop-target'));pane.addEventListener('drop',event=>{event.preventDefault();pane.classList.remove('drop-target');const source=dockPanes.find(item=>item.id===event.dataTransfer.getData('text/plain'));if(!source||source===record)return;const rect=pane.getBoundingClientRect();layout.insertBefore(source.element,event.clientX<rect.left+rect.width/2?pane:pane.nextSibling);dockPanes.sort((a,b)=>{const all=[...layout.querySelectorAll('.dock-pane')];return all.indexOf(a.element)-all.indexOf(b.element)})});update();return record}function confirmClosePane(record){if(!record?.element?.isConnected)return;let dlg=document.getElementById('dock-close-confirm-dialog');if(!dlg){dlg=document.createElement('dialog');dlg.id='dock-close-confirm-dialog';dlg.className='dock-close-confirm-dialog';dlg.setAttribute('aria-labelledby','dock-close-confirm-title');dlg.innerHTML='<form method="dialog"><h2 id="dock-close-confirm-title"></h2><p>Você pode abrir este painel novamente pela barra superior quando quiser.</p><footer><button type="submit" value="cancel" class="quiet-button" autofocus>Cancelar</button><button type="submit" value="confirm" class="dock-close-confirm-btn">Fechar painel</button></footer></form>';document.body.append(dlg)}const label=(record.tab?.textContent||'este painel').trim();dlg.querySelector('#dock-close-confirm-title').textContent=`Deseja realmente fechar o painel “${label}”?`;dlg.onclose=()=>{if(dlg.returnValue==='confirm'&&record.element.isConnected)removePane(record)};dlg.returnValue='cancel';if(dlg.open)dlg.close();dlg.showModal()}function removePane(record){if(!record?.element?.isConnected)return;if(record.stage==='pulpito'||record.root?.querySelector('.sermon-viewer'))stopPulpitViewer();record.root?._alignObserver?.disconnect();record.element.remove();if(record.view==='diagram'){if(activeInlineMindMapCleanup&&activeInlineMindMapState)activeInlineMindMapCleanup(false);if(activeMindMapScaleDragCleanup)activeMindMapScaleDragCleanup(false);closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(record.view==='bible')stash.append(bible);else if(record.root)record.root.remove();dockPanes=dockPanes.filter(item=>item!==record);if(record.root===stageRoot)stageRoot=dockPanes.find(item=>item.view==='stage')?.root||null;if(dockPanes.length){const focused=dockPanes[dockPanes.length-1];focused.element.classList.add('dock-pane-focused');if(focused.view==='stage'&&focused.root)stageRoot=focused.root}else stageRoot=null;update()}window.openWorkspacePane=(key,replaceActive=true,beside=null)=>{
+let dockPanes=[],dockPaneCounter=0;function initDocking(){const layout=$('workflow-layout'),dialog=$('passage-picker-dialog'),bible=$('stage-bible-pane'),diagram=$('production-workspace'),primaryStage=stageRoot,empty=document.createElement('div');layout.classList.add('dock-grid');diagram.hidden=true;empty.className='dock-empty-state';empty.innerHTML='<div><strong>Nenhuma aba aberta</strong><span>Use + para criar uma aba e escolha uma etapa na barra superior.</span></div>';const stash=document.createElement('div');stash.id='dock-stash';stash.hidden=true;stash.append(bible,diagram,primaryStage);dialog.remove();layout.replaceChildren(empty,stash);document.body.append(dialog);function update(){dockPanes=dockPanes.filter(item=>item.element.isConnected);layout.style.setProperty('--dock-count',String(Math.max(1,dockPanes.length)));layout.classList.toggle('dock-empty',dockPanes.length===0);empty.hidden=dockPanes.length!==0;empty.style.display=dockPanes.length?'none':'flex';document.querySelectorAll('.sermon-step').forEach(button=>{const key=button.id==='sermon-properties-tab'?'sermon-properties':button.dataset.stage||button.dataset.workspaceTab;const opened=dockPanes.some(item=>(item.view==='bible'&&key==='bible')||(item.view==='diagram'&&key==='diagram')||(item.view==='stage'&&item.stage===key));button.classList.toggle('is-open',opened);button.classList.toggle('active',dockPanes.some(item=>item.view==='stage'&&item.stage===key&&item.element.classList.contains('dock-pane-focused')))});}function openPane(view,stage='observacao',existingRoot=null,replaceActive=false,beside=null){const found=dockPanes.find(item=>item.element!==beside&&item.view===view&&(!['stage','passage'].includes(view)||item.stage===stage));if(found){if(existingRoot&&!existingRoot.isConnected&&['stage','passage','bible-copy','comparison','xref','original'].includes(view)){found.body.replaceChildren(existingRoot);found.root=existingRoot}dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===found));if(found.view==='stage'&&found.root){stageRoot=found.root;currentStage=found.stage}update();return found}let before=beside?.nextSibling,replaceRecord=null;if(replaceActive){replaceRecord=dockPanes.find(item=>item.element.classList.contains('dock-pane-focused'))||dockPanes[0]||null;if(replaceRecord)before=replaceRecord.element.nextSibling}const id='dock-pane-'+(++dockPaneCounter),pane=document.createElement('section');pane.className='dock-pane dock-pane-focused';pane.dataset.paneId=id;const bar=document.createElement('header');bar.className='dock-pane-bar';const tab=document.createElement('button');tab.className='dock-pane-tab';tab.type='button';tab.draggable=true;tab.textContent=view==='bible'?'Bíblia':view==='diagram'?'Diagrama':view==='passage'?(passageTabs.find(entry=>entry.id===stage)?.label||'Passagem'):view==='bible-copy'?'Bíblia':view==='comparison'?'Comparar vers\u00f5es':view==='xref'?'Refer\u00eancias cruzadas':view==='original'?'Original':view==='empty'?'Nova aba':(stage==='flow'?'Fluxo':stage==='pulpito'?'P\u00falpito':stage==='esboco'?'Esbo\u00e7o':sermonStageMeta[stage]?.title||'Etapa');bar.append(tab);let root=null;if(view==='stage'||view==='passage'||view==='bible-copy'||view==='comparison'||view==='xref'||view==='original'){root=existingRoot||document.createElement('section');if(view==='comparison')root.classList.add('translation-comparison-panel');else if(view==='xref')root.classList.add('xref-panel');else if(view==='original')root.classList.add('original-panel');else root.classList.add(view==='passage'||view==='bible-copy'?'parallel-passage-pane':'sermon-stage');if(!existingRoot)root.id=(view==='passage'?'parallel-passage-':view==='bible-copy'?'parallel-bible-':view==='comparison'?'translation-comparison-':view==='xref'?'xref-panel-':view==='original'?'original-panel-':'sermon-stage-')+dockPaneCounter;root.dataset.dockRoot='true'}const close=document.createElement('button');close.className='dock-pane-close';close.type='button';close.textContent='\u00D7';close.setAttribute('aria-label','Fechar aba '+tab.textContent);bar.append(close);const body=document.createElement('div');body.className='dock-pane-body';pane.append(bar,body);dockPanes.forEach(item=>item.element.classList.remove('dock-pane-focused'));if(view==='bible')body.append(bible);else if(view==='bible-copy')body.append(root);else if(view==='diagram'){diagram.hidden=false;body.append(diagram)}else if(view==='empty'){const note=document.createElement('div');note.className='dock-empty-tab';note.innerHTML='<div><strong>Aba vazia</strong><span>Escolha uma etapa na barra superior para abri-la aqui.</span></div>';body.append(note)}else body.append(root);layout.insertBefore(pane,replaceRecord?.element?.parentNode===layout?replaceRecord.element:before?.parentNode===layout?before:empty);if(replaceRecord){if(replaceRecord.stage==='pulpito'||replaceRecord.root?.querySelector('.sermon-viewer'))stopPulpitViewer();replaceRecord.root?._alignObserver?.disconnect();if(replaceRecord.view==='diagram'&&view!=='diagram'){if(activeInlineMindMapCleanup&&activeInlineMindMapState)activeInlineMindMapCleanup(false);if(activeMindMapScaleDragCleanup)activeMindMapScaleDragCleanup(false);closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(replaceRecord.view==='bible'&&view!=='bible')stash.append(bible);else if(replaceRecord.root&&replaceRecord.root!==root)replaceRecord.root.remove();replaceRecord.element.remove();dockPanes=dockPanes.filter(item=>item!==replaceRecord);}const record={id,view,stage,element:pane,body,root,tab,pairedPaneId:view==='comparison'?beside?.dataset.paneId:null};dockPanes.push(record);update();if(view==='passage')renderParallelPassage(root,passageTabs.find(entry=>entry.id===stage));if(view==='bible-copy')renderParallelBible(root);if(view==='stage'){stageRoot=root;renderStage(stage==='sermon-properties'?'flow':stage,root)}if(view==='diagram')requestAnimationFrame(()=>{diagramAutoFitWidthPending=true;syncDiagramViewport()});if(view==='bible')requestAnimationFrame(()=>{if(!passageTabs.length&&!document.body.classList.contains('auth-required')&&!document.body.classList.contains('sermon-library-open'))showPassagePicker()});close.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(close.dataset.skipConfirm==='1'){delete close.dataset.skipConfirm;removePane(record);return}confirmClosePane(record)});tab.onclick=()=>{dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===record));if(record.view==='stage'&&record.root){stageRoot=record.root;currentStage=record.stage}if(activeSermonId){sermonData.lastWorkspaceTab=record.view==='stage'?record.stage:record.view;saveSermon()}update()};tab.addEventListener('dragstart',event=>{event.dataTransfer.setData('text/plain',id);event.dataTransfer.effectAllowed='move'});pane.addEventListener('dragover',event=>{event.preventDefault();pane.classList.add('drop-target')});pane.addEventListener('dragleave',()=>pane.classList.remove('drop-target'));pane.addEventListener('drop',event=>{event.preventDefault();pane.classList.remove('drop-target');const source=dockPanes.find(item=>item.id===event.dataTransfer.getData('text/plain'));if(!source||source===record)return;const rect=pane.getBoundingClientRect();layout.insertBefore(source.element,event.clientX<rect.left+rect.width/2?pane:pane.nextSibling);dockPanes.sort((a,b)=>{const all=[...layout.querySelectorAll('.dock-pane')];return all.indexOf(a.element)-all.indexOf(b.element)})});update();return record}function confirmClosePane(record){if(!record?.element?.isConnected)return;let dlg=document.getElementById('dock-close-confirm-dialog');if(!dlg){dlg=document.createElement('dialog');dlg.id='dock-close-confirm-dialog';dlg.className='dock-close-confirm-dialog';dlg.setAttribute('aria-labelledby','dock-close-confirm-title');dlg.innerHTML='<form method="dialog"><h2 id="dock-close-confirm-title"></h2><p>Você pode abrir este painel novamente pela barra superior quando quiser.</p><footer><button type="submit" value="cancel" class="quiet-button" autofocus>Cancelar</button><button type="submit" value="confirm" class="dock-close-confirm-btn">Fechar painel</button></footer></form>';document.body.append(dlg)}const label=(record.tab?.textContent||'este painel').trim();dlg.querySelector('#dock-close-confirm-title').textContent=`Deseja realmente fechar o painel “${label}”?`;dlg.onclose=()=>{if(dlg.returnValue==='confirm'&&record.element.isConnected)removePane(record)};dlg.returnValue='cancel';if(dlg.open)dlg.close();dlg.showModal()}function removePane(record){if(!record?.element?.isConnected)return;if(record.stage==='pulpito'||record.root?.querySelector('.sermon-viewer'))stopPulpitViewer();record.root?._alignObserver?.disconnect();record.element.remove();if(record.view==='diagram'){if(activeInlineMindMapCleanup&&activeInlineMindMapState)activeInlineMindMapCleanup(false);if(activeMindMapScaleDragCleanup)activeMindMapScaleDragCleanup(false);closeDiagramTools();diagram.hidden=true;stash.append(diagram)}else if(record.view==='bible')stash.append(bible);else if(record.root)record.root.remove();dockPanes=dockPanes.filter(item=>item!==record);if(record.root===stageRoot)stageRoot=dockPanes.find(item=>item.view==='stage')?.root||null;if(dockPanes.length){const focused=dockPanes[dockPanes.length-1];focused.element.classList.add('dock-pane-focused');if(focused.view==='stage'&&focused.root)stageRoot=focused.root}else stageRoot=null;update()}window.openWorkspacePane=(key,replaceActive=true,beside=null)=>{
   const focusedPane=dockPanes.find(item=>item.element.classList.contains('dock-pane-focused'));const comparisonPane=replaceActive?(focusedPane?.view==='comparison'?focusedPane:dockPanes.find(item=>item.view==='comparison')):null;if(comparisonPane){const companion=dockPanes.find(item=>item.id===comparisonPane.pairedPaneId)||dockPanes.find(item=>item!==comparisonPane);if(companion){dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===companion));beside=companion}}
   if(key==='sermon-properties')key='flow';if(key==='translation-comparison')return openPane('comparison','translations',null,replaceActive,beside);if(key.startsWith('passage:'))return openPane('passage',key.slice(8),null,false,beside);
   if(activeSermonId&&key!=='empty'){sermonData.lastWorkspaceTab=key;saveSermon()}
@@ -3769,8 +3769,9 @@ dockPaneCounter=Date.now()*1000+Math.floor(Math.random()*1000);
 let sermonLibraryPage=0,sermonLibrarySort='preachingDate',sermonLibraryDirection='desc',sermonLibraryView='table',sermonLibraryMonth=new Date();
 function isoToBrDate(value){const match=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return match?`${match[3]}/${match[2]}/${match[1]}`:''}
 function brToIsoDate(value){const match=String(value||'').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!match)return '';const [,day,month,year]=match,check=new Date(Number(year),Number(month)-1,Number(day));return check.getFullYear()===Number(year)&&check.getMonth()===Number(month)-1&&check.getDate()===Number(day)?`${year}-${month}-${day}`:''}
-function renderSermonPropertiesStage(targetRoot=null){let root=targetRoot;let dockRecord=root?dockPanes.find(item=>item.root===root):dockPanes.find(item=>item.stage==='sermon-properties');if(!root&&dockRecord){dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===dockRecord));stageRoot=dockRecord.root;root=dockRecord.root}else if(!root||!root.closest('.dock-pane-body')){const pane=window.openWorkspacePane?.('sermon-properties',true);root=pane?.root||stageRoot;dockRecord=pane}if(!root)return;dockRecord=dockPanes.find(item=>item.root===root)||dockRecord;if(dockRecord){dockRecord.stage='sermon-properties';dockRecord.tab.textContent='Propriedades';dockRecord.element.querySelector('.dock-pane-close')?.setAttribute('aria-label','Fechar aba Propriedades')}stageRoot=root;document.querySelector('#sermon-properties-tab')?.classList.add('active');document.querySelector('#sermon-properties-tab')?.setAttribute('aria-current','page');document.querySelectorAll('.sermon-step[data-stage]').forEach(button=>{button.classList.remove('active');button.removeAttribute('aria-current')});const fields=`<header class="stage-heading"><div><h1>Propriedades do serm\u00e3o</h1><p>Informa\u00e7\u00f5es gerais usadas na biblioteca e nas etapas do estudo.</p></div><span class="stage-save">Salvo automaticamente</span></header><div class="stage-fields form-sections"><section class="form-section"><header><h2>Identifica\u00e7\u00e3o</h2></header><div class="form-section-fields sermon-properties-inline-grid"><label class="sermon-field">Nome do serm\u00e3o<input data-sermon-property="sermonTitle" maxlength="100" value="${escapeHtml(sermonData.sermonTitle||'')}" placeholder="Nome do serm\u00e3o"></label><label class="sermon-field">Local de prega\u00e7\u00e3o<input data-sermon-property="form_locais" value="${escapeHtml(sermonData.form_locais||'')}" placeholder="Onde ser\u00e1 pregado?"></label><label class="sermon-field">Data de prega\u00e7\u00e3o<input data-sermon-property="form_dataPregacao" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" value="${escapeHtml(isoToBrDate(sermonData.form_dataPregacao)||sermonData.form_dataPregacao||'')}"></label></div></section></div>`;root.innerHTML=fields+structureProfileStageMarkup();root.querySelector('[data-stage-structure-profile]').onchange=event=>{sermonData.structureProfileId=event.target.value;applySermonProfile(event.target.value);saveSermon()};root.dataset.stage='sermon-properties';root.querySelectorAll('[data-sermon-property]').forEach(input=>input.addEventListener('input',()=>{const key=input.dataset.sermonProperty;if(key==='form_dataPregacao'){maskBrDateInput(input);const iso=brToIsoDate(input.value);input.setCustomValidity(input.value.trim()&&!iso?'Use o formato dd/mm/aaaa.':'');if(input.value.trim()&&!iso)return;sermonData[key]=iso}else sermonData[key]=input.value;if(key==='sermonTitle'){sermonData.sermonTitle=input.value;const top=document.querySelector('#pulpit-sermon-title');if(top)top.value=input.value;window._syncPulpitViewerTitle?.()}if(key==='h_texto'){const top=document.querySelector('[data-pulpit-record="h_texto"]');if(top)top.value=input.value}if(key==='form_locais'){const top=document.querySelector('[data-pulpit-record="form_locais"]');if(top)top.value=input.value}if(key==='form_dataPregacao'){const top=document.querySelector('[data-pulpit-record="form_dataPregacao"]');if(top)top.value=input.value}try{localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData))}catch{}saveSermon()}));}
-function openSermonPropertiesEditor(id){const record=sermonLibrary.find(item=>item.id===id);if(!record)return;let dialog=document.querySelector('#sermon-properties-dialog');if(!dialog){dialog=document.createElement('dialog');dialog.id='sermon-properties-dialog';dialog.className='sermon-properties-dialog';dialog.innerHTML='<form method="dialog"><header><div><span class="library-eyebrow">BIBLIOTECA</span><h2>Propriedades do serm\u00e3o</h2><p>Atualize os dados usados na biblioteca e nas etapas do estudo.</p></div><button class="dialog-close" value="cancel" aria-label="Fechar">&times;</button></header><div class="sermon-properties-grid"><label>Nome do serm\u00e3o<input name="title" maxlength="100" required></label><label>Passagem ou tema<input name="passage" placeholder="Ex.: Romanos 5:1-11"></label><label>G\u00eanero liter\u00e1rio<select name="genre"><option value="">Escolha uma op\u00e7\u00e3o</option></select></label><label>Perfil de estrutura<select name="structureProfile"></select></label><label>Local de prega\u00e7\u00e3o<input name="location" placeholder="Onde ser\u00e1 pregado?"></label><label>Data de prega\u00e7\u00e3o<input name="date" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa"></label></div><footer><button type="button" class="quiet-button" data-cancel>Cancelar</button><button type="submit" class="primary">Salvar propriedades</button></footer></form>';document.body.append(dialog);const genre=dialog.querySelector('[name=genre]');genre.insertAdjacentHTML('beforeend',Object.entries(sermonGenres).map(([key,label])=>`<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join(''));const profileSelect=dialog.querySelector('[name=structureProfile]'),profileState=getStructureProfiles();profileSelect.innerHTML=profileState.profiles.map(profile=>`<option value="${escapeHtml(profile.id)}">${escapeHtml(profile.name)}</option>`).join('');dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();dialog.querySelector('form').onsubmit=event=>{event.preventDefault();const form=event.currentTarget,date=form.querySelector('[name=date]').value.trim(),iso=brToIsoDate(date);if(date&&!iso){form.querySelector('[name=date]').setCustomValidity('Use o formato dd/mm/aaaa.');form.querySelector('[name=date]').reportValidity();return}form.querySelector('[name=date]').setCustomValidity('');const data={...record.data,sermonTitle:form.querySelector('[name=title]').value.trim(),h_texto:form.querySelector('[name=passage]').value.trim(),form_genre:form.querySelector('[name=genre]').value,form_locais:form.querySelector('[name=location]').value.trim(),form_dataPregacao:iso,structureProfileId:form.querySelector('[name=structureProfile]').value};record.title=data.sermonTitle;record.data=data;record.updatedAt=new Date().toISOString();if(activeSermonId===record.id){sermonData={...sermonData,...data};localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));const top=document.querySelector('#pulpit-sermon-title');if(top)top.value=record.title;window._syncPulpitViewerTitle?.()}localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary));dialog.close();renderSermonLibrary()}}const form=dialog.querySelector('form');form.querySelector('[name=title]').value=record.title||record.data.sermonTitle||'';form.querySelector('[name=passage]').value=record.data.h_texto||record.data.texto||'';form.querySelector('[name=genre]').value=record.data.form_genre||'';const currentProfiles=getStructureProfiles(),currentProfileSelect=form.querySelector('[name=structureProfile]');currentProfileSelect.innerHTML=currentProfiles.profiles.map(profile=>`<option value="${escapeHtml(profile.id)}">${escapeHtml(profile.name)}</option>`).join('');currentProfileSelect.value=record.data.structureProfileId||currentProfiles.activeId||'principal';form.querySelector('[name=location]').value=record.data.form_locais||'';form.querySelector('[name=date]').value=isoToBrDate(record.data.form_dataPregacao)||'';dialog.showModal()}
+function normalizePreachingDateIso(value){const raw=String(value||'').trim();if(!raw)return '';const isoMatch=raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/);if(isoMatch){const [,year,month,day]=isoMatch,check=new Date(Number(year),Number(month)-1,Number(day));return check.getFullYear()===Number(year)&&check.getMonth()===Number(month)-1&&check.getDate()===Number(day)?`${year}-${month}-${day}`:''}return brToIsoDate(raw)}
+function renderSermonPropertiesStage(targetRoot=null){let root=targetRoot;let dockRecord=root?dockPanes.find(item=>item.root===root):dockPanes.find(item=>item.stage==='sermon-properties');if(!root&&dockRecord){dockPanes.forEach(item=>item.element.classList.toggle('dock-pane-focused',item===dockRecord));stageRoot=dockRecord.root;root=dockRecord.root}else if(!root||!root.closest('.dock-pane-body')){const pane=window.openWorkspacePane?.('sermon-properties',true);root=pane?.root||stageRoot;dockRecord=pane}if(!root)return;dockRecord=dockPanes.find(item=>item.root===root)||dockRecord;if(dockRecord){dockRecord.stage='sermon-properties';dockRecord.tab.textContent='Propriedades';dockRecord.element.querySelector('.dock-pane-close')?.setAttribute('aria-label','Fechar aba Propriedades')}stageRoot=root;document.querySelector('#sermon-properties-tab')?.classList.add('active');document.querySelector('#sermon-properties-tab')?.setAttribute('aria-current','page');document.querySelectorAll('.sermon-step[data-stage]').forEach(button=>{button.classList.remove('active');button.removeAttribute('aria-current')});const fields=`<header class="stage-heading"><div><h1>Propriedades do serm\u00e3o</h1><p>Informa\u00e7\u00f5es gerais usadas na biblioteca e nas etapas do estudo.</p></div><span class="stage-save">Salvo automaticamente</span></header><div class="stage-fields form-sections"><section class="form-section"><header><h2>Identifica\u00e7\u00e3o</h2></header><div class="form-section-fields sermon-properties-inline-grid"><label class="sermon-field">Nome do serm\u00e3o<input data-sermon-property="sermonTitle" maxlength="100" value="${escapeHtml(sermonData.sermonTitle||'')}" placeholder="Nome do serm\u00e3o"></label><label class="sermon-field">Local de prega\u00e7\u00e3o<input data-sermon-property="form_locais" value="${escapeHtml(sermonData.form_locais||'')}" placeholder="Onde ser\u00e1 pregado?"></label><label class="sermon-field">Data de prega\u00e7\u00e3o<input data-sermon-property="form_dataPregacao" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" value="${escapeHtml(isoToBrDate(normalizePreachingDateIso(sermonData.form_dataPregacao))||sermonData.form_dataPregacao||'')}"></label></div></section></div>`;root.innerHTML=fields+structureProfileStageMarkup();root.querySelector('[data-stage-structure-profile]').onchange=event=>{sermonData.structureProfileId=event.target.value;applySermonProfile(event.target.value);saveSermon()};root.dataset.stage='sermon-properties';root.querySelectorAll('[data-sermon-property]').forEach(input=>input.addEventListener('input',()=>{const key=input.dataset.sermonProperty;if(key==='form_dataPregacao'){maskBrDateInput(input);const iso=brToIsoDate(input.value);input.setCustomValidity(input.value.trim()&&!iso?'Use o formato dd/mm/aaaa.':'');if(input.value.trim()&&!iso)return;sermonData[key]=iso}else sermonData[key]=input.value;if(key==='sermonTitle'){sermonData.sermonTitle=input.value;const top=document.querySelector('#pulpit-sermon-title');if(top)top.value=input.value;window._syncPulpitViewerTitle?.()}if(key==='h_texto'){const top=document.querySelector('[data-pulpit-record="h_texto"]');if(top)top.value=input.value}if(key==='form_locais'){const top=document.querySelector('[data-pulpit-record="form_locais"]');if(top)top.value=input.value}if(key==='form_dataPregacao'){const top=document.querySelector('[data-pulpit-record="form_dataPregacao"]');if(top)top.value=input.value}try{localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData))}catch{}saveSermon()}));}
+function openSermonPropertiesEditor(id){const record=sermonLibrary.find(item=>item.id===id);if(!record)return;let dialog=document.querySelector('#sermon-properties-dialog');if(!dialog){dialog=document.createElement('dialog');dialog.id='sermon-properties-dialog';dialog.className='sermon-properties-dialog';dialog.innerHTML='<form method="dialog"><header><div><span class="library-eyebrow">BIBLIOTECA</span><h2>Propriedades do serm\u00e3o</h2><p>Atualize os dados usados na biblioteca e nas etapas do estudo.</p></div><button class="dialog-close" value="cancel" aria-label="Fechar">&times;</button></header><div class="sermon-properties-grid"><label>Nome do serm\u00e3o<input name="title" maxlength="100" required></label><label>Perfil de estrutura<select name="structureProfile"></select></label><label>Local de prega\u00e7\u00e3o<input name="location" placeholder="Onde ser\u00e1 pregado?"></label><label>Data de prega\u00e7\u00e3o<input name="date" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa"></label></div><footer><button type="button" class="quiet-button" data-cancel>Cancelar</button><button type="submit" class="primary">Salvar propriedades</button></footer></form>';document.body.append(dialog);const profileSelect=dialog.querySelector('[name=structureProfile]'),profileState=getStructureProfiles();profileSelect.innerHTML=profileState.profiles.map(profile=>`<option value="${escapeHtml(profile.id)}">${escapeHtml(profile.name)}</option>`).join('');const dateInput=dialog.querySelector('[name=date]');dateInput.addEventListener('input',()=>{maskBrDateInput(dateInput);const iso=brToIsoDate(dateInput.value);dateInput.setCustomValidity(dateInput.value.trim()&&!iso?'Use o formato dd/mm/aaaa.':'')});dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();dialog.querySelector('form').onsubmit=event=>{event.preventDefault();const form=event.currentTarget,date=form.querySelector('[name=date]').value.trim(),iso=brToIsoDate(date);if(date&&!iso){form.querySelector('[name=date]').setCustomValidity('Use o formato dd/mm/aaaa.');form.querySelector('[name=date]').reportValidity();return}form.querySelector('[name=date]').setCustomValidity('');const data={...record.data,sermonTitle:form.querySelector('[name=title]').value.trim(),form_locais:form.querySelector('[name=location]').value.trim(),form_dataPregacao:iso,structureProfileId:form.querySelector('[name=structureProfile]').value||record.data.structureProfileId||''};record.title=data.sermonTitle;record.data=data;record.updatedAt=new Date().toISOString();if(activeSermonId===record.id){sermonData={...sermonData,...data};localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData));const top=document.querySelector('#pulpit-sermon-title');if(top)top.value=record.title;window._syncPulpitViewerTitle?.()}localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary));dialog.close();renderSermonLibrary()}}const form=dialog.querySelector('form');form.querySelector('[name=title]').value=record.title||record.data.sermonTitle||'';const currentProfiles=getStructureProfiles(),currentProfileSelect=form.querySelector('[name=structureProfile]');currentProfileSelect.innerHTML=currentProfiles.profiles.map(profile=>`<option value="${escapeHtml(profile.id)}">${escapeHtml(profile.name)}</option>`).join('');currentProfileSelect.value=record.data.structureProfileId||currentProfiles.activeId||'principal';if(!currentProfileSelect.value&&currentProfiles.profiles[0])currentProfileSelect.value=currentProfiles.profiles[0].id;form.querySelector('[name=location]').value=record.data.form_locais||'';form.querySelector('[name=date]').value=isoToBrDate(normalizePreachingDateIso(record.data.form_dataPregacao))||'';form.querySelector('[name=date]').setCustomValidity('');dialog.showModal()}
 function renderSermonLibrary(){
   const list=document.querySelector('#sermon-library-list');if(!list)return;
   pruneSermonTrash(true);
@@ -3783,7 +3784,7 @@ function renderSermonLibrary(){
     records=sermonTrash.filter(matchesQuery).sort((a,b)=>Date.parse(b.deletedAt)-Date.parse(a.deletedAt));
   }else{
     records=sermonLibrary.filter(matchesQuery);
-    records.sort((a,b)=>{const av=sermonLibrarySort==='title'?(a.title||''):sermonLibrarySort==='location'?(a.data?.form_locais||''):sermonLibrarySort==='preachingDate'?(a.data?.form_dataPregacao||''):a.updatedAt||'',bv=sermonLibrarySort==='title'?(b.title||''):sermonLibrarySort==='location'?(b.data?.form_locais||''):sermonLibrarySort==='preachingDate'?(b.data?.form_dataPregacao||''):b.updatedAt||'';return String(av).localeCompare(String(bv),'pt-BR')*(sermonLibraryDirection==='asc'?1:-1)});
+    records.sort((a,b)=>{const av=sermonLibrarySort==='title'?(a.title||''):sermonLibrarySort==='location'?(a.data?.form_locais||''):sermonLibrarySort==='preachingDate'?normalizePreachingDateIso(a.data?.form_dataPregacao):a.updatedAt||'',bv=sermonLibrarySort==='title'?(b.title||''):sermonLibrarySort==='location'?(b.data?.form_locais||''):sermonLibrarySort==='preachingDate'?normalizePreachingDateIso(b.data?.form_dataPregacao):b.updatedAt||'';return String(av).localeCompare(String(bv),'pt-BR')*(sermonLibraryDirection==='asc'?1:-1)});
   }
   const totalPages=Math.max(1,Math.ceil(records.length/pageSize));
   sermonLibraryPage=Math.min(sermonLibraryPage,totalPages-1);
@@ -3807,8 +3808,9 @@ function renderSermonLibrary(){
       const dateFmt=new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'});
       content=`${banner}<div class="library-table-scroll"><table class="library-table library-trash-table"><thead><tr><th>Nome</th><th>Excluído em</th><th>Expira em</th><th class="library-trash-actions-col">Ações</th></tr></thead><tbody>${visible.map(item=>{const id=esc(item.id),title=esc(item.title||'Serm\u00e3o sem t\u00edtulo'),passage=esc(item.data?.h_texto||item.data?.texto||''),deletedLabel=dateFmt.format(new Date(item.deletedAt)),daysLeft=sermonTrashDaysLeft(item),expiryLabel=sermonTrashExpiryLabel(item);return `<tr data-trash-row="${id}"><td><div class="library-trash-title">${title}${passage?`<small>${passage}</small>`:''}</div></td><td class="library-date-cell">${deletedLabel}</td><td class="library-date-cell${daysLeft<=5?' library-trash-expiring':''}">${expiryLabel}</td><td class="library-trash-actions-cell"><div class="library-trash-actions"><button type="button" class="library-trash-restore" data-restore-sermon="${id}">Restaurar</button><button type="button" class="library-trash-delete-forever" data-delete-sermon-forever="${id}" aria-label="Excluir ${title} definitivamente">Excluir</button></div></td></tr>`}).join('')}</tbody></table></div><nav class="library-pagination" aria-label="Pagina\u00e7\u00e3o da lixeira"><div class="library-pagination-summary"><span>${rangeLabel}</span></div><div class="library-pagination-controls"><button type="button" data-library-page="prev" ${sermonLibraryPage===0?'disabled':''} aria-label="P\u00e1gina anterior">&lsaquo;</button><span>P\u00e1gina ${sermonLibraryPage+1} de ${totalPages}</span><button type="button" data-library-page="next" ${sermonLibraryPage>=totalPages-1?'disabled':''} aria-label="Pr\u00f3xima p\u00e1gina">&rsaquo;</button></div></nav>`;
     }
-  }else if(!sermonLibrary.length){content='<div class="sermon-library-empty"><span aria-hidden="true">?</span><h2>Sua biblioteca est\u00e1 vazia</h2><p>Crie seu primeiro serm\u00e3o para come\u00e7ar a organizar estudos, aplica\u00e7\u00f5es e revis\u00f5es.</p></div>'}else if(sermonLibraryView==='calendar'){const firstWeekday=monthStart.getDay(),daysInMonth=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+1,0).getDate(),monthRecords=records.filter(item=>{const date=item.data?.form_dataPregacao;return date&&new Date(`${date}T12:00:00`)>=monthStart&&new Date(`${date}T12:00:00`)<monthEnd}),cells=Array.from({length:Math.ceil((firstWeekday+daysInMonth)/7)*7},(_,index)=>{const day=index-firstWeekday+1;if(day<1||day>daysInMonth)return '<div class="library-calendar-day is-empty" aria-hidden="true"></div>';const date=`${sermonLibraryMonth.getFullYear()}-${String(sermonLibraryMonth.getMonth()+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`,entries=monthRecords.filter(item=>item.data?.form_dataPregacao===date);return `<div class="library-calendar-day"><span class="library-calendar-day-number">${day}</span>${entries.map(item=>`<button type="button" data-open-sermon="${esc(item.id)}" title="${esc(item.title)}">${esc(item.title||'Serm\u00e3o sem t\u00edtulo')}</button>`).join('')}</div>`}).join('');content=`<div class="library-calendar"><div class="library-calendar-weekdays">${['Dom','Seg','Ter','Qua','Qui','Sex','S\u00e1b'].map(day=>`<span>${day}</span>`).join('')}</div><div class="library-calendar-grid">${cells}</div>${monthRecords.length?'':'<p class="library-calendar-empty">Nenhum serm\u00e3o com data de prega\u00e7\u00e3o neste m\u00eas.</p>'}</div><div class="library-pagination library-calendar-footer"><div class="library-pagination-summary"><span class="library-table-count">${countLabel}</span></div></div>`}else{const visible=records.slice(sermonLibraryPage*pageSize,(sermonLibraryPage+1)*pageSize);content=`<div class="library-table-scroll"><table class="library-table"><thead><tr><th>Nome</th><th>Local de prega\u00e7\u00e3o</th><th>Data de prega\u00e7\u00e3o</th><th>Modificado em</th><th aria-label="A\u00e7\u00f5es"></th></tr></thead><tbody>${visible.map((item,index)=>{const title=esc(item.title||'Serm\u00e3o sem t\u00edtulo'),passage=esc(item.data?.h_texto||item.data?.texto||'\u2014'),location=esc(item.data?.form_locais||'\u2014'),preachingDate=item.data?.form_dataPregacao?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(`${item.data.form_dataPregacao}T12:00:00`)):'\u2014',updated=item.updatedAt?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(item.updatedAt)):'Agora';return `<tr data-sermon-row><td>${openButton(item)}</td><td>${location}</td><td class="library-date-cell">${preachingDate}</td><td class="library-date-cell">${updated}</td><td class="library-actions-cell">${renderSermonRowMenu(item,index)}</td></tr>`}).join('')}</tbody></table></div><nav class="library-pagination" aria-label="Pagina\u00e7\u00e3o dos serm\u00f5es"><div class="library-pagination-summary"><span>${rangeLabel}</span></div><div class="library-pagination-controls"><button type="button" data-library-page="prev" ${sermonLibraryPage===0?'disabled':''} aria-label="P\u00e1gina anterior">&lsaquo;</button><span>P\u00e1gina ${sermonLibraryPage+1} de ${totalPages}</span><button type="button" data-library-page="next" ${sermonLibraryPage>=totalPages-1?'disabled':''} aria-label="Pr\u00f3xima p\u00e1gina">&rsaquo;</button></div></nav>`}
-  list.innerHTML=`${noticeMarkup}<div class="library-table-toolbar"><label class="library-search"><span aria-hidden="true">&#8981;</span><input id="sermon-library-search" type="search" placeholder="${isTrash?'Buscar na lixeira\u2026':'Buscar serm\u00f5es\u2026'}" aria-label="${isTrash?'Buscar na lixeira':'Buscar serm\u00f5es'}" value="${esc(query)}"></label>${isTrash?'':`<label class="library-sort-label">Ordenar por<select id="sermon-library-sort"><option value="preachingDate">Data de prega\u00e7\u00e3o</option><option value="updatedAt">Modificado</option><option value="title">Nome</option><option value="location">Local</option></select></label><button type="button" class="library-sort-direction" id="library-sort-direction" aria-label="${sermonLibraryDirection==='asc'?'Ordem crescente':'Ordem decrescente'}">${sermonLibraryDirection==='asc'?'\u2191':'\u2193'}</button>`}<div class="library-view-switch" role="group" aria-label="Visualiza\u00e7\u00e3o da biblioteca"><button type="button" data-library-view="table" class="${sermonLibraryView==='table'?'active':''}">Tabela</button><button type="button" data-library-view="calendar" class="${sermonLibraryView==='calendar'?'active':''}">Calend\u00e1rio</button><button type="button" data-library-view="trash" class="${sermonLibraryView==='trash'?'active':''}">Lixeira${trashCount?` <span class="library-view-badge">${trashCount}</span>`:''}</button></div>${sermonLibraryView==='calendar'?`<div class="library-month-nav"><button type="button" data-library-month="prev" aria-label="M\u00eas anterior">&lsaquo;</button><strong>${new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(sermonLibraryMonth)}</strong><button type="button" data-library-month="next" aria-label="Pr\u00f3ximo m\u00eas">&rsaquo;</button></div>`:''}</div>${content}`;
+  }else if(!sermonLibrary.length){content='<div class="sermon-library-empty"><span aria-hidden="true">?</span><h2>Sua biblioteca est\u00e1 vazia</h2><p>Crie seu primeiro serm\u00e3o para come\u00e7ar a organizar estudos, aplica\u00e7\u00f5es e revis\u00f5es.</p></div>'}else if(sermonLibraryView==='calendar'){const firstWeekday=monthStart.getDay(),daysInMonth=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+1,0).getDate(),monthRecords=records.filter(item=>{const date=normalizePreachingDateIso(item.data?.form_dataPregacao);return date&&new Date(`${date}T12:00:00`)>=monthStart&&new Date(`${date}T12:00:00`)<monthEnd}),cells=Array.from({length:Math.ceil((firstWeekday+daysInMonth)/7)*7},(_,index)=>{const day=index-firstWeekday+1;if(day<1||day>daysInMonth)return '<div class="library-calendar-day is-empty" aria-hidden="true"></div>';const date=`${sermonLibraryMonth.getFullYear()}-${String(sermonLibraryMonth.getMonth()+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`,entries=monthRecords.filter(item=>normalizePreachingDateIso(item.data?.form_dataPregacao)===date);return `<div class="library-calendar-day"><span class="library-calendar-day-number">${day}</span>${entries.map(item=>{const label=item.title||'Serm\u00e3o sem t\u00edtulo',place=String(item.data?.form_locais||'').trim(),tipParts=[label,`Prega\u00e7\u00e3o: ${isoToBrDate(date)}`];if(place)tipParts.push(place);return `<button type="button" data-open-sermon="${esc(item.id)}" title="${esc(tipParts.join(' \u00b7 '))}"><span class="library-calendar-event-title">${esc(label)}</span>${place?`<span class="library-calendar-event-location">${esc(place)}</span>`:''}</button>`}).join('')}</div>`}).join(''),calendarCountLabel=`${monthRecords.length} ${monthRecords.length===1?'serm\u00e3o':'serm\u00f5es'} com data de prega\u00e7\u00e3o neste m\u00eas${monthRecords.length!==records.length?` \u00b7 ${records.length} no total`:''}`;content=`<div class="library-calendar"><div class="library-calendar-weekdays">${['Dom','Seg','Ter','Qua','Qui','Sex','S\u00e1b'].map(day=>`<span>${day}</span>`).join('')}</div><div class="library-calendar-grid">${cells}</div>${monthRecords.length?'':'<p class="library-calendar-empty">Nenhum serm\u00e3o com data de prega\u00e7\u00e3o neste m\u00eas.</p>'}</div><div class="library-pagination library-calendar-footer"><div class="library-pagination-summary"><span class="library-table-count">${calendarCountLabel}</span></div></div>`}else{const visible=records.slice(sermonLibraryPage*pageSize,(sermonLibraryPage+1)*pageSize);content=`<div class="library-table-scroll"><table class="library-table"><thead><tr><th>Nome</th><th>Local de prega\u00e7\u00e3o</th><th>Data de prega\u00e7\u00e3o</th><th>Modificado em</th><th aria-label="A\u00e7\u00f5es"></th></tr></thead><tbody>${visible.map((item,index)=>{const title=esc(item.title||'Serm\u00e3o sem t\u00edtulo'),passage=esc(item.data?.h_texto||item.data?.texto||'\u2014'),location=esc(item.data?.form_locais||'\u2014'),preachingIso=normalizePreachingDateIso(item.data?.form_dataPregacao),preachingDate=preachingIso?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(`${preachingIso}T12:00:00`)):'\u2014',updated=item.updatedAt?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(item.updatedAt)):'Agora';return `<tr data-sermon-row><td>${openButton(item)}</td><td>${location}</td><td class="library-date-cell">${preachingDate}</td><td class="library-date-cell">${updated}</td><td class="library-actions-cell">${renderSermonRowMenu(item,index)}</td></tr>`}).join('')}</tbody></table></div><nav class="library-pagination" aria-label="Pagina\u00e7\u00e3o dos serm\u00f5es"><div class="library-pagination-summary"><span>${rangeLabel}</span></div><div class="library-pagination-controls"><button type="button" data-library-page="prev" ${sermonLibraryPage===0?'disabled':''} aria-label="P\u00e1gina anterior">&lsaquo;</button><span>P\u00e1gina ${sermonLibraryPage+1} de ${totalPages}</span><button type="button" data-library-page="next" ${sermonLibraryPage>=totalPages-1?'disabled':''} aria-label="Pr\u00f3xima p\u00e1gina">&rsaquo;</button></div></nav>`}
+  const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(sermonLibraryMonth).replace(/^./,ch=>ch.toLocaleUpperCase('pt-BR'));
+  list.innerHTML=`${noticeMarkup}<div class="library-table-toolbar"><label class="library-search"><span aria-hidden="true">&#8981;</span><input id="sermon-library-search" type="search" placeholder="${isTrash?'Buscar na lixeira\u2026':'Buscar serm\u00f5es\u2026'}" aria-label="${isTrash?'Buscar na lixeira':'Buscar serm\u00f5es'}" value="${esc(query)}"></label>${(isTrash||sermonLibraryView==='calendar')?'':`<label class="library-sort-label">Ordenar por<select id="sermon-library-sort"><option value="preachingDate">Data de prega\u00e7\u00e3o</option><option value="updatedAt">Modificado</option><option value="title">Nome</option><option value="location">Local</option></select></label><button type="button" class="library-sort-direction" id="library-sort-direction" aria-label="${sermonLibraryDirection==='asc'?'Ordem crescente':'Ordem decrescente'}">${sermonLibraryDirection==='asc'?'\u2191':'\u2193'}</button>`}${sermonLibraryView==='calendar'?`<div class="library-month-nav"><button type="button" data-library-month="prev" aria-label="M\u00eas anterior">&lsaquo;</button><strong>${monthLabel}</strong><button type="button" data-library-month="next" aria-label="Pr\u00f3ximo m\u00eas">&rsaquo;</button></div>`:''}<div class="library-view-switch" role="group" aria-label="Visualiza\u00e7\u00e3o da biblioteca"><button type="button" data-library-view="table" class="${sermonLibraryView==='table'?'active':''}">Tabela</button><button type="button" data-library-view="calendar" class="${sermonLibraryView==='calendar'?'active':''}">Calend\u00e1rio</button><button type="button" data-library-view="trash" class="${sermonLibraryView==='trash'?'active':''}">Lixeira${trashCount?` <span class="library-view-badge">${trashCount}</span>`:''}</button></div></div>${content}`;
   bindSermonRowMenus(list);
   const sortSelect=list.querySelector('#sermon-library-sort');
   if(sortSelect){sortSelect.value=sermonLibrarySort;sortSelect.onchange=e=>{sermonLibrarySort=e.target.value;sermonLibraryPage=0;renderSermonLibrary()}}
@@ -5088,7 +5090,7 @@ function createTranslationComparison(){
  dialog.querySelector('.comparison-controls').classList.add('comparison-selection');dialog.querySelector('.comparison-controls legend').innerHTML='Selecione as vers\u00f5es para comparar <small>at\u00e9 9 vers\u00f5es</small>';dialog.querySelector('.comparison-controls>label').classList.add('comparison-base-picker');dialog.querySelector('[data-comparison-run]').textContent='Comparar vers\u00f5es';
   let comparisonPane=null,activeComparisonSnapshot=null;
   const q=selector=>dialog.querySelector(selector),base=q('[data-comparison-base]'),versions=q('[data-comparison-versions]'),status=q('[data-comparison-status]'),result=q('[data-comparison-result]');let activeRoot=null,comparisonSnapshotOverride=null;
-  const close=()=>{if(comparisonPane?.element.isConnected)comparisonPane.element.querySelector('.dock-pane-close')?.click();else dialog.remove();comparisonPane=null;activeRoot=null;activeComparisonSnapshot=null};dialog.querySelector('[data-comparison-close]').onclick=close;q('[data-comparison-close]').onclick=close;
+  const close=async()=>{if(document.fullscreenElement===dialog){try{await document.exitFullscreen()}catch{}}const paneEl=comparisonPane?.element?.isConnected?comparisonPane.element:dialog.closest('.dock-pane');const closeBtn=paneEl?.querySelector('.dock-pane-close');if(closeBtn){closeBtn.click();return}dialog.remove();comparisonPane=null;activeRoot=null;activeComparisonSnapshot=null};dialog.querySelector('[data-comparison-close]').onclick=close;q('[data-comparison-close]').onclick=close;
   const fullscreenButton=q('[data-comparison-fullscreen]');
   const syncComparisonFullscreen=()=>{const active=document.fullscreenElement===dialog;fullscreenButton.title=active?'Sair da tela cheia':'Abrir em tela cheia';fullscreenButton.setAttribute('aria-label',fullscreenButton.title)};
   fullscreenButton.onclick=async()=>{try{if(document.fullscreenElement===dialog)await document.exitFullscreen();else await dialog.requestFullscreen()}catch{status.textContent='O navegador n\u00e3o permitiu abrir a tela cheia.'}};
@@ -5135,7 +5137,7 @@ function createXrefPanel(){
   const q=s=>panel.querySelector(s);
   q('.xref-controls').insertAdjacentHTML('beforeend','<label>Filtrar por livro<select data-xref-book disabled><option value="all">Todos os livros</option></select></label>');
   let xrefBookFilter='all';
-  const close=()=>{if(xrefPane?.element.isConnected)xrefPane.element.querySelector('.dock-pane-close')?.click();else panel.remove();xrefPane=null;activeSnapshot=null};
+  const close=()=>{const paneEl=xrefPane?.element?.isConnected?xrefPane.element:panel.closest('.dock-pane');const closeBtn=paneEl?.querySelector('.dock-pane-close');if(closeBtn){closeBtn.click();return}panel.remove();xrefPane=null;activeSnapshot=null};
   q('[data-xref-close]').onclick=close;
 
   function populateVersionSelect(){
@@ -5296,10 +5298,14 @@ function createOriginalPanel(){
 
   const isPaneOpen=()=>Boolean(originalPane?.element?.isConnected&&panel.isConnected);
 
-  const close=()=>{
-    if(document.fullscreenElement===panel)document.exitFullscreen().catch(()=>{});
-    if(originalPane?.element.isConnected)originalPane.element.querySelector('.dock-pane-close')?.click();
-    else panel.remove();
+  const close=async()=>{
+    if(document.fullscreenElement===panel){
+      try{await document.exitFullscreen()}catch{}
+    }
+    const paneEl=originalPane?.element?.isConnected?originalPane.element:panel.closest('.dock-pane');
+    const closeBtn=paneEl?.querySelector('.dock-pane-close');
+    if(closeBtn){closeBtn.click();return}
+    panel.remove();
     originalPane=null;activeSnapshot=null;
   };
   q('[data-original-close]').onclick=close;
@@ -5630,18 +5636,35 @@ function createOriginalPanel(){
     H3588:['que','pois','porque','quando','se'],
     H3605:['todo','toda','todos','todas','tudo'],
     H5921:['sobre','contra','em','acima'],
-    H413:['a','ao','para','em'],
+    H413:['a','ao','aos','para','em','direcao','ate','junto'],
     H4480:['de','do','da','dos','das','desde'],
     H1961:['ser','foi','era','eram','foram','havia','houve','tornou','seja','sera'],
-    H559:['disse','dizer','diz','dizendo','falar','falou'],
+    H559:['disse','dizer','diz','dizendo','falar','falou','responder','respondeu','indicar','indicado','indicara','indicaria','indicava'],
     H1696:['falou','falar','disse','dizer','palavra'],
-    H776:['terra','pais'],
+    H776:['terra','regiao','pais'],
     H8064:['ceu','ceus'],
     H1121:['filho','filhos'],
     H120:['homem','homens','humanidade'],
+    H834:['que','qual','quais','quem','onde','quando','como'],
+    H1242:['manha','amanhecer','madrugada'],
+    H7925:['madrugar','madrugou','cedo','levantou','levantar'],
+    H6965:['levantou','levantar','ergueu','erguer','partiu','partir','pos','ficou','estabeleceu'],
+    H1980:['andar','andou','ir','foi','partir','partiu','caminhar','caminhou','seguiu'],
+    H3212:['ir','foi','partir','partiu','andar','caminhar'],
+    H2280:['selar','selou','preparar','preparou','arrear','arreou','amarrar','amarrou'],
+    H3947:['tomar','tomou','levar','levou','pegar','pegou','trazer','trouxe'],
+    H1234:['cortar','cortou','partir','partiu','rachar','rachou','fender'],
+    H2543:['jumento','asno','jumenta','burro'],
+    H5288:['rapaz','moco','jovem','menino','servo','servos','mocos','rapazes'],
+    H8147:['dois','duas','ambos'],
+    H5930:['holocausto','sacrificio'],
+    H6086:['lenha','madeira','arvore','arvores','vara'],
+    H4725:['lugar','local','sitio','espaco'],
     H3478:['israel'],
     H4872:['moises'],
-    H4714:['egito']
+    H4714:['egito'],
+    H85:['abraao'],
+    H3327:['isaque']
   };
   const ORIGINAL_PHRASE_MAP=[
     {words:['para','que'],codes:['G2443']},
@@ -5649,12 +5672,66 @@ function createOriginalPanel(){
     {words:['de','modo','que'],codes:['G5620','G2443']},
     {words:['por','causa','de'],codes:['G1223']},
     {words:['por','causa'],codes:['G1223']},
+    {words:['em','direcao','ao'],codes:['H413']},
+    {words:['em','direcao','a'],codes:['H413']},
+    {words:['na','manha'],codes:['H1242']},
+    {words:['pela','manha'],codes:['H1242']},
+    {words:['de','manha'],codes:['H1242']},
+    {words:['de','madrugada'],codes:['H7925','H1242']},
+    {words:['bem','cedo'],codes:['H7925']},
+    {words:['depois','de'],codes:['H310','G3326']},
     {words:['se','tornassem'],codes:['G1096']},
     {words:['se','tornou'],codes:['G1096','H1961']},
     {words:['se','tornar'],codes:['G1096','H1961']},
     {words:['o','senhor'],codes:['H3068','G2962']},
-    {words:['não','se'],codes:['G3361','G3756']}
+    {words:['nao','se'],codes:['G3361','G3756']}
   ];
+
+  const PT_ENCLITICS=new Set(['se','me','te','nos','vos','lhe','lhes','o','a','os','as','lo','la','los','las','no','na']);
+  const PT_LEADING_PREPS=new Set(['a','ao','aos','as','o','os','e','em','no','na','nos','nas','de','do','da','dos','das','para','pro','pra','pelo','pela','pelos','pelas','com','por','sem','sobre','sob','como','ate','entre','desde','seu','sua','seus','suas','meu','minha','meus','minhas','teu','tua','teus','tuas','nosso','nossa','nossos','nossas']);
+  const PT_POSSESSIVES=new Set(['seu','sua','seus','suas','dele','dela','deles','delas','meu','minha','meus','minhas','teu','tua','teus','tuas','nosso','nossa','nossos','nossas','vosso','vossa','vossos','vossas']);
+  const PT_VERB_LIKE_RE=/(?:ou|eu|iu|ava|avam|iam|aram|eram|iram|ando|endo|indo|aria|eria|iria|ado|ido|ada|ida)$/;
+  const PT_PRON_OBJ_MAP={
+    '1s':['me','mim','comigo','meu','minha'],
+    '2s':['te','ti','contigo','teu','tua','voce'],
+    '3s':['o','a','ele','ela','lhe','consigo','seu','sua','dele','dela'],
+    '1p':['nos','conosco','nosso','nossa'],
+    '2p':['vos','voces','vosso','vossa'],
+    '3p':['os','as','eles','elas','lhes','consigo','seus','suas','deles','delas']
+  };
+  const ALIGN_OVERRIDES_KEY='teleios:original-alignments:v1';
+  let alignEditMode=false;
+  let alignPickPtIdx=-1;
+  let alignPickOrigIdx=-1;
+  let currentAlignKey='';
+
+  function loadAllAlignOverrides(){
+    try{const raw=localStorage.getItem(ALIGN_OVERRIDES_KEY);const parsed=raw?JSON.parse(raw):null;return parsed&&typeof parsed==='object'?parsed:{}}catch{return {}}
+  }
+  function saveAllAlignOverrides(all){
+    try{localStorage.setItem(ALIGN_OVERRIDES_KEY,JSON.stringify(all))}catch{}
+  }
+  function getVerseAlignOverrides(key){
+    if(!key)return {};
+    const all=loadAllAlignOverrides();
+    const entry=all[key];
+    return entry&&typeof entry==='object'?entry:{};
+  }
+  function setVerseAlignOverride(key,ptIdx,origIdx){
+    if(!key||!Number.isFinite(ptIdx)||ptIdx<0)return;
+    const all=loadAllAlignOverrides();
+    const cur=all[key]&&typeof all[key]==='object'?{...all[key]}:{};
+    if(origIdx===undefined)delete cur[String(ptIdx)];
+    else cur[String(ptIdx)]=origIdx;
+    if(Object.keys(cur).length)all[key]=cur;
+    else delete all[key];
+    saveAllAlignOverrides(all);
+  }
+  function clearVerseAlignOverrides(key){
+    if(!key)return;
+    const all=loadAllAlignOverrides();
+    if(key in all){delete all[key];saveAllAlignOverrides(all)}
+  }
 
   function tokenizePortugueseVerse(text){
     const tokens=[];
@@ -5664,10 +5741,30 @@ function createOriginalPanel(){
     let m;
     while((m=re.exec(raw))!==null){
       const surface=m[0];
-      const letters=surface.match(/[\p{L}\p{M}]+/gu)?.join('')||'';
-      if(!letters)continue;
+      const parts=surface.split('-').map(p=>p.match(/[\p{L}\p{M}]+/gu)?.join('')||'').filter(Boolean);
+      if(!parts.length)continue;
+      const letters=parts.join('');
       const norm=occNormStr(letters);
-      tokens.push({surface,norm,stem:occStem(norm),idx:tokens.length});
+      let baseNorm=norm;
+      let hasClitic=false;
+      if(parts.length>=2){
+        const tail=occNormStr(parts[parts.length-1]);
+        if(PT_ENCLITICS.has(tail)){
+          baseNorm=occNormStr(parts.slice(0,-1).join(''));
+          hasClitic=true;
+        }
+      }
+      const isCap=/^\p{Lu}/u.test(parts[0]);
+      tokens.push({
+        surface,
+        norm,
+        baseNorm,
+        stem:occStem(baseNorm),
+        hasClitic,
+        isCap,
+        isVerbLike:hasClitic||PT_VERB_LIKE_RE.test(baseNorm),
+        idx:tokens.length
+      });
     }
     return tokens;
   }
@@ -5676,52 +5773,105 @@ function createOriginalPanel(){
     if(ptNorm.length<4)return 0;
     const tr=occNormStr(origWord?.translit||'').replace(/[^a-z]/g,'');
     if(tr.length<4)return 0;
-    if(ptNorm===tr)return 8;
+    if(ptNorm===tr)return 9;
     const minLen=Math.min(ptNorm.length,tr.length);
     let prefix=0;
     while(prefix<minLen&&ptNorm[prefix]===tr[prefix])prefix++;
-    if(prefix>=4&&prefix/Math.max(ptNorm.length,tr.length)>=0.58)return 6.5;
-    if(prefix>=4&&ptNorm.slice(0,3)===tr.slice(0,3)&&Math.abs(ptNorm.length-tr.length)<=3)return 4.5;
+    if(prefix>=4&&prefix/Math.max(ptNorm.length,tr.length)>=0.58)return 7.2;
+    if(prefix>=4&&ptNorm.slice(0,3)===tr.slice(0,3)&&Math.abs(ptNorm.length-tr.length)<=3)return 5.0;
     return 0;
   }
 
-  function alignTranslationToOriginal(ptText,origWords){
+  function isHebrewDirectObjectMarker(w){
+    return w?.strongs==='H853';
+  }
+  function hebrewPronSuffixKey(morphCode){
+    const m=String(morphCode||'').match(/\/Sp([123])(?:[mfc])?([spd])/);
+    return m?`${m[1]}${m[2]==='p'?'p':'s'}`:'';
+  }
+
+  function alignTranslationToOriginal(ptText,origWords,overrides={}){
     const ptTokens=tokenizePortugueseVerse(ptText);
     const M=ptTokens.length;
     const N=origWords.length;
-    if(!M||!N)return {cols:ptTokens.map(t=>({surface:t.surface,ptIdx:t.idx,origIdx:-1,role:'none',score:0})),unalignedOriginal:origWords.map((_,i)=>i)};
+    if(!M||!N)return {cols:ptTokens.map(t=>({surface:t.surface,ptIdx:t.idx,origIdx:-1,role:'none',score:0,manual:false})),unalignedOriginal:origWords.map((_,i)=>i),manualCount:0};
 
     const origProfiles=origWords.map((w,oIdx)=>{
       const glossTerms=new Set();
       const glossStems=new Set();
-      const rawGloss=String(w.gloss||'').replace(/…/g,' ').replace(/\[[^\]]*\]/g,' ');
-      for(const mm of rawGloss.matchAll(/[\p{L}\p{M}]+/gu)){
-        const n=occNormStr(mm[0]);
-        if(n.length<2)continue;
-        glossTerms.add(n);
-        for(const a of occStemAliases(occStem(n)))glossStems.add(a);
+      const senseTerms=new Set();
+      const senseStems=new Set();
+      const isObjMarker=isHebrewDirectObjectMarker(w);
+      const suffixKey=hebrewPronSuffixKey(w.morphCode);
+      const isProper=String(w.morphCode||'').includes('Np')||String(w.morphTags?.join(' ')||'').includes('Nome próprio');
+      const isVerb=String(w.posLabel||'').startsWith('Verbo')||/^V/.test(String(w.morphCode||'').replace(/^[HA]/,''));
+      const prefixCodes=Array.isArray(w.prefixCodes)?w.prefixCodes:[];
+
+      if(!isObjMarker){
+        const rawGloss=String(w.gloss||'').replace(/…/g,' ').replace(/\[[^\]]*\]/g,' ');
+        for(const mm of rawGloss.matchAll(/[\p{L}\p{M}]+/gu)){
+          const n=occNormStr(mm[0]);
+          if(n.length<2)continue;
+          glossTerms.add(n);
+          for(const a of occStemAliases(occStem(n)))glossStems.add(a);
+        }
+        if(Array.isArray(w.glosses)){
+          for(const g of w.glosses){
+            for(const mm of String(g||'').matchAll(/[\p{L}\p{M}]+/gu)){
+              const n=occNormStr(mm[0]);
+              if(n.length<2)continue;
+              senseTerms.add(n);
+              for(const a of occStemAliases(occStem(n)))senseStems.add(a);
+            }
+          }
+        }
       }
-      const {primary,secondary}=extractStrongCandidateTerms(w);
+      const {primary,secondary}=isObjMarker?{primary:new Set(),secondary:new Set()}:extractStrongCandidateTerms(w);
       const priStems=new Set();
       const secStems=new Set();
       for(const t of primary)for(const a of occStemAliases(occStem(t)))priStems.add(a);
       for(const t of secondary)for(const a of occStemAliases(occStem(t)))if(!priStems.has(a))secStems.add(a);
-      const funcList=ORIGINAL_FUNC_MAP[w.strongs]||null;
-      return {oIdx,code:w.strongs||'',glossTerms,glossStems,primary,priStems,secondary,secStems,funcSet:funcList?new Set(funcList):null};
+      const funcList=(!isObjMarker&&ORIGINAL_FUNC_MAP[w.strongs])||null;
+      return {
+        oIdx,code:w.strongs||'',isObjMarker,suffixKey,isProper,isVerb,prefixCodes,
+        hasPronSuffix:Boolean(w.hasPronSuffix||suffixKey),
+        glossTerms,glossStems,senseTerms,senseStems,primary,priStems,secondary,secStems,
+        funcSet:funcList?new Set(funcList):null
+      };
     });
 
     const assignedPt=new Array(M).fill(-1);
     const assignedRole=new Array(M).fill('none');
     const assignedScore=new Array(M).fill(0);
+    const manualFlags=new Array(M).fill(false);
+    const lockedPt=new Set();
     const usedOrig=new Set();
 
-    // 1) Frases fixas multi-palavras (ex.: "para que" -> G2443 ἵνα)
+    // 0) Aplica primeiro os ajustes manuais salvos pelo usuário (sempre têm prioridade máxima)
+    let manualCount=0;
+    for(const [k,v] of Object.entries(overrides||{})){
+      const p=Number(k),o=Number(v);
+      if(!Number.isInteger(p)||p<0||p>=M)continue;
+      if(!Number.isInteger(o)||o<-1||o>=N)continue;
+      lockedPt.add(p);
+      manualFlags[p]=true;
+      manualCount++;
+      if(o>=0){
+        const isCont=assignedPt.some((prev,idx)=>idx<p&&prev===o);
+        assignedPt[p]=o;
+        assignedRole[p]=isCont?'cont':'head';
+        assignedScore[p]=99;
+        usedOrig.add(o);
+      }
+    }
+
+    // 1) Frases fixas multi-palavras (ex.: "para que", "em direção ao", "na manhã")
     for(const phrase of ORIGINAL_PHRASE_MAP){
       const plen=phrase.words.length;
       for(let p=0;p<=M-plen;p++){
         let match=true;
         for(let k=0;k<plen;k++){
-          if(assignedPt[p+k]!==-1||ptTokens[p+k].norm!==occNormStr(phrase.words[k])){match=false;break}
+          if(lockedPt.has(p+k)||assignedPt[p+k]!==-1||ptTokens[p+k].baseNorm!==occNormStr(phrase.words[k])){match=false;break}
         }
         if(!match)continue;
         const rel=(p+plen/2)/M;
@@ -5736,63 +5886,107 @@ function createOriginalPanel(){
           for(let k=0;k<plen;k++){
             assignedPt[p+k]=bestO;
             assignedRole[p+k]=k===0?'head':'cont';
-            assignedScore[p+k]=9.5;
+            assignedScore[p+k]=12.2;
           }
         }
       }
     }
 
-    // 2) Candidatos par-a-par
+    // 2) Candidatos par-a-par com múltiplos sentidos + dicas morfológicas + ordem relativa
     const pairs=[];
     for(let p=0;p<M;p++){
-      if(assignedPt[p]!==-1)continue;
+      if(lockedPt.has(p)||assignedPt[p]!==-1)continue;
       const tok=ptTokens[p];
       const pRel=(p+0.5)/M;
       for(let o=0;o<N;o++){
         if(usedOrig.has(o))continue;
         const prof=origProfiles[o];
+        if(prof.isObjMarker){
+          // H853 (אֵת) só casa se tiver sufixo pronominal (ex.: אֹתוֹ -> ele/o/consigo)
+          if(prof.suffixKey&&PT_PRON_OBJ_MAP[prof.suffixKey]?.includes(tok.baseNorm)){
+            const dist=Math.abs((o+0.5)/N-pRel);
+            pairs.push({p,o,score:6.8+Math.max(0,1.6*(1-dist))});
+          }
+          continue;
+        }
         let base=0;
-        if(prof.glossTerms.has(tok.norm))base=11.5;
-        else if(tok.norm.length>=3&&prof.glossStems.has(tok.stem))base=9.5;
-        else if(prof.funcSet&&prof.funcSet.has(tok.norm))base=7.2;
-        else if(tok.norm.length>=3&&prof.primary.has(tok.norm))base=8.0;
-        else if(tok.norm.length>=3&&prof.priStems.has(tok.stem))base=6.6;
-        else if(tok.norm.length>=4&&prof.secondary.has(tok.norm))base=4.8;
-        else if(tok.norm.length>=4&&prof.secStems.has(tok.stem))base=3.8;
+        if(prof.glossTerms.has(tok.baseNorm)||prof.glossTerms.has(tok.norm))base=13.0;
+        else if(tok.baseNorm.length>=3&&prof.glossStems.has(tok.stem))base=11.0;
+        else if(prof.funcSet&&(prof.funcSet.has(tok.baseNorm)||prof.funcSet.has(tok.norm)))base=9.6;
+        else if(prof.senseTerms.has(tok.baseNorm)||prof.senseTerms.has(tok.norm))base=10.4;
+        else if(tok.baseNorm.length>=3&&prof.senseStems.has(tok.stem))base=9.0;
+        else if(tok.baseNorm.length>=3&&(prof.primary.has(tok.baseNorm)||prof.primary.has(tok.norm)))base=7.6;
+        else if(tok.baseNorm.length>=3&&prof.priStems.has(tok.stem))base=6.3;
+        else if(tok.baseNorm.length>=4&&prof.secondary.has(tok.baseNorm))base=4.5;
+        else if(tok.baseNorm.length>=4&&prof.secStems.has(tok.stem))base=3.5;
         else{
-          const sim=translitSimilarity(tok.norm,origWords[o]);
+          const sim=translitSimilarity(tok.baseNorm,origWords[o]);
           if(sim>0)base=sim;
         }
         if(base<=0)continue;
+        // Evita que artigos curtos roubem palavras de conteúdo
+        const isContentPt=!occIsStop(tok.baseNorm)&&tok.baseNorm.length>=4;
+        if(prof.code==='G3588'&&isContentPt)continue;
+        // Dicas de classe gramatical (POS) e nomes próprios
+        if(prof.isProper&&tok.isCap)base+=1.5;
+        if(prof.isVerb&&tok.isVerbLike)base+=1.1;
+        else if(prof.isVerb&&PT_LEADING_PREPS.has(tok.baseNorm))base-=3.5;
+        // Bônus de proximidade posicional (penaliza saltos muito grandes no versículo)
         const dist=Math.abs((o+0.5)/N-pRel);
-        const posBonus=Math.max(0,1.6*(1-dist));
-        // Em PT, não usar prefixos de artigos muito curtos para roubar palavras de conteúdo
-        const isContentPt=!occIsStop(tok.norm)&&tok.norm.length>=4;
-        const isArticleCode=prof.code==='G3588'||prof.code==='H853';
-        if(isArticleCode&&isContentPt)continue;
-        pairs.push({p,o,score:base+posBonus});
+        const posScore=dist<=0.25?1.8*(1-dist):dist<=0.5?0.9*(1-dist):-1.4*(dist-0.5);
+        pairs.push({p,o,score:base+posScore});
       }
     }
     pairs.sort((a,b)=>b.score-a.score);
     for(const pair of pairs){
-      if(assignedPt[pair.p]!==-1||usedOrig.has(pair.o))continue;
+      if(lockedPt.has(pair.p)||assignedPt[pair.p]!==-1||usedOrig.has(pair.o))continue;
+      if(pair.score<3.0)continue;
       assignedPt[pair.p]=pair.o;
       assignedRole[pair.p]='head';
       assignedScore[pair.p]=pair.score;
       usedOrig.add(pair.o);
     }
 
-    // 3) Agrupamento suave de palavras vizinhas quando a mesma entrada Strong já é múltipla (ex.: preposição+artigo ou verbo composto)
+    // 3) Agrupamento suave de palavras vizinhas:
+    //    a) prefixos hebraicos (ex.: "Na" + "manhã" -> בַּבֹּקֶר)
+    //    b) possessivo anterior para substantivos com sufixo pronominal (ex.: "seu" + "jumento" -> חֲמֹרוֹ)
     for(let p=0;p<M;p++){
-      if(assignedPt[p]!==-1)continue;
-      const prevO=p>0?assignedPt[p-1]:-1;
-      if(prevO<0)continue;
+      if(lockedPt.has(p)||assignedPt[p]!==-1)continue;
       const tok=ptTokens[p];
-      const prevProf=origProfiles[prevO];
-      if(prevProf?.glossTerms.size>=2&&tok.norm.length>=3&&prevProf.glossStems.has(tok.stem)){
-        assignedPt[p]=prevO;
-        assignedRole[p]='cont';
-        assignedScore[p]=5.5;
+      const nextO=p+1<M?assignedPt[p+1]:-1;
+      if(nextO>=0){
+        const nextProf=origProfiles[nextO];
+        if(nextProf&&PT_POSSESSIVES.has(tok.baseNorm)&&nextProf.hasPronSuffix){
+          assignedPt[p]=nextO;
+          assignedRole[p]='cont';
+          assignedScore[p]=5.8;
+          continue;
+        }
+        if(nextProf&&nextProf.prefixCodes.length&&PT_LEADING_PREPS.has(tok.baseNorm)){
+          const wantsPrep=(
+            (nextProf.prefixCodes.includes('b')&&['em','no','na','nos','nas'].includes(tok.baseNorm))||
+            (nextProf.prefixCodes.includes('l')&&['a','ao','aos','as','para','pro','pra'].includes(tok.baseNorm))||
+            (nextProf.prefixCodes.includes('m')&&['de','do','da','dos','das'].includes(tok.baseNorm))||
+            (nextProf.prefixCodes.includes('k')&&tok.baseNorm==='como')||
+            (nextProf.prefixCodes.includes('c')&&tok.baseNorm==='e')||
+            (nextProf.prefixCodes.includes('d')&&['o','a','os','as'].includes(tok.baseNorm))
+          );
+          if(wantsPrep){
+            assignedPt[p]=nextO;
+            assignedRole[p]='cont';
+            assignedScore[p]=5.6;
+            continue;
+          }
+        }
+      }
+      const prevO=p>0?assignedPt[p-1]:-1;
+      if(prevO>=0){
+        const prevProf=origProfiles[prevO];
+        if(prevProf&&(prevProf.glossTerms.size>=2||prevProf.senseTerms.size>=2)&&tok.baseNorm.length>=3&&(prevProf.glossStems.has(tok.stem)||prevProf.senseStems.has(tok.stem))){
+          assignedPt[p]=prevO;
+          assignedRole[p]='cont';
+          assignedScore[p]=5.4;
+        }
       }
     }
 
@@ -5801,11 +5995,12 @@ function createOriginalPanel(){
       ptIdx:i,
       origIdx:assignedPt[i],
       role:assignedRole[i],
-      score:assignedScore[i]
+      score:assignedScore[i],
+      manual:manualFlags[i]
     }));
     const unalignedOriginal=[];
     for(let o=0;o<N;o++)if(!usedOrig.has(o))unalignedOriginal.push(o);
-    return {cols,unalignedOriginal};
+    return {cols,unalignedOriginal,manualCount};
   }
 
   function syncActiveWordHighlight(index){
@@ -5857,8 +6052,16 @@ function createOriginalPanel(){
       revEl.innerHTML='<p class="original-rev-empty">Abra uma tradução em português (ou baixe uma Bíblia offline) para visualizar o alinhamento interlinear reverso.</p>';
       return;
     }
-    const {cols,unalignedOriginal}=alignTranslationToOriginal(currentPtText,currentWords);
+    const overrides=getVerseAlignOverrides(currentAlignKey);
+    const {cols,unalignedOriginal,manualCount}=alignTranslationToOriginal(currentPtText,currentWords,overrides);
     const alignedCount=new Set(cols.filter(c=>c.origIdx>=0).map(c=>c.origIdx)).size;
+    const firstPtForOrig=new Map();
+    for(const c of cols){
+      if(c.origIdx>=0&&c.role==='head'&&!firstPtForOrig.has(c.origIdx))firstPtForOrig.set(c.origIdx,c.ptIdx);
+    }
+    for(const c of cols){
+      if(c.origIdx>=0&&!firstPtForOrig.has(c.origIdx))firstPtForOrig.set(c.origIdx,c.ptIdx);
+    }
     const labelsHtml=
       '<div class="original-rev-labels" aria-hidden="true">'+
         '<span class="original-rev-cell is-pt">Texto</span>'+
@@ -5869,26 +6072,39 @@ function createOriginalPanel(){
       '</div>';
 
     const colsHtml=cols.map(col=>{
+      const isPickPt=alignEditMode&&alignPickPtIdx===col.ptIdx;
+      const manualCls=col.manual?' is-manual':'';
       if(col.origIdx<0){
-        return `<div class="original-rev-col is-unaligned">`+
+        if(alignEditMode){
+          return `<button type="button" class="original-rev-col is-unaligned is-editable${isPickPt?' is-pick-target':''}${manualCls}" data-rev-pt-idx="${col.ptIdx}" aria-pressed="${isPickPt}" title="Clique para vincular esta palavra a um termo original">`+
+            `<span class="original-rev-cell is-pt">${escapeHtml(col.surface)}</span>`+
+            `<span class="original-rev-cell is-mss is-dot">•</span>`+
+            `<span class="original-rev-cell is-tr"></span>`+
+            `<span class="original-rev-cell is-st"></span>`+
+            `<span class="original-rev-cell is-gl"></span>`+
+          `</button>`;
+        }
+        return `<div class="original-rev-col is-unaligned${manualCls}">`+
           `<span class="original-rev-cell is-pt">${escapeHtml(col.surface)}</span>`+
-          `<span class="original-rev-cell is-mss is-dot" title="Sem vínculo direto no alinhamento automático">•</span>`+
+          `<span class="original-rev-cell is-mss is-dot" title="${col.manual?'Desvinculado manualmente':'Sem vínculo direto no alinhamento automático'}">•</span>`+
           `<span class="original-rev-cell is-tr"></span>`+
           `<span class="original-rev-cell is-st"></span>`+
           `<span class="original-rev-cell is-gl"></span>`+
         `</div>`;
       }
       const w=currentWords[col.origIdx];
-      const active=col.origIdx===selectedWordIndex;
+      const active=!alignEditMode&&col.origIdx===selectedWordIndex;
       const isCont=col.role==='cont';
+      const headIdx=firstPtForOrig.get(col.origIdx)??col.ptIdx;
+      const arrow=col.ptIdx<headIdx?'→':'←';
       const mssText=isCont
-        ?'←'
+        ?arrow
         :`<span class="original-rev-script ${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(w.text)}</span><sub class="original-rev-order">${escapeHtml(toSubscript(col.origIdx+1))}</sub>`;
       const trText=isCont?'':escapeHtml(w.translit||'');
       const stText=isCont?'':escapeHtml(w.strongs||'');
       const glText=isCont?'':escapeHtml(w.gloss||'');
-      const tip=`${w.text}${w.translit?` (${w.translit})`:''}${w.strongs?` · ${w.strongs}`:''}${w.gloss?` — ${w.gloss}`:''}`;
-      return `<button type="button" class="original-rev-col${active?' is-active':''}${isCont?' is-cont':''}" data-rev-orig-idx="${col.origIdx}" aria-pressed="${active}" title="${escapeHtml(tip)}">`+
+      const tip=`${w.text}${w.translit?` (${w.translit})`:''}${w.strongs?` · ${w.strongs}`:''}${w.gloss?` — ${w.gloss}`:''}${col.manual?' · vínculo manual':''}`;
+      return `<button type="button" class="original-rev-col${active?' is-active':''}${isCont?' is-cont':''}${alignEditMode?' is-editable':''}${isPickPt?' is-pick-target':''}${manualCls}" data-rev-orig-idx="${col.origIdx}" data-rev-pt-idx="${col.ptIdx}" aria-pressed="${alignEditMode?isPickPt:active}" title="${escapeHtml(tip)}">`+
         `<span class="original-rev-cell is-pt">${escapeHtml(col.surface)}</span>`+
         `<span class="original-rev-cell is-mss">${mssText}</span>`+
         `<span class="original-rev-cell is-tr">${trText}</span>`+
@@ -5897,14 +6113,35 @@ function createOriginalPanel(){
       `</button>`;
     }).join('');
 
-    const unalignedHtml=unalignedOriginal.length
+    const editBarHtml=alignEditMode
+      ?`<div class="original-rev-editbar" role="status" aria-live="polite">`+
+          (alignPickPtIdx>=0
+            ?`<span>Selecione o termo original para <strong>“${escapeHtml(cols[alignPickPtIdx]?.surface||'')}”</strong>:</span>`+
+             `<button type="button" class="original-rev-action" data-rev-unlink>Desvincular (•)</button>`+
+             `<button type="button" class="original-rev-action" data-rev-cancel-pick>Cancelar</button>`
+            :(alignPickOrigIdx>=0
+              ?`<span>Clique em uma palavra em português para vincular a <strong>${escapeHtml(currentWords[alignPickOrigIdx]?.text||'')}</strong>:</span>`+
+               `<button type="button" class="original-rev-action" data-rev-cancel-pick>Cancelar</button>`
+              :`<span>Clique em uma palavra do texto (ou em um termo abaixo) para ligar ou corrigir o par.</span>`))
+        +`</div>`
+      :'';
+
+    const chipSource=alignEditMode&&alignPickPtIdx>=0
+      ?currentWords.map((_,i)=>i)
+      :unalignedOriginal;
+    const chipHeading=alignEditMode&&alignPickPtIdx>=0
+      ?`Escolha o termo original (${chipSource.length}):`
+      :`No original sem par direto (${unalignedOriginal.length}):`;
+    const unalignedHtml=chipSource.length
       ?`<div class="original-rev-unaligned">`+
-          `<span class="original-rev-unaligned-label">No original sem par direto (${unalignedOriginal.length}):</span>`+
+          `<span class="original-rev-unaligned-label">${chipHeading}</span>`+
           `<div class="original-rev-unaligned-list">`+
-            unalignedOriginal.map(oi=>{
+            chipSource.map(oi=>{
               const w=currentWords[oi];
-              const active=oi===selectedWordIndex;
-              return `<button type="button" class="original-rev-chip${active?' is-active':''}" data-rev-orig-idx="${oi}" aria-pressed="${active}" title="${escapeHtml(w.gloss||w.morphText||'')}">`+
+              const isPicked=alignEditMode&&alignPickOrigIdx===oi;
+              const isCurrentLink=alignEditMode&&alignPickPtIdx>=0&&cols[alignPickPtIdx]?.origIdx===oi;
+              const active=(!alignEditMode&&oi===selectedWordIndex)||isPicked||isCurrentLink;
+              return `<button type="button" class="original-rev-chip${active?' is-active':''}" data-rev-chip-orig-idx="${oi}" data-rev-orig-idx="${oi}" aria-pressed="${active}" title="${escapeHtml(w.gloss||w.morphText||'')}">`+
                 `<span class="${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(w.text)}</span>`+
                 `<sub class="original-rev-order">${escapeHtml(toSubscript(oi+1))}</sub>`+
                 (w.gloss?` <span class="original-rev-chip-gloss">${escapeHtml(w.gloss)}</span>`:'')+
@@ -5914,16 +6151,88 @@ function createOriginalPanel(){
         `</div>`
       :'';
 
+    const manualNote=manualCount>0?` · ${manualCount} ajuste${manualCount===1?'':'s'} manual${manualCount===1?'':'is'}`:'';
+    const captionText=alignEditMode
+      ?`Modo de ajuste (${escapeHtml(currentPtVersionCode||'tradução ativa')}${manualNote})`
+      :`Alinhamento automático (${escapeHtml(currentPtVersionCode||'tradução ativa')} · ${alignedCount}/${currentWords.length} termos ligados${manualNote}) — clique para analisar.`;
+
     revEl.innerHTML=
       `<div class="original-rev-ribbon">`+
         labelsHtml+
         `<div class="original-rev-track">${colsHtml}</div>`+
       `</div>`+
-      `<p class="original-rev-caption">Alinhamento automático aproximado (${escapeHtml(currentPtVersionCode||'tradução ativa')} · ${alignedCount}/${currentWords.length} termos ligados) — clique em uma coluna para abrir a análise.</p>`+
+      `<div class="original-rev-meta">`+
+        `<p class="original-rev-caption">${captionText}</p>`+
+        `<div class="original-rev-actions">`+
+          (manualCount>0?`<button type="button" class="original-rev-action" data-rev-reset-manual>Restaurar automático</button>`:'')+
+          `<button type="button" class="original-rev-action${alignEditMode?' is-active':''}" data-rev-toggle-edit aria-pressed="${alignEditMode}">${alignEditMode?'Concluir ajuste':'Ajustar pares'}</button>`+
+        `</div>`+
+      `</div>`+
+      editBarHtml+
       unalignedHtml;
 
-    revEl.querySelectorAll('[data-rev-orig-idx]').forEach(btn=>{
-      btn.addEventListener('click',()=>renderDetail(Number(btn.dataset.revOrigIdx)));
+    revEl.querySelector('[data-rev-toggle-edit]')?.addEventListener('click',()=>{
+      alignEditMode=!alignEditMode;
+      alignPickPtIdx=-1;
+      alignPickOrigIdx=-1;
+      renderReverseInterlinear();
+    });
+    revEl.querySelector('[data-rev-reset-manual]')?.addEventListener('click',()=>{
+      clearVerseAlignOverrides(currentAlignKey);
+      alignPickPtIdx=-1;
+      alignPickOrigIdx=-1;
+      renderReverseInterlinear();
+    });
+    revEl.querySelector('[data-rev-cancel-pick]')?.addEventListener('click',()=>{
+      alignPickPtIdx=-1;
+      alignPickOrigIdx=-1;
+      renderReverseInterlinear();
+    });
+    revEl.querySelector('[data-rev-unlink]')?.addEventListener('click',()=>{
+      if(alignPickPtIdx>=0){
+        setVerseAlignOverride(currentAlignKey,alignPickPtIdx,-1);
+        alignPickPtIdx=-1;
+        renderReverseInterlinear();
+      }
+    });
+
+    revEl.querySelectorAll('.original-rev-col[data-rev-pt-idx]').forEach(btn=>{
+      btn.addEventListener('click',()=>{
+        const ptIdx=Number(btn.dataset.revPtIdx);
+        if(alignEditMode){
+          if(alignPickOrigIdx>=0){
+            setVerseAlignOverride(currentAlignKey,ptIdx,alignPickOrigIdx);
+            alignPickOrigIdx=-1;
+            alignPickPtIdx=-1;
+            renderReverseInterlinear();
+            return;
+          }
+          alignPickPtIdx=alignPickPtIdx===ptIdx?-1:ptIdx;
+          renderReverseInterlinear();
+          return;
+        }
+        const oi=btn.dataset.revOrigIdx;
+        if(oi!==undefined)renderDetail(Number(oi));
+      });
+    });
+
+    revEl.querySelectorAll('[data-rev-chip-orig-idx]').forEach(btn=>{
+      btn.addEventListener('click',()=>{
+        const oi=Number(btn.dataset.revChipOrigIdx);
+        if(alignEditMode){
+          if(alignPickPtIdx>=0){
+            setVerseAlignOverride(currentAlignKey,alignPickPtIdx,oi);
+            alignPickPtIdx=-1;
+            alignPickOrigIdx=-1;
+            renderReverseInterlinear();
+            return;
+          }
+          alignPickOrigIdx=alignPickOrigIdx===oi?-1:oi;
+          renderReverseInterlinear();
+          return;
+        }
+        renderDetail(oi);
+      });
     });
   }
 
@@ -5935,7 +6244,7 @@ function createOriginalPanel(){
       return '<p class="original-ring-empty">Sem dados suficientes na tradução atual para montar a roda de traduções.</p>';
     }
     const W=560,H=320,cx=W/2,cy=H/2,rOuter=88,rInner=58;
-    const isRtl=currentMeta?.dir==='rtl';
+    const isRtl=(word?.dir?word.dir==='rtl':currentMeta?.dir==='rtl');
     const lemmaText=String(word?.lemma||word?.text||'');
     const centerSub=`${versionCode||'PT'} · ${total}${truncated?'+':''} vers.`;
 
@@ -6023,11 +6332,13 @@ function createOriginalPanel(){
     `</svg>`;
   }
 
-  async function ensureOccTexts(items,version,req){
+  async function ensureOccTexts(items,version,req,ctx){
+    const state=ctx?.state||occState;
+    const isFresh=ctx?ctx.isFresh:()=>req===occSerial;
     const chapKeys=new Map();
     for(const v of items){
       const key=`${v.book0}:${v.chapter}`;
-      if(!chapKeys.has(key)&&!occState.textCache.has(`${key}:${v.verse}`))chapKeys.set(key,v);
+      if(!chapKeys.has(key)&&!state.textCache.has(`${key}:${v.verse}`))chapKeys.set(key,v);
     }
     if(!chapKeys.size)return true;
     await Promise.allSettled([...chapKeys.values()].map(async item=>{
@@ -6038,14 +6349,14 @@ function createOriginalPanel(){
         const chapData=await fetchChapter(version,bookId,item.chapter);
         for(const rv of chapData.verses||[]){
           const num=Number(rv.number??rv.verse);
-          if(rv.text)occState.textCache.set(`${item.book0}:${item.chapter}:${num}`,String(rv.text));
+          if(rv.text)state.textCache.set(`${item.book0}:${item.chapter}:${num}`,String(rv.text));
         }
       }catch{}
     }));
-    return req===occSerial;
+    return isFresh();
   }
 
-  function classifyVerseRenderings(items,renderings){
+  function classifyVerseRenderings(items,renderings,textCache=occState.textCache){
     const stemSet=new Set(renderings.map(r=>r.stem).filter(Boolean));
     const stemToLabel=new Map(renderings.map(r=>[r.stem,r.label]));
     const buckets=new Map(); // key -> { key, label, count, isOther, verses: [] }
@@ -6053,7 +6364,7 @@ function createOriginalPanel(){
     const verseKeyMap=new Map();
     for(const item of items){
       const vKey=`${item.book0}:${item.chapter}:${item.verse}`;
-      const text=occState.textCache.get(vKey)||'';
+      const text=textCache.get(vKey)||'';
       if(!text)continue;
       totalAnalyzed++;
       let matchedKey=null,matchedLabel=null;
@@ -6090,25 +6401,26 @@ function createOriginalPanel(){
     return {slices,totalAnalyzed,verseKeyMap,renderings};
   }
 
-  async function renderOccurrencesRing(host,req){
+  async function renderOccurrencesRing(host,req,ctx){
+    const state=ctx?.state||occState;
     const ringWrap=host.querySelector('[data-original-occ-ring]');
-    if(!ringWrap||!occState.data)return;
-    const {verses}=occState.data;
-    const filtered=occState.bookFilter==='all'
+    if(!ringWrap||!state.data)return;
+    const {verses}=state.data;
+    const filtered=state.bookFilter==='all'
       ?verses
-      :verses.filter(v=>v.book0===Number(occState.bookFilter));
+      :verses.filter(v=>v.book0===Number(state.bookFilter));
     const sample=filtered.slice(0,RING_MAX_VERSES);
-    const version=occurrencePreviewVersion();
+    const version=ctx?.versionOverride||occurrencePreviewVersion();
     const versionCode=isOriginalVersion(version)?'ORIG':(offlineBibles.find(b=>`offline:${b.id}`===version)?.abbreviation||version||'').replace(/^offline:/i,'').toUpperCase();
     ringWrap.innerHTML='<div class="original-occ-loading">Montando roda de traduções…</div>';
-    const ok=await ensureOccTexts(sample,version,req);
+    const ok=await ensureOccTexts(sample,version,req,ctx);
     if(!ok||!host.isConnected)return;
-    const verseTexts=sample.map(it=>occState.textCache.get(`${it.book0}:${it.chapter}:${it.verse}`)||'').filter(Boolean);
-    const renderings=discoverOccurrenceRenderings(occState.word,verseTexts);
-    const classified=classifyVerseRenderings(sample,renderings);
+    const verseTexts=sample.map(it=>state.textCache.get(`${it.book0}:${it.chapter}:${it.verse}`)||'').filter(Boolean);
+    const renderings=discoverOccurrenceRenderings(state.word,verseTexts);
+    const classified=classifyVerseRenderings(sample,renderings,state.textCache);
     classified.truncated=filtered.length>sample.length;
-    occState.ringStats=classified;
-    const clearChip=occState.renderingFilter!=='all'
+    state.ringStats=classified;
+    const clearChip=state.renderingFilter!=='all'
       ?`<button type="button" class="original-ring-clear" data-ring-clear>Limpar filtro</button>`
       :'';
     ringWrap.innerHTML=
@@ -6116,12 +6428,12 @@ function createOriginalPanel(){
         `<span class="original-ring-hint">Clique em uma fatia para filtrar os versículos por forma traduzida${classified.truncated?` (amostra de ${sample.length} de ${filtered.length})`:''}.</span>`+
         clearChip+
       `</div>`+
-      buildTranslationRingSvg(classified,occState.word,versionCode,occState.renderingFilter);
+      buildTranslationRingSvg(classified,state.word,versionCode,state.renderingFilter);
     const applyRingKey=key=>{
-      occState.renderingFilter=occState.renderingFilter===key?'all':key;
-      occState.shownCount=OCC_PAGE_SIZE;
-      renderOccurrencesRing(host,req);
-      renderOccurrencesList(host,req);
+      state.renderingFilter=state.renderingFilter===key?'all':key;
+      state.shownCount=OCC_PAGE_SIZE;
+      renderOccurrencesRing(host,req,ctx);
+      renderOccurrencesList(host,req,ctx);
     };
     ringWrap.querySelectorAll('[data-ring-key]').forEach(el=>{
       el.addEventListener('click',()=>applyRingKey(el.dataset.ringKey));
@@ -6130,43 +6442,45 @@ function createOriginalPanel(){
       });
     });
     ringWrap.querySelector('[data-ring-clear]')?.addEventListener('click',()=>{
-      occState.renderingFilter='all';
-      occState.shownCount=OCC_PAGE_SIZE;
-      renderOccurrencesRing(host,req);
-      renderOccurrencesList(host,req);
+      state.renderingFilter='all';
+      state.shownCount=OCC_PAGE_SIZE;
+      renderOccurrencesRing(host,req,ctx);
+      renderOccurrencesList(host,req,ctx);
     });
   }
 
-  async function renderOccurrencesList(host,req){
+  async function renderOccurrencesList(host,req,ctx){
+    const state=ctx?.state||occState;
     const listWrap=host.querySelector('[data-original-occ-list]');
     const moreBtn=host.querySelector('[data-original-occ-more]');
-    if(!listWrap||!occState.data)return;
-    const {verses}=occState.data;
-    let filtered=occState.bookFilter==='all'
+    if(!listWrap||!state.data)return;
+    const {verses}=state.data;
+    let filtered=state.bookFilter==='all'
       ?verses
-      :verses.filter(v=>v.book0===Number(occState.bookFilter));
-    if(occState.renderingFilter!=='all'&&occState.ringStats?.verseKeyMap){
-      const keyMap=occState.ringStats.verseKeyMap;
-      filtered=filtered.filter(v=>keyMap.get(`${v.book0}:${v.chapter}:${v.verse}`)===occState.renderingFilter);
+      :verses.filter(v=>v.book0===Number(state.bookFilter));
+    if(state.renderingFilter!=='all'&&state.ringStats?.verseKeyMap){
+      const keyMap=state.ringStats.verseKeyMap;
+      filtered=filtered.filter(v=>keyMap.get(`${v.book0}:${v.chapter}:${v.verse}`)===state.renderingFilter);
     }
-    const slice=filtered.slice(0,occState.shownCount);
-    const version=occurrencePreviewVersion();
+    const slice=filtered.slice(0,state.shownCount);
+    const version=ctx?.versionOverride||occurrencePreviewVersion();
     const versionCode=isOriginalVersion(version)?'ORIG':(offlineBibles.find(b=>`offline:${b.id}`===version)?.abbreviation||version||'').replace(/^offline:/i,'').toUpperCase();
 
-    const ok=await ensureOccTexts(slice,version,req);
+    const ok=await ensureOccTexts(slice,version,req,ctx);
     if(!ok||!host.isConnected)return;
 
-    const verseTexts=slice.map(item=>occState.textCache.get(`${item.book0}:${item.chapter}:${item.verse}`)||'').filter(Boolean);
-    const renderings=(occState.chartMode==='ring'&&occState.ringStats?.renderings?.length)
-      ?occState.ringStats.renderings
-      :discoverOccurrenceRenderings(occState.word,verseTexts);
+    const verseTexts=slice.map(item=>state.textCache.get(`${item.book0}:${item.chapter}:${item.verse}`)||'').filter(Boolean);
+    const renderings=(state.chartMode==='ring'&&state.ringStats?.renderings?.length)
+      ?state.ringStats.renderings
+      :discoverOccurrenceRenderings(state.word,verseTexts);
     const noteEl=host.querySelector('.original-occ-note');
     const frag=document.createDocumentFragment();
     let unmatchedCards=0;
+    const checkCurrent=ctx?.markCurrent!==false;
     for(const item of slice){
       const bookRow=bibleReferenceBooks[item.book0];
       if(!bookRow)continue;
-      const isCurrent=activeSnapshot&&item.chapter===Number(activeSnapshot.chapter)&&item.verse===Number(activeVerseNumber)&&
+      const isCurrent=checkCurrent&&activeSnapshot&&item.chapter===Number(activeSnapshot.chapter)&&item.verse===Number(activeVerseNumber)&&
         bibleReferenceBooks.findIndex(b=>normalizeRef(b.name)===normalizeRef(apiBooks.find(a=>(a.abbrev?.pt||a.abbrev)===activeSnapshot.book)?.name||''))===item.book0;
       const card=document.createElement('button');
       card.type='button';
@@ -6185,7 +6499,7 @@ function createOriginalPanel(){
       }
       const txtEl=document.createElement('span');
       txtEl.className='original-occ-text';
-      const verseText=occState.textCache.get(`${item.book0}:${item.chapter}:${item.verse}`)||'';
+      const verseText=state.textCache.get(`${item.book0}:${item.chapter}:${item.verse}`)||'';
       if(verseText){
         const matched=appendOccTextWithGloss(txtEl,verseText,renderings);
         if(!matched)unmatchedCards++;
@@ -6194,7 +6508,10 @@ function createOriginalPanel(){
         txtEl.textContent=`Versículo indisponível na versão ${versionCode||'atual'}.`;
       }
       card.append(head,txtEl);
-      card.addEventListener('click',()=>navigateToOccurrence(item.book0,item.chapter,item.verse));
+      card.addEventListener('click',()=>{
+        if(ctx?.onNavigate)ctx.onNavigate(item.book0,item.chapter,item.verse,version);
+        else navigateToOccurrence(item.book0,item.chapter,item.verse);
+      });
       frag.append(card);
     }
     if(noteEl){
@@ -6202,10 +6519,10 @@ function createOriginalPanel(){
       const termsHtml=matchedLabels.length
         ?` · Destacando: ${matchedLabels.map(l=>`<mark class="original-occ-hit">${escapeHtml(l)}</mark>`).join(' ')}`
         :'';
-      const filterLabel=occState.renderingFilter!=='all'
-        ?` · Filtrando: <strong>${escapeHtml((occState.ringStats?.slices||[]).find(s=>s.key===occState.renderingFilter)?.label||occState.renderingFilter)}</strong>`
+      const filterLabel=state.renderingFilter!=='all'
+        ?` · Filtrando: <strong>${escapeHtml((state.ringStats?.slices||[]).find(s=>s.key===state.renderingFilter)?.label||state.renderingFilter)}</strong>`
         :'';
-      const unmatchedHtml=occState.renderingFilter==='all'&&matchedLabels.length&&unmatchedCards>0
+      const unmatchedHtml=state.renderingFilter==='all'&&matchedLabels.length&&unmatchedCards>0
         ?` · ${unmatchedCards} com outra tradução`
         :'';
       noteEl.innerHTML=`Exibindo em <strong>${escapeHtml(versionCode||'tradução atual')}</strong>${termsHtml}${filterLabel}${unmatchedHtml} — clique em um versículo para abrir no texto.`;
@@ -6218,10 +6535,11 @@ function createOriginalPanel(){
     }
   }
 
-  function renderOccurrencesUI(host,req){
-    const data=occState.data;
+  function renderOccurrencesUI(host,req,ctx){
+    const state=ctx?.state||occState;
+    const data=state.data;
     if(!data||!host.isConnected)return;
-    const version=occurrencePreviewVersion();
+    const version=ctx?.versionOverride||occurrencePreviewVersion();
     const versionCode=isOriginalVersion(version)?'ORIG':(offlineBibles.find(b=>`offline:${b.id}`===version)?.abbreviation||version||'').replace(/^offline:/i,'').toUpperCase();
     const numFmt=n=>Number(n||0).toLocaleString('pt-BR');
     const summaryText=data.totalVerses===0
@@ -6234,7 +6552,7 @@ function createOriginalPanel(){
       const ref=bibleReferenceBooks[b.book0];
       if(!ref)return '';
       const pct=Math.max(10,Math.round((b.count/maxCount)*100));
-      const active=occState.bookFilter===String(b.book0);
+      const active=state.bookFilter===String(b.book0);
       const abbr=bookShortName(ref)||ref.id;
       return `<button type="button" class="original-occ-bar${active?' is-active':''}${b.book0>=39?' is-nt':' is-ot'}" data-occ-book-bar="${b.book0}" title="${escapeHtml(ref.name)}: ${b.count} versículo${b.count===1?'':'s'}" aria-pressed="${active}">`+
         `<span class="original-occ-bar-count">${b.count}</span>`+
@@ -6244,15 +6562,15 @@ function createOriginalPanel(){
     }).join('');
 
     const selectOptions=[
-      `<option value="all"${occState.bookFilter==='all'?' selected':''}>Todos os livros (${numFmt(data.totalVerses)})</option>`,
+      `<option value="all"${state.bookFilter==='all'?' selected':''}>Todos os livros (${numFmt(data.totalVerses)})</option>`,
       ...data.books.map(b=>{
         const ref=bibleReferenceBooks[b.book0];
         if(!ref)return '';
-        return `<option value="${b.book0}"${occState.bookFilter===String(b.book0)?' selected':''}>${escapeHtml(ref.name)} (${numFmt(b.count)})</option>`;
+        return `<option value="${b.book0}"${state.bookFilter===String(b.book0)?' selected':''}>${escapeHtml(ref.name)} (${numFmt(b.count)})</option>`;
       })
     ].join('');
 
-    const isBooks=occState.chartMode==='books';
+    const isBooks=state.chartMode==='books';
     host.innerHTML=
       `<div class="original-occ-head">`+
         `<div>`+
@@ -6280,9 +6598,9 @@ function createOriginalPanel(){
     host.querySelectorAll('[data-occ-chart-mode]').forEach(btn=>{
       btn.onclick=()=>{
         const next=btn.dataset.occChartMode;
-        if(!next||next===occState.chartMode)return;
-        occState.chartMode=next;
-        if(next==='books')occState.renderingFilter='all';
+        if(!next||next===state.chartMode)return;
+        state.chartMode=next;
+        if(next==='books')state.renderingFilter='all';
         host.querySelectorAll('[data-occ-chart-mode]').forEach(b=>{
           const act=b.dataset.occChartMode===next;
           b.classList.toggle('is-active',act);
@@ -6290,72 +6608,81 @@ function createOriginalPanel(){
         });
         if(chartEl)chartEl.hidden=next!=='books';
         if(ringEl)ringEl.hidden=next!=='ring';
-        if(next==='ring')renderOccurrencesRing(host,req);
-        renderOccurrencesList(host,req);
+        if(next==='ring')renderOccurrencesRing(host,req,ctx);
+        renderOccurrencesList(host,req,ctx);
       };
     });
 
     const filterEl=host.querySelector('[data-original-occ-filter]');
     if(filterEl){
       filterEl.onchange=()=>{
-        occState.bookFilter=filterEl.value;
-        occState.renderingFilter='all';
-        occState.shownCount=OCC_PAGE_SIZE;
+        state.bookFilter=filterEl.value;
+        state.renderingFilter='all';
+        state.shownCount=OCC_PAGE_SIZE;
         host.querySelectorAll('[data-occ-book-bar]').forEach(btn=>{
-          const isAct=btn.dataset.occBookBar===occState.bookFilter;
+          const isAct=btn.dataset.occBookBar===state.bookFilter;
           btn.classList.toggle('is-active',isAct);
           btn.setAttribute('aria-pressed',String(isAct));
         });
-        if(occState.chartMode==='ring')renderOccurrencesRing(host,req);
-        renderOccurrencesList(host,req);
+        if(state.chartMode==='ring')renderOccurrencesRing(host,req,ctx);
+        renderOccurrencesList(host,req,ctx);
       };
     }
     host.querySelectorAll('[data-occ-book-bar]').forEach(btn=>{
       btn.onclick=()=>{
-        const next=occState.bookFilter===btn.dataset.occBookBar?'all':btn.dataset.occBookBar;
-        occState.bookFilter=next;
-        occState.renderingFilter='all';
-        occState.shownCount=OCC_PAGE_SIZE;
+        const next=state.bookFilter===btn.dataset.occBookBar?'all':btn.dataset.occBookBar;
+        state.bookFilter=next;
+        state.renderingFilter='all';
+        state.shownCount=OCC_PAGE_SIZE;
         if(filterEl)filterEl.value=next;
         host.querySelectorAll('[data-occ-book-bar]').forEach(b=>{
           const isAct=b.dataset.occBookBar===next;
           b.classList.toggle('is-active',isAct);
           b.setAttribute('aria-pressed',String(isAct));
         });
-        renderOccurrencesList(host,req);
+        renderOccurrencesList(host,req,ctx);
       };
     });
     const moreBtn=host.querySelector('[data-original-occ-more]');
     if(moreBtn){
       moreBtn.onclick=()=>{
-        occState.shownCount+=OCC_PAGE_SIZE;
-        renderOccurrencesList(host,req);
+        state.shownCount+=OCC_PAGE_SIZE;
+        renderOccurrencesList(host,req,ctx);
       };
     }
     if(data.books.length){
-      if(!isBooks)renderOccurrencesRing(host,req);
-      renderOccurrencesList(host,req);
+      if(!isBooks)renderOccurrencesRing(host,req,ctx);
+      renderOccurrencesList(host,req,ctx);
     }
   }
 
-  async function loadWordOccurrences(word,host){
-    const req=++occSerial;
+  async function loadWordOccurrences(word,host,customCtx=null){
+    let req,state,ctx;
+    if(customCtx){
+      req=customCtx.req;
+      state=customCtx.state;
+      ctx=customCtx;
+    }else{
+      req=++occSerial;
+      occState={code:word?.strongs||'',word,data:null,bookFilter:'all',shownCount:OCC_PAGE_SIZE,chartMode:occState.chartMode||'books',renderingFilter:'all',ringStats:null,ringLoading:false,textCache:new Map()};
+      state=occState;
+      ctx={state,isFresh:()=>req===occSerial,versionOverride:null,onNavigate:null,markCurrent:true};
+    }
     if(!word?.strongs||!host){
       if(host){host.hidden=true;host.replaceChildren()}
       return;
     }
-    occState={code:word.strongs,word,data:null,bookFilter:'all',shownCount:OCC_PAGE_SIZE,chartMode:occState.chartMode||'books',renderingFilter:'all',ringStats:null,ringLoading:false,textCache:new Map()};
     host.hidden=false;
     host.innerHTML=`<div class="original-occ-loading">Carregando ocorrências de <strong>${escapeHtml(word.strongs)}</strong> na Bíblia…</div>`;
     try{
       const data=await getStrongsOccurrences(word.strongs);
-      if(req!==occSerial||!host.isConnected)return;
-      occState.data=data;
-      renderOccurrencesUI(host,req);
+      if(!ctx.isFresh()||!host.isConnected)return;
+      state.data=data;
+      renderOccurrencesUI(host,req,ctx);
     }catch(err){
-      if(req!==occSerial||!host.isConnected)return;
+      if(!ctx.isFresh()||!host.isConnected)return;
       host.innerHTML=`<div class="original-occ-loading">${escapeHtml(err?.message||'Não foi possível carregar o índice de ocorrências.')} <button type="button" class="original-retry" data-occ-retry>Tentar novamente</button></div>`;
-      host.querySelector('[data-occ-retry]')?.addEventListener('click',()=>loadWordOccurrences(word,host));
+      host.querySelector('[data-occ-retry]')?.addEventListener('click',()=>loadWordOccurrences(word,host,customCtx));
     }
   }
 
@@ -6430,6 +6757,9 @@ function createOriginalPanel(){
     const snapVersion=activeSnapshot.version||translationSelect.value;
     currentPtText=(!isOriginalVersion(snapVersion)&&ptVerse?.text)?String(ptVerse.text):'';
     currentPtVersionCode=isOriginalVersion(snapVersion)?'':(offlineBibles.find(b=>`offline:${b.id}`===snapVersion)?.abbreviation||snapVersion||'').replace(/^offline:/i,'').toUpperCase();
+    currentAlignKey=`${currentPtVersionCode||'PT'}:${book0}:${activeSnapshot.chapter}:${activeVerseNumber}`;
+    alignPickPtIdx=-1;
+    alignPickOrigIdx=-1;
     transEl.textContent=currentPtText||ptVerse?.text||'';
     transEl.hidden=!(currentPtText||ptVerse?.text);
 
@@ -6532,6 +6862,49 @@ function createOriginalPanel(){
     if(!originalPane){report('Não foi possível abrir o painel de texto original.');return}
     renderVerse(numbers[0]);
   }
+  window.renderOriginalSearchWord=(host,word,{version='',bookFilter='all',onNavigate=null}={})=>{
+    if(!host)return;
+    if(!word?.strongs){host.hidden=true;host.replaceChildren();return}
+    const isRtl=word.dir==='rtl';
+    const strongBadge=word.strongs?`<span class="original-strong-badge">${escapeHtml(word.strongs)}</span>`:'';
+    const langLabel=isRtl?'Hebraico':'Grego';
+    const langChip=`<span class="original-lang-chip">${escapeHtml(langLabel)}</span>`;
+    const defHtml=word.definition?`<p class="original-detail-def">${escapeHtml(word.definition)}</p>`:'';
+    host.innerHTML=
+      `<div class="original-detail-head">`+
+        `<div class="original-detail-word-row">`+
+          `<span class="original-detail-script ${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(word.lemma||word.text||'')}</span>`+
+          (word.translit?`<span class="original-detail-translit">${escapeHtml(word.translit)}</span>`:'')+
+        `</div>`+
+        `<div class="original-detail-badges">${strongBadge}${langChip}</div>`+
+      `</div>`+
+      defHtml+
+      `<div class="original-occurrences" data-original-occurrences hidden></div>`;
+    host.hidden=false;
+    const occHost=host.querySelector('[data-original-occurrences]');
+    const req=(host._origOccSerial=(host._origOccSerial||0)+1);
+    const localState={
+      code:word.strongs,
+      word,
+      data:null,
+      bookFilter:bookFilter||'all',
+      shownCount:OCC_PAGE_SIZE,
+      chartMode:'books',
+      renderingFilter:'all',
+      ringStats:null,
+      ringLoading:false,
+      textCache:new Map()
+    };
+    const customCtx={
+      req,
+      state:localState,
+      isFresh:()=>host._origOccSerial===req,
+      versionOverride:version||null,
+      onNavigate,
+      markCurrent:false
+    };
+    loadWordOccurrences(word,occHost,customCtx);
+  };
   window.isOriginalPanelOpen=isPaneOpen;
   window.openOriginalForSelection=snapshot=>openOriginal(snapshot,document.querySelector('#stage-bible-pane'));
   window.syncOriginalForVerseClick=(bookId,chapter,numbers)=>{
@@ -7662,6 +8035,8 @@ function setupMainPassageTabDrag(){
   $('chapter-annotation-button').onclick=()=>openMainChapterNote();
   const chapterNoteIndicator=root.querySelector('[data-chapter-note-indicator]');chapterNoteIndicator?.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();forceOpenChapterAnnotationTab(root,openMainChapterNote)});
   root.querySelector('[data-reader-study-notebooks]').onclick=event=>{event.preventDefault();openMainStudyNotebooks()};
+  bindReaderNotebookSelect(root,()=>mainStudyNotebookContext(root),()=>openMainStudyNotebooks());
+  root.addEventListener('teleios:notebooks-updated',()=>{syncReaderNotebookSelect(root,mainStudyNotebookContext(root));refreshOpenStudyNotebookSidebar(root,mainStudyNotebookContext(root))});
   root.querySelector('[data-reader-bible-search]')?.addEventListener('click',event=>{event.preventDefault();openMainBibleSearch(event.currentTarget)});
   const noteButton=$('chapter-annotation-button'),readerStatus=root.querySelector('[data-reader-status]');
   new MutationObserver(()=>{const state=passageCache[currentPassageId];noteButton.setAttribute('aria-pressed',String(!!state?.chapterNote));updateAnnotationBadge(noteButton,state,activeVerses);updateChapterNoteIndicator(root,state);refreshOpenVerseAnnotations(passageRoot);if(readerStatus)readerStatus.textContent=activeVerses.length?`${activeVerses.length} versículos · ${translationSelect.selectedOptions[0]?.textContent||translationSelect.value}`:''}).observe(passageRoot,{childList:true});
@@ -7708,11 +8083,66 @@ function openMainChapterNote(){
 const lastStudyNotebookKey='canvas-biblico-last-study-notebook-v1';
 function applyRememberedStudyNotebook(state){ensureStudyNotebooks(state);const profiles=state.studyNotebooks,hasContent=profile=>hasStudyNotebookContent(profile?.content);let profile=profiles.find(item=>item.id===state.activeStudyNotebookId);if(!hasContent(profile)){profile=[...profiles].reverse().find(hasContent)||profile;if(profile&&profile.id!==state.activeStudyNotebookId)switchStudyNotebook(state,profile.id)}if(!hasContent(profile)){let name='';try{name=localStorage.getItem(lastStudyNotebookKey)||''}catch{}const remembered=profiles.find(item=>item.name===name);if(remembered&&remembered.id!==state.activeStudyNotebookId){switchStudyNotebook(state,remembered.id);profile=remembered}}return profile?.name||''}
 function rememberStudyNotebook(state,profileId){const profile=(state.studyNotebooks||[]).find(item=>item.id===profileId);if(profile)try{localStorage.setItem(lastStudyNotebookKey,profile.name)}catch{}}
+function syncReaderNotebookSelect(root,context){
+  const select=root?.querySelector?.('[data-reader-notebook-select]');
+  if(!select||!context)return;
+  const profiles=context.profiles();
+  const activeId=context.activeId();
+  const seenNames=new Set(profiles.map(profile=>profile.name.trim().toLocaleLowerCase('pt-BR')));
+  const options=profiles.map(profile=>({value:profile.id,label:profile.name}));
+  for(const rawName of notebookCatalog()){
+    const name=String(rawName||'').trim();
+    const key=name.toLocaleLowerCase('pt-BR');
+    if(!name||seenNames.has(key))continue;
+    seenNames.add(key);
+    options.push({value:`__name__:${name}`,label:name});
+  }
+  options.push({value:'__manage__',label:'Gerenciar cadernos…'});
+  const prevSig=[...select.options].map(opt=>`${opt.value}\0${opt.textContent}`).join('\n');
+  const nextSig=options.map(opt=>`${opt.value}\0${opt.label}`).join('\n');
+  if(prevSig!==nextSig){
+    select.replaceChildren(...options.map(opt=>{
+      const el=document.createElement('option');
+      el.value=opt.value;
+      el.textContent=opt.label;
+      return el;
+    }));
+  }
+  const active=profiles.find(profile=>profile.id===activeId)||profiles[0];
+  select.value=active?.id||'';
+  select.title=active?`Caderno ativo: ${active.name}`:'Alternar caderno de estudo';
+}
+function bindReaderNotebookSelect(root,getContext,openSidebar){
+  const select=root?.querySelector?.('[data-reader-notebook-select]');
+  if(!select||select._notebookSelectBound)return;
+  select._notebookSelectBound=true;
+  select.addEventListener('change',()=>{
+    const value=select.value;
+    const context=getContext();
+    if(!context)return;
+    if(value==='__manage__'){
+      select.value=context.activeId()||'';
+      openSidebar?.();
+      return;
+    }
+    if(value.startsWith('__name__:')){
+      const name=value.slice(9);
+      const existing=context.profiles().find(profile=>profile.name.trim().toLocaleLowerCase('pt-BR')===name.trim().toLocaleLowerCase('pt-BR'));
+      if(existing)context.select(existing.id);
+      else context.create(name);
+    }else{
+      context.select(value);
+    }
+    syncReaderNotebookSelect(root,context);
+    refreshOpenStudyNotebookSidebar(root,context);
+  });
+}
 function mainStudyNotebookContext(root){
   const trigger=root.querySelector('[data-reader-study-notebooks]'),state=currentPassageData(),book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookSelect.value),chapter=Number(chapterInput.value),id=passageId(translationSelect.value,bookSelect.value,chapter),sourceId=root.closest('.dock-pane')?.dataset.paneId||root.id;
-  applyRememberedStudyNotebook(state);
-  const refresh=()=>{persistPassageData();if(currentPassageId===id&&passageCache[id]===state){renderScriptureVerses(bookSelect.value,Number(chapterInput.value));root.querySelector('[data-reader-chapter-note]')?.setAttribute('aria-pressed',String(!!state.chapterNote))}};
-  return {notebookKey:`${sourceId}:${id}`,reference:`${book?.name||bookSelect.value} ${chapter}`,trigger,profiles:()=>ensureStudyNotebooks(state),activeId:()=>{ensureStudyNotebooks(state);return state.activeStudyNotebookId},select(profileId){const changed=switchStudyNotebook(state,profileId);if(changed){rememberStudyNotebook(state,profileId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return changed},create(name){const result=createStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return result},rename(name){const result=renameStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);refresh()}return result},remove(){const result=removeStudyNotebook(state);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return result},move(targetId){const result=transferStudyNotebookContent(state,targetId);if(result.ok){rememberStudyNotebook(state,targetId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return result}};
+  if(!state._notebookChosen)applyRememberedStudyNotebook(state);
+  const refresh=()=>{persistPassageData();if(currentPassageId===id&&passageCache[id]===state){renderScriptureVerses(bookSelect.value,Number(chapterInput.value));root.querySelector('[data-reader-chapter-note]')?.setAttribute('aria-pressed',String(!!state.chapterNote));syncReaderNotebookSelect(root,ctx)}};
+  const ctx={notebookKey:`${sourceId}:${id}`,reference:`${book?.name||bookSelect.value} ${chapter}`,trigger,profiles:()=>ensureStudyNotebooks(state),activeId:()=>{ensureStudyNotebooks(state);return state.activeStudyNotebookId},select(profileId){state._notebookChosen=true;const changed=switchStudyNotebook(state,profileId);if(changed){rememberStudyNotebook(state,profileId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return changed},create(name){state._notebookChosen=true;const result=createStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return result},rename(name){state._notebookChosen=true;const result=renameStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);refresh()}return result},remove(){state._notebookChosen=true;const result=removeStudyNotebook(state);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return result},move(targetId){state._notebookChosen=true;const result=transferStudyNotebookContent(state,targetId);if(result.ok){rememberStudyNotebook(state,targetId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return result}};
+  return ctx;
 }
 function openMainStudyNotebooks(){const root=$('stage-bible-pane');openStudyNotebookSidebar(root,mainStudyNotebookContext(root))}
 const BIBLE_SEARCH_PAGE_SIZE=80;
@@ -7740,12 +8170,12 @@ function mainBibleSearchContext(trigger){
   const root=$('stage-bible-pane'),book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookSelect.value);
   return {
     trigger,
-    getActiveVersion:()=>offlineVersionId(translationSelect.value),
+    getActiveVersion:()=>isOriginalVersion(translationSelect.value)?ORIGINAL_VERSION_ID:offlineVersionId(translationSelect.value),
     getCurrentBook:()=>({id:bookSelect.value,name:book?.name||bookSelect.value}),
     getCurrentChapter:()=>Math.max(1,Number(chapterInput.value)||1),
     openResult:async match=>{
       const versionVal=match.version;
-      if([...translationSelect.options].some(opt=>opt.value===versionVal))translationSelect.value=versionVal;
+      if(versionVal&&[...translationSelect.options].some(opt=>opt.value===versionVal))translationSelect.value=versionVal;
       const targetBook=findBookOptionValue(bookSelect,match.bookId,match.bookName);
       bookSelect.value=targetBook;
       chapterInput.value=match.chapter;
@@ -7770,49 +8200,86 @@ function updateBibleSearchFilterCount(sidebar){
   badge.textContent=String(count);
 }
 function compareText(a,b){return String(a??'').localeCompare(String(b??''),'pt-BR',{numeric:true,sensitivity:'base'})}
+function getFavoriteBibleSearchId(installed){
+  const pref=getPreferredBibleVersion();
+  if(!pref)return '';
+  if(isOriginalVersion(pref))return ORIGINAL_VERSION_ID;
+  const id=offlineVersionId(pref);
+  return installed.some(b=>b.id===id)?id:'';
+}
+function syncBibleSearchInputHint(sidebar){
+  const input=sidebar.querySelector('[data-bs-query]');
+  if(!input)return;
+  const origChecked=!!sidebar.querySelector(`[data-bs-versions] input[value="${ORIGINAL_VERSION_ID}"]:checked`);
+  input.placeholder=origChecked?'Ex.: maqom, logos, H4725, שָׁלוֹם, ἀγάπη':'Ex.: amor graça';
+}
 function populateBibleSearchVersions(sidebar,activeVersionId){
   const container=sidebar.querySelector('[data-bs-versions]'),subtitle=sidebar.querySelector('[data-bs-subtitle]'),toggleAll=sidebar.querySelector('[data-bs-toggle-all]');
   if(!container)return;
   const previousChecked=new Set([...container.querySelectorAll('input:checked')].map(input=>input.value));
   const installed=[...(offlineBibles||[])].sort((a,b)=>compareText(bibleDisplayName(a),bibleDisplayName(b)));
-  if(subtitle)subtitle.textContent=installed.length?`${installed.length} ${installed.length===1?'versão instalada':'versões instaladas'}`:'Nenhuma versão instalada';
-  if(toggleAll)toggleAll.hidden=installed.length<=1;
+  if(subtitle)subtitle.textContent=installed.length?`${installed.length} ${installed.length===1?'versão instalada':'versões instaladas'} + Original`:'Original (Hebraico / Grego)';
+  if(toggleAll)toggleAll.hidden=(installed.length+1)<=1;
   container.replaceChildren();
-  if(!installed.length){
-    const empty=document.createElement('div');
-    empty.className='bible-search-no-versions';
-    empty.innerHTML='<p>Nenhuma Bíblia offline instalada neste dispositivo.</p>';
-    const btn=document.createElement('button');
-    btn.type='button';btn.className='quiet-button';btn.textContent='Baixar versões';
-    btn.onclick=()=>showBibleRepositoryPicker();
-    empty.append(btn);
-    container.append(empty);
-    return;
-  }
-  const hasPrev=previousChecked.size>0&&installed.some(bible=>previousChecked.has(bible.id));
+  const favId=getFavoriteBibleSearchId(installed);
+  const defaultId=favId||activeVersionId||installed[0]?.id||ORIGINAL_VERSION_ID;
+  sidebar._bsDefaultVersionId=defaultId;
+  const hasPrev=previousChecked.size>0&&(previousChecked.has(ORIGINAL_VERSION_ID)||installed.some(bible=>previousChecked.has(bible.id)));
   for(const bible of installed){
+    const isFav=favId===bible.id;
     const label=document.createElement('label');
-    label.className='bible-search-version-chip';
+    label.className='bible-search-version-chip'+(isFav?' is-favorite':'');
+    if(isFav)label.dataset.isFavorite='true';
     const input=document.createElement('input');
     input.type='checkbox';
     input.value=bible.id;
-    input.checked=hasPrev?previousChecked.has(bible.id):(activeVersionId?bible.id===activeVersionId:installed.indexOf(bible)===0);
-    input.addEventListener('change',()=>syncBibleSearchToggleAll(sidebar));
+    input.checked=hasPrev?previousChecked.has(bible.id):(bible.id===defaultId);
+    input.addEventListener('change',()=>{syncBibleSearchToggleAll(sidebar);syncBibleSearchInputHint(sidebar)});
     const code=document.createElement('span');
     code.textContent=String(bible.abbreviation||bible.id||'').toUpperCase();
-    label.title=bibleDisplayName(bible);
+    label.title=isFav?`${bibleDisplayName(bible)} (Favorita)`:bibleDisplayName(bible);
     label.append(input,code);
+    if(isFav){
+      const star=document.createElement('span');
+      star.className='bible-search-fav-star';
+      star.setAttribute('aria-label','Favorita');
+      star.textContent='★';
+      label.append(star);
+    }
     container.append(label);
   }
+  const origIsFav=favId===ORIGINAL_VERSION_ID;
+  const origLabel=document.createElement('label');
+  origLabel.className='bible-search-version-chip is-original'+(origIsFav?' is-favorite':'');
+  if(origIsFav)origLabel.dataset.isFavorite='true';
+  const origInput=document.createElement('input');
+  origInput.type='checkbox';
+  origInput.value=ORIGINAL_VERSION_ID;
+  origInput.checked=hasPrev?previousChecked.has(ORIGINAL_VERSION_ID):(ORIGINAL_VERSION_ID===defaultId);
+  origInput.addEventListener('change',()=>{syncBibleSearchToggleAll(sidebar);syncBibleSearchInputHint(sidebar)});
+  const origText=document.createElement('span');
+  origText.textContent='Original';
+  origLabel.title=origIsFav?'Original — Hebraico / Aramaico e Grego Koiné (Favorita)':'Original — Hebraico / Aramaico e Grego Koiné';
+  origLabel.append(origInput,origText);
+  if(origIsFav){
+    const star=document.createElement('span');
+    star.className='bible-search-fav-star';
+    star.setAttribute('aria-label','Favorita');
+    star.textContent='★';
+    origLabel.append(star);
+  }
+  container.append(origLabel);
   if(!container.querySelector('input:checked')){const first=container.querySelector('input');if(first)first.checked=true}
   syncBibleSearchToggleAll(sidebar);
+  syncBibleSearchInputHint(sidebar);
 }
 function syncBibleSearchToggleAll(sidebar){
   const btn=sidebar.querySelector('[data-bs-toggle-all]');
   if(!btn)return;
   const boxes=[...sidebar.querySelectorAll('[data-bs-versions] input[type="checkbox"]')];
   const allChecked=boxes.length>0&&boxes.every(box=>box.checked);
-  btn.textContent=allChecked?'Apenas atual':'Selecionar todas';
+  const favId=getFavoriteBibleSearchId(offlineBibles||[]);
+  btn.textContent=allChecked?(favId?'Apenas favorita':'Apenas atual'):'Selecionar todas';
 }
 function populateBibleSearchBooks(sidebar,currentBookId){
   const select=sidebar.querySelector('[data-bs-scope-book]');
@@ -7956,51 +8423,197 @@ function renderBibleSearchResults(sidebar,reset=true){
     if(remaining>0)moreBtn.textContent=`Mostrar mais ${Math.min(remaining,BIBLE_SEARCH_PAGE_SIZE)} resultados (${remaining} restantes)`;
   }
 }
+function resolveOriginalSearchPreviewVersion(ptVersionIds){
+  if(ptVersionIds?.length)return `offline:${ptVersionIds[0]}`;
+  const pref=getPreferredBibleVersion();
+  if(pref&&!isOriginalVersion(pref)){
+    const prefId=offlineVersionId(pref);
+    if(offlineBibles.some(b=>b.id===prefId))return `offline:${prefId}`;
+  }
+  const cur=translationSelect.value;
+  if(cur&&!isOriginalVersion(cur)&&offlineBibles.some(b=>`offline:${b.id}`===cur))return cur;
+  return offlineBibles[0]?`offline:${offlineBibles[0].id}`:ORIGINAL_VERSION_ID;
+}
+function renderBibleSearchOriginalEntry(sidebar,entry,ptVersionIds,bookFilter){
+  const origHost=sidebar.querySelector('[data-bs-original-host]');
+  if(!origHost)return;
+  if(!entry){
+    origHost.hidden=true;
+    origHost.replaceChildren();
+    return;
+  }
+  const previewVersion=resolveOriginalSearchPreviewVersion(ptVersionIds);
+  const onNavigate=(book0,chapter,verse,ver)=>{
+    const bookRow=bibleReferenceBooks[book0];
+    if(!bookRow)return;
+    const bookId=apiBooks.find(a=>normalizeRef(a.name)===normalizeRef(bookRow.name))?.abbrev?.pt||bookRow.id.toLowerCase();
+    const targetVersion=ver&&!isOriginalVersion(ver)?ver:previewVersion;
+    sidebar._bibleSearchContext?.openResult?.({
+      version:isOriginalVersion(targetVersion)?ORIGINAL_VERSION_ID:targetVersion,
+      bookId,
+      bookName:bookRow.name,
+      chapter:Number(chapter),
+      verse:Number(verse)
+    });
+  };
+  window.renderOriginalSearchWord?.(origHost,entry,{version:previewVersion,bookFilter,onNavigate});
+}
+function renderBibleSearchSuggestions(sidebar,exactMatches,suggestions,selectedCode,onSelect){
+  const box=sidebar.querySelector('[data-bs-suggestions]');
+  if(!box)return;
+  const others=exactMatches.slice(1);
+  const hasMultipleExact=exactMatches.length>1;
+  const items=[...exactMatches,...suggestions.filter(s=>!exactMatches.some(e=>e.strongs===s.strongs))];
+  const chipsToShow=exactMatches.length?items.slice(0,12):suggestions.slice(0,12);
+  if(!chipsToShow.length||(exactMatches.length===1&&!suggestions.length)){
+    box.hidden=true;
+    box.replaceChildren();
+    return;
+  }
+  box.hidden=false;
+  const labelText=exactMatches.length
+    ?(hasMultipleExact?'Resultados relacionados / Você quis dizer:':'Você quis dizer:')
+    :'Você quis dizer:';
+  box.innerHTML='';
+  const heading=document.createElement('span');
+  heading.className='bible-search-suggestions-label';
+  heading.textContent=labelText;
+  const list=document.createElement('div');
+  list.className='bible-search-suggestions-list';
+  for(const item of chipsToShow){
+    const btn=document.createElement('button');
+    btn.type='button';
+    const isAct=item.strongs===selectedCode;
+    btn.className='bible-search-suggestion-chip'+(isAct?' is-active':'');
+    btn.setAttribute('aria-pressed',String(isAct));
+    const isRtl=item.dir==='rtl';
+    btn.innerHTML=
+      `<span class="${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(item.lemma||item.text)}</span>`+
+      (item.translit?` <span class="bs-sugg-xlit">${escapeHtml(item.translit)}</span>`:'')+
+      ` <span class="bs-sugg-code">${escapeHtml(item.strongs)}</span>`+
+      (item.gloss?` <span class="bs-sugg-gloss">· ${escapeHtml(item.gloss)}</span>`:'');
+    btn.onclick=()=>onSelect(item);
+    list.append(btn);
+  }
+  box.append(heading,list);
+}
 async function runBibleSearch(sidebar){
   const statusEl=sidebar.querySelector('[data-bs-status]'),summaryEl=sidebar.querySelector('[data-bs-summary]'),list=sidebar.querySelector('[data-bs-results]'),moreBtn=sidebar.querySelector('[data-bs-more]');
+  const origHost=sidebar.querySelector('[data-bs-original-host]'),suggBox=sidebar.querySelector('[data-bs-suggestions]');
   if(!statusEl||!list)return;
   if(!offlineBibles.length){
     offlineBibles=await readOfflineBibles();
     populateBibleSearchVersions(sidebar,sidebar._bibleSearchContext?.getActiveVersion?.());
   }
-  if(!offlineBibles.length){
-    statusEl.textContent='Baixe ao menos uma versão bíblica para pesquisar.';
-    if(summaryEl)summaryEl.textContent='';
-    list.replaceChildren();
-    if(moreBtn)moreBtn.hidden=true;
-    return;
-  }
   const query=readBibleSearchQuery(sidebar);
   if(!query.versionIds.length){
-    statusEl.textContent='Selecione pelo menos uma versão instalada.';
-    if(summaryEl)summaryEl.textContent='';
+    statusEl.textContent='Selecione pelo menos uma versão para pesquisar.';
+    if(summaryEl){summaryEl.textContent='';summaryEl.hidden=true}
+    if(origHost){origHost.hidden=true;origHost.replaceChildren()}
+    if(suggBox){suggBox.hidden=true;suggBox.replaceChildren()}
     list.replaceChildren();
     if(moreBtn)moreBtn.hidden=true;
     return;
   }
-  if(!hasSearchInput(query)){
+  const wantsOriginal=query.versionIds.includes(ORIGINAL_VERSION_ID);
+  const ptVersionIds=query.versionIds.filter(id=>id!==ORIGINAL_VERSION_ID);
+  const rawQ=String(query.query||'').trim();
+  const looksLikeOriginal=/[\u0590-\u05FF\u0370-\u03FF\u1F00-\u1FFF]/.test(rawQ)||/^[HG]\s*\d{1,5}$/i.test(rawQ);
+  const runOriginal=wantsOriginal||looksLikeOriginal;
+
+  if(!rawQ&&!hasSearchInput(query)){
     statusEl.textContent='Digite uma palavra, frase ou adicione um critério para pesquisar.';
-    if(summaryEl)summaryEl.textContent='';
+    if(summaryEl){summaryEl.textContent='';summaryEl.hidden=true}
+    if(origHost){origHost.hidden=true;origHost.replaceChildren()}
+    if(suggBox){suggBox.hidden=true;suggBox.replaceChildren()}
     list.replaceChildren();
     if(moreBtn)moreBtn.hidden=true;
     return;
   }
-  statusEl.textContent='Pesquisando…';
-  await new Promise(resolve=>requestAnimationFrame(resolve));
-  const result=searchInstalledBibles(offlineBibles,query,{maxResults:600});
-  sidebar._bibleSearchResults={...result,versionCount:query.versionIds.length,shown:0};
-  if(summaryEl){summaryEl.textContent=result.summary||'';summaryEl.hidden=!result.summary}
-  if(!result.totalMatches){
-    statusEl.textContent='Nenhum versículo encontrado com esses critérios.';
-    list.innerHTML='<p class="bible-search-empty">Tente ampliar o escopo, remover uma regra ou ativar “Ignorar acentos e maiúsculas”.</p>';
+  if(!runOriginal&&!offlineBibles.length){
+    statusEl.textContent='Baixe ao menos uma versão bíblica ou selecione Original para pesquisar.';
+    if(summaryEl){summaryEl.textContent='';summaryEl.hidden=true}
+    list.replaceChildren();
     if(moreBtn)moreBtn.hidden=true;
     return;
   }
-  const unitWord=result.totalMatches===1?'versículo encontrado':'versículos encontrados';
-  statusEl.textContent=result.truncated
-    ?`${result.totalMatches} ${unitWord} (mostrando os primeiros ${result.matches.length})`
-    :`${result.totalMatches} ${unitWord}`;
-  renderBibleSearchResults(sidebar,true);
+
+  const req=(sidebar._bsReqSerial=(sidebar._bsReqSerial||0)+1);
+  statusEl.textContent='Pesquisando…';
+  if(summaryEl){summaryEl.textContent='';summaryEl.hidden=true}
+  if(origHost){origHost.hidden=true;origHost.replaceChildren()}
+  if(suggBox){suggBox.hidden=true;suggBox.replaceChildren()}
+  list.replaceChildren();
+  if(moreBtn)moreBtn.hidden=true;
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  if(req!==sidebar._bsReqSerial)return;
+
+  let origResult=null;
+  let selectedOrigEntry=null;
+  let ptResult=null;
+  const bookFilter=query.scope?.kind==='book'&&query.scope.bookId
+    ?String(bibleReferenceBooks.findIndex(b=>b.id===query.scope.bookId||normalizeRef(b.name)===normalizeRef(query.scope.bookLabel||'')))
+    :'all';
+  const safeBookFilter=bookFilter==='-1'?'all':bookFilter;
+
+  if(runOriginal&&rawQ){
+    try{
+      const langFilter=query.scope?.kind==='ot'?'ot':query.scope?.kind==='nt'?'nt':'all';
+      origResult=await searchOriginalLexicon(rawQ,{maxMatches:12,maxSuggestions:10,langFilter});
+      if(req!==sidebar._bsReqSerial)return;
+      selectedOrigEntry=origResult.exactMatches[0]||null;
+    }catch(err){
+      if(req!==sidebar._bsReqSerial)return;
+      statusEl.textContent=err?.message||'Não foi possível carregar o léxico original.';
+    }
+  }
+
+  if(ptVersionIds.length&&hasSearchInput(query)&&offlineBibles.length){
+    ptResult=searchInstalledBibles(offlineBibles,{...query,versionIds:ptVersionIds},{maxResults:600});
+  }
+
+  const statusParts=[];
+  if(origResult){
+    if(selectedOrigEntry){
+      statusParts.push(`Original: ${selectedOrigEntry.lemma||selectedOrigEntry.text} (${selectedOrigEntry.strongs})`);
+      renderBibleSearchOriginalEntry(sidebar,selectedOrigEntry,ptVersionIds,safeBookFilter);
+    }else if(origResult.suggestions.length){
+      statusParts.push(`Nenhum termo exato para “${rawQ}” no original`);
+    }else{
+      statusParts.push(`Nenhuma palavra encontrada no original para “${rawQ}”`);
+    }
+    const selectChip=entry=>{
+      selectedOrigEntry=entry;
+      renderBibleSearchOriginalEntry(sidebar,entry,ptVersionIds,safeBookFilter);
+      renderBibleSearchSuggestions(sidebar,origResult.exactMatches,origResult.suggestions,entry.strongs,selectChip);
+      const nextParts=[`Original: ${entry.lemma||entry.text} (${entry.strongs})`];
+      if(ptResult)nextParts.push(`${ptResult.totalMatches} ${ptResult.totalMatches===1?'versículo':'versículos'} em PT`);
+      statusEl.textContent=nextParts.join(' · ');
+    };
+    renderBibleSearchSuggestions(sidebar,origResult.exactMatches,origResult.suggestions,selectedOrigEntry?.strongs||'',selectChip);
+  }
+
+  if(ptResult){
+    sidebar._bibleSearchResults={...ptResult,versionCount:ptVersionIds.length,shown:0};
+    if(summaryEl){summaryEl.textContent=ptResult.summary||'';summaryEl.hidden=!ptResult.summary}
+    if(ptResult.totalMatches){
+      const unitWord=ptResult.totalMatches===1?'versículo encontrado':'versículos encontrados';
+      statusParts.push(ptResult.truncated
+        ?`${ptResult.totalMatches} ${unitWord} (mostrando os primeiros ${ptResult.matches.length})`
+        :`${ptResult.totalMatches} ${unitWord}`);
+      renderBibleSearchResults(sidebar,true);
+    }else if(!origResult){
+      statusEl.textContent='Nenhum versículo encontrado com esses critérios.';
+      list.innerHTML='<p class="bible-search-empty">Tente ampliar o escopo, remover uma regra ou ativar “Ignorar acentos e maiúsculas”.</p>';
+      return;
+    }else{
+      statusParts.push('0 versículos nas versões selecionadas');
+    }
+  }else if(origResult&&!selectedOrigEntry&&!origResult.suggestions.length){
+    list.innerHTML='<p class="bible-search-empty">Tente buscar pelo código Strong (ex.: H4725, G3056), transliteração (ex.: maqom, shalom, logos, agape) ou diretamente em hebraico/grego.</p>';
+  }
+
+  if(statusParts.length)statusEl.textContent=statusParts.join(' · ');
 }
 const BIBLE_SEARCH_CRITERIA_HELP={
   all:'Encontra trechos com todas as palavras digitadas, em qualquer ordem. Ex.: “amor graça”.',
@@ -8127,6 +8740,8 @@ function buildBibleSearchResultsMarkup(){
     <p class="bible-search-status" data-bs-status role="status" aria-live="polite">Escolha uma ou mais versões e informe o que deseja pesquisar.</p>
     <p class="bible-search-summary" data-bs-summary hidden></p>
   </div>
+  <div class="bible-search-suggestions" data-bs-suggestions hidden></div>
+  <div class="original-panel-embedded" data-bs-original-host hidden></div>
   <div class="bible-search-results" data-bs-results role="list" aria-label="Resultados da pesquisa"></div>
   <button type="button" class="quiet-button bible-search-more" data-bs-more hidden>Mostrar mais resultados</button>`;
 }
@@ -8146,15 +8761,17 @@ function wireBibleSearchPanel(panel){
   panel.querySelector('[data-bs-toggle-all]').onclick=()=>{
     const boxes=[...panel.querySelectorAll('[data-bs-versions] input[type="checkbox"]')];
     const allChecked=boxes.length>0&&boxes.every(box=>box.checked);
-    const activeId=panel._bibleSearchContext?.getActiveVersion?.();
+    const favId=getFavoriteBibleSearchId(offlineBibles||[]);
+    const keepId=favId||panel._bsDefaultVersionId||panel._bibleSearchContext?.getActiveVersion?.();
     if(allChecked){
       let kept=false;
-      for(const box of boxes){box.checked=activeId?box.value===activeId:false;if(box.checked)kept=true}
+      for(const box of boxes){box.checked=keepId?box.value===keepId:false;if(box.checked)kept=true}
       if(!kept&&boxes[0])boxes[0].checked=true;
     }else{
       for(const box of boxes)box.checked=true;
     }
     syncBibleSearchToggleAll(panel);
+    syncBibleSearchInputHint(panel);
   };
   panel.querySelector('[data-bs-prox-enabled]').addEventListener('change',event=>{
     panel.querySelector('[data-bs-prox-panel]').hidden=!event.target.checked;
@@ -8184,6 +8801,8 @@ function clearBibleSearchForm(sidebar){
   updateBibleSearchHelpers(sidebar);
   syncBibleSearchScopeUI(sidebar);
   sidebar.querySelector('[data-bs-results]').replaceChildren();
+  const suggBox=sidebar.querySelector('[data-bs-suggestions]');if(suggBox){suggBox.hidden=true;suggBox.replaceChildren()}
+  const origHost=sidebar.querySelector('[data-bs-original-host]');if(origHost){origHost._origOccSerial=(origHost._origOccSerial||0)+1;origHost.hidden=true;origHost.replaceChildren()}
   const moreBtn=sidebar.querySelector('[data-bs-more]');if(moreBtn)moreBtn.hidden=true;
   const summaryEl=sidebar.querySelector('[data-bs-summary]');if(summaryEl){summaryEl.textContent='';summaryEl.hidden=true}
   sidebar.querySelector('[data-bs-status]').textContent='Escolha uma ou mais versões e informe o que deseja pesquisar.';
@@ -8253,7 +8872,7 @@ async function openBibleSearchLibrary(){
     });
   }
   screen._bibleSearchContext={
-    getActiveVersion:()=>offlineVersionId(translationSelect.value)||offlineBibles[0]?.id||'',
+    getActiveVersion:()=>isOriginalVersion(translationSelect.value)?ORIGINAL_VERSION_ID:(offlineVersionId(translationSelect.value)||offlineBibles[0]?.id||ORIGINAL_VERSION_ID),
     getCurrentBook:()=>({id:'',name:''}),
     getCurrentChapter:()=>1,
     openResult:async match=>{
@@ -8261,7 +8880,7 @@ async function openBibleSearchLibrary(){
       openStandaloneBible(false);
       if(!offlineBibles.length)offlineBibles=await readOfflineBibles();
       const versionVal=match.version;
-      if([...translationSelect.options].some(opt=>opt.value===versionVal))translationSelect.value=versionVal;
+      if(versionVal&&[...translationSelect.options].some(opt=>opt.value===versionVal))translationSelect.value=versionVal;
       const targetBook=findBookOptionValue(bookSelect,match.bookId,match.bookName);
       bookSelect.value=targetBook;
       chapterInput.value=match.chapter;
@@ -8318,11 +8937,11 @@ function renderParallelPassage(root,entry){
   if(seed){const savedSeed=localTabs.find(tab=>tab.id===seed.id);if(savedSeed)Object.assign(savedSeed,{...seed,range:seed.range||null});else localTabs.push({...seed,range:seed.range||null});activeId=seed.id}
   if(!localTabs.some(tab=>tab.id===activeId))activeId=localTabs[0]?.id||'';
   const currentTab=()=>localTabs.find(tab=>tab.id===activeId),currentData=()=>{const key=passageId(versionSelect.value,bookSelect.value,Number(chapterInput.value)),data=localCache[key]||(localCache[key]={breaks:[],marks:{},notes:{},selected:[]});if(typeof data.chapterNote!=='string')data.chapterNote='';return data};
-  root.addEventListener('teleios:notebooks-updated',()=>{try{const updated=JSON.parse(localStorage.getItem(storageKey));if(updated?.cache)localCache=updated.cache;renderVerses()}catch{}});
+  root.addEventListener('teleios:notebooks-updated',()=>{try{const updated=JSON.parse(localStorage.getItem(storageKey));if(updated?.cache)localCache=updated.cache;renderVerses();const nbCtx=localStudyNotebookContext(root.querySelector('[data-reader-study-notebooks]'));syncReaderNotebookSelect(root,nbCtx);refreshOpenStudyNotebookSidebar(root,nbCtx)}catch{}});
   function persistLocal(){for(const data of Object.values(localCache))syncStudyNotebookContent(data);try{localStorage.setItem(storageKey,JSON.stringify({tabs:localTabs,activeId,cache:localCache,zoom:rangeInput.value}))}catch{}}
   function setStatus(message){status.textContent=message}
   function bookFor(id){return apiBooks.find(book=>(book.abbrev?.pt||book.abbrev)===id)}
-  function updateHeader(){const book=bookFor(bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value)||1,option=versionSelect.selectedOptions[0],noteState=currentData(),id=passageId(versionSelect.value,bookSelect.value,chapter);title.textContent=`${bookName} ${chapter}`;badge.textContent=(option?.textContent||versionSelect.value);referenceInput.value=readableReference(bookShortName(book||{name:bookName}),chapter,selectedRange?.start,selectedRange?.end,selectedRange?.endChapter||chapter);$reader('chapter-prev').disabled=chapter<=1;$reader('chapter-next').disabled=!!book?.chapters&&chapter>=book.chapters;noteButton.setAttribute('aria-pressed',String(!!noteState.chapterNote));updateChapterNoteIndicator(root,noteState);updateAnnotationBadge(noteButton,noteState,activeVerses);refreshOpenChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentData().notes,bookName,chapter,passageRoot,saveNotes(){persistLocal();updateAnnotationBadge(noteButton,currentData(),activeVerses);renderVerses()}}},save(value){noteState.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));updateAnnotationBadge(noteButton,currentData(),activeVerses);persistLocal()}});root.querySelector('.passage-heading-reference')?.classList.toggle('passage-heading-empty',!localTabs.length);refreshOpenStudyNotebookSidebar(root,localStudyNotebookContext(root.querySelector('[data-reader-study-notebooks]')));ensureBibleArtToggle(root,()=>syncAllBibleArtBackdrops());if(localTabs.length)updateBibleArtBackdrop(root,bookSelect.value,chapter,selectedRange);else clearBibleArtBackdrop(root)}
+  function updateHeader(){const book=bookFor(bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value)||1,option=versionSelect.selectedOptions[0],noteState=currentData(),id=passageId(versionSelect.value,bookSelect.value,chapter);title.textContent=`${bookName} ${chapter}`;badge.textContent=(option?.textContent||versionSelect.value);referenceInput.value=readableReference(bookShortName(book||{name:bookName}),chapter,selectedRange?.start,selectedRange?.end,selectedRange?.endChapter||chapter);$reader('chapter-prev').disabled=chapter<=1;$reader('chapter-next').disabled=!!book?.chapters&&chapter>=book.chapters;noteButton.setAttribute('aria-pressed',String(!!noteState.chapterNote));updateChapterNoteIndicator(root,noteState);updateAnnotationBadge(noteButton,noteState,activeVerses);refreshOpenChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentData().notes,bookName,chapter,passageRoot,saveNotes(){persistLocal();updateAnnotationBadge(noteButton,currentData(),activeVerses);renderVerses()}}},save(value){noteState.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));updateAnnotationBadge(noteButton,currentData(),activeVerses);persistLocal()}});root.querySelector('.passage-heading-reference')?.classList.toggle('passage-heading-empty',!localTabs.length);const nbCtx=localStudyNotebookContext(root.querySelector('[data-reader-study-notebooks]'));syncReaderNotebookSelect(root,nbCtx);refreshOpenStudyNotebookSidebar(root,nbCtx);ensureBibleArtToggle(root,()=>syncAllBibleArtBackdrops());if(localTabs.length)updateBibleArtBackdrop(root,bookSelect.value,chapter,selectedRange);else clearBibleArtBackdrop(root)}
   root._syncBibleArt=()=>localTabs.length?updateBibleArtBackdrop(root,bookSelect.value,Math.max(1,Number(chapterInput.value)||1),selectedRange):clearBibleArtBackdrop(root);
   root._getScriptureNoteContext=button=>{
     const number=Number(button.closest('.verse-text')?.dataset.verse),verse=activeVerses.find(item=>Number(item.number)===number);
@@ -8386,11 +9005,14 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
   }
   function openLocalChapterNote(){const state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter);openChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${book?.name||bookSelect.value} ${chapter}`,value:state.chapterNote,trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentData().notes,bookName:book?.name||bookSelect.value,chapter,passageRoot,saveNotes(){persistLocal()},render:renderVerses}},save(value){state.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));updateChapterNoteIndicator(root,state);persistLocal()}})}
   function localStudyNotebookContext(trigger){
-    const state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter),refresh=()=>{persistLocal();if(currentData()===state){renderVerses();noteButton.setAttribute('aria-pressed',String(!!state.chapterNote))}};
-    applyRememberedStudyNotebook(state);
-    return {notebookKey:`${panelId}:${id}`,reference:`${book?.name||bookSelect.value} ${chapter}`,trigger,profiles:()=>ensureStudyNotebooks(state),activeId:()=>{ensureStudyNotebooks(state);return state.activeStudyNotebookId},select(profileId){const changed=switchStudyNotebook(state,profileId);if(changed){rememberStudyNotebook(state,profileId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return changed},create(name){const result=createStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return result},rename(name){const result=renameStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);refresh()}return result},remove(){const result=removeStudyNotebook(state);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return result},move(targetId){const result=transferStudyNotebookContent(state,targetId);if(result.ok){rememberStudyNotebook(state,targetId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return result}};
+    const state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter);
+    if(!state._notebookChosen)applyRememberedStudyNotebook(state);
+    const refresh=()=>{persistLocal();if(currentData()===state){renderVerses();noteButton.setAttribute('aria-pressed',String(!!state.chapterNote));updateChapterNoteIndicator(root,state);updateAnnotationBadge(noteButton,state,activeVerses);refreshOpenVerseAnnotations(passageRoot);syncReaderNotebookSelect(root,ctx)}};
+    const ctx={notebookKey:`${panelId}:${id}`,reference:`${book?.name||bookSelect.value} ${chapter}`,trigger,profiles:()=>ensureStudyNotebooks(state),activeId:()=>{ensureStudyNotebooks(state);return state.activeStudyNotebookId},select(profileId){state._notebookChosen=true;const changed=switchStudyNotebook(state,profileId);if(changed){rememberStudyNotebook(state,profileId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return changed},create(name){state._notebookChosen=true;const result=createStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return result},rename(name){state._notebookChosen=true;const result=renameStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);refresh()}return result},remove(){state._notebookChosen=true;const result=removeStudyNotebook(state);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return result},move(targetId){state._notebookChosen=true;const result=transferStudyNotebookContent(state,targetId);if(result.ok){rememberStudyNotebook(state,targetId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return result}};
+    return ctx;
   }
   function openLocalStudyNotebooks(trigger){openStudyNotebookSidebar(root,localStudyNotebookContext(trigger))}
+  bindReaderNotebookSelect(root,()=>localStudyNotebookContext(root.querySelector('[data-reader-study-notebooks]')),()=>openLocalStudyNotebooks(root.querySelector('[data-reader-study-notebooks]')));
   bindPassageTabDragAndDrop(root,tabsRoot,{getTabs:()=>localTabs,getData:item=>localCache[passageId(item.version,item.book,Number(item.chapter))]||{},accept:acceptDraggedPassage,remove:removeDraggedPassage,reorder:(id,targetId,after)=>{if(reorderPassageTabArray(localTabs,id,targetId,after)){renderTabs();persistLocal()}},setStatus});
   root._parallelReaderTransfer=root._passageTransfer;
   root._getPassage=id=>localTabs.find(item=>item.id===id);
@@ -8511,6 +9133,7 @@ function renderStudyNotebookSidebar(sidebar,context){
   moveTarget.replaceChildren(...targets.map(profile=>{const option=document.createElement('option');option.value=profile.id;option.textContent=profile.name;return option}));
   moveTarget.disabled=!targets.length;moveButton.disabled=!targets.length||!hasStudyNotebookContent(active?.content);moveButton.title=moveButton.disabled?'O caderno atual n\u00e3o tem conte\u00fado para mover.':'Mover notas, realces, formata\u00e7\u00f5es e divis\u00f5es para o caderno escolhido.';
   sidebar.querySelector('[data-study-notebook-reference]').textContent=context.reference;
+  syncReaderNotebookSelect(sidebar.closest('.dock-pane-body')?.querySelector('.stage-bible-pane'),context);
 }
 function canonicalBibleBookName(bookId){
   const normalizedId=String(bookId).trim().toLocaleLowerCase('pt-BR');
@@ -8605,7 +9228,26 @@ function renderStudyNotebookLibrary(dialog){
   const entries=studyNotebookLibraryEntries(),select=dialog.querySelector('[data-notebook-library-select]'),names=[...new Set([...notebookCatalog(),...entries.map(entry=>entry.name)])].sort((a,b)=>a.localeCompare(b,'pt-BR')),previous=select.value;
   select.replaceChildren(Object.assign(document.createElement('option'),{value:'',textContent:'Todos os cadernos'}),...names.map(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;return option}));
   if(names.includes(previous))select.value=previous;
-  const query=normalizeRef(dialog.querySelector('[data-notebook-search]').value),filtered=entries.filter(entry=>(!select.value||entry.name===select.value)&&normalizeRef(`${entry.book} ${entry.chapter} ${entry.name} ${offlineVersionId(entry.version)}`).includes(query)),list=dialog.querySelector('.study-notebook-library-list');
+  const rawQuery=dialog.querySelector('[data-notebook-search]').value.trim(),query=normalizeRef(rawQuery),parsedRef=rawQuery?parseReference(rawQuery):null,parsedBook=parsedRef?bibleReferenceBooks.find(book=>normalizeRef(book.name)===normalizeRef(parsedRef.book.name)):null;
+  const entryBookMeta=entry=>bibleReferenceBooks.find(book=>book.id===entry.bookId||normalizeRef(book.name)===normalizeRef(entry.book));
+  const filtered=entries.filter(entry=>{
+    if(select.value&&entry.name!==select.value)return false;
+    if(!query)return true;
+    const refBook=entryBookMeta(entry);
+    if(parsedRef&&parsedBook){
+      const sameBook=refBook?refBook.id===parsedBook.id:normalizeRef(entry.book)===normalizeRef(parsedRef.book.name);
+      return sameBook&&entry.chapter===parsedRef.chapter;
+    }
+    const aliases=refBook?[refBook.id,...(refBook.altNames||[])].join(' '):'';
+    const haystack=normalizeRef(`${entry.book} ${entry.chapter} ${aliases} ${entry.name} ${offlineVersionId(entry.version)}`);
+    if(haystack.includes(query))return true;
+    const strictQuery=strictRef(rawQuery);
+    if(strictQuery&&refBook){
+      const tokens=[refBook.id,refBook.name,...(refBook.altNames||[])].map(strictRef);
+      if(tokens.some(tok=>tok===strictQuery))return true;
+    }
+    return false;
+  }),list=dialog.querySelector('.study-notebook-library-list');
   const chapterOrder=(a,b)=>{
     const bookIndex=entry=>bibleReferenceBooks.findIndex(book=>book.id===entry.bookId||normalizeRef(book.name)===normalizeRef(entry.book));
     const ai=bookIndex(a),bi=bookIndex(b);
@@ -8618,7 +9260,7 @@ function renderStudyNotebookLibrary(dialog){
   });
   const pageSize=10,pages=Math.max(1,Math.ceil(filtered.length/pageSize));notebookLibraryPage=Math.max(0,Math.min(notebookLibraryPage,pages-1));
   const visible=filtered.slice(notebookLibraryPage*pageSize,(notebookLibraryPage+1)*pageSize),esc=escapeHtml;
-  list.innerHTML=`<div class="library-table-scroll"><table class="library-table notebook-library-table"><caption class="sr-only">Capítulos com anotações, formatações e realces nos cadernos de estudo</caption><thead><tr><th scope="col">Capítulo</th><th scope="col">Caderno</th><th scope="col">Tradução</th><th scope="col">Notas</th><th scope="col">Formatação e realces</th></tr></thead><tbody>${visible.map(entry=>`<tr><td><button type="button" class="library-row-open" data-notebook-library-entry="${esc(entry.id)}" data-entry="${esc(entry.id)}" data-profile="${esc(entry.profileId)}" data-source="${esc(entry.source)}" aria-label="Abrir ${esc(entry.book)} ${entry.chapter}, ${esc(entry.name)}, ${esc(notebookVersionLabel(entry.version))}"><span>${esc(entry.book)} ${entry.chapter}</span></button></td><td>${esc(entry.name)}</td><td>${esc(notebookVersionLabel(entry.version))}</td><td>${notes(entry)}${entry.chapterNote?'<span class="notebook-chapter-note" title="Inclui nota do capítulo"> · capítulo</span>':''}</td><td>${entry.markCount+entry.breakCount}</td></tr>`).join('')}</tbody></table></div><nav class="library-pagination" aria-label="Paginação dos capítulos"><span>${filtered.length?`${notebookLibraryPage*pageSize+1}-${Math.min((notebookLibraryPage+1)*pageSize,filtered.length)} de ${filtered.length}`:'0 capítulos'}</span><div><button type="button" data-notebook-page="prev" ${notebookLibraryPage===0?'disabled':''} aria-label="Página anterior">‹</button><span>Página ${notebookLibraryPage+1} de ${pages}</span><button type="button" data-notebook-page="next" ${notebookLibraryPage>=pages-1?'disabled':''} aria-label="Próxima página">›</button></div></nav>`;
+  list.innerHTML=`<div class="library-table-scroll"><table class="library-table notebook-library-table"><caption class="sr-only">Capítulos com anotações, formatações e realces nos cadernos de estudo</caption><thead><tr><th scope="col">Capítulo</th><th scope="col">Caderno</th><th scope="col">Tradução</th><th scope="col">Notas</th><th scope="col">Formatação e realces</th></tr></thead><tbody>${visible.map(entry=>`<tr><td><button type="button" class="library-row-open" data-notebook-library-entry="${esc(entry.id)}" data-entry="${esc(entry.id)}" data-profile="${esc(entry.profileId)}" data-source="${esc(entry.source)}" aria-label="Abrir ${esc(entry.book)} ${entry.chapter}, ${esc(entry.name)}, ${esc(notebookVersionLabel(entry.version))}"><span>${esc(entry.book)} ${entry.chapter}</span></button></td><td>${esc(entry.name)}</td><td>${esc(notebookVersionLabel(entry.version))}</td><td>${notes(entry)}</td><td>${entry.markCount+entry.breakCount}</td></tr>`).join('')}</tbody></table></div><nav class="library-pagination" aria-label="Paginação dos capítulos"><span>${filtered.length?`${notebookLibraryPage*pageSize+1}-${Math.min((notebookLibraryPage+1)*pageSize,filtered.length)} de ${filtered.length}`:'0 capítulos'}</span><div><button type="button" data-notebook-page="prev" ${notebookLibraryPage===0?'disabled':''} aria-label="Página anterior">‹</button><span>Página ${notebookLibraryPage+1} de ${pages}</span><button type="button" data-notebook-page="next" ${notebookLibraryPage>=pages-1?'disabled':''} aria-label="Próxima página">›</button></div></nav>`;
   dialog.querySelector('[data-notebook-sort]').value=notebookLibrarySort;
   const direction=dialog.querySelector('[data-notebook-sort-direction]');direction.textContent=notebookLibraryDirection==='asc'?'↑':'↓';direction.setAttribute('aria-label',notebookLibraryDirection==='asc'?'Ordem crescente':'Ordem decrescente');
   dialog.querySelector('[data-notebook-count]').textContent=`${filtered.length} ${filtered.length===1?'capítulo':'capítulos'}`;
@@ -8765,7 +9407,7 @@ function syncAllBibleArtBackdrops(){
 window.addEventListener('storage',event=>{
   if(event.key==='canvas-biblico-bible-art-v1'||event.key==='teleios-bible-art-v1'||event.key===null)syncAllBibleArtBackdrops();
 });
-async function loadPassage(replaceActive=false){const sermonAtRequest=sermonData,request=++passageLoadSerial,version=translationSelect.value,book=bookSelect.value,chapter=Math.max(1,Number(chapterInput.value)||1);chapterInput.value=chapter;const syncEntry=bibleScrollSyncPanes.get(passageRoot),prevRef=syncEntry?.lastRef?{...syncEntry.lastRef}:null;if(syncEntry)syncEntry.lastRef={book,chapter};const chapterBook=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===book),previousButton=$('chapter-prev'),nextButton=$('chapter-next');if(previousButton)previousButton.disabled=chapter<=1;if(nextButton)nextButton.disabled=!!chapterBook?.chapters&&chapter>=chapterBook.chapters;const id=passageId(version,book,chapter),activeTab=passageTabs.find(tab=>tab.id===currentPassageId),existingTab=passageTabs.find(tab=>tab.id===id);if(replaceActive&&activeTab&&activeTab.id!==id){if(existingTab&&existingTab!==activeTab)passageTabs=passageTabs.filter(tab=>tab!==existingTab);activeTab.id=id;activeTab.version=version;activeTab.book=book;activeTab.chapter=chapter;currentPassageId=id;}else currentPassageId=id;if(replaceActive)syncBiblePassageChange(passageRoot,prevRef,{book,chapter});const noteState=currentPassageData(),noteButton=$('chapter-annotation-button'),bookName=chapterBook?.name||book;refreshOpenChapterAnnotationSidebar($('stage-bible-pane'),{noteKey:`${$('stage-bible-pane').closest('.dock-pane')?.dataset.paneId||'stage-bible-pane'}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentPassageData().notes,bookName,chapter,passageRoot,saveNotes(){persistPassageData();updateAnnotationBadge(noteButton,currentPassageData(),activeVerses);renderScriptureVerses(book,chapter)}}},save(value){noteState.chapterNote=value;persistPassageData();noteButton?.setAttribute('aria-pressed',String(!!value))}});noteButton?.setAttribute('aria-pressed',String(!!noteState.chapterNote));refreshOpenStudyNotebookSidebar($('stage-bible-pane'),mainStudyNotebookContext($('stage-bible-pane')));const currentTab=passageTabs.find(tab=>tab.id===id),shortBook=bookShortName(chapterBook||{name:book}),tabLabel=selectedRange?.book===book?readableReference(shortBook,selectedRange.chapter,selectedRange.start,selectedRange.end,selectedRange.endChapter||chapter):`${shortBook} ${chapter}`;if(!currentTab)passageTabs.push({id,book,chapter,version,range:selectedRange,label:tabLabel});else Object.assign(currentTab,{book,chapter,version,range:selectedRange,label:tabLabel});renderPassageTabs();ensureBibleArtToggle($('stage-bible-pane'),()=>syncAllBibleArtBackdrops());updateBibleArtBackdrop($('stage-bible-pane'),book,chapter,selectedRange);persistPassageData();passageRoot.innerHTML='';passageRoot.setAttribute('aria-busy','true');try{let data;data=await fetchChapter(version,book,chapter);if(request!==passageLoadSerial)return;passageRoot.removeAttribute('aria-busy');activeVerses=(data.verses||[]).map(item=>({number:Number(item.number??item.verse),text:item.text||''})).filter(item=>item.text);if(!activeVerses.length)throw Error('Conteúdo vazio');if(activeSermonId&&sermonAtRequest===sermonData&&!sermonData.form_genre){
+async function loadPassage(replaceActive=false){const sermonAtRequest=sermonData,request=++passageLoadSerial,version=translationSelect.value,book=bookSelect.value,chapter=Math.max(1,Number(chapterInput.value)||1);chapterInput.value=chapter;const syncEntry=bibleScrollSyncPanes.get(passageRoot),prevRef=syncEntry?.lastRef?{...syncEntry.lastRef}:null;if(syncEntry)syncEntry.lastRef={book,chapter};const chapterBook=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===book),previousButton=$('chapter-prev'),nextButton=$('chapter-next');if(previousButton)previousButton.disabled=chapter<=1;if(nextButton)nextButton.disabled=!!chapterBook?.chapters&&chapter>=chapterBook.chapters;const id=passageId(version,book,chapter),activeTab=passageTabs.find(tab=>tab.id===currentPassageId),existingTab=passageTabs.find(tab=>tab.id===id);if(replaceActive&&activeTab&&activeTab.id!==id){if(existingTab&&existingTab!==activeTab)passageTabs=passageTabs.filter(tab=>tab!==existingTab);activeTab.id=id;activeTab.version=version;activeTab.book=book;activeTab.chapter=chapter;currentPassageId=id;}else currentPassageId=id;if(replaceActive)syncBiblePassageChange(passageRoot,prevRef,{book,chapter});const noteState=currentPassageData(),noteButton=$('chapter-annotation-button'),bookName=chapterBook?.name||book;refreshOpenChapterAnnotationSidebar($('stage-bible-pane'),{noteKey:`${$('stage-bible-pane').closest('.dock-pane')?.dataset.paneId||'stage-bible-pane'}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentPassageData().notes,bookName,chapter,passageRoot,saveNotes(){persistPassageData();updateAnnotationBadge(noteButton,currentPassageData(),activeVerses);renderScriptureVerses(book,chapter)}}},save(value){noteState.chapterNote=value;persistPassageData();noteButton?.setAttribute('aria-pressed',String(!!value))}});noteButton?.setAttribute('aria-pressed',String(!!noteState.chapterNote));const nbCtx=mainStudyNotebookContext($('stage-bible-pane'));syncReaderNotebookSelect($('stage-bible-pane'),nbCtx);refreshOpenStudyNotebookSidebar($('stage-bible-pane'),nbCtx);const currentTab=passageTabs.find(tab=>tab.id===id),shortBook=bookShortName(chapterBook||{name:book}),tabLabel=selectedRange?.book===book?readableReference(shortBook,selectedRange.chapter,selectedRange.start,selectedRange.end,selectedRange.endChapter||chapter):`${shortBook} ${chapter}`;if(!currentTab)passageTabs.push({id,book,chapter,version,range:selectedRange,label:tabLabel});else Object.assign(currentTab,{book,chapter,version,range:selectedRange,label:tabLabel});renderPassageTabs();ensureBibleArtToggle($('stage-bible-pane'),()=>syncAllBibleArtBackdrops());updateBibleArtBackdrop($('stage-bible-pane'),book,chapter,selectedRange);persistPassageData();passageRoot.innerHTML='';passageRoot.setAttribute('aria-busy','true');try{let data;data=await fetchChapter(version,book,chapter);if(request!==passageLoadSerial)return;passageRoot.removeAttribute('aria-busy');activeVerses=(data.verses||[]).map(item=>({number:Number(item.number??item.verse),text:item.text||''})).filter(item=>item.text);if(!activeVerses.length)throw Error('Conteúdo vazio');if(activeSermonId&&sermonAtRequest===sermonData&&!sermonData.form_genre){
   const reference=parseReference(sermonData.h_texto||sermonData.texto);
   if((reference?.book.abbrev?.pt||reference?.book.abbrev)===book&&reference.chapter===chapter){
     sermonData.form_genre=inferSermonGenre(book,activeVerses);

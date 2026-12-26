@@ -91,12 +91,16 @@ function stripHebrewCantillation(word) {
 }
 
 const PT_GLOSS_OVERRIDES = {
-  H120: 'homem', H175: 'Aarão', H413: 'a, para', H430: 'Deus', H559: 'dizer',
-  H776: 'terra', H853: '[obj. dir.]', H1121: 'filho', H1254: 'criar', H1696: 'falar',
-  H1961: 'ser, haver', H3068: 'SENHOR', H3318: 'sair', H3478: 'Israel', H3588: 'que, pois',
-  H3605: 'todo', H3808: 'não', H4480: 'de, desde', H4714: 'Egito', H4872: 'Moisés',
-  H5315: 'alma, vida', H5921: 'sobre', H6547: 'Faraó', H6680: 'ordenar', H7225: 'princípio',
-  H7965: 'paz', H8064: 'céus',
+  H85: 'Abraão', H120: 'homem', H175: 'Aarão', H413: 'a, para', H430: 'Deus',
+  H559: 'dizer', H776: 'terra', H834: 'que', H853: '[obj. dir.]', H1121: 'filho',
+  H1234: 'cortar, fender', H1242: 'manhã', H1254: 'criar', H1696: 'falar',
+  H1961: 'ser, haver', H1980: 'andar, ir', H2280: 'selar, preparar', H2543: 'jumento',
+  H3068: 'SENHOR', H3212: 'ir, partir', H3318: 'sair', H3327: 'Isaque', H3478: 'Israel',
+  H3588: 'que, pois', H3605: 'todo', H3808: 'não', H3947: 'tomar, levar',
+  H4480: 'de, desde', H4714: 'Egito', H4725: 'lugar', H4872: 'Moisés',
+  H5288: 'rapaz, servo', H5315: 'alma, vida', H5921: 'sobre', H5930: 'holocausto',
+  H6086: 'árvore, lenha', H6547: 'Faraó', H6680: 'ordenar', H6965: 'levantar-se',
+  H7225: 'princípio', H7925: 'madrugar', H7965: 'paz', H8064: 'céus', H8147: 'dois',
   G25: 'amar', G26: 'amor', G40: 'santo', G80: 'irmão', G166: 'eterno',
   G191: 'ouvir', G225: 'verdade', G235: 'mas, senão', G266: 'pecado', G444: 'homem', G746: 'princípio',
   G846: 'ele, próprio', G1063: 'pois', G1096: 'tornar-se', G1161: 'mas, porém',
@@ -108,55 +112,161 @@ const PT_GLOSS_OVERRIDES = {
   G5207: 'Filho', G5485: 'graça', G5547: 'Cristo', G5620: 'de modo que'
 };
 
+// Sentidos/sinônimos adicionais mais comuns em traduções bíblicas em PT-BR
+const PT_GLOSS_SENSES = {
+  H85: ['abraao'],
+  H120: ['homem', 'ser humano', 'pessoa', 'humanidade'],
+  H413: ['a', 'ao', 'aos', 'para', 'em', 'em direcao', 'direcao', 'ate', 'junto'],
+  H430: ['deus', 'deuses'],
+  H559: ['dizer', 'disse', 'falar', 'responder', 'indicar', 'indicado', 'ordenar', 'prometer'],
+  H776: ['terra', 'regiao', 'pais', 'chao'],
+  H834: ['que', 'qual', 'quais', 'quem', 'onde', 'quando', 'como', 'porque'],
+  H1121: ['filho', 'filhos', 'descendente'],
+  H1234: ['cortar', 'partir', 'rachar', 'fender', 'romper', 'quebrar'],
+  H1242: ['manha', 'amanhecer', 'madrugada', 'alvorada'],
+  H1254: ['criar', 'criou', 'fazer', 'formar'],
+  H1696: ['falar', 'dizer', 'disse', 'palavra', 'anunciar'],
+  H1961: ['ser', 'haver', 'estar', 'tornar', 'acontecer', 'foi', 'era', 'havia'],
+  H1980: ['andar', 'ir', 'partir', 'caminhar', 'seguir', 'foi', 'partiu'],
+  H2280: ['selar', 'preparar', 'arrear', 'amarrar', 'cingir', 'envolver', 'atar', 'preparou', 'selou'],
+  H2543: ['jumento', 'asno', 'jumenta', 'burro'],
+  H3068: ['senhor', 'javé', 'jeova', 'eterno'],
+  H3212: ['ir', 'partir', 'andar', 'caminhar', 'partiu', 'foi'],
+  H3318: ['sair', 'saiu', 'partir', 'tirar'],
+  H3327: ['isaque'],
+  H3478: ['israel'],
+  H3588: ['que', 'pois', 'porque', 'quando', 'se', 'embora'],
+  H3605: ['todo', 'toda', 'todos', 'todas', 'tudo', 'inteiro'],
+  H3808: ['nao', 'nem', 'nunca'],
+  H3947: ['tomar', 'levar', 'pegar', 'trazer', 'receber', 'levou', 'tomou'],
+  H4480: ['de', 'do', 'da', 'dos', 'das', 'desde', 'dentre'],
+  H4725: ['lugar', 'local', 'sitio', 'espaco', 'posto'],
+  H4872: ['moises'],
+  H5288: ['rapaz', 'moco', 'jovem', 'menino', 'servo', 'crianca', 'servos', 'mocos'],
+  H5315: ['alma', 'vida', 'ser', 'pessoa'],
+  H5921: ['sobre', 'acima', 'contra', 'em', 'por'],
+  H5930: ['holocausto', 'oferta queimada', 'sacrificio'],
+  H6086: ['lenha', 'madeira', 'arvore', 'pau', 'vara', 'arvores'],
+  H6965: ['levantar', 'levantou', 'erguer', 'pôr', 'ficar', 'estabelecer', 'subir', 'partir'],
+  H7225: ['principio', 'comeco', 'inicio'],
+  H7925: ['madrugar', 'cedo', 'levantar', 'levantou', 'levantar-se', 'amanhecer', 'madrugada'],
+  H7965: ['paz', 'bem-estar', 'seguranca', 'saude'],
+  H8064: ['ceu', 'ceus', 'firmamento'],
+  H8147: ['dois', 'duas', 'ambos', 'par'],
+  G25: ['amar', 'ama', 'amou', 'querer'],
+  G26: ['amor', 'caridade', 'afeicao'],
+  G1096: ['tornar', 'tornou', 'acontecer', 'ser', 'fazer', 'surgir'],
+  G1510: ['ser', 'estar', 'existir', 'haver', 'foi', 'era', 'esta', 'sao', 'havia'],
+  G2316: ['deus'],
+  G2424: ['jesus'],
+  G2443: ['para que', 'a fim de', 'que'],
+  G2962: ['senhor'],
+  G3056: ['palavra', 'verbo', 'mensagem', 'discurso'],
+  G4100: ['crer', 'acreditar', 'confiar'],
+  G4102: ['fe', 'confianca', 'crenca'],
+  G4151: ['espirito', 'vento', 'sopro'],
+  G5207: ['filho', 'filhos'],
+  G5485: ['graca', 'favor', 'bondade'],
+  G5547: ['cristo', 'messias', 'ungido']
+};
+
+const GLOSS_META_WORDS = new Set([
+  'propriamente', 'figurativamente', 'literalmente', 'especificamente', 'geralmente',
+  'absolutamente', 'intensivamente', 'causativamente', 'reflexivamente', 'ocasionalmente',
+  'raramente', 'aparentemente', 'provavelmente', 'talvez', 'frequentemente', 'tambem',
+  'inclusive', 'incluindo', 'implicacao', 'extensao', 'analogia', 'hebraismo', 'aramaismo',
+  'sentido', 'comum', 'amplo', 'ampla', 'estrito', 'varias', 'varios', 'aplicacoes',
+  'variedade', 'forma', 'formas', 'usado', 'usada', 'utilizado', 'utilizada', 'frase',
+  'idioma', 'idiomatica', 'expressao', 'exemplo', 'compare', 'veja', 'isto', 'seja',
+  'modo', 'maneira', 'coisa', 'coisas', 'algo', 'alguem', 'etc', 'mais', 'menos',
+  'muito', 'muitos', 'toda', 'todo', 'outra', 'outro', 'sobretudo', 'especialmente',
+  'portanto', 'contudo', 'porem', 'entao', 'assim', 'literal', 'figurado', 'mente'
+]);
+
 function isBoilerplateClause(s) {
-  return /^(?:\(aramaico\)\s*)?(?:uma?\s+(?:raiz|palavra|partícula|preposição|forma|verbo|termo|advérbio|pronome|conjunção|interjeição|prefixo|artigo)\b|(?:advérbio|conjunção|preposição|partícula|pronome|adjetivo|substantivo|verbo)\s+de\b|de\s+(?:origem|afinidade|uma?\s+raiz|um\s+|uma\s+|[\u0590-\u05FF\u0370-\u03FF\u1F00-\u1FFF])|da\s+mesma\s+origem\b|do\s+mesmo\s+que\b|talvez\s+(?:de|propriamente|aparentada)\b|provavelmente\s+(?:de|da|do)\b|aparente\s+contração\b|aparentemente\b|correspondente\s+a\b|incluindo\s+todas\s+as\s+formas\b|(?:neutro|masculino|feminino)\s+(?:plural|singular)\s+de\b|plural\s+(?:neutro\s+)?de\b|dual\s+de\b|feminino\s+de\b|masculino\s+de\b|comparativo\s+de\b|diminutivo\s+de\b|forma\s+(?:prolongada|abreviada|contratada|primitiva|alternativa|causativa|passiva|ativa|reflexiva)\b|a\s+primeira\s+pessoa\b|a\s+segunda\s+pessoa\b|a\s+terceira\s+pessoa\b|compare\b|veja\b|ou\s+[\u0590-\u05FF\u0370-\u03FF\u1F00-\u1FFF]|o\s+artigo\s+definido\b|não\s+utilizad|derivad[oa]\s+de\b)/i.test(s.trim());
+  return /^(?:\(aramaico\)\s*)?(?:uma?\s+(?:raiz|palavra|partícula|preposição|forma|verbo|termo|advérbio|pronome|conjunção|interjeição|prefixo|artigo)\b|(?:advérbio|conjunção|preposição|partícula|pronome|adjetivo|substantivo|verbo)\s+(?:de|primitiv|compost)|(?:raiz|palavra|partícula)\s+primitiv|de\s+(?:origem|afinidade|uma?\s+raiz|um\s+|uma\s+|[\u0590-\u05FF\u0370-\u03FF\u1F00-\u1FFF])|da\s+mesma\s+origem\b|do\s+mesmo\s+que\b|contração\s+de\b|talvez\s+(?:de|propriamente|aparentada)\b|provavelmente\s+(?:de|da|do)\b|aparente\s+contração\b|aparentemente\b|correspondente\s+a\b|aparentado\s+com\b|incluindo\s+todas\s+as\s+formas\b|(?:neutro|masculino|feminino)\s+(?:plural|singular)\s+de\b|plural\s+(?:neutro\s+)?de\b|dual\s+de\b|feminino\s+de\b|masculino\s+de\b|comparativo\s+de\b|diminutivo\s+de\b|forma\s+(?:prolongada|abreviada|contratada|primitiva|alternativa|causativa|passiva|ativa|reflexiva)\b|a\s+(?:primeira|segunda|terceira)\s+pessoa\b|compare\b|veja\b|ou\s+[\u0590-\u05FF\u0370-\u03FF\u1F00-\u1FFF]|ou\s+(?:abreviado|também)\b|o\s+artigo\s+definido\b|não\s+utilizad|derivad[oa]\s+de\b|particípio\s+(?:ativo|passivo)\b)/i.test(s.trim());
 }
 
 function cleanGlossCandidate(text) {
-  return String(text || '')
+  let out = String(text || '')
     .replace(/\{([^}]*)\}/g, '$1')
+    .replace(/[{}]/g, '')
     .replace(/\([^)]*\)/g, ' ')
     .replace(/\(.*$/g, '')
     .replace(/\[[^\]]*\]/g, ' ')
     .replace(/[\u0590-\u05FF\u0370-\u03FF\u1F00-\u1FFF]+/g, ' ')
     .replace(/\bX\b/g, ' ')
-    .replace(/[+]+/g, ' ')
-    .replace(/^(?:propriamente|figurativamente|literalmente|especificamente|geralmente|absolutamente|intensivamente|causativamente|reflexivamente|ocasionalmente|raramente|mas|ou|isto é|ou seja|no sentido(?: comum)?|por extensão|por implicação|por hebraísmo|por analogia|usado(?:\s+\w+){0,3})[\s,:-]+/gi, '')
-    .replace(/^(?:um|uma|uns|umas|o|a|os|as)\s+/i, '')
-    .replace(/^[×\s\-.,;:()]+|[×\s\-.,;:()]+$/g, '')
+    .replace(/[+]+/g, ' ');
+  // Remove repetidamente advérbios introdutórios de dicionário ("propriamente, literalmente, ...")
+  let prev = '';
+  while (prev !== out) {
+    prev = out;
+    out = out
+      .replace(/^[×\s\-.,;:()]+/g, '')
+      .replace(/^(?:propriamente|figurativamente|literalmente|especificamente|geralmente|absolutamente|intensivamente|causativamente|reflexivamente|ocasionalmente|raramente|frequentemente|aparentemente|concretamente|coletivamente|usualmente|comumente|especialmente|também|mas|ou|isto é|ou seja|no sentido(?: comum| amplo| literal| figurado)?|por extensão|por implicação|por hebraísmo|por analogia|em geral|usado(?:\s+\w+){0,4}|como\s+(?:um|uma)\s+)?[\s,:-]+/i, '')
+      .replace(/^(?:um|uma|uns|umas|o|a|os|as)\s+/i, '');
+  }
+  out = out
+    .replace(/[×\s\-.,;:()]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+  const norm = out.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (!out || norm.length < 2 || GLOSS_META_WORDS.has(norm)) return '';
+  return out;
+}
+
+function splitStrongBody(raw) {
+  const withoutCompare = String(raw || '').replace(/\b(?:Compare|Veja(?:\s+também)?)\b.*$/i, '').replace(/\[(?:idioma|frase|expressão(?:\s+idiomática)?)\]/gi, ' ');
+  // Separa definição principal da lista de ocorrências/usos (grego usa ":--", ":-" ou hebraico usa lista final após ";")
+  const colonMatch = withoutCompare.match(/(:--|\s-\s(?=[a-záàâãéêíóôõúç]))/i);
+  let mainBody = colonMatch ? withoutCompare.slice(0, colonMatch.index) : withoutCompare;
+  let usageBody = colonMatch ? withoutCompare.slice(colonMatch.index + colonMatch[0].length) : '';
+  const clauses = mainBody.split(';').map(c => c.trim()).filter(Boolean);
+
+  // No hebraico (sem ":--"), a última cláusula costuma ser lista alfabética da KJV — usar apenas como sinônimos secundários, nunca como glosa principal
+  if (!colonMatch && clauses.length >= 3) {
+    const tail = clauses[clauses.length - 1];
+    const commaCount = (tail.match(/,/g) || []).length;
+    if (commaCount >= 1 || /\[(?:frase|idioma)/i.test(raw)) {
+      usageBody = tail;
+      clauses.pop();
+    }
+  }
+  return { clauses, usageBody };
 }
 
 function extractPtGloss(code, entry, fallback = '') {
   if (code && PT_GLOSS_OVERRIDES[code]) return PT_GLOSS_OVERRIDES[code];
   const raw = String(entry?.d || fallback || '').trim();
   if (!raw) return '';
-  let candidate = '';
-  const withoutCompare = raw.replace(/\bCompare\b.*$/i, '').replace(/\[idioma\]/gi, '');
-  const colonIdx = withoutCompare.indexOf(':--');
-  const mainBody = colonIdx >= 0 ? withoutCompare.slice(0, colonIdx) : withoutCompare;
-  const clauses = mainBody.split(';').map(c => c.trim()).filter(Boolean);
+  const { clauses, usageBody } = splitStrongBody(raw);
 
-  // Para hebraico com lista final curta (ex.: "; rei, real." ou "; Moisés."), prioriza o último segmento se for bem curto
-  if (colonIdx < 0 && clauses.length >= 3) {
-    const tail = cleanGlossCandidate(clauses[clauses.length - 1].split(',')[0]);
-    if (tail && tail.length >= 2 && tail.length <= 22 && !isBoilerplateClause(clauses[clauses.length - 1])) {
-      candidate = tail;
+  let candidate = '';
+  // Prioriza a primeira cláusula de definição real (não-boilerplate)
+  for (const clause of clauses) {
+    if (isBoilerplateClause(clause)) continue;
+    const cleaned = cleanGlossCandidate(clause.split(',')[0]);
+    if (cleaned && cleaned.length >= 2 && cleaned.length <= 28) {
+      candidate = cleaned;
+      break;
     }
-  }
-  if (!candidate) {
-    const useful = clauses.find(c => !isBoilerplateClause(c)) || '';
-    if (useful) {
-      const cleaned = cleanGlossCandidate(useful.split(',')[0]);
-      if (cleaned && cleaned.length >= 2) candidate = cleaned;
+    // Se a cláusula começar com "isto é, ..." ou tiver parte após vírgula útil
+    const parts = clause.split(',');
+    for (const part of parts) {
+      const sub = cleanGlossCandidate(part);
+      if (sub && sub.length >= 2 && sub.length <= 26) {
+        candidate = sub;
+        break;
+      }
     }
+    if (candidate) break;
   }
-  if (!candidate && colonIdx >= 0) {
-    const afterParts = withoutCompare.slice(colonIdx + 3).split(/[,;]/);
-    for (const part of afterParts) {
+
+  // Fallback para lista de usos caso nenhuma cláusula principal tenha restado
+  if (!candidate && usageBody) {
+    for (const part of usageBody.split(/[,;]/)) {
       const cleaned = cleanGlossCandidate(part);
-      if (cleaned && cleaned.length >= 2 && !/^(etc|ou|mais|algo)$/i.test(cleaned)) {
+      if (cleaned && cleaned.length >= 2 && cleaned.length <= 26) {
         candidate = cleaned;
         break;
       }
@@ -166,10 +276,48 @@ function extractPtGloss(code, entry, fallback = '') {
   return candidate.length > 26 ? `${candidate.slice(0, 24).trim()}…` : candidate;
 }
 
+function extractPtGlosses(code, entry, primaryGloss = '') {
+  if (code === 'H853') return [];
+  const out = [];
+  const seen = new Set();
+  const push = val => {
+    const clean = String(val || '').replace(/…/g, '').replace(/\[[^\]]*\]/g, '').trim();
+    const norm = clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (!clean || norm.length < 2 || seen.has(norm) || GLOSS_META_WORDS.has(norm)) return;
+    if (/^(?:isto e|ou seja|por extensao|por implicacao|por hebraismo|por analogia|no sentido|em geral|de uma?\s|como um|como uma|com outr|mais amplo|por isso)\b/.test(norm)) return;
+    seen.add(norm);
+    out.push(clean);
+  };
+  if (primaryGloss && !primaryGloss.startsWith('[')) {
+    for (const p of primaryGloss.split(/[,;/]/)) push(p);
+  }
+  if (code && PT_GLOSS_SENSES[code]) {
+    for (const s of PT_GLOSS_SENSES[code]) push(s);
+  }
+  const raw = String(entry?.d || '').trim();
+  if (raw) {
+    const { clauses, usageBody } = splitStrongBody(raw);
+    for (const clause of clauses) {
+      if (isBoilerplateClause(clause)) continue;
+      for (const part of clause.split(/[,;]/)) {
+        const cleaned = cleanGlossCandidate(part);
+        if (cleaned && cleaned.split(/\s+/).length <= 3) push(cleaned);
+      }
+    }
+    if (usageBody) {
+      for (const part of usageBody.split(/[,;]/)) {
+        const cleaned = cleanGlossCandidate(part);
+        if (cleaned && cleaned.split(/\s+/).length <= 2) push(cleaned);
+      }
+    }
+  }
+  return out.slice(0, 24);
+}
+
 function cleanDefinition(entry) {
   if (!entry?.d) return '';
   return String(entry.d)
-    .replace(/\[idioma\]\s*/gi, '')
+    .replace(/\[(?:idioma|frase|expressão(?:\s+idiomática)?)\]\s*/gi, '')
     .replace(/:--/g, ' — Uso: ')
     .replace(/\bX\s+/g, '')
     .replace(/(?:^|[,;\s])\+\s+/g, ' ')
@@ -403,6 +551,8 @@ async function loadHebrewBook(book0) {
       const prefixNotes = prefixes.map(p => HEB_PREFIX_GLOSS[p]).filter(Boolean);
       const baseGloss = extractPtGloss(mainCode, entry);
       const gloss = baseGloss || (prefixNotes.length ? prefixNotes.join(' ') : '');
+      const glosses = extractPtGlosses(mainCode, entry, baseGloss);
+      const hasPronSuffix = /\/Sp[123]/.test(morphAttr);
       const xlit = String(entry?.x || '').trim() || simpleHebrewTranslit(displayText);
       words.push({
         text: displayText,
@@ -410,6 +560,7 @@ async function loadHebrewBook(book0) {
         lemma: String(entry?.l || '').trim(),
         translit: xlit,
         gloss,
+        glosses,
         strongs: mainCode,
         posLabel: morph.posLabel,
         langLabel: morph.langLabel,
@@ -417,6 +568,8 @@ async function loadHebrewBook(book0) {
         morphText: morph.tags.join(' · '),
         morphCode: morphAttr,
         prefixes: prefixNotes,
+        prefixCodes: prefixes,
+        hasPronSuffix,
         definition: cleanDefinition(entry)
       });
     });
@@ -466,6 +619,7 @@ async function loadGreekBook(book0) {
     const displayText = cleanWord || surface;
     const translit = String(entry?.x || '').trim() || simpleGreekTranslit(displayText);
     const gloss = extractPtGloss(strongs, entry);
+    const glosses = extractPtGlosses(strongs, entry, gloss);
     const words = (() => {
       if (!chapters.has(ch)) chapters.set(ch, new Map());
       const map = chapters.get(ch);
@@ -478,6 +632,7 @@ async function loadGreekBook(book0) {
       lemma: String(lemma || entry?.l || '').trim(),
       translit,
       gloss,
+      glosses,
       strongs,
       posLabel: morph.posLabel,
       langLabel: morph.langLabel,
@@ -485,6 +640,8 @@ async function loadGreekBook(book0) {
       morphText: morph.tags.join(' · '),
       morphCode: `${pos} ${parse}`,
       prefixes: [],
+      prefixCodes: [],
+      hasPronSuffix: false,
       definition: cleanDefinition(entry)
     });
   }
@@ -670,4 +827,256 @@ export async function getStrongsOccurrences(strongsCode) {
     verses
   };
 }
+
+// ── Busca no léxico original (grego, hebraico, transliteração e Strong) ────
+const HEB_SCRIPT_RE = /[\u0590-\u05FF]/;
+const GRK_SCRIPT_RE = /[\u0370-\u03FF\u1F00-\u1FFF]/;
+const STRONGS_QUERY_RE = /^([HG])\s*0*(\d{1,5})$/i;
+
+let originalSearchIndex = null;
+
+function normalizeHebrewSearch(text) {
+  return String(text || '')
+    .normalize('NFC')
+    .replace(/[\u0591-\u05C7]/g, '')
+    .replace(/[^א-ת]/g, '');
+}
+
+function normalizeTranslitKey(text) {
+  return String(text || '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[çṣśš]/g, 's')
+    .replace(/ḥ|ḫ|ḫ/g, 'h')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[ʼʾʻ'"`´’‘·\-‐‑–—_.\/\\()\[\]]/g, '')
+    .replace(/ᵉ|ᵃ|ᵒ/g, '')
+    .replace(/ow/g, 'o')
+    .replace(/uw/g, 'u')
+    .replace(/ey|iy/g, 'i')
+    .replace(/ts|tz/g, 's')
+    .replace(/kh|ch/g, 'h')
+    .replace(/ph/g, 'f')
+    .replace(/th/g, 't')
+    .replace(/sh/g, 's')
+    .replace(/q/g, 'k')
+    .replace(/y/g, 'i')
+    .replace(/w/g, 'v')
+    .replace(/([a-z])\1+/g, '$1')
+    .replace(/[^a-z]/g, '');
+}
+
+function normalizeTranslitStrict(text) {
+  return String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[ʼʾʻ'"`´’‘·\-‐‑–—_.\/\\()\[\]]/g, '')
+    .replace(/ᵉ|ᵃ|ᵒ/g, '')
+    .replace(/[^a-z]/g, '');
+}
+
+function normalizePtSearch(text) {
+  return String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+function boundedEditDistance(a, b, maxDist = 3) {
+  const m = a.length, n = b.length;
+  if (Math.abs(m - n) > maxDist) return maxDist + 1;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = new Array(n + 1);
+  let curr = new Array(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    let rowMin = curr[0];
+    const ca = a[i - 1];
+    for (let j = 1; j <= n; j++) {
+      const cost = ca === b[j - 1] ? 0 : 1;
+      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      curr[j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    const tmp = prev; prev = curr; curr = tmp;
+  }
+  return prev[n];
+}
+
+function buildOriginalSearchEntry(code, entry) {
+  const isHeb = code.startsWith('H');
+  const lemma = String(entry?.l || '').trim();
+  const translit = String(entry?.x || '').trim();
+  const pron = String(entry?.p || '').trim();
+  const gloss = extractPtGloss(code, entry);
+  const glosses = extractPtGlosses(code, entry, gloss);
+  const definition = cleanDefinition(entry);
+  return {
+    strongs: code,
+    text: lemma,
+    lemma,
+    translit,
+    pron,
+    gloss,
+    glosses,
+    definition,
+    language: isHeb ? 'he' : 'el',
+    dir: isHeb ? 'rtl' : 'ltr',
+    langLabel: isHeb ? 'Hebraico / Aramaico' : 'Grego Koiné',
+    morphText: ''
+  };
+}
+
+function getOriginalSearchIndex(dict) {
+  if (originalSearchIndex) return originalSearchIndex;
+  const rows = [];
+  for (const [code, entry] of Object.entries(dict || {})) {
+    if (!/^[HG]\d+$/.test(code)) continue;
+    const isHeb = code.startsWith('H');
+    const lemma = String(entry?.l || '').trim();
+    const translit = String(entry?.x || '').trim();
+    const pron = String(entry?.p || '').trim();
+    const gloss = extractPtGloss(code, entry);
+    const glossNorm = normalizePtSearch(gloss);
+    rows.push({
+      code,
+      entry,
+      isHeb,
+      lemma,
+      lemmaKey: isHeb ? normalizeHebrewSearch(lemma) : normalizeGreekLemma(lemma),
+      translit,
+      xlitStrict: normalizeTranslitStrict(translit),
+      xlitKey: normalizeTranslitKey(translit),
+      pronKey: normalizeTranslitKey(pron),
+      gloss,
+      glossNorm
+    });
+  }
+  originalSearchIndex = rows;
+  return rows;
+}
+
+export async function getOriginalLexiconEntry(strongsCode) {
+  const code = normalizeStrongsCode(strongsCode);
+  if (!code) return null;
+  const lex = await loadPtLexicon();
+  const entry = lex.dict[code];
+  if (!entry) return null;
+  return buildOriginalSearchEntry(code, entry);
+}
+
+export async function searchOriginalLexicon(rawQuery, { maxMatches = 12, maxSuggestions = 10, langFilter = 'all' } = {}) {
+  const query = String(rawQuery || '').trim();
+  if (!query) return { query: '', kind: 'empty', exactMatches: [], suggestions: [] };
+  const lex = await loadPtLexicon();
+  const rows = getOriginalSearchIndex(lex.dict);
+
+  // 1) Código Strong direto (ex.: H4725, G3056)
+  const codeMatch = query.match(STRONGS_QUERY_RE);
+  if (codeMatch) {
+    const code = `${codeMatch[1].toUpperCase()}${Number(codeMatch[2])}`;
+    const entry = lex.dict[code];
+    if (entry) {
+      return {
+        query,
+        kind: 'strongs',
+        exactMatches: [buildOriginalSearchEntry(code, entry)],
+        suggestions: []
+      };
+    }
+    const prefix = `${code[0]}`;
+    const num = Number(code.slice(1));
+    const near = rows
+      .filter(r => r.code.startsWith(prefix))
+      .map(r => ({ r, diff: Math.abs(Number(r.code.slice(1)) - num) }))
+      .sort((a, b) => a.diff - b.diff)
+      .slice(0, maxSuggestions)
+      .map(x => buildOriginalSearchEntry(x.r.code, x.r.entry));
+    return { query, kind: 'strongs', exactMatches: [], suggestions: near };
+  }
+
+  const isHebQuery = HEB_SCRIPT_RE.test(query);
+  const isGrkQuery = GRK_SCRIPT_RE.test(query);
+  const hebKey = isHebQuery ? normalizeHebrewSearch(query) : '';
+  const grkKey = isGrkQuery ? normalizeGreekLemma(query) : '';
+  const xlitStrict = (!isHebQuery && !isGrkQuery) ? normalizeTranslitStrict(query) : '';
+  const xlitKey = (!isHebQuery && !isGrkQuery) ? normalizeTranslitKey(query) : '';
+  const ptKey = (!isHebQuery && !isGrkQuery) ? normalizePtSearch(query) : '';
+
+  const scored = [];
+  for (const row of rows) {
+    if (langFilter === 'ot' && !row.isHeb) continue;
+    if (langFilter === 'nt' && row.isHeb) continue;
+
+    let score = 0;
+    let exact = false;
+
+    if (isHebQuery && row.isHeb && hebKey) {
+      const stripped = hebKey.length >= 4 && /^[הובלמכ]/.test(hebKey) ? hebKey.slice(1) : '';
+      const stripped2 = stripped.length >= 4 && /^[הובלמכ]/.test(stripped) ? stripped.slice(1) : '';
+      if (row.lemmaKey === hebKey) { score = 120; exact = true; }
+      else if (stripped && row.lemmaKey === stripped) { score = 96; exact = true; }
+      else if (stripped2 && row.lemmaKey === stripped2) { score = 90; exact = true; }
+      else if (row.lemmaKey && (row.lemmaKey.startsWith(hebKey) || (stripped && row.lemmaKey.startsWith(stripped)))) score = 88 - Math.min(20, Math.abs(row.lemmaKey.length - hebKey.length));
+      else if (row.lemmaKey && row.lemmaKey.includes(hebKey)) score = 70;
+      else if (hebKey.length >= 2 && row.lemmaKey) {
+        const d = boundedEditDistance(hebKey, row.lemmaKey, 2);
+        if (d <= 2) score = 62 - d * 12;
+      }
+    } else if (isGrkQuery && !row.isHeb && grkKey) {
+      if (row.lemmaKey === grkKey) { score = 120; exact = true; }
+      else if (row.lemmaKey && row.lemmaKey.startsWith(grkKey)) score = 88 - Math.min(20, row.lemmaKey.length - grkKey.length);
+      else if (row.lemmaKey && row.lemmaKey.includes(grkKey)) score = 70;
+      else if (grkKey.length >= 3 && row.lemmaKey) {
+        const d = boundedEditDistance(grkKey, row.lemmaKey, 2);
+        if (d <= 2) score = 62 - d * 12;
+      }
+    } else if (xlitKey) {
+      if (row.xlitStrict && row.xlitStrict === xlitStrict) { score = 118; exact = true; }
+      else if (row.xlitKey && row.xlitKey === xlitKey) { score = 112; exact = true; }
+      else if (row.pronKey && row.pronKey === xlitKey) { score = 96; exact = true; }
+      else if (row.xlitKey && xlitKey.length >= 3 && row.xlitKey.startsWith(xlitKey)) {
+        score = 84 - Math.min(22, (row.xlitKey.length - xlitKey.length) * 3);
+      } else if (row.xlitKey && xlitKey.length >= 4 && row.xlitKey.includes(xlitKey)) {
+        score = 66 - Math.min(18, row.xlitKey.length - xlitKey.length);
+      } else if (row.glossNorm && ptKey.length >= 3 && (row.glossNorm === ptKey || row.glossNorm.split(/[,;/\s]+/).includes(ptKey))) {
+        score = 82;
+        exact = true;
+      } else if (row.xlitKey && xlitKey.length >= 3) {
+        const maxD = xlitKey.length >= 6 ? 2 : 1;
+        const d = boundedEditDistance(xlitKey, row.xlitKey, maxD);
+        if (d === 1 && row.xlitKey.length === xlitKey.length) score = 70;
+        else if (d <= maxD) score = 62 - d * 14 - Math.min(8, Math.abs(row.xlitKey.length - xlitKey.length) * 2);
+      }
+    }
+
+    if (score > 0) {
+      // Pequeno desempate para preferir verbetes mais curtos / diretos
+      scored.push({ row, score, exact });
+    }
+  }
+
+  scored.sort((a, b) => (b.exact ? 1 : 0) - (a.exact ? 1 : 0) || b.score - a.score || a.row.lemma.length - b.row.lemma.length);
+
+  const exactList = scored.filter(s => s.exact).slice(0, maxMatches).map(s => buildOriginalSearchEntry(s.row.code, s.row.entry));
+  const exactCodes = new Set(exactList.map(e => e.strongs));
+  const suggList = scored
+    .filter(s => !exactCodes.has(s.row.code))
+    .slice(0, maxSuggestions)
+    .map(s => buildOriginalSearchEntry(s.row.code, s.row.entry));
+
+  return {
+    query,
+    kind: isHebQuery ? 'hebrew' : isGrkQuery ? 'greek' : 'translit',
+    exactMatches: exactList,
+    suggestions: suggList
+  };
+}
+
 
