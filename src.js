@@ -5271,18 +5271,28 @@ function createOriginalPanel(){
     '</header>'+
     '<div class="original-verse-tabs" data-original-verse-tabs hidden role="tablist" aria-label="Versículos selecionados"></div>'+
     '<div class="original-scroll" data-original-scroll>'+
-      '<p class="original-translation" data-original-translation></p>'+
+      '<div class="original-translation-row">'+
+        '<p class="original-translation" data-original-translation></p>'+
+        '<div class="original-view-switch" data-original-view-switch role="group" aria-label="Modo de visualização" hidden>'+
+          '<button type="button" data-original-view="interlinear" class="is-active" aria-pressed="true">Original</button>'+
+          '<button type="button" data-original-view="reverse" aria-pressed="false">Reverso</button>'+
+        '</div>'+
+      '</div>'+
       '<div class="original-status" data-original-status role="status" aria-live="polite"></div>'+
       '<div class="original-words-grid" data-original-words role="group" aria-label="Palavras do texto original"></div>'+
+      '<div class="original-reverse-wrap" data-original-reverse hidden role="region" aria-label="Alinhamento interlinear reverso"></div>'+
     '</div>'+
     '<p class="original-detail-hint" data-original-hint hidden>Selecione uma palavra acima para ver a análise gramatical e o verbete.</p>'+
     '<section class="original-detail" data-original-detail aria-live="polite" hidden></section>'+
     '<p class="original-credit" data-original-credit></p>';
 
   const q=sel=>panel.querySelector(sel);
-  let originalPane=null,activeSnapshot=null,activeVerseNumber=null,loadSerial=0,occSerial=0,currentWords=[],selectedWordIndex=-1,currentMeta=null;
-  let occState={code:'',word:null,data:null,bookFilter:'all',shownCount:25};
+  let originalPane=null,activeSnapshot=null,activeVerseNumber=null,loadSerial=0,occSerial=0,currentWords=[],selectedWordIndex=-1,currentMeta=null,viewMode='interlinear',currentPtText='',currentPtVersionCode='';
+  let occState={code:'',word:null,data:null,bookFilter:'all',shownCount:25,chartMode:'books',renderingFilter:'all',ringStats:null,ringLoading:false,textCache:new Map()};
   const OCC_PAGE_SIZE=25;
+  const RING_MAX_VERSES=120;
+  const RING_PALETTE=['#c26a4a','#4c8560','#4a6fa5','#c99238','#836299','#3d8b8a','#b35c6e','#7a8c47'];
+  const RING_OTHER_COLOR='#7a828c';
 
   const isPaneOpen=()=>Boolean(originalPane?.element?.isConnected&&panel.isConnected);
 
@@ -5571,24 +5581,455 @@ function createOriginalPanel(){
     return offlineBibles[0]?`offline:${offlineBibles[0].id}`:current;
   }
 
-  async function renderOccurrencesList(host,req){
-    const listWrap=host.querySelector('[data-original-occ-list]');
-    const moreBtn=host.querySelector('[data-original-occ-more]');
-    if(!listWrap||!occState.data)return;
-    const {verses}=occState.data;
-    const filtered=occState.bookFilter==='all'
-      ?verses
-      :verses.filter(v=>v.book0===Number(occState.bookFilter));
-    const slice=filtered.slice(0,occState.shownCount);
-    const version=occurrencePreviewVersion();
-    const versionCode=isOriginalVersion(version)?'ORIG':(offlineBibles.find(b=>`offline:${b.id}`===version)?.abbreviation||version||'').replace(/^offline:/i,'').toUpperCase();
+  const toSubscript=n=>String(n).replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[Number(d)]);
 
-    const chapKeys=new Map();
-    for(const v of slice){
-      const key=`${v.book0}:${v.chapter}`;
-      if(!chapKeys.has(key))chapKeys.set(key,v);
+  const ORIGINAL_FUNC_MAP={
+    G3588:['o','a','os','as','aquele','aquela'],
+    G2532:['e','tambem','ate','nem'],
+    G235:['mas','senao','porem'],
+    G1161:['mas','porem','contudo','e','entao'],
+    G1063:['pois','porque'],
+    G3754:['que','porque','pois'],
+    G2443:['para','que','fim'],
+    G5620:['modo','que','assim','portanto'],
+    G3756:['nao','nem'],
+    G3361:['nao','nem'],
+    G1722:['em','no','na','nos','nas','com','por','entre'],
+    G1519:['para','a','ao','aos','em','no','na','ate'],
+    G1537:['de','do','da','dos','das','entre','por'],
+    G575:['de','do','da','dos','das','desde'],
+    G1223:['por','pelo','pela','pelos','pelas','causa','atraves'],
+    G4314:['para','a','ao','junto','com'],
+    G3326:['com','apos','depois'],
+    G5259:['por','pelo','pela','sob'],
+    G1909:['sobre','em','no','na','diante'],
+    G2596:['segundo','conforme','contra','por'],
+    G846:['ele','ela','eles','elas','seu','sua','seus','suas','lhe','lhes','dele','dela','deles','delas','mesmo','proprio'],
+    G4771:['tu','te','ti','teu','tua','voce'],
+    G5210:['vos','voces','vos','vossos','vosso','seus','suas'],
+    G1473:['eu','me','mim','meu','minha','meus','minhas'],
+    G2249:['nos','nosso','nossa','nossos','nossas'],
+    G3739:['que','qual','quais','quem','cujo','cuja'],
+    G3778:['este','esta','estes','estas','esse','essa','esses','essas','isso','isto','ele','ela','eles','elas'],
+    G5130:['este','esta','estes','estas','esse','essa','esses','essas','isso','isto','ele','ela','eles','elas'],
+    G1510:['ser','e','era','eram','foi','foram','sao','esta','estao','estava','estavam','sera','serao','seja','sejam','havia','houve'],
+    G2316:['deus'],
+    G2424:['jesus'],
+    G5547:['cristo'],
+    G2962:['senhor'],
+    G4151:['espirito'],
+    G3962:['pai'],
+    G5207:['filho'],
+    G3056:['palavra','verbo'],
+    G3956:['todo','toda','todos','todas','tudo','cada'],
+    G3779:['assim'],
+    H3068:['senhor'],
+    H430:['deus'],
+    H3808:['nao','nem'],
+    H408:['nao','nem'],
+    H3588:['que','pois','porque','quando','se'],
+    H3605:['todo','toda','todos','todas','tudo'],
+    H5921:['sobre','contra','em','acima'],
+    H413:['a','ao','para','em'],
+    H4480:['de','do','da','dos','das','desde'],
+    H1961:['ser','foi','era','eram','foram','havia','houve','tornou','seja','sera'],
+    H559:['disse','dizer','diz','dizendo','falar','falou'],
+    H1696:['falou','falar','disse','dizer','palavra'],
+    H776:['terra','pais'],
+    H8064:['ceu','ceus'],
+    H1121:['filho','filhos'],
+    H120:['homem','homens','humanidade'],
+    H3478:['israel'],
+    H4872:['moises'],
+    H4714:['egito']
+  };
+  const ORIGINAL_PHRASE_MAP=[
+    {words:['para','que'],codes:['G2443']},
+    {words:['a','fim','de'],codes:['G2443','G1519']},
+    {words:['de','modo','que'],codes:['G5620','G2443']},
+    {words:['por','causa','de'],codes:['G1223']},
+    {words:['por','causa'],codes:['G1223']},
+    {words:['se','tornassem'],codes:['G1096']},
+    {words:['se','tornou'],codes:['G1096','H1961']},
+    {words:['se','tornar'],codes:['G1096','H1961']},
+    {words:['o','senhor'],codes:['H3068','G2962']},
+    {words:['não','se'],codes:['G3361','G3756']}
+  ];
+
+  function tokenizePortugueseVerse(text){
+    const tokens=[];
+    const raw=String(text||'').trim();
+    if(!raw)return tokens;
+    const re=/[^\s—–]+/g;
+    let m;
+    while((m=re.exec(raw))!==null){
+      const surface=m[0];
+      const letters=surface.match(/[\p{L}\p{M}]+/gu)?.join('')||'';
+      if(!letters)continue;
+      const norm=occNormStr(letters);
+      tokens.push({surface,norm,stem:occStem(norm),idx:tokens.length});
     }
-    const textCache=new Map();
+    return tokens;
+  }
+
+  function translitSimilarity(ptNorm,origWord){
+    if(ptNorm.length<4)return 0;
+    const tr=occNormStr(origWord?.translit||'').replace(/[^a-z]/g,'');
+    if(tr.length<4)return 0;
+    if(ptNorm===tr)return 8;
+    const minLen=Math.min(ptNorm.length,tr.length);
+    let prefix=0;
+    while(prefix<minLen&&ptNorm[prefix]===tr[prefix])prefix++;
+    if(prefix>=4&&prefix/Math.max(ptNorm.length,tr.length)>=0.58)return 6.5;
+    if(prefix>=4&&ptNorm.slice(0,3)===tr.slice(0,3)&&Math.abs(ptNorm.length-tr.length)<=3)return 4.5;
+    return 0;
+  }
+
+  function alignTranslationToOriginal(ptText,origWords){
+    const ptTokens=tokenizePortugueseVerse(ptText);
+    const M=ptTokens.length;
+    const N=origWords.length;
+    if(!M||!N)return {cols:ptTokens.map(t=>({surface:t.surface,ptIdx:t.idx,origIdx:-1,role:'none',score:0})),unalignedOriginal:origWords.map((_,i)=>i)};
+
+    const origProfiles=origWords.map((w,oIdx)=>{
+      const glossTerms=new Set();
+      const glossStems=new Set();
+      const rawGloss=String(w.gloss||'').replace(/…/g,' ').replace(/\[[^\]]*\]/g,' ');
+      for(const mm of rawGloss.matchAll(/[\p{L}\p{M}]+/gu)){
+        const n=occNormStr(mm[0]);
+        if(n.length<2)continue;
+        glossTerms.add(n);
+        for(const a of occStemAliases(occStem(n)))glossStems.add(a);
+      }
+      const {primary,secondary}=extractStrongCandidateTerms(w);
+      const priStems=new Set();
+      const secStems=new Set();
+      for(const t of primary)for(const a of occStemAliases(occStem(t)))priStems.add(a);
+      for(const t of secondary)for(const a of occStemAliases(occStem(t)))if(!priStems.has(a))secStems.add(a);
+      const funcList=ORIGINAL_FUNC_MAP[w.strongs]||null;
+      return {oIdx,code:w.strongs||'',glossTerms,glossStems,primary,priStems,secondary,secStems,funcSet:funcList?new Set(funcList):null};
+    });
+
+    const assignedPt=new Array(M).fill(-1);
+    const assignedRole=new Array(M).fill('none');
+    const assignedScore=new Array(M).fill(0);
+    const usedOrig=new Set();
+
+    // 1) Frases fixas multi-palavras (ex.: "para que" -> G2443 ἵνα)
+    for(const phrase of ORIGINAL_PHRASE_MAP){
+      const plen=phrase.words.length;
+      for(let p=0;p<=M-plen;p++){
+        let match=true;
+        for(let k=0;k<plen;k++){
+          if(assignedPt[p+k]!==-1||ptTokens[p+k].norm!==occNormStr(phrase.words[k])){match=false;break}
+        }
+        if(!match)continue;
+        const rel=(p+plen/2)/M;
+        let bestO=-1,bestDist=Infinity;
+        for(const prof of origProfiles){
+          if(usedOrig.has(prof.oIdx)||!phrase.codes.includes(prof.code))continue;
+          const dist=Math.abs((prof.oIdx+0.5)/N-rel);
+          if(dist<bestDist){bestDist=dist;bestO=prof.oIdx}
+        }
+        if(bestO>=0){
+          usedOrig.add(bestO);
+          for(let k=0;k<plen;k++){
+            assignedPt[p+k]=bestO;
+            assignedRole[p+k]=k===0?'head':'cont';
+            assignedScore[p+k]=9.5;
+          }
+        }
+      }
+    }
+
+    // 2) Candidatos par-a-par
+    const pairs=[];
+    for(let p=0;p<M;p++){
+      if(assignedPt[p]!==-1)continue;
+      const tok=ptTokens[p];
+      const pRel=(p+0.5)/M;
+      for(let o=0;o<N;o++){
+        if(usedOrig.has(o))continue;
+        const prof=origProfiles[o];
+        let base=0;
+        if(prof.glossTerms.has(tok.norm))base=11.5;
+        else if(tok.norm.length>=3&&prof.glossStems.has(tok.stem))base=9.5;
+        else if(prof.funcSet&&prof.funcSet.has(tok.norm))base=7.2;
+        else if(tok.norm.length>=3&&prof.primary.has(tok.norm))base=8.0;
+        else if(tok.norm.length>=3&&prof.priStems.has(tok.stem))base=6.6;
+        else if(tok.norm.length>=4&&prof.secondary.has(tok.norm))base=4.8;
+        else if(tok.norm.length>=4&&prof.secStems.has(tok.stem))base=3.8;
+        else{
+          const sim=translitSimilarity(tok.norm,origWords[o]);
+          if(sim>0)base=sim;
+        }
+        if(base<=0)continue;
+        const dist=Math.abs((o+0.5)/N-pRel);
+        const posBonus=Math.max(0,1.6*(1-dist));
+        // Em PT, não usar prefixos de artigos muito curtos para roubar palavras de conteúdo
+        const isContentPt=!occIsStop(tok.norm)&&tok.norm.length>=4;
+        const isArticleCode=prof.code==='G3588'||prof.code==='H853';
+        if(isArticleCode&&isContentPt)continue;
+        pairs.push({p,o,score:base+posBonus});
+      }
+    }
+    pairs.sort((a,b)=>b.score-a.score);
+    for(const pair of pairs){
+      if(assignedPt[pair.p]!==-1||usedOrig.has(pair.o))continue;
+      assignedPt[pair.p]=pair.o;
+      assignedRole[pair.p]='head';
+      assignedScore[pair.p]=pair.score;
+      usedOrig.add(pair.o);
+    }
+
+    // 3) Agrupamento suave de palavras vizinhas quando a mesma entrada Strong já é múltipla (ex.: preposição+artigo ou verbo composto)
+    for(let p=0;p<M;p++){
+      if(assignedPt[p]!==-1)continue;
+      const prevO=p>0?assignedPt[p-1]:-1;
+      if(prevO<0)continue;
+      const tok=ptTokens[p];
+      const prevProf=origProfiles[prevO];
+      if(prevProf?.glossTerms.size>=2&&tok.norm.length>=3&&prevProf.glossStems.has(tok.stem)){
+        assignedPt[p]=prevO;
+        assignedRole[p]='cont';
+        assignedScore[p]=5.5;
+      }
+    }
+
+    const cols=ptTokens.map((t,i)=>({
+      surface:t.surface,
+      ptIdx:i,
+      origIdx:assignedPt[i],
+      role:assignedRole[i],
+      score:assignedScore[i]
+    }));
+    const unalignedOriginal=[];
+    for(let o=0;o<N;o++)if(!usedOrig.has(o))unalignedOriginal.push(o);
+    return {cols,unalignedOriginal};
+  }
+
+  function syncActiveWordHighlight(index){
+    panel.querySelectorAll('.original-word-card').forEach((btn,i)=>{
+      const active=i===index;
+      btn.classList.toggle('is-active',active);
+      btn.setAttribute('aria-pressed',String(active));
+    });
+    panel.querySelectorAll('[data-rev-orig-idx]').forEach(el=>{
+      const oi=Number(el.dataset.revOrigIdx);
+      const active=index>=0&&oi===index;
+      el.classList.toggle('is-active',active);
+      el.setAttribute('aria-pressed',String(active));
+    });
+  }
+
+  function syncViewModeUI(){
+    const wordsEl=q('[data-original-words]');
+    const revEl=q('[data-original-reverse]');
+    const switchEl=q('[data-original-view-switch]');
+    if(switchEl){
+      switchEl.hidden=!currentWords.length;
+      switchEl.querySelectorAll('[data-original-view]').forEach(btn=>{
+        const active=btn.dataset.originalView===viewMode;
+        btn.classList.toggle('is-active',active);
+        btn.setAttribute('aria-pressed',String(active));
+      });
+    }
+    if(wordsEl)wordsEl.hidden=!currentWords.length||viewMode!=='interlinear';
+    if(revEl)revEl.hidden=!currentWords.length||viewMode!=='reverse';
+    if(viewMode==='reverse'&&currentWords.length)renderReverseInterlinear();
+  }
+
+  panel.querySelectorAll('[data-original-view]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const next=btn.dataset.originalView;
+      if(!next||next===viewMode)return;
+      viewMode=next;
+      syncViewModeUI();
+      syncActiveWordHighlight(selectedWordIndex);
+    });
+  });
+
+  function renderReverseInterlinear(){
+    const revEl=q('[data-original-reverse]');
+    if(!revEl||!currentWords.length)return;
+    const isRtl=currentMeta?.dir==='rtl';
+    if(!currentPtText){
+      revEl.innerHTML='<p class="original-rev-empty">Abra uma tradução em português (ou baixe uma Bíblia offline) para visualizar o alinhamento interlinear reverso.</p>';
+      return;
+    }
+    const {cols,unalignedOriginal}=alignTranslationToOriginal(currentPtText,currentWords);
+    const alignedCount=new Set(cols.filter(c=>c.origIdx>=0).map(c=>c.origIdx)).size;
+    const labelsHtml=
+      '<div class="original-rev-labels" aria-hidden="true">'+
+        '<span class="original-rev-cell is-pt">Texto</span>'+
+        '<span class="original-rev-cell is-mss">MSS</span>'+
+        '<span class="original-rev-cell is-tr">Translit.</span>'+
+        '<span class="original-rev-cell is-st">Strong</span>'+
+        '<span class="original-rev-cell is-gl">Glosa</span>'+
+      '</div>';
+
+    const colsHtml=cols.map(col=>{
+      if(col.origIdx<0){
+        return `<div class="original-rev-col is-unaligned">`+
+          `<span class="original-rev-cell is-pt">${escapeHtml(col.surface)}</span>`+
+          `<span class="original-rev-cell is-mss is-dot" title="Sem vínculo direto no alinhamento automático">•</span>`+
+          `<span class="original-rev-cell is-tr"></span>`+
+          `<span class="original-rev-cell is-st"></span>`+
+          `<span class="original-rev-cell is-gl"></span>`+
+        `</div>`;
+      }
+      const w=currentWords[col.origIdx];
+      const active=col.origIdx===selectedWordIndex;
+      const isCont=col.role==='cont';
+      const mssText=isCont
+        ?'←'
+        :`<span class="original-rev-script ${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(w.text)}</span><sub class="original-rev-order">${escapeHtml(toSubscript(col.origIdx+1))}</sub>`;
+      const trText=isCont?'':escapeHtml(w.translit||'');
+      const stText=isCont?'':escapeHtml(w.strongs||'');
+      const glText=isCont?'':escapeHtml(w.gloss||'');
+      const tip=`${w.text}${w.translit?` (${w.translit})`:''}${w.strongs?` · ${w.strongs}`:''}${w.gloss?` — ${w.gloss}`:''}`;
+      return `<button type="button" class="original-rev-col${active?' is-active':''}${isCont?' is-cont':''}" data-rev-orig-idx="${col.origIdx}" aria-pressed="${active}" title="${escapeHtml(tip)}">`+
+        `<span class="original-rev-cell is-pt">${escapeHtml(col.surface)}</span>`+
+        `<span class="original-rev-cell is-mss">${mssText}</span>`+
+        `<span class="original-rev-cell is-tr">${trText}</span>`+
+        `<span class="original-rev-cell is-st">${stText}</span>`+
+        `<span class="original-rev-cell is-gl">${glText}</span>`+
+      `</button>`;
+    }).join('');
+
+    const unalignedHtml=unalignedOriginal.length
+      ?`<div class="original-rev-unaligned">`+
+          `<span class="original-rev-unaligned-label">No original sem par direto (${unalignedOriginal.length}):</span>`+
+          `<div class="original-rev-unaligned-list">`+
+            unalignedOriginal.map(oi=>{
+              const w=currentWords[oi];
+              const active=oi===selectedWordIndex;
+              return `<button type="button" class="original-rev-chip${active?' is-active':''}" data-rev-orig-idx="${oi}" aria-pressed="${active}" title="${escapeHtml(w.gloss||w.morphText||'')}">`+
+                `<span class="${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(w.text)}</span>`+
+                `<sub class="original-rev-order">${escapeHtml(toSubscript(oi+1))}</sub>`+
+                (w.gloss?` <span class="original-rev-chip-gloss">${escapeHtml(w.gloss)}</span>`:'')+
+              `</button>`;
+            }).join('')+
+          `</div>`+
+        `</div>`
+      :'';
+
+    revEl.innerHTML=
+      `<div class="original-rev-ribbon">`+
+        labelsHtml+
+        `<div class="original-rev-track">${colsHtml}</div>`+
+      `</div>`+
+      `<p class="original-rev-caption">Alinhamento automático aproximado (${escapeHtml(currentPtVersionCode||'tradução ativa')} · ${alignedCount}/${currentWords.length} termos ligados) — clique em uma coluna para abrir a análise.</p>`+
+      unalignedHtml;
+
+    revEl.querySelectorAll('[data-rev-orig-idx]').forEach(btn=>{
+      btn.addEventListener('click',()=>renderDetail(Number(btn.dataset.revOrigIdx)));
+    });
+  }
+
+  function buildTranslationRingSvg(stats,word,versionCode,activeFilter){
+    const entries=stats?.slices||[];
+    const total=stats?.totalAnalyzed||0;
+    const truncated=stats?.truncated||false;
+    if(!total||!entries.length){
+      return '<p class="original-ring-empty">Sem dados suficientes na tradução atual para montar a roda de traduções.</p>';
+    }
+    const W=560,H=320,cx=W/2,cy=H/2,rOuter=88,rInner=58;
+    const isRtl=currentMeta?.dir==='rtl';
+    const lemmaText=String(word?.lemma||word?.text||'');
+    const centerSub=`${versionCode||'PT'} · ${total}${truncated?'+':''} vers.`;
+
+    // Calcula arcos
+    let angle=-Math.PI/2;
+    const gap=entries.length>1?0.032:0;
+    const slices=entries.map((entry,idx)=>{
+      const span=(entry.count/total)*Math.PI*2;
+      const a0=angle+gap/2;
+      const a1=angle+Math.max(span-gap/2,gap/2+0.01);
+      const mid=angle+span/2;
+      angle+=span;
+      const color=entry.isOther?RING_OTHER_COLOR:RING_PALETTE[idx%RING_PALETTE.length];
+      return {...entry,a0,a1,mid,color,pct:Math.round((entry.count/total)*100)};
+    });
+
+    const polar=(r,a)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)];
+    const arcPath=(a0,a1)=>{
+      if(a1-a0>=Math.PI*2-0.01){
+        return `M ${cx} ${cy-rOuter} A ${rOuter} ${rOuter} 0 1 1 ${cx-0.01} ${cy-rOuter} Z M ${cx} ${cy-rInner} A ${rInner} ${rInner} 0 1 0 ${cx-0.01} ${cy-rInner} Z`;
+      }
+      const [x0,y0]=polar(rOuter,a0);
+      const [x1,y1]=polar(rOuter,a1);
+      const [x2,y2]=polar(rInner,a1);
+      const [x3,y3]=polar(rInner,a0);
+      const large=a1-a0>Math.PI?1:0;
+      return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${rOuter} ${rOuter} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} L ${x2.toFixed(2)} ${y2.toFixed(2)} A ${rInner} ${rInner} 0 ${large} 0 ${x3.toFixed(2)} ${y3.toFixed(2)} Z`;
+    };
+
+    // Distribui rótulos em coluna esquerda/direita sem sobreposição
+    const leftLabels=[],rightLabels=[];
+    slices.forEach(s=>{
+      const [,py]=polar(rOuter+16,s.mid);
+      const item={...s,ly:Math.max(24,Math.min(H-24,py))};
+      if(Math.cos(s.mid)>=0)rightLabels.push(item);
+      else leftLabels.push(item);
+    });
+    const relax=list=>{
+      list.sort((a,b)=>a.ly-b.ly);
+      const minGap=30;
+      for(let i=1;i<list.length;i++){
+        if(list[i].ly-list[i-1].ly<minGap)list[i].ly=list[i-1].ly+minGap;
+      }
+      const overflow=list.length?list[list.length-1].ly-(H-22):0;
+      if(overflow>0)list.forEach(item=>{item.ly-=overflow});
+      const under=list.length?22-list[0].ly:0;
+      if(under>0)list.forEach(item=>{item.ly+=under});
+      for(let i=list.length-2;i>=0;i--){
+        if(list[i+1].ly-list[i].ly<minGap)list[i].ly=Math.max(20,list[i+1].ly-minGap);
+      }
+    };
+    relax(leftLabels);
+    relax(rightLabels);
+
+    const hasFilter=activeFilter&&activeFilter!=='all';
+    const sliceSvg=slices.map(s=>{
+      const isAct=hasFilter&&activeFilter===s.key;
+      const dimmed=hasFilter&&!isAct;
+      const title=`${s.label}: ${s.count} versículo${s.count===1?'':'s'} (${s.pct}%)`;
+      return `<path class="original-ring-arc${isAct?' is-active':''}${dimmed?' is-dimmed':''}" d="${arcPath(s.a0,s.a1)}" fill="${s.color}" fill-rule="evenodd" data-ring-key="${escapeHtml(s.key)}" role="button" tabindex="0" aria-pressed="${isAct}" aria-label="${escapeHtml(title)}"><title>${escapeHtml(title)}</title></path>`;
+    }).join('');
+
+    const renderLabel=(s,side)=>{
+      const [sx,sy]=polar(rOuter+4,s.mid);
+      const [mx,my]=polar(rOuter+16,s.mid);
+      const tx=side==='right'?cx+rOuter+42:cx-rOuter-42;
+      const lx=side==='right'?tx-6:tx+6;
+      const isAct=hasFilter&&activeFilter===s.key;
+      const dimmed=hasFilter&&!isAct;
+      const shortLabel=s.label.length>18?`${s.label.slice(0,17)}…`:s.label;
+      return `<g class="original-ring-label${isAct?' is-active':''}${dimmed?' is-dimmed':''}" data-ring-key="${escapeHtml(s.key)}" role="button" tabindex="0" aria-pressed="${isAct}">`+
+        `<polyline points="${sx.toFixed(1)},${sy.toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)} ${lx.toFixed(1)},${s.ly.toFixed(1)}" fill="none" stroke="${s.color}" stroke-opacity="0.7" stroke-width="1.25"/>`+
+        `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="2.4" fill="${s.color}"/>`+
+        `<text x="${tx}" y="${(s.ly-2).toFixed(1)}" text-anchor="${side==='right'?'start':'end'}" class="original-ring-word">${escapeHtml(shortLabel)}</text>`+
+        `<text x="${tx}" y="${(s.ly+12).toFixed(1)}" text-anchor="${side==='right'?'start':'end'}" class="original-ring-count">${s.count} vers. · ${s.pct}%</text>`+
+      `</g>`;
+    };
+
+    const labelsSvg=leftLabels.map(s=>renderLabel(s,'left')).join('')+rightLabels.map(s=>renderLabel(s,'right')).join('');
+    return `<svg class="original-ring-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="Roda de traduções de ${escapeHtml(lemmaText)}">`+
+      sliceSvg+
+      labelsSvg+
+      `<text x="${cx}" y="${cy-4}" text-anchor="middle" class="original-ring-center-lemma ${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(lemmaText)}</text>`+
+      `<text x="${cx}" y="${cy+15}" text-anchor="middle" class="original-ring-center-sub">${escapeHtml(centerSub)}</text>`+
+    `</svg>`;
+  }
+
+  async function ensureOccTexts(items,version,req){
+    const chapKeys=new Map();
+    for(const v of items){
+      const key=`${v.book0}:${v.chapter}`;
+      if(!chapKeys.has(key)&&!occState.textCache.has(`${key}:${v.verse}`))chapKeys.set(key,v);
+    }
+    if(!chapKeys.size)return true;
     await Promise.allSettled([...chapKeys.values()].map(async item=>{
       const bookRow=bibleReferenceBooks[item.book0];
       if(!bookRow)return;
@@ -5597,14 +6038,128 @@ function createOriginalPanel(){
         const chapData=await fetchChapter(version,bookId,item.chapter);
         for(const rv of chapData.verses||[]){
           const num=Number(rv.number??rv.verse);
-          if(rv.text)textCache.set(`${item.book0}:${item.chapter}:${num}`,String(rv.text));
+          if(rv.text)occState.textCache.set(`${item.book0}:${item.chapter}:${num}`,String(rv.text));
         }
       }catch{}
     }));
-    if(req!==occSerial||!host.isConnected)return;
+    return req===occSerial;
+  }
 
-    const verseTexts=slice.map(item=>textCache.get(`${item.book0}:${item.chapter}:${item.verse}`)||'').filter(Boolean);
+  function classifyVerseRenderings(items,renderings){
+    const stemSet=new Set(renderings.map(r=>r.stem).filter(Boolean));
+    const stemToLabel=new Map(renderings.map(r=>[r.stem,r.label]));
+    const buckets=new Map(); // key -> { key, label, count, isOther, verses: [] }
+    let totalAnalyzed=0;
+    const verseKeyMap=new Map();
+    for(const item of items){
+      const vKey=`${item.book0}:${item.chapter}:${item.verse}`;
+      const text=occState.textCache.get(vKey)||'';
+      if(!text)continue;
+      totalAnalyzed++;
+      let matchedKey=null,matchedLabel=null;
+      const tokenRe=/[\p{L}\p{M}]+/gu;
+      let m;
+      while((m=tokenRe.exec(text))!==null){
+        const norm=occNormStr(m[0]);
+        if(norm.length<3||occIsStop(norm))continue;
+        const st=occStem(norm);
+        if(stemSet.has(st)){
+          matchedKey=st;
+          matchedLabel=stemToLabel.get(st)||m[0].toLowerCase();
+          break;
+        }
+      }
+      const key=matchedKey||'__other__';
+      const label=matchedLabel||'outra tradução';
+      verseKeyMap.set(vKey,key);
+      let b=buckets.get(key);
+      if(!b){b={key,label,count:0,isOther:key==='__other__',verses:[]};buckets.set(key,b)}
+      b.count++;
+      b.verses.push(item);
+    }
+    const sorted=[...buckets.values()].sort((a,b)=>(a.isOther?1:0)-(b.isOther?1:0)||b.count-a.count);
+    const maxSlices=8;
+    let slices=sorted;
+    if(sorted.length>maxSlices){
+      const head=sorted.slice(0,maxSlices-1);
+      const tail=sorted.slice(maxSlices-1);
+      const tailCount=tail.reduce((s,e)=>s+e.count,0);
+      head.push({key:'__other__',label:'outras formas',count:tailCount,isOther:true,verses:tail.flatMap(e=>e.verses)});
+      slices=head;
+    }
+    return {slices,totalAnalyzed,verseKeyMap,renderings};
+  }
+
+  async function renderOccurrencesRing(host,req){
+    const ringWrap=host.querySelector('[data-original-occ-ring]');
+    if(!ringWrap||!occState.data)return;
+    const {verses}=occState.data;
+    const filtered=occState.bookFilter==='all'
+      ?verses
+      :verses.filter(v=>v.book0===Number(occState.bookFilter));
+    const sample=filtered.slice(0,RING_MAX_VERSES);
+    const version=occurrencePreviewVersion();
+    const versionCode=isOriginalVersion(version)?'ORIG':(offlineBibles.find(b=>`offline:${b.id}`===version)?.abbreviation||version||'').replace(/^offline:/i,'').toUpperCase();
+    ringWrap.innerHTML='<div class="original-occ-loading">Montando roda de traduções…</div>';
+    const ok=await ensureOccTexts(sample,version,req);
+    if(!ok||!host.isConnected)return;
+    const verseTexts=sample.map(it=>occState.textCache.get(`${it.book0}:${it.chapter}:${it.verse}`)||'').filter(Boolean);
     const renderings=discoverOccurrenceRenderings(occState.word,verseTexts);
+    const classified=classifyVerseRenderings(sample,renderings);
+    classified.truncated=filtered.length>sample.length;
+    occState.ringStats=classified;
+    const clearChip=occState.renderingFilter!=='all'
+      ?`<button type="button" class="original-ring-clear" data-ring-clear>Limpar filtro</button>`
+      :'';
+    ringWrap.innerHTML=
+      `<div class="original-ring-toolbar">`+
+        `<span class="original-ring-hint">Clique em uma fatia para filtrar os versículos por forma traduzida${classified.truncated?` (amostra de ${sample.length} de ${filtered.length})`:''}.</span>`+
+        clearChip+
+      `</div>`+
+      buildTranslationRingSvg(classified,occState.word,versionCode,occState.renderingFilter);
+    const applyRingKey=key=>{
+      occState.renderingFilter=occState.renderingFilter===key?'all':key;
+      occState.shownCount=OCC_PAGE_SIZE;
+      renderOccurrencesRing(host,req);
+      renderOccurrencesList(host,req);
+    };
+    ringWrap.querySelectorAll('[data-ring-key]').forEach(el=>{
+      el.addEventListener('click',()=>applyRingKey(el.dataset.ringKey));
+      el.addEventListener('keydown',ev=>{
+        if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();applyRingKey(el.dataset.ringKey)}
+      });
+    });
+    ringWrap.querySelector('[data-ring-clear]')?.addEventListener('click',()=>{
+      occState.renderingFilter='all';
+      occState.shownCount=OCC_PAGE_SIZE;
+      renderOccurrencesRing(host,req);
+      renderOccurrencesList(host,req);
+    });
+  }
+
+  async function renderOccurrencesList(host,req){
+    const listWrap=host.querySelector('[data-original-occ-list]');
+    const moreBtn=host.querySelector('[data-original-occ-more]');
+    if(!listWrap||!occState.data)return;
+    const {verses}=occState.data;
+    let filtered=occState.bookFilter==='all'
+      ?verses
+      :verses.filter(v=>v.book0===Number(occState.bookFilter));
+    if(occState.renderingFilter!=='all'&&occState.ringStats?.verseKeyMap){
+      const keyMap=occState.ringStats.verseKeyMap;
+      filtered=filtered.filter(v=>keyMap.get(`${v.book0}:${v.chapter}:${v.verse}`)===occState.renderingFilter);
+    }
+    const slice=filtered.slice(0,occState.shownCount);
+    const version=occurrencePreviewVersion();
+    const versionCode=isOriginalVersion(version)?'ORIG':(offlineBibles.find(b=>`offline:${b.id}`===version)?.abbreviation||version||'').replace(/^offline:/i,'').toUpperCase();
+
+    const ok=await ensureOccTexts(slice,version,req);
+    if(!ok||!host.isConnected)return;
+
+    const verseTexts=slice.map(item=>occState.textCache.get(`${item.book0}:${item.chapter}:${item.verse}`)||'').filter(Boolean);
+    const renderings=(occState.chartMode==='ring'&&occState.ringStats?.renderings?.length)
+      ?occState.ringStats.renderings
+      :discoverOccurrenceRenderings(occState.word,verseTexts);
     const noteEl=host.querySelector('.original-occ-note');
     const frag=document.createDocumentFragment();
     let unmatchedCards=0;
@@ -5630,7 +6185,7 @@ function createOriginalPanel(){
       }
       const txtEl=document.createElement('span');
       txtEl.className='original-occ-text';
-      const verseText=textCache.get(`${item.book0}:${item.chapter}:${item.verse}`)||'';
+      const verseText=occState.textCache.get(`${item.book0}:${item.chapter}:${item.verse}`)||'';
       if(verseText){
         const matched=appendOccTextWithGloss(txtEl,verseText,renderings);
         if(!matched)unmatchedCards++;
@@ -5647,10 +6202,13 @@ function createOriginalPanel(){
       const termsHtml=matchedLabels.length
         ?` · Destacando: ${matchedLabels.map(l=>`<mark class="original-occ-hit">${escapeHtml(l)}</mark>`).join(' ')}`
         :'';
-      const unmatchedHtml=matchedLabels.length&&unmatchedCards>0
+      const filterLabel=occState.renderingFilter!=='all'
+        ?` · Filtrando: <strong>${escapeHtml((occState.ringStats?.slices||[]).find(s=>s.key===occState.renderingFilter)?.label||occState.renderingFilter)}</strong>`
+        :'';
+      const unmatchedHtml=occState.renderingFilter==='all'&&matchedLabels.length&&unmatchedCards>0
         ?` · ${unmatchedCards} com outra tradução`
         :'';
-      noteEl.innerHTML=`Exibindo em <strong>${escapeHtml(versionCode||'tradução atual')}</strong>${termsHtml}${unmatchedHtml} — clique em um versículo para abrir no texto.`;
+      noteEl.innerHTML=`Exibindo em <strong>${escapeHtml(versionCode||'tradução atual')}</strong>${termsHtml}${filterLabel}${unmatchedHtml} — clique em um versículo para abrir no texto.`;
     }
     listWrap.replaceChildren(frag);
     if(moreBtn){
@@ -5694,31 +6252,61 @@ function createOriginalPanel(){
       })
     ].join('');
 
+    const isBooks=occState.chartMode==='books';
     host.innerHTML=
       `<div class="original-occ-head">`+
         `<div>`+
           `<strong class="original-occ-title">Ocorrências na Bíblia</strong>`+
           `<span class="original-occ-summary">${escapeHtml(summaryText)}</span>`+
         `</div>`+
-        (data.books.length>1?`<select class="original-occ-filter" data-original-occ-filter aria-label="Filtrar por livro">${selectOptions}</select>`:'')+
+        `<div class="original-occ-controls">`+
+          (data.books.length?`<div class="original-occ-mode-switch" role="group" aria-label="Visualização das ocorrências">`+
+            `<button type="button" data-occ-chart-mode="books" class="${isBooks?'is-active':''}" aria-pressed="${isBooks}">Por livro</button>`+
+            `<button type="button" data-occ-chart-mode="ring" class="${!isBooks?'is-active':''}" aria-pressed="${!isBooks}">Roda de traduções</button>`+
+          `</div>`:'')+
+          (data.books.length>1?`<select class="original-occ-filter" data-original-occ-filter aria-label="Filtrar por livro">${selectOptions}</select>`:'')+
+        `</div>`+
       `</div>`+
       (data.books.length?
-        `<div class="original-occ-chart" role="group" aria-label="Distribuição por livro">${chartBarsHtml}</div>`+
+        `<div class="original-occ-chart" data-original-occ-chart role="group" aria-label="Distribuição por livro"${isBooks?'':' hidden'}>${chartBarsHtml}</div>`+
+        `<div class="original-occ-ring" data-original-occ-ring${!isBooks?'':' hidden'}></div>`+
         `<p class="original-occ-note">Exibindo em <strong>${escapeHtml(versionCode||'tradução atual')}</strong> — clique em um versículo para abrir no texto.</p>`+
         `<div class="original-occ-list" data-original-occ-list></div>`+
         `<button type="button" class="original-occ-more" data-original-occ-more hidden></button>`
       :'');
 
+    const chartEl=host.querySelector('[data-original-occ-chart]');
+    const ringEl=host.querySelector('[data-original-occ-ring]');
+    host.querySelectorAll('[data-occ-chart-mode]').forEach(btn=>{
+      btn.onclick=()=>{
+        const next=btn.dataset.occChartMode;
+        if(!next||next===occState.chartMode)return;
+        occState.chartMode=next;
+        if(next==='books')occState.renderingFilter='all';
+        host.querySelectorAll('[data-occ-chart-mode]').forEach(b=>{
+          const act=b.dataset.occChartMode===next;
+          b.classList.toggle('is-active',act);
+          b.setAttribute('aria-pressed',String(act));
+        });
+        if(chartEl)chartEl.hidden=next!=='books';
+        if(ringEl)ringEl.hidden=next!=='ring';
+        if(next==='ring')renderOccurrencesRing(host,req);
+        renderOccurrencesList(host,req);
+      };
+    });
+
     const filterEl=host.querySelector('[data-original-occ-filter]');
     if(filterEl){
       filterEl.onchange=()=>{
         occState.bookFilter=filterEl.value;
+        occState.renderingFilter='all';
         occState.shownCount=OCC_PAGE_SIZE;
         host.querySelectorAll('[data-occ-book-bar]').forEach(btn=>{
           const isAct=btn.dataset.occBookBar===occState.bookFilter;
           btn.classList.toggle('is-active',isAct);
           btn.setAttribute('aria-pressed',String(isAct));
         });
+        if(occState.chartMode==='ring')renderOccurrencesRing(host,req);
         renderOccurrencesList(host,req);
       };
     }
@@ -5726,6 +6314,7 @@ function createOriginalPanel(){
       btn.onclick=()=>{
         const next=occState.bookFilter===btn.dataset.occBookBar?'all':btn.dataset.occBookBar;
         occState.bookFilter=next;
+        occState.renderingFilter='all';
         occState.shownCount=OCC_PAGE_SIZE;
         if(filterEl)filterEl.value=next;
         host.querySelectorAll('[data-occ-book-bar]').forEach(b=>{
@@ -5743,7 +6332,10 @@ function createOriginalPanel(){
         renderOccurrencesList(host,req);
       };
     }
-    if(data.books.length)renderOccurrencesList(host,req);
+    if(data.books.length){
+      if(!isBooks)renderOccurrencesRing(host,req);
+      renderOccurrencesList(host,req);
+    }
   }
 
   async function loadWordOccurrences(word,host){
@@ -5752,7 +6344,7 @@ function createOriginalPanel(){
       if(host){host.hidden=true;host.replaceChildren()}
       return;
     }
-    occState={code:word.strongs,word,data:null,bookFilter:'all',shownCount:OCC_PAGE_SIZE};
+    occState={code:word.strongs,word,data:null,bookFilter:'all',shownCount:OCC_PAGE_SIZE,chartMode:occState.chartMode||'books',renderingFilter:'all',ringStats:null,ringLoading:false,textCache:new Map()};
     host.hidden=false;
     host.innerHTML=`<div class="original-occ-loading">Carregando ocorrências de <strong>${escapeHtml(word.strongs)}</strong> na Bíblia…</div>`;
     try{
@@ -5773,10 +6365,7 @@ function createOriginalPanel(){
     if(index===selectedWordIndex||!currentWords[index]){
       selectedWordIndex=-1;
       occSerial++;
-      panel.querySelectorAll('.original-word-card').forEach(btn=>{
-        btn.classList.remove('is-active');
-        btn.setAttribute('aria-pressed','false');
-      });
+      syncActiveWordHighlight(-1);
       detailEl.hidden=true;
       detailEl.replaceChildren();
       hintEl.hidden=!currentWords.length;
@@ -5784,11 +6373,7 @@ function createOriginalPanel(){
     }
     const word=currentWords[index];
     selectedWordIndex=index;
-    panel.querySelectorAll('.original-word-card').forEach((btn,i)=>{
-      const active=i===index;
-      btn.classList.toggle('is-active',active);
-      btn.setAttribute('aria-pressed',String(active));
-    });
+    syncActiveWordHighlight(index);
     const isRtl=currentMeta?.dir==='rtl';
     const lemmaDiff=word.lemma&&word.lemma!==word.text;
     const tagsLine=word.morphText||'Classificação indisponível';
@@ -5842,13 +6427,20 @@ function createOriginalPanel(){
 
     titleEl.textContent=`${bookName} ${activeSnapshot.chapter}:${activeVerseNumber}`;
     const ptVerse=(activeSnapshot.verses||[]).find(v=>Number(v.number)===activeVerseNumber);
-    transEl.textContent=ptVerse?.text||'';
-    transEl.hidden=!ptVerse?.text;
+    const snapVersion=activeSnapshot.version||translationSelect.value;
+    currentPtText=(!isOriginalVersion(snapVersion)&&ptVerse?.text)?String(ptVerse.text):'';
+    currentPtVersionCode=isOriginalVersion(snapVersion)?'':(offlineBibles.find(b=>`offline:${b.id}`===snapVersion)?.abbreviation||snapVersion||'').replace(/^offline:/i,'').toUpperCase();
+    transEl.textContent=currentPtText||ptVerse?.text||'';
+    transEl.hidden=!(currentPtText||ptVerse?.text);
 
     eyebrowEl.textContent=book0<39?'ORIGINAL · HEBRAICO':'ORIGINAL · GREGO';
     statusEl.innerHTML='';
     statusEl.textContent=book0<39?'Carregando texto hebraico e léxico…':'Carregando texto grego e léxico…';
     wordsEl.replaceChildren();
+    const revEl=q('[data-original-reverse]');
+    if(revEl){revEl.replaceChildren();revEl.hidden=true}
+    const switchEl=q('[data-original-view-switch]');
+    if(switchEl)switchEl.hidden=true;
     detailEl.hidden=true;
     detailEl.replaceChildren();
     hintEl.hidden=true;
@@ -5856,8 +6448,26 @@ function createOriginalPanel(){
     selectedWordIndex=-1;
 
     try{
-      const data=await getOriginalVerseWords(book0,activeSnapshot.chapter,activeVerseNumber);
+      const ptFallbackPromise=(!currentPtText&&!isOriginalVersion(occurrencePreviewVersion()))
+        ?(async()=>{
+          const pv=occurrencePreviewVersion();
+          const bookId=apiBooks.find(a=>normalizeRef(a.name)===normalizeRef(bookName))?.abbrev?.pt||activeSnapshot.book;
+          const chapData=await fetchChapter(pv,bookId,activeSnapshot.chapter);
+          const found=(chapData.verses||[]).find(v=>Number(v.number??v.verse)===activeVerseNumber);
+          return found?.text?{text:String(found.text),code:(offlineBibles.find(b=>`offline:${b.id}`===pv)?.abbreviation||pv||'').replace(/^offline:/i,'').toUpperCase()}:null;
+        })().catch(()=>null)
+        :Promise.resolve(null);
+      const [data,fallbackPt]=await Promise.all([
+        getOriginalVerseWords(book0,activeSnapshot.chapter,activeVerseNumber),
+        ptFallbackPromise
+      ]);
       if(req!==loadSerial)return;
+      if(!currentPtText&&fallbackPt?.text){
+        currentPtText=fallbackPt.text;
+        currentPtVersionCode=fallbackPt.code;
+        transEl.textContent=currentPtText;
+        transEl.hidden=false;
+      }
       currentMeta=data;
       currentWords=data.words||[];
       eyebrowEl.textContent=`ORIGINAL · ${data.langLabel.toUpperCase()}`;
@@ -5887,6 +6497,7 @@ function createOriginalPanel(){
         frag.append(btn);
       });
       wordsEl.append(frag);
+      syncViewModeUI();
       hintEl.hidden=false;
     }catch(err){
       if(req!==loadSerial)return;
