@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teleios-shell-v175';
+const CACHE_NAME = 'teleios-shell-v180';
 const BIBLE_ART_CACHE = 'teleios-bible-art-v2';
 const BIBLE_ART_MAX_ENTRIES = 150;
 const BIBLE_ART_PUBLIC_PREFIX = '/storage/v1/object/public/bible-art/';

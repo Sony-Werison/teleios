@@ -1,32 +1,39 @@
-const CONFIG_KEY = 'teleios-focus-pomodoro-v1';
-const STUDY_LOG_KEY = 'teleios-focus-study-log-v1';
+const CONFIG_KEY = 'canvas-biblico-focus-pomodoro-v1';
+const LEGACY_CONFIG_KEY = 'teleios-focus-pomodoro-v1';
+const STUDY_LOG_KEY = 'canvas-biblico-focus-study-log-v1';
+const LEGACY_STUDY_LOG_KEY = 'teleios-focus-study-log-v1';
+const MAX_SESSION_LOGS = 60;
+const SESSION_GAP_MS = 30 * 60_000;
 
 const DEFAULT_PRESETS = [
   {
     id: 'classic',
     name: 'Clássico (25/5)',
+    mode: 'pomodoro',
     focusMin: 25,
     shortBreakMin: 5,
     longBreakMin: 15,
     cyclesBeforeLong: 4,
-    startPaused: true,
-    keepMusicWhenPaused: true,
+    startPaused: false,
+    keepMusicWhenPaused: false,
     alertBeforeEndSec: 60,
   },
   {
     id: 'immersion',
     name: 'Imersão (50/10)',
+    mode: 'pomodoro',
     focusMin: 50,
     shortBreakMin: 10,
     longBreakMin: 25,
     cyclesBeforeLong: 2,
-    startPaused: true,
-    keepMusicWhenPaused: true,
+    startPaused: false,
+    keepMusicWhenPaused: false,
     alertBeforeEndSec: 120,
   },
   {
     id: 'short',
     name: 'Curto (15/3)',
+    mode: 'pomodoro',
     focusMin: 15,
     shortBreakMin: 3,
     longBreakMin: 10,
@@ -35,12 +42,25 @@ const DEFAULT_PRESETS = [
     keepMusicWhenPaused: false,
     alertBeforeEndSec: 30,
   },
+  {
+    id: 'stopwatch',
+    name: 'Apenas cronômetro',
+    mode: 'stopwatch',
+    focusMin: 60,
+    shortBreakMin: 0,
+    longBreakMin: 0,
+    cyclesBeforeLong: 1,
+    startPaused: false,
+    keepMusicWhenPaused: false,
+    alertBeforeEndSec: 0,
+  },
 ];
 
 const PHASE_LABELS = {
   focus: 'Foco',
   short: 'Pausa curta',
   long: 'Pausa longa',
+  stopwatch: 'Cronômetro',
 };
 
 function makeId(prefix = 'id') {
@@ -63,18 +83,27 @@ function clampNum(value, min, max, fallback) {
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
+function localDayKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function normalizePreset(raw, fallbackIndex = 0) {
   const base = DEFAULT_PRESETS[fallbackIndex % DEFAULT_PRESETS.length];
+  const mode = raw?.mode === 'stopwatch' ? 'stopwatch' : 'pomodoro';
   return {
     id: String(raw?.id || makeId('preset')),
     name: String(raw?.name || base.name).trim().slice(0, 48) || 'Esquema',
-    focusMin: clampNum(raw?.focusMin, 1, 180, base.focusMin),
-    shortBreakMin: clampNum(raw?.shortBreakMin, 1, 60, base.shortBreakMin),
-    longBreakMin: clampNum(raw?.longBreakMin, 1, 90, base.longBreakMin),
-    cyclesBeforeLong: clampNum(raw?.cyclesBeforeLong, 1, 12, base.cyclesBeforeLong),
-    startPaused: Boolean(raw?.startPaused ?? base.startPaused),
-    keepMusicWhenPaused: Boolean(raw?.keepMusicWhenPaused ?? base.keepMusicWhenPaused),
-    alertBeforeEndSec: clampNum(raw?.alertBeforeEndSec, 0, 900, base.alertBeforeEndSec),
+    mode,
+    focusMin: clampNum(raw?.focusMin, 1, 180, base.focusMin || 25),
+    shortBreakMin: mode === 'stopwatch' ? 0 : clampNum(raw?.shortBreakMin, 1, 60, base.shortBreakMin || 5),
+    longBreakMin: mode === 'stopwatch' ? 0 : clampNum(raw?.longBreakMin, 1, 90, base.longBreakMin || 15),
+    cyclesBeforeLong: mode === 'stopwatch' ? 1 : clampNum(raw?.cyclesBeforeLong, 1, 12, base.cyclesBeforeLong || 4),
+    startPaused: raw?.startPaused === undefined ? false : Boolean(raw.startPaused),
+    keepMusicWhenPaused: raw?.keepMusicWhenPaused === undefined ? false : Boolean(raw.keepMusicWhenPaused),
+    alertBeforeEndSec: mode === 'stopwatch' ? 0 : clampNum(raw?.alertBeforeEndSec, 0, 900, base.alertBeforeEndSec || 0),
   };
 }
 
@@ -111,14 +140,18 @@ function parseYouTubeUrl(input) {
   };
 }
 
-function formatClock(totalSeconds) {
-  const sec = Math.max(0, Math.ceil(totalSeconds));
-  const mins = Math.floor(sec / 60);
+export function formatClock(totalSeconds) {
+  const sec = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
   const rem = sec % 60;
+  if (hours > 0) {
+    return `${hours}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
-function formatStudyDuration(totalSeconds) {
+export function formatStudyDuration(totalSeconds) {
   const sec = Math.max(0, Math.floor(totalSeconds || 0));
   if (sec < 60) return `${sec}s`;
   const totalMin = Math.floor(sec / 60);
@@ -128,48 +161,68 @@ function formatStudyDuration(totalSeconds) {
   return mins > 0 ? `${hours}h ${mins}min` : `${hours}h`;
 }
 
-function loadConfig() {
+function readJsonWithMigration(primaryKey, legacyKey) {
   try {
-    const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null');
-    if (saved && typeof saved === 'object') {
-      const presets = Array.isArray(saved.presets) && saved.presets.length
-        ? saved.presets.map((p, i) => normalizePreset(p, i))
-        : DEFAULT_PRESETS.map(p => ({ ...p }));
-      const activePresetId = presets.some(p => p.id === saved.activePresetId)
-        ? saved.activePresetId
-        : presets[0].id;
-      const youtubeLinks = Array.isArray(saved.youtubeLinks)
-        ? saved.youtubeLinks
-            .map(item => {
-              const parsed = parseYouTubeUrl(item?.url);
-              if (!parsed) return null;
-              return {
-                id: String(item.id || makeId('yt')),
-                title: String(item.title || (parsed.kind === 'playlist' ? 'Playlist do YouTube' : 'Áudio do YouTube')).trim().slice(0, 64),
-                url: parsed.url,
-                videoId: parsed.videoId,
-                listId: parsed.listId,
-                kind: parsed.kind,
-              };
-            })
-            .filter(Boolean)
-        : [];
-      const activeYoutubeId = youtubeLinks.some(l => l.id === saved.activeYoutubeId)
-        ? saved.activeYoutubeId
-        : (youtubeLinks[0]?.id || '');
-      return {
-        showIcon: saved.showIcon !== false,
-        activePresetId,
-        presets,
-        youtubeLinks,
-        activeYoutubeId,
-        audioVolume: clampNum(saved.audioVolume, 0, 100, 55),
-        audioMuted: Boolean(saved.audioMuted),
-      };
+    const current = localStorage.getItem(primaryKey);
+    if (current) return { value: JSON.parse(current), migrated: false };
+    const legacy = legacyKey ? localStorage.getItem(legacyKey) : null;
+    if (legacy) {
+      const parsed = JSON.parse(legacy);
+      return { value: parsed, migrated: true };
     }
   } catch {}
+  return { value: null, migrated: false };
+}
+
+function loadConfig() {
+  const { value: saved, migrated } = readJsonWithMigration(CONFIG_KEY, LEGACY_CONFIG_KEY);
+  let shouldPersist = migrated;
+  if (saved && typeof saved === 'object') {
+    const presets = Array.isArray(saved.presets) && saved.presets.length
+      ? saved.presets.map((p, i) => normalizePreset(p, i))
+      : DEFAULT_PRESETS.map(p => ({ ...p }));
+    if (!saved.defaultsSeededV2 && !presets.some(p => p.mode === 'stopwatch')) {
+      presets.push({ ...DEFAULT_PRESETS[3] });
+      shouldPersist = true;
+    }
+    const activePresetId = presets.some(p => p.id === saved.activePresetId)
+      ? saved.activePresetId
+      : presets[0].id;
+    const youtubeLinks = Array.isArray(saved.youtubeLinks)
+      ? saved.youtubeLinks
+          .map(item => {
+            const parsed = parseYouTubeUrl(item?.url);
+            if (!parsed) return null;
+            return {
+              id: String(item.id || makeId('yt')),
+              title: String(item.title || (parsed.kind === 'playlist' ? 'Playlist do YouTube' : 'Áudio do YouTube')).trim().slice(0, 64),
+              url: parsed.url,
+              videoId: parsed.videoId,
+              listId: parsed.listId,
+              kind: parsed.kind,
+            };
+          })
+          .filter(Boolean)
+      : [];
+    const activeYoutubeId = youtubeLinks.some(l => l.id === saved.activeYoutubeId)
+      ? saved.activeYoutubeId
+      : (youtubeLinks[0]?.id || '');
+    const config = {
+      showIcon: saved.showIcon !== false,
+      defaultsSeededV2: true,
+      activePresetId,
+      presets,
+      youtubeLinks,
+      activeYoutubeId,
+      audioVolume: clampNum(saved.audioVolume, 0, 100, 55),
+      audioMuted: Boolean(saved.audioMuted),
+    };
+    if (shouldPersist) saveConfig(config);
+    return config;
+  }
   return {
     showIcon: true,
+    defaultsSeededV2: true,
     activePresetId: DEFAULT_PRESETS[0].id,
     presets: DEFAULT_PRESETS.map(p => ({ ...p })),
     youtubeLinks: [],
@@ -179,22 +232,134 @@ function loadConfig() {
   };
 }
 
-function saveConfig(config) {
+function saveConfig(config, allowPersist = true) {
+  if (!allowPersist) return;
   try {
     localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
   } catch {}
 }
 
-function loadStudyLog() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STUDY_LOG_KEY) || '{}');
-    return saved && typeof saved === 'object' ? saved : {};
-  } catch {
-    return {};
+function recalculateStudyEntry(entry) {
+  const sessions = Array.isArray(entry.sessionLogs) ? entry.sessionLogs : [];
+  let focusSeconds = 0;
+  const byTab = {};
+  const tabLabels = {};
+  let lastStudiedAt = '';
+  for (const s of sessions) {
+    const sf = Math.max(0, Number(s.focusSeconds) || 0);
+    focusSeconds += sf;
+    const ended = s.endedAt || s.startedAt || '';
+    if (ended && ended > lastStudiedAt) lastStudiedAt = ended;
+    if (s.byTab && typeof s.byTab === 'object') {
+      for (const [k, v] of Object.entries(s.byTab)) {
+        const val = Math.max(0, Number(v) || 0);
+        if (val > 0) byTab[k] = (byTab[k] || 0) + val;
+      }
+    }
+    if (s.tabLabels && typeof s.tabLabels === 'object') {
+      for (const [k, v] of Object.entries(s.tabLabels)) {
+        if (v) tabLabels[k] = String(v).slice(0, 48);
+      }
+    }
   }
+  entry.focusSeconds = focusSeconds;
+  entry.activeSeconds = focusSeconds;
+  entry.totalSeconds = focusSeconds;
+  entry.sessions = sessions.length;
+  entry.lastStudiedAt = lastStudiedAt;
+  entry.byTab = byTab;
+  entry.tabLabels = tabLabels;
+  return entry;
 }
 
-function saveStudyLog(log) {
+function normalizeStudyEntry(entry) {
+  if (!entry || typeof entry !== 'object') {
+    return {
+      totalSeconds: 0,
+      activeSeconds: 0,
+      focusSeconds: 0,
+      sessions: 0,
+      lastStudiedAt: '',
+      titleSnapshot: '',
+      byTab: {},
+      tabLabels: {},
+      sessionLogs: [],
+    };
+  }
+  const hasSessionLogs = Array.isArray(entry.sessionLogs);
+  const sessionLogs = hasSessionLogs
+    ? entry.sessionLogs
+        .filter(s => s && typeof s === 'object' && (Number(s.focusSeconds) || 0) > 0)
+        .slice(0, MAX_SESSION_LOGS)
+        .map(s => {
+          const sf = Math.max(0, Number(s.focusSeconds) || 0);
+          return {
+            id: String(s.id || makeId('sess')),
+            date: String(s.date || localDayKey()),
+            startedAt: String(s.startedAt || ''),
+            endedAt: String(s.endedAt || ''),
+            activeSeconds: sf,
+            focusSeconds: sf,
+            pomodoroCycles: Math.max(0, Number(s.pomodoroCycles) || 0),
+            byTab: s.byTab && typeof s.byTab === 'object' ? { ...s.byTab } : {},
+            tabLabels: s.tabLabels && typeof s.tabLabels === 'object' ? { ...s.tabLabels } : {},
+          };
+        })
+    : [];
+  if (hasSessionLogs) {
+    // Discard passive background time from older versions where activeSeconds > focusSeconds
+    const hadPassiveMismatch = sessionLogs.some(s => {
+      const tabSum = Object.values(s.byTab || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
+      return tabSum > s.focusSeconds + 2;
+    });
+    if (hadPassiveMismatch) {
+      for (const s of sessionLogs) {
+        const tabSum = Object.values(s.byTab || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
+        if (tabSum > 0 && tabSum > s.focusSeconds + 2) {
+          const ratio = s.focusSeconds / tabSum;
+          const scaled = {};
+          for (const [k, v] of Object.entries(s.byTab)) {
+            const next = Math.round((Number(v) || 0) * ratio);
+            if (next > 0) scaled[k] = next;
+          }
+          s.byTab = scaled;
+        }
+      }
+    }
+    const normalized = {
+      titleSnapshot: String(entry.titleSnapshot || '').slice(0, 100),
+      sessionLogs,
+    };
+    return recalculateStudyEntry(normalized);
+  }
+  const focusSeconds = Math.max(0, Number(entry.focusSeconds) || 0);
+  return {
+    totalSeconds: focusSeconds,
+    activeSeconds: focusSeconds,
+    focusSeconds,
+    sessions: Math.max(0, Number(entry.sessions) || 0),
+    lastStudiedAt: String(entry.lastStudiedAt || ''),
+    titleSnapshot: String(entry.titleSnapshot || '').slice(0, 100),
+    byTab: entry.byTab && typeof entry.byTab === 'object' ? { ...entry.byTab } : {},
+    tabLabels: entry.tabLabels && typeof entry.tabLabels === 'object' ? { ...entry.tabLabels } : {},
+    sessionLogs: [],
+  };
+}
+
+function loadStudyLog() {
+  const { value: saved, migrated } = readJsonWithMigration(STUDY_LOG_KEY, LEGACY_STUDY_LOG_KEY);
+  const result = {};
+  if (saved && typeof saved === 'object') {
+    for (const [key, val] of Object.entries(saved)) {
+      if (val && typeof val === 'object') result[key] = normalizeStudyEntry(val);
+    }
+  }
+  if (migrated) saveStudyLog(result);
+  return result;
+}
+
+function saveStudyLog(log, allowPersist = true) {
+  if (!allowPersist) return;
   try {
     localStorage.setItem(STUDY_LOG_KEY, JSON.stringify(log));
   } catch {}
@@ -263,6 +428,7 @@ function loadYouTubeApi() {
 
 const ICONS = {
   timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6M12 2v3"/></svg>',
+  stopwatch: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13l3-3"/><path d="M9 2h6M12 2v3M19 5l1.5 1.5"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7Z" fill="currentColor" stroke="none"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/></svg>',
   reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
@@ -275,7 +441,16 @@ const ICONS = {
   eyeOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.4 10.4 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17.7 17.7 0 0 0 2 12s4 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>',
 };
 
-export function initFocusPomodoro({ getActiveSermon = () => null, notify = () => {}, settingsToggleSelector = '#setting-pomodoro-visible' } = {}) {
+export function initFocusPomodoro({
+  getActiveSermon = () => null,
+  getActiveTab = () => null,
+  canDisplay = () => true,
+  canPersist = () => true,
+  confirmHide = onConfirm => onConfirm(),
+  notify = () => {},
+  onStudyLogChange = () => {},
+  settingsToggleSelector = '#setting-pomodoro-visible',
+} = {}) {
   if (document.getElementById('focus-pomodoro-root')) return null;
 
   let config = loadConfig();
@@ -287,6 +462,7 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
   let running = false;
   let lastTickMs = 0;
   let tickTimer = null;
+  let elapsedStopwatchSec = 0;
   let dirtyStudySeconds = 0;
   let preAlertFired = false;
   let alertNoticeText = '';
@@ -298,13 +474,20 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
   let ytStatusText = '';
   let ytLoading = false;
   let ytPendingPlay = false;
+  let panelHideTimer = 0;
+
+  // Active session tracker (strictly while timer/stopwatch is running)
+  let activeTrackerSermonId = '';
+  let activeSessionId = '';
 
   const currentPreset = () => config.presets.find(p => p.id === config.activePresetId) || config.presets[0];
+  const isStopwatch = () => currentPreset()?.mode === 'stopwatch';
   const phaseDurationSec = (targetPhase = phase) => {
     const p = currentPreset();
-    if (targetPhase === 'short') return p.shortBreakMin * 60;
-    if (targetPhase === 'long') return p.longBreakMin * 60;
-    return p.focusMin * 60;
+    if (p.mode === 'stopwatch') return 0;
+    if (targetPhase === 'short') return Math.max(1, p.shortBreakMin) * 60;
+    if (targetPhase === 'long') return Math.max(1, p.longBreakMin) * 60;
+    return Math.max(1, p.focusMin) * 60;
   };
   let remainingSec = phaseDurationSec('focus');
   let phaseTotalSec = remainingSec;
@@ -316,9 +499,12 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
     <div class="focus-yt-sink" aria-hidden="true"><div id="focus-yt-player-host"></div></div>
     <section id="focus-pomodoro-panel" class="focus-pomodoro-panel" role="dialog" aria-modal="false" aria-label="Modo foco e Pomodoro" hidden>
       <header class="focus-panel-header">
-        <span class="focus-panel-title">Modo foco</span>
+        <div class="focus-panel-heading">
+          <span class="focus-panel-badge" aria-hidden="true">${ICONS.timer}</span>
+          <span class="focus-panel-title">Modo foco</span>
+        </div>
         <div class="focus-panel-header-actions">
-          <button type="button" class="focus-icon-btn" data-fp-hide-icon title="Ocultar ícone (reative em Configurações)" aria-label="Ocultar ícone do Pomodoro">${ICONS.eyeOff}</button>
+          <button type="button" class="focus-icon-btn" data-fp-hide-icon title="Ocultar ícone (reative em Configurações)" aria-label="Ocultar ícone do modo foco">${ICONS.eyeOff}</button>
           <button type="button" class="focus-icon-btn" data-fp-close title="Recolher" aria-label="Recolher painel">${ICONS.close}</button>
         </div>
       </header>
@@ -330,7 +516,8 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
       <div class="focus-panel-body" data-fp-body></div>
     </section>
     <button type="button" id="focus-pomodoro-fab" class="focus-pomodoro-fab" aria-expanded="false" aria-controls="focus-pomodoro-panel" title="Modo foco e Pomodoro" aria-label="Abrir modo foco e Pomodoro">
-      <span class="focus-fab-icon">${ICONS.timer}</span>
+      <span class="focus-fab-glow" aria-hidden="true"></span>
+      <span class="focus-fab-icon" data-fp-fab-icon>${ICONS.timer}</span>
       <span class="focus-fab-time" data-fp-fab-time hidden></span>
       <span class="focus-fab-dot" aria-hidden="true"></span>
     </button>
@@ -340,9 +527,11 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
   const panel = root.querySelector('#focus-pomodoro-panel');
   const body = root.querySelector('[data-fp-body]');
   const fab = root.querySelector('#focus-pomodoro-fab');
+  const fabIcon = root.querySelector('[data-fp-fab-icon]');
   const fabTime = root.querySelector('[data-fp-fab-time]');
 
   const activeTrack = () => config.youtubeLinks.find(l => l.id === config.activeYoutubeId) || null;
+  const shouldBeVisible = () => Boolean(config.showIcon && canDisplay());
 
   function syncSettingsCheckbox() {
     document.querySelectorAll(settingsToggleSelector).forEach(el => {
@@ -353,13 +542,16 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
   }
 
   function applyVisibility() {
-    root.classList.toggle('is-hidden', !config.showIcon);
-    if (!config.showIcon && isOpen) {
-      isOpen = false;
-      panel.hidden = true;
-      fab.setAttribute('aria-expanded', 'false');
+    const visible = shouldBeVisible();
+    root.classList.toggle('is-hidden', !visible);
+    if (!visible && isOpen) {
+      setOpen(false, { immediate: true });
     }
     syncSettingsCheckbox();
+  }
+
+  function requestHideIcon() {
+    confirmHide(() => setShowIcon(false, { announce: true }));
   }
 
   function setAlertNotice(text) {
@@ -381,15 +573,26 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
     el.hidden = !alertNoticeText;
   }
 
+  function currentClockSeconds() {
+    return isStopwatch() ? elapsedStopwatchSec : remainingSec;
+  }
+
+  function currentPhaseLabel() {
+    return isStopwatch() ? PHASE_LABELS.stopwatch : PHASE_LABELS[phase];
+  }
+
   function updateFab() {
-    const active = running || remainingSec < phaseTotalSec;
+    const sw = isStopwatch();
+    const active = sw ? (running || elapsedStopwatchSec > 0) : (running || remainingSec < phaseTotalSec);
     fab.classList.toggle('is-running', running);
-    fab.classList.toggle('is-break', phase !== 'focus');
+    fab.classList.toggle('is-break', !sw && phase !== 'focus');
+    fab.classList.toggle('is-stopwatch', sw);
     fab.classList.toggle('is-compact-time', active);
+    if (fabIcon) fabIcon.innerHTML = sw ? ICONS.stopwatch : ICONS.timer;
     fabTime.hidden = !active;
-    if (active) fabTime.textContent = formatClock(remainingSec);
+    if (active) fabTime.textContent = formatClock(currentClockSeconds());
     const label = active
-      ? `${PHASE_LABELS[phase]} · ${formatClock(remainingSec)}`
+      ? `${currentPhaseLabel()} · ${formatClock(currentClockSeconds())}`
       : 'Abrir modo foco e Pomodoro';
     fab.setAttribute('aria-label', label);
     fab.title = active ? `${label} (clique para abrir)` : 'Modo foco e Pomodoro';
@@ -398,14 +601,23 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
   function updateLiveTimerDom() {
     updateFab();
     if (!isOpen || activeTab !== 'timer') return;
+    const sw = isStopwatch();
     const clockEl = body.querySelector('[data-fp-clock]');
-    if (clockEl) clockEl.textContent = formatClock(remainingSec);
+    if (clockEl) clockEl.textContent = formatClock(currentClockSeconds());
     const ringEl = body.querySelector('[data-fp-ring-progress]');
     if (ringEl) {
       const circumference = 2 * Math.PI * 52;
-      const ratio = phaseTotalSec > 0 ? Math.max(0, Math.min(1, remainingSec / phaseTotalSec)) : 0;
-      ringEl.style.strokeDashoffset = String(circumference * (1 - ratio));
+      if (sw) {
+        const loopSec = elapsedStopwatchSec % 60;
+        const ratio = loopSec / 60;
+        ringEl.style.strokeDashoffset = String(circumference * (1 - ratio));
+      } else {
+        const ratio = phaseTotalSec > 0 ? Math.max(0, Math.min(1, remainingSec / phaseTotalSec)) : 0;
+        ringEl.style.strokeDashoffset = String(circumference * (1 - ratio));
+      }
     }
+    const wrapEl = body.querySelector('.focus-ring-wrap');
+    if (wrapEl) wrapEl.classList.toggle('is-running', running);
     const toggleBtn = body.querySelector('[data-fp-toggle]');
     if (toggleBtn) {
       toggleBtn.innerHTML = `${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>`;
@@ -414,48 +626,114 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
     const studyEl = body.querySelector('[data-fp-current-study]');
     if (studyEl) {
       const sermon = getActiveSermon();
-      const total = sermon?.id ? (studyLog[sermon.id]?.totalSeconds || 0) : 0;
+      const total = sermon?.id ? getDisplayedSermonTotal(studyLog[sermon.id]) : 0;
       studyEl.textContent = sermon?.id ? formatStudyDuration(total) : '—';
     }
     const statusDot = body.querySelector('[data-fp-phase-label]');
-    if (statusDot) statusDot.textContent = PHASE_LABELS[phase];
+    if (statusDot) statusDot.textContent = currentPhaseLabel();
+  }
+
+  function getDisplayedSermonTotal(entry) {
+    if (!entry) return 0;
+    return Math.max(0, Number(entry.focusSeconds) || 0);
+  }
+
+  function ensureSermonEntry(sermon) {
+    const key = String(sermon.id);
+    if (!studyLog[key]) {
+      studyLog[key] = normalizeStudyEntry({ titleSnapshot: sermon.title || 'Sermão sem título' });
+    }
+    if (sermon.title) {
+      studyLog[key].titleSnapshot = String(sermon.title).slice(0, 100);
+    }
+    return studyLog[key];
+  }
+
+  function ensureActiveSession(entry, nowMs) {
+    const today = localDayKey(new Date(nowMs));
+    let session = entry.sessionLogs.find(s => s.id === activeSessionId);
+    const lastEnded = session?.endedAt ? Date.parse(session.endedAt) : 0;
+    const isSameSession = session
+      && session.date === today
+      && (!lastEnded || nowMs - lastEnded <= SESSION_GAP_MS);
+    if (!isSameSession) {
+      const nowIso = new Date(nowMs).toISOString();
+      session = {
+        id: makeId('sess'),
+        date: today,
+        startedAt: nowIso,
+        endedAt: nowIso,
+        activeSeconds: 0,
+        focusSeconds: 0,
+        pomodoroCycles: 0,
+        byTab: {},
+        tabLabels: {},
+      };
+      activeSessionId = session.id;
+      entry.sessionLogs.unshift(session);
+      if (entry.sessionLogs.length > MAX_SESSION_LOGS) {
+        entry.sessionLogs = entry.sessionLogs.slice(0, MAX_SESSION_LOGS);
+      }
+      entry.sessions = entry.sessionLogs.length;
+    }
+    return session;
   }
 
   function flushStudyLog() {
     if (dirtyStudySeconds > 0) {
       dirtyStudySeconds = 0;
-      saveStudyLog(studyLog);
+      saveStudyLog(studyLog, canPersist());
+      onStudyLogChange();
     }
   }
 
-  function recordFocusSeconds(deltaSec) {
-    if (phase !== 'focus' || deltaSec <= 0) return;
+  function recordActiveSermonTime(deltaSec) {
+    if (!running || deltaSec <= 0) return;
     const sermon = getActiveSermon();
     if (!sermon?.id) return;
-    const key = String(sermon.id);
-    const prev = studyLog[key] || { totalSeconds: 0, sessions: 0, lastStudiedAt: '', titleSnapshot: '' };
-    studyLog[key] = {
-      totalSeconds: prev.totalSeconds + deltaSec,
-      sessions: prev.sessions,
-      lastStudiedAt: new Date().toISOString(),
-      titleSnapshot: String(sermon.title || prev.titleSnapshot || 'Sermão sem título').slice(0, 100),
-    };
+    const sermonId = String(sermon.id);
+    if (sermonId !== activeTrackerSermonId) {
+      if (activeTrackerSermonId) flushStudyLog();
+      activeTrackerSermonId = sermonId;
+      activeSessionId = '';
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const entry = ensureSermonEntry(sermon);
+    const session = ensureActiveSession(entry, nowMs);
+    const tab = getActiveTab();
+    const tabId = String(tab?.id || 'editor');
+    const tabLabel = String(tab?.label || 'Editor').slice(0, 48);
+
+    entry.lastStudiedAt = nowIso;
+    session.endedAt = nowIso;
+    entry.focusSeconds = (entry.focusSeconds || 0) + deltaSec;
+    entry.activeSeconds = entry.focusSeconds;
+    entry.totalSeconds = entry.focusSeconds;
+    session.focusSeconds = (session.focusSeconds || 0) + deltaSec;
+    session.activeSeconds = session.focusSeconds;
+    entry.byTab[tabId] = (entry.byTab[tabId] || 0) + deltaSec;
+    entry.tabLabels[tabId] = tabLabel;
+    session.byTab[tabId] = (session.byTab[tabId] || 0) + deltaSec;
+    session.tabLabels[tabId] = tabLabel;
     dirtyStudySeconds += deltaSec;
-    if (dirtyStudySeconds >= 15) flushStudyLog();
+
+    if (dirtyStudySeconds >= 15) {
+      flushStudyLog();
+    }
   }
 
   function bumpStudySession() {
     const sermon = getActiveSermon();
     if (!sermon?.id) return;
-    const key = String(sermon.id);
-    const prev = studyLog[key] || { totalSeconds: 0, sessions: 0, lastStudiedAt: '', titleSnapshot: '' };
-    studyLog[key] = {
-      ...prev,
-      sessions: (prev.sessions || 0) + 1,
-      lastStudiedAt: new Date().toISOString(),
-      titleSnapshot: String(sermon.title || prev.titleSnapshot || 'Sermão sem título').slice(0, 100),
-    };
-    saveStudyLog(studyLog);
+    const nowMs = Date.now();
+    const entry = ensureSermonEntry(sermon);
+    const session = ensureActiveSession(entry, nowMs);
+    session.pomodoroCycles = (session.pomodoroCycles || 0) + 1;
+    session.endedAt = new Date(nowMs).toISOString();
+    entry.lastStudiedAt = session.endedAt;
+    saveStudyLog(studyLog, canPersist());
+    onStudyLogChange();
   }
 
   function syncYouTubeVolume() {
@@ -615,6 +893,24 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
 
   function switchPhase(nextPhase, { fromCompletion = false, autoStart = null } = {}) {
     flushStudyLog();
+    if (isStopwatch()) {
+      phase = 'focus';
+      phaseTotalSec = 0;
+      remainingSec = 0;
+      elapsedStopwatchSec = 0;
+      preAlertFired = false;
+      running = Boolean(autoStart);
+      if (running) {
+        lastTickMs = Date.now();
+        ensureInterval();
+      } else {
+        stopInterval();
+        pauseYouTubeIfNeeded();
+      }
+      updateFab();
+      if (isOpen) renderPanel();
+      return;
+    }
     phase = nextPhase;
     phaseTotalSec = phaseDurationSec(nextPhase);
     remainingSec = phaseTotalSec;
@@ -659,8 +955,18 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
     const elapsed = (now - lastTickMs) / 1000;
     if (elapsed <= 0) return;
     lastTickMs = now;
+
+    if (isStopwatch()) {
+      elapsedStopwatchSec += elapsed;
+      recordActiveSermonTime(elapsed);
+      updateLiveTimerDom();
+      return;
+    }
+
     remainingSec = Math.max(0, remainingSec - elapsed);
-    recordFocusSeconds(elapsed);
+    if (phase === 'focus') {
+      recordActiveSermonTime(elapsed);
+    }
 
     const alertSec = currentPreset().alertBeforeEndSec;
     if (alertSec > 0 && !preAlertFired && remainingSec > 0 && remainingSec <= alertSec && phaseTotalSec > alertSec) {
@@ -693,7 +999,7 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
       flushStudyLog();
       pauseYouTubeIfNeeded();
     } else {
-      if (remainingSec <= 0) {
+      if (!isStopwatch() && remainingSec <= 0) {
         remainingSec = phaseDurationSec(phase);
         phaseTotalSec = remainingSec;
         preAlertFired = false;
@@ -707,10 +1013,15 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
 
   function resetTimer() {
     flushStudyLog();
+    activeSessionId = '';
     running = false;
     stopInterval();
-    phaseTotalSec = phaseDurationSec(phase);
-    remainingSec = phaseTotalSec;
+    if (isStopwatch()) {
+      elapsedStopwatchSec = 0;
+    } else {
+      phaseTotalSec = phaseDurationSec(phase);
+      remainingSec = phaseTotalSec;
+    }
     preAlertFired = false;
     pauseYouTubeIfNeeded();
     updateLiveTimerDom();
@@ -718,41 +1029,49 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
 
   function renderTimerTab() {
     const preset = currentPreset();
+    const sw = isStopwatch();
     const track = activeTrack();
     const sermon = getActiveSermon();
-    const sermonSeconds = sermon?.id ? (studyLog[sermon.id]?.totalSeconds || 0) : 0;
+    const sermonSeconds = sermon?.id ? getDisplayedSermonTotal(studyLog[sermon.id]) : 0;
     const circumference = 2 * Math.PI * 52;
-    const ratio = phaseTotalSec > 0 ? Math.max(0, Math.min(1, remainingSec / phaseTotalSec)) : 0;
+    const ratio = sw
+      ? (elapsedStopwatchSec % 60) / 60
+      : (phaseTotalSec > 0 ? Math.max(0, Math.min(1, remainingSec / phaseTotalSec)) : 0);
     const dashOffset = circumference * (1 - ratio);
-    const cycleIndex = completedFocusCycles % preset.cyclesBeforeLong;
+    const cycleIndex = completedFocusCycles % Math.max(1, preset.cyclesBeforeLong);
 
     body.innerHTML = `
-      <div class="focus-phase-row" role="group" aria-label="Fase atual">
-        ${['focus', 'short', 'long'].map(p => `
-          <button type="button" class="focus-phase-chip${phase === p ? ' is-active' : ''}" data-fp-phase="${p}">${PHASE_LABELS[p]}</button>
-        `).join('')}
-      </div>
-      <div class="focus-ring-wrap">
+      ${sw ? '' : `
+        <div class="focus-phase-row" role="group" aria-label="Fase atual">
+          ${['focus', 'short', 'long'].map(p => `
+            <button type="button" class="focus-phase-chip${phase === p ? ' is-active' : ''}" data-fp-phase="${p}">${PHASE_LABELS[p]}</button>
+          `).join('')}
+        </div>
+      `}
+      <div class="focus-ring-wrap${running ? ' is-running' : ''}${sw ? ' is-stopwatch' : ''}">
         <svg class="focus-ring" viewBox="0 0 124 124" aria-hidden="true">
+          <circle class="focus-ring-inner" cx="62" cy="62" r="44" />
           <circle class="focus-ring-track" cx="62" cy="62" r="52" />
-          <circle class="focus-ring-progress${phase !== 'focus' ? ' is-break' : ''}" data-fp-ring-progress cx="62" cy="62" r="52"
+          <circle class="focus-ring-progress${!sw && phase !== 'focus' ? ' is-break' : ''}${sw ? ' is-stopwatch' : ''}" data-fp-ring-progress cx="62" cy="62" r="52"
             stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}" />
         </svg>
         <div class="focus-ring-center">
-          <strong class="focus-clock" data-fp-clock>${formatClock(remainingSec)}</strong>
-          <span class="focus-phase-sub" data-fp-phase-label>${PHASE_LABELS[phase]}</span>
-          <div class="focus-cycle-dots" title="Ciclos concluídos antes da pausa longa">
-            ${Array.from({ length: preset.cyclesBeforeLong }, (_, i) => `<i class="${i < cycleIndex ? 'is-done' : ''}"></i>`).join('')}
-          </div>
+          <strong class="focus-clock" data-fp-clock>${formatClock(currentClockSeconds())}</strong>
+          <span class="focus-phase-sub" data-fp-phase-label>${currentPhaseLabel()}</span>
+          ${sw ? '' : `
+            <div class="focus-cycle-dots" title="Ciclos concluídos antes da pausa longa">
+              ${Array.from({ length: preset.cyclesBeforeLong }, (_, i) => `<i class="${i < cycleIndex ? 'is-done' : ''}"></i>`).join('')}
+            </div>
+          `}
         </div>
       </div>
       <p class="focus-alert-notice" data-fp-notice role="status" ${alertNoticeText ? '' : 'hidden'}>${escapeHtml(alertNoticeText)}</p>
       <div class="focus-controls">
-        <button type="button" class="focus-control-btn" data-fp-reset title="Reiniciar fase" aria-label="Reiniciar">${ICONS.reset}</button>
+        <button type="button" class="focus-control-btn" data-fp-reset title="Reiniciar" aria-label="Reiniciar">${ICONS.reset}</button>
         <button type="button" class="focus-control-primary" data-fp-toggle aria-label="${running ? 'Pausar cronômetro' : 'Iniciar cronômetro'}">
           ${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>
         </button>
-        <button type="button" class="focus-control-btn" data-fp-skip title="Avançar para próxima fase" aria-label="Avançar">${ICONS.skip}</button>
+        ${sw ? '' : `<button type="button" class="focus-control-btn" data-fp-skip title="Avançar para próxima fase" aria-label="Avançar">${ICONS.skip}</button>`}
       </div>
       <div class="focus-preset-row">
         <label for="focus-preset-select">Esquema</label>
@@ -770,7 +1089,7 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
       </div>
       ${ytStatusText ? `<p class="focus-muted-note" data-fp-yt-status>${escapeHtml(ytStatusText)}</p>` : '<p class="focus-muted-note" data-fp-yt-status hidden></p>'}
       <div class="focus-study-strip">
-        <span>${sermon?.id ? `Estudo em <strong>${escapeHtml(sermon.title || 'Sermão atual')}</strong>` : 'Abra um sermão para registrar o tempo'}</span>
+        <span title="Tempo contabilizado somente com o timer ou cronômetro ligado.">${sermon?.id ? `Foco em <strong>${escapeHtml(sermon.title || 'Sermão atual')}</strong>` : 'Abra um sermão para registrar o tempo'}</span>
         <strong data-fp-current-study>${sermon?.id ? formatStudyDuration(sermonSeconds) : '—'}</strong>
       </div>
     `;
@@ -795,14 +1114,14 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
     });
     body.querySelector('[data-fp-preset-select]')?.addEventListener('change', event => {
       config.activePresetId = event.target.value;
-      saveConfig(config);
+      saveConfig(config, canPersist());
       completedFocusCycles = 0;
       switchPhase('focus', { autoStart: false });
     });
     body.querySelector('[data-fp-yt-toggle]')?.addEventListener('click', toggleYouTubePlayback);
     body.querySelector('[data-fp-yt-mute]')?.addEventListener('click', () => {
       config.audioMuted = !config.audioMuted;
-      saveConfig(config);
+      saveConfig(config, canPersist());
       syncYouTubeVolume();
       renderTimerTab();
     });
@@ -814,6 +1133,7 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
 
   function renderSchemesTab() {
     const preset = currentPreset();
+    const sw = preset.mode === 'stopwatch';
     const canDelete = config.presets.length > 1;
     body.innerHTML = `
       <div class="focus-preset-toolbar">
@@ -828,32 +1148,41 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
           <span>Nome do esquema</span>
           <input name="name" type="text" maxlength="48" value="${escapeHtml(preset.name)}" required>
         </label>
-        <div class="focus-field-grid">
+        <label class="focus-field">
+          <span>Modo</span>
+          <select name="mode" data-fp-mode-select>
+            <option value="pomodoro"${sw ? '' : ' selected'}>Pomodoro (com pausas)</option>
+            <option value="stopwatch"${sw ? ' selected' : ''}>Apenas cronômetro (sem intervalos)</option>
+          </select>
+        </label>
+        <div class="focus-pomodoro-only"${sw ? ' hidden' : ''}>
+          <div class="focus-field-grid">
+            <label class="focus-field">
+              <span>Foco (min)</span>
+              <input name="focusMin" type="number" min="1" max="180" value="${preset.focusMin || 25}" required>
+            </label>
+            <label class="focus-field">
+              <span>Pausa curta</span>
+              <input name="shortBreakMin" type="number" min="1" max="60" value="${preset.shortBreakMin || 5}" required>
+            </label>
+            <label class="focus-field">
+              <span>Pausa longa</span>
+              <input name="longBreakMin" type="number" min="1" max="90" value="${preset.longBreakMin || 15}" required>
+            </label>
+            <label class="focus-field">
+              <span>Ciclos</span>
+              <input name="cyclesBeforeLong" type="number" min="1" max="12" value="${preset.cyclesBeforeLong || 4}" required>
+            </label>
+          </div>
           <label class="focus-field">
-            <span>Foco (min)</span>
-            <input name="focusMin" type="number" min="1" max="180" value="${preset.focusMin}" required>
+            <span>Alerta antes do fim (segundos · 0 desativa)</span>
+            <input name="alertBeforeEndSec" type="number" min="0" max="900" step="10" value="${preset.alertBeforeEndSec || 0}">
           </label>
-          <label class="focus-field">
-            <span>Pausa curta</span>
-            <input name="shortBreakMin" type="number" min="1" max="60" value="${preset.shortBreakMin}" required>
-          </label>
-          <label class="focus-field">
-            <span>Pausa longa</span>
-            <input name="longBreakMin" type="number" min="1" max="90" value="${preset.longBreakMin}" required>
-          </label>
-          <label class="focus-field">
-            <span>Ciclos</span>
-            <input name="cyclesBeforeLong" type="number" min="1" max="12" value="${preset.cyclesBeforeLong}" required>
+          <label class="focus-check">
+            <input name="startPaused" type="checkbox"${preset.startPaused ? ' checked' : ''}>
+            <span>Começar pausado ao trocar de fase</span>
           </label>
         </div>
-        <label class="focus-field">
-          <span>Alerta antes do fim (segundos · 0 desativa)</span>
-          <input name="alertBeforeEndSec" type="number" min="0" max="900" step="10" value="${preset.alertBeforeEndSec}">
-        </label>
-        <label class="focus-check">
-          <input name="startPaused" type="checkbox"${preset.startPaused ? ' checked' : ''}>
-          <span>Começar pausado ao trocar de fase</span>
-        </label>
         <label class="focus-check">
           <input name="keepMusicWhenPaused" type="checkbox"${preset.keepMusicWhenPaused ? ' checked' : ''}>
           <span>Continuar música mesmo quando pausado</span>
@@ -864,38 +1193,47 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
       </form>
       <div class="focus-visibility-note">
         <button type="button" class="focus-text-btn" data-fp-hide-icon-inline>Ocultar ícone da tela</button>
-        <small>Pode ser reativado em Configurações.</small>
+        <small>Reative em Configurações.</small>
       </div>
     `;
 
     body.querySelector('[data-fp-edit-select]')?.addEventListener('change', event => {
       config.activePresetId = event.target.value;
-      saveConfig(config);
+      saveConfig(config, canPersist());
       switchPhase('focus', { autoStart: false });
+      activeTab = 'schemes';
+      renderPanel();
+    });
+    body.querySelector('[data-fp-mode-select]')?.addEventListener('change', event => {
+      const only = body.querySelector('.focus-pomodoro-only');
+      if (only) only.hidden = event.target.value === 'stopwatch';
     });
     body.querySelector('[data-fp-add-preset]')?.addEventListener('click', () => {
       const next = normalizePreset({
         id: makeId('preset'),
         name: `Esquema ${config.presets.length + 1}`,
+        mode: 'pomodoro',
         focusMin: 25,
         shortBreakMin: 5,
         longBreakMin: 15,
         cyclesBeforeLong: 4,
-        startPaused: true,
-        keepMusicWhenPaused: true,
+        startPaused: false,
+        keepMusicWhenPaused: false,
         alertBeforeEndSec: 60,
       });
       config.presets.push(next);
       config.activePresetId = next.id;
-      saveConfig(config);
+      saveConfig(config, canPersist());
       renderSchemesTab();
     });
     body.querySelector('[data-fp-del-preset]')?.addEventListener('click', () => {
       if (config.presets.length <= 1) return;
       config.presets = config.presets.filter(p => p.id !== preset.id);
       config.activePresetId = config.presets[0].id;
-      saveConfig(config);
+      saveConfig(config, canPersist());
       switchPhase('focus', { autoStart: false });
+      activeTab = 'schemes';
+      renderPanel();
     });
     body.querySelector('[data-fp-scheme-form]')?.addEventListener('submit', event => {
       event.preventDefault();
@@ -903,6 +1241,7 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
       const updated = normalizePreset({
         id: preset.id,
         name: fd.get('name'),
+        mode: fd.get('mode'),
         focusMin: fd.get('focusMin'),
         shortBreakMin: fd.get('shortBreakMin'),
         longBreakMin: fd.get('longBreakMin'),
@@ -912,10 +1251,14 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
         keepMusicWhenPaused: fd.get('keepMusicWhenPaused') === 'on',
       });
       config.presets = config.presets.map(p => (p.id === preset.id ? updated : p));
-      saveConfig(config);
+      saveConfig(config, canPersist());
       if (!running) {
-        phaseTotalSec = phaseDurationSec(phase);
-        remainingSec = phaseTotalSec;
+        if (updated.mode === 'stopwatch') {
+          elapsedStopwatchSec = 0;
+        } else {
+          phaseTotalSec = phaseDurationSec(phase);
+          remainingSec = phaseTotalSec;
+        }
         preAlertFired = false;
         updateFab();
       }
@@ -923,14 +1266,12 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
       activeTab = 'timer';
       renderPanel();
     });
-    body.querySelector('[data-fp-hide-icon-inline]')?.addEventListener('click', () => {
-      setShowIcon(false, { announce: true });
-    });
+    body.querySelector('[data-fp-hide-icon-inline]')?.addEventListener('click', requestHideIcon);
   }
 
   function renderMediaAndStudyTab() {
     const entries = Object.entries(studyLog)
-      .filter(([, entry]) => entry && entry.totalSeconds > 0)
+      .filter(([, entry]) => entry && getDisplayedSermonTotal(entry) > 0)
       .sort((a, b) => (b[1].lastStudiedAt || '').localeCompare(a[1].lastStudiedAt || ''));
 
     body.innerHTML = `
@@ -971,11 +1312,11 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
             <div class="focus-study-item">
               <div>
                 <strong>${escapeHtml(item.titleSnapshot || 'Sermão sem título')}</strong>
-                <small>${formatStudyDuration(item.totalSeconds)}${item.sessions ? ` · ${item.sessions} ${item.sessions === 1 ? 'ciclo' : 'ciclos'}` : ''}</small>
+                <small>${formatStudyDuration(getDisplayedSermonTotal(item))}${item.sessionLogs?.length ? ` · ${item.sessionLogs.length} ${item.sessionLogs.length === 1 ? 'sessão' : 'sessões'}` : ''}</small>
               </div>
               <button type="button" class="focus-icon-btn" data-fp-del-log="${escapeHtml(id)}" aria-label="Zerar registro">${ICONS.trash}</button>
             </div>
-          `).join('') : '<p class="focus-empty">O tempo de foco será registrado automaticamente para o sermão aberto.</p>'}
+          `).join('') : '<p class="focus-empty">O tempo será registrado somente enquanto o timer ou cronômetro estiver ligado.</p>'}
         </div>
       </div>
     `;
@@ -1000,7 +1341,7 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
       };
       config.youtubeLinks.unshift(track);
       config.activeYoutubeId = track.id;
-      saveConfig(config);
+      saveConfig(config, canPersist());
       ytStatusText = '';
       form.reset();
       renderMediaAndStudyTab();
@@ -1008,7 +1349,7 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
     body.querySelectorAll('[data-fp-yt-select]').forEach(btn => {
       btn.addEventListener('click', () => {
         config.activeYoutubeId = btn.dataset.fpYtSelect;
-        saveConfig(config);
+        saveConfig(config, canPersist());
         const track = activeTrack();
         if (track) loadAndControlTrack(track, true);
         renderMediaAndStudyTab();
@@ -1026,40 +1367,47 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
             ytCurrentTrackId = '';
           }
         }
-        saveConfig(config);
+        saveConfig(config, canPersist());
         renderMediaAndStudyTab();
       });
     });
     body.querySelector('[data-fp-yt-mute]')?.addEventListener('click', () => {
       config.audioMuted = !config.audioMuted;
-      saveConfig(config);
+      saveConfig(config, canPersist());
       syncYouTubeVolume();
       renderMediaAndStudyTab();
     });
     body.querySelector('[data-fp-yt-volume]')?.addEventListener('input', event => {
       config.audioVolume = clampNum(event.target.value, 0, 100, config.audioVolume);
       if (config.audioVolume > 0 && config.audioMuted) config.audioMuted = false;
-      saveConfig(config);
+      saveConfig(config, canPersist());
       syncYouTubeVolume();
       const span = event.target.parentElement?.querySelector('span');
       if (span) span.textContent = `${config.audioVolume}%`;
     });
     body.querySelectorAll('[data-fp-del-log]').forEach(btn => {
       btn.addEventListener('click', () => {
-        delete studyLog[btn.dataset.fpDelLog];
-        saveStudyLog(studyLog);
+        const sid = btn.dataset.fpDelLog;
+        delete studyLog[sid];
+        if (activeTrackerSermonId === sid) activeSessionId = '';
+        saveStudyLog(studyLog, canPersist());
+        onStudyLogChange();
+        updateLiveTimerDom();
         renderMediaAndStudyTab();
       });
     });
     body.querySelector('[data-fp-clear-log]')?.addEventListener('click', () => {
       studyLog = {};
       dirtyStudySeconds = 0;
-      saveStudyLog(studyLog);
+      activeSessionId = '';
+      saveStudyLog(studyLog, canPersist());
+      onStudyLogChange();
+      updateLiveTimerDom();
       renderMediaAndStudyTab();
     });
   }
 
-  function renderPanel() {
+  function renderPanel({ animateTab = false } = {}) {
     root.querySelectorAll('[data-fp-tab]').forEach(tab => {
       const selected = tab.dataset.fpTab === activeTab;
       tab.classList.toggle('is-active', selected);
@@ -1068,31 +1416,64 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
     if (activeTab === 'schemes') renderSchemesTab();
     else if (activeTab === 'media') renderMediaAndStudyTab();
     else renderTimerTab();
+    if (animateTab) {
+      body.classList.remove('is-tab-entering');
+      void body.offsetWidth;
+      body.classList.add('is-tab-entering');
+    }
   }
 
-  function setOpen(next) {
+  function setOpen(next, { immediate = false } = {}) {
+    window.clearTimeout(panelHideTimer);
     isOpen = Boolean(next);
-    panel.hidden = !isOpen;
     fab.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-    if (isOpen) renderPanel();
+    if (isOpen) {
+      panel.hidden = false;
+      body.classList.remove('is-tab-entering');
+      renderPanel();
+      requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add('is-open')));
+    } else {
+      panel.classList.remove('is-open');
+      if (immediate) {
+        panel.hidden = true;
+      } else {
+        panelHideTimer = window.setTimeout(() => {
+          if (!isOpen) panel.hidden = true;
+        }, 250);
+      }
+    }
   }
 
   function setShowIcon(visible, { announce = false } = {}) {
     config.showIcon = Boolean(visible);
-    saveConfig(config);
+    saveConfig(config, canPersist());
     applyVisibility();
     if (announce && !config.showIcon) {
-      notify('Ícone do Pomodoro ocultado. Reative em Configurações.');
+      notify('Ícone do modo foco ocultado. Reative em Configurações.');
     }
+  }
+
+  function reloadFromStorage() {
+    config = loadConfig();
+    studyLog = loadStudyLog();
+    if (!running) {
+      phaseTotalSec = phaseDurationSec(phase);
+      remainingSec = phaseTotalSec;
+    }
+    applyVisibility();
+    updateFab();
+    if (isOpen) renderPanel();
+    onStudyLogChange();
   }
 
   fab.addEventListener('click', () => setOpen(!isOpen));
   root.querySelector('[data-fp-close]')?.addEventListener('click', () => setOpen(false));
-  root.querySelector('[data-fp-hide-icon]')?.addEventListener('click', () => setShowIcon(false, { announce: true }));
+  root.querySelector('[data-fp-hide-icon]')?.addEventListener('click', requestHideIcon);
   root.querySelectorAll('[data-fp-tab]').forEach(tab => {
     tab.addEventListener('click', () => {
+      if (activeTab === tab.dataset.fpTab) return;
       activeTab = tab.dataset.fpTab;
-      renderPanel();
+      renderPanel({ animateTab: true });
     });
   });
 
@@ -1119,11 +1500,46 @@ export function initFocusPomodoro({ getActiveSermon = () => null, notify = () =>
 
   return {
     setShowIcon,
-    isVisible: () => config.showIcon,
+    isVisible: shouldBeVisible,
     open: () => setOpen(true),
     close: () => setOpen(false),
+    syncVisibility: applyVisibility,
+    reloadFromStorage,
+    flushStudyLog,
+    getSermonStudyLog: sermonId => (sermonId && studyLog[sermonId] ? normalizeStudyEntry(studyLog[sermonId]) : null),
+    deleteSermonStudySession: (sermonId, sessionId) => {
+      if (!sermonId || !sessionId || !studyLog[sermonId]) return false;
+      const entry = studyLog[sermonId];
+      const before = entry.sessionLogs.length;
+      entry.sessionLogs = entry.sessionLogs.filter(s => s.id !== sessionId);
+      if (entry.sessionLogs.length === before) return false;
+      if (activeSessionId === sessionId) activeSessionId = '';
+      if (activeTrackerSermonId === String(sermonId)) dirtyStudySeconds = 0;
+      if (entry.sessionLogs.length === 0) {
+        delete studyLog[sermonId];
+      } else {
+        recalculateStudyEntry(entry);
+      }
+      saveStudyLog(studyLog, canPersist());
+      onStudyLogChange();
+      updateLiveTimerDom();
+      if (isOpen && activeTab === 'media') renderMediaAndStudyTab();
+      return true;
+    },
+    clearSermonStudyLog: sermonId => {
+      if (!sermonId || !studyLog[sermonId]) return;
+      delete studyLog[sermonId];
+      if (activeTrackerSermonId === String(sermonId)) {
+        activeSessionId = '';
+        dirtyStudySeconds = 0;
+      }
+      saveStudyLog(studyLog, canPersist());
+      onStudyLogChange();
+      updateLiveTimerDom();
+      if (isOpen && activeTab === 'media') renderMediaAndStudyTab();
+    },
     refresh: () => {
-      syncSettingsCheckbox();
+      applyVisibility();
       updateLiveTimerDom();
     },
   };
