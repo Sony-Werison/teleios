@@ -1256,11 +1256,12 @@ body.dark-theme .reference-picker,body.dark-theme .passage-picker-dialog {
   border-color:#383838!important;background:#202020!important;color:#e9e9e7!important;
 }
 body.dark-theme .picker-search input,body.dark-theme .picker-search select,
-body.dark-theme .passage-picker-dialog>header>button,body.dark-theme .picker-book-grid .picker-book,
-body.dark-theme .passage-picker-chapters button { border-color:#414141!important;background:#292929!important;color:#e9e9e7!important; }
+body.dark-theme .passage-picker-dialog>header>button { border-color:#414141!important;background:#292929!important;color:#e9e9e7!important; }
+body.dark-theme .picker-book-grid .picker-book,
+body.dark-theme .passage-picker-chapters button { border-color:#414141;background:#292929;color:#e9e9e7; }
 body.dark-theme .passage-picker-dialog p,body.dark-theme .picker-search-label,
-body.dark-theme .picker-book-group h3,body.dark-theme .picker-breadcrumb,
-body.dark-theme .picker-book>span:first-child { color:#a6a6a2!important; }
+body.dark-theme .picker-book-group h3,body.dark-theme .picker-breadcrumb { color:#a6a6a2!important; }
+body.dark-theme .picker-book>span:first-child { color:#fff; }
 body.dark-theme .stage-meta input,body.dark-theme .stage-meta select,
 body.dark-theme .sermon-field textarea,body.dark-theme .form-question-body textarea,
 body.dark-theme .sermon-stage input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
@@ -2944,16 +2945,83 @@ body:not(.dark-theme) .picker-search input::placeholder { color:#747e75!importan
 body:not(.dark-theme) .picker-breadcrumb { display:flex;min-width:0;min-height:42px;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:9px 0;color:#59645b!important;line-height:1.45; }
 body:not(.dark-theme) .picker-breadcrumb button { flex:0 0 auto;color:#315b49!important; }
 body:not(.dark-theme) .picker-breadcrumb span { min-width:0; }
-body:not(.dark-theme) .picker-book-grid { gap:8px!important; }
-body:not(.dark-theme) .picker-book-grid .picker-book { min-height:44px!important;padding:6px 4px!important;border:1px solid #dce3dc!important;border-radius:8px!important;background:#fff!important;color:#25332a!important;box-shadow:0 1px 2px #15231a0a; }
-body:not(.dark-theme) .picker-book-grid .picker-book:hover { border-color:#aabdaf!important;background:#f1f5f0!important;filter:none; }
-body:not(.dark-theme) .picker-book>span:first-child { color:#294a36!important;font-size:13px; }
-body:not(.dark-theme) .picker-book>span:last-child { color:#657067!important;font-size:9px; }
-body:not(.dark-theme) .passage-picker-chapters button { border-color:#dce3dc!important;background:#fff!important;color:#25332a!important; }
-body:not(.dark-theme) .passage-picker-chapters button:hover { background:#f1f5f0!important; }
-@media(max-width:600px) {
-  body:not(.dark-theme) .picker-book-grid { gap:7px!important; }
+body:not(.dark-theme) .picker-book-grid { grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px!important; }
+body:not(.dark-theme) .picker-book-grid .picker-book { min-width:0; min-height:54px!important; flex-direction:column; justify-content:center; align-items:center; gap:2px; padding:6px 4px!important; border:1px solid #dce3dc; border-radius:7px!important; background:#fff; color:#25332a; box-shadow:0 1px 2px #15231a0a; transition:opacity .15s ease, filter .15s ease, transform .12s ease; }
+body:not(.dark-theme) .picker-book-grid .picker-book:hover { filter:brightness(0.95); }
+body:not(.dark-theme) .picker-book>span:first-child { color:inherit; font-size:14px; font-weight:700; line-height:1.15; }
+body:not(.dark-theme) .picker-book>span:last-child { color:inherit; opacity:.86; font-size:9.5px; line-height:1.2; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+body.dark-theme .picker-book-grid { grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
+body.dark-theme .picker-book-grid .picker-book { min-width:0; min-height:54px; flex-direction:column; justify-content:center; align-items:center; gap:2px; padding:6px 4px; border:1px solid rgba(255,255,255,.1); border-radius:7px; color:#f4f3ee; transition:opacity .15s ease, filter .15s ease, transform .12s ease; }
+body.dark-theme .picker-book-grid .picker-book:hover { filter:brightness(1.16); }
+body.dark-theme .picker-book>span:first-child { color:#fff; font-size:14px; font-weight:700; line-height:1.15; }
+body.dark-theme .picker-book>span:last-child { color:rgba(255,255,255,.88); font-size:9.5px; line-height:1.2; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step) > button { border:1px solid #dce3dc; background:#fff; color:#25332a; font-weight:600; border-radius:7px; box-shadow:0 1px 2px #15231a0a; transition:opacity .15s ease, filter .15s ease, transform .12s ease; }
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step) > button:hover { filter:brightness(0.95); }
+body.dark-theme .passage-picker-chapters:not(.picker-range-step) > button { border:1px solid rgba(255,255,255,.1); background:#292929; color:#f4f3ee; font-weight:600; border-radius:7px; transition:opacity .15s ease, filter .15s ease, transform .12s ease; }
+body.dark-theme .passage-picker-chapters:not(.picker-range-step) > button:hover { filter:brightness(1.16); }
+.passage-picker-chapters:not(.picker-range-step) > button:focus-visible { outline:2px solid #c2d6c8; outline-offset:1px; }
+
+/* Canon color scheme — dark theme (books & chapters) */
+body.dark-theme .picker-book-grid .picker-book[data-category="pentateuch"],
+body.dark-theme .passage-picker-chapters:not(.picker-range-step)[data-category="pentateuch"] > button { background:#5b4333; border-color:rgba(255,255,255,.1); color:#f7efe9; }
+body.dark-theme .picker-book-grid .picker-book[data-category="history"],
+body.dark-theme .passage-picker-chapters:not(.picker-range-step)[data-category="history"] > button { background:#5b5332; border-color:rgba(255,255,255,.1); color:#f7f4e6; }
+body.dark-theme .picker-book-grid .picker-book[data-category="poetry"],
+body.dark-theme .passage-picker-chapters:not(.picker-range-step)[data-category="poetry"] > button { background:#5d383b; border-color:rgba(255,255,255,.1); color:#f8ebec; }
+body.dark-theme .picker-book-grid .picker-book[data-category="prophets_major"],
+body.dark-theme .passage-picker-chapters:not(.picker-range-step)[data-category="prophets_major"] > button { background:#4b3b55; border-color:rgba(255,255,255,.1); color:#f2edf6; }
+body.dark-theme .picker-book-grid .picker-book[data-category="prophets_minor"],
+body.dark-theme .passage-picker-chapters:not(.picker-range-step)[data-category="prophets_minor"] > button { background:#473e62; border-color:rgba(255,255,255,.1); color:#f0eef8; }
+body.dark-theme .picker-book-grid .picker-book[data-category="gospels"],
+body.dark-theme .passage-picker-chapters:not(.picker-range-step)[data-category="gospels"] > button { background:#2f4a63; border-color:rgba(255,255,255,.1); color:#eaf2f8; }
+body.dark-theme .picker-book-grid .picker-book[data-category="acts"],
+body.dark-theme .passage-picker-chapters:not(.picker-range-step)[data-category="acts"] > button { background:#29535c; border-color:rgba(255,255,255,.1); color:#e8f4f6; }
+body.dark-theme .picker-book-grid .picker-book[data-category="epistles_paul"],
+body.dark-theme .passage-picker-chapters:not(.picker-range-step)[data-category="epistles_paul"] > button { background:#33523c; border-color:rgba(255,255,255,.1); color:#ebf5ee; }
+body.dark-theme .picker-book-grid .picker-book[data-category="epistles_gen"],
+body.dark-theme .passage-picker-chapters:not(.picker-range-step)[data-category="epistles_gen"] > button { background:#2f5346; border-color:rgba(255,255,255,.1); color:#e9f4f0; }
+body.dark-theme .picker-book-grid .picker-book[data-category="prophetic"],
+body.dark-theme .passage-picker-chapters:not(.picker-range-step)[data-category="prophetic"] > button { background:#5f394c; border-color:rgba(255,255,255,.1); color:#f8ecf2; }
+
+/* Canon color scheme — light theme (books & chapters) */
+body:not(.dark-theme) .picker-book-grid .picker-book[data-category="pentateuch"],
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-category="pentateuch"] > button { background:#f0e4db; border-color:#dcc5b4; color:#4a3222; }
+body:not(.dark-theme) .picker-book-grid .picker-book[data-category="history"],
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-category="history"] > button { background:#efebd6; border-color:#d7d0ab; color:#423c1c; }
+body:not(.dark-theme) .picker-book-grid .picker-book[data-category="poetry"],
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-category="poetry"] > button { background:#f0dde0; border-color:#dbbbc0; color:#4e262c; }
+body:not(.dark-theme) .picker-book-grid .picker-book[data-category="prophets_major"],
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-category="prophets_major"] > button { background:#eae1ef; border-color:#d2c2db; color:#3f2e4b; }
+body:not(.dark-theme) .picker-book-grid .picker-book[data-category="prophets_minor"],
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-category="prophets_minor"] > button { background:#e5e2f2; border-color:#c9c2e3; color:#352e54; }
+body:not(.dark-theme) .picker-book-grid .picker-book[data-category="gospels"],
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-category="gospels"] > button { background:#dde8f2; border-color:#bdcfe0; color:#1f3b54; }
+body:not(.dark-theme) .picker-book-grid .picker-book[data-category="acts"],
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-category="acts"] > button { background:#dae9ed; border-color:#b8d1d8; color:#1a424b; }
+body:not(.dark-theme) .picker-book-grid .picker-book[data-category="epistles_paul"],
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-category="epistles_paul"] > button { background:#dfece2; border-color:#c0d7c5; color:#21422c; }
+body:not(.dark-theme) .picker-book-grid .picker-book[data-category="epistles_gen"],
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-category="epistles_gen"] > button { background:#dcebe6; border-color:#b9d5cb; color:#1d4336; }
+body:not(.dark-theme) .picker-book-grid .picker-book[data-category="prophetic"],
+body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-category="prophetic"] > button { background:#f1dfe8; border-color:#dbb8c9; color:#50263b; }
+
+/* Translucent indicator for chapters/books already annotated in selected notebook */
+.picker-book-grid .picker-book.is-notebook-complete,
+.passage-picker-chapters button.is-notebook-annotated {
+  opacity:.42;
+}
+.picker-book-grid .picker-book.is-notebook-complete:hover,
+.passage-picker-chapters button.is-notebook-annotated:hover {
+  opacity:.78;
+}
+@media(max-width:700px) {
+  body:not(.dark-theme) .picker-book-grid,
+  body.dark-theme .picker-book-grid { grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px!important; }
   body:not(.dark-theme) .picker-breadcrumb { gap:4px 10px; }
+}
+@media(max-width:480px) {
+  body:not(.dark-theme) .picker-book-grid,
+  body.dark-theme .picker-book-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
 
 /* Final responsive polish for sermon editing and pulpit controls. */
@@ -7770,12 +7838,12 @@ body.dark-theme .verse-number.is-pericope-pulse {
   animation-name: verseNumberPericopePulseDark;
 }
 
-/* Statusbar with fixed Arte de fundo anchor, contextual controls, switcher & credits */
+/* Statusbar with centered Bible art controls, switcher & credits */
 .bible-zoom-statusbar {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) auto minmax(0, 1.45fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 0;
+  gap: 6px 12px;
 }
 
 .bible-zoom-statusbar .bible-shortcut-hint {
@@ -7783,17 +7851,28 @@ body.dark-theme .verse-number.is-pericope-pulse {
   justify-self: start;
   max-width: 100%;
   margin-inline-end: 0;
-  padding-inline-end: 12px;
+  padding-inline-end: 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.bible-zoom-statusbar .bible-art-center-group {
+  grid-column: 2;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .bible-zoom-statusbar .outline-zoom {
-  grid-column: 4;
+  grid-column: 3;
   justify-self: end;
-  padding-inline-start: 12px;
+  padding-inline-start: 0;
 }
 
 .bible-zoom-statusbar .bible-art-toggle,
@@ -7817,19 +7896,13 @@ body.dark-theme .verse-number.is-pericope-pulse {
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
-.bible-zoom-statusbar .bible-art-toggle {
-  grid-column: 2;
-  justify-self: center;
-}
-
 .bible-zoom-statusbar .bible-art-controls-right {
-  grid-column: 3;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 6px 8px;
   min-width: 0;
-  margin-inline-start: 6px;
+  margin-inline-start: 0;
   overflow: hidden;
   transition: opacity 220ms ease, filter 220ms ease;
 }
@@ -7924,6 +7997,10 @@ body.dark-theme .bible-zoom-statusbar .bible-art-only-toggle[aria-pressed="true"
 
   .bible-zoom-statusbar .outline-zoom {
     padding-inline-start: 0;
+  }
+
+  .bible-zoom-statusbar .bible-art-center-group {
+    display: contents;
   }
 
   .bible-zoom-statusbar .bible-art-controls-right {

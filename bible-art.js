@@ -234,20 +234,35 @@ function ensureBackdropLayer(reader) {
   return layer;
 }
 
+function ensureBibleArtCenterGroup(paneRoot) {
+  if (!paneRoot) return null;
+  const statusBar = paneRoot.querySelector('.bible-zoom-statusbar');
+  if (!statusBar) return null;
+  let group = statusBar.querySelector('[data-bible-art-center-group]');
+  if (!group) {
+    group = document.createElement('div');
+    group.className = 'bible-art-center-group';
+    group.dataset.bibleArtCenterGroup = '';
+    const zoomControl = statusBar.querySelector('.outline-zoom');
+    if (zoomControl) statusBar.insertBefore(group, zoomControl);
+    else statusBar.append(group);
+  }
+  return group;
+}
+
 function ensureBibleArtControlsRight(paneRoot) {
   if (!paneRoot) return null;
   const statusBar = paneRoot.querySelector('.bible-zoom-statusbar');
   if (!statusBar) return null;
+  const centerGroup = ensureBibleArtCenterGroup(paneRoot) || statusBar;
   let wrap = statusBar.querySelector('[data-bible-art-controls-right]');
   if (!wrap) {
     wrap = document.createElement('div');
     wrap.className = 'bible-art-controls-right';
     wrap.dataset.bibleArtControlsRight = '';
-    const artBtn = statusBar.querySelector('[data-bible-art-toggle]');
-    const zoomControl = statusBar.querySelector('.outline-zoom');
-    if (artBtn && artBtn.nextSibling) statusBar.insertBefore(wrap, artBtn.nextSibling);
-    else if (zoomControl) statusBar.insertBefore(wrap, zoomControl);
-    else statusBar.append(wrap);
+    centerGroup.append(wrap);
+  } else if (wrap.parentNode !== centerGroup) {
+    centerGroup.append(wrap);
   }
   return wrap;
 }
@@ -333,6 +348,7 @@ export function ensureBibleArtToggle(paneRoot, onToggle) {
   if (!paneRoot) return null;
   const statusBar = paneRoot.querySelector('.bible-zoom-statusbar');
   if (!statusBar) return null;
+  const centerGroup = ensureBibleArtCenterGroup(paneRoot) || statusBar;
   let btn = statusBar.querySelector('[data-bible-art-toggle]');
   if (!btn) {
     btn = document.createElement('button');
@@ -340,9 +356,9 @@ export function ensureBibleArtToggle(paneRoot, onToggle) {
     btn.className = 'bible-art-toggle';
     btn.dataset.bibleArtToggle = '';
     btn.innerHTML = `${getToggleIconSvg()}<span>Arte de fundo</span>`;
-    const zoomControl = statusBar.querySelector('.outline-zoom');
-    if (zoomControl) statusBar.insertBefore(btn, zoomControl);
-    else statusBar.append(btn);
+    centerGroup.prepend(btn);
+  } else if (btn.parentNode !== centerGroup) {
+    centerGroup.prepend(btn);
   }
   ensureBibleArtControlsRight(paneRoot);
   btn.setAttribute('aria-pressed', String(isBibleArtEnabled()));
