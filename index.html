@@ -147,6 +147,18 @@
         <button type="button" class="cloud-login-provider cloud-login-google" data-cloud-provider="google"><svg class="google-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8A19.5 19.5 0 0 0 24 4 20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"/></svg>Entrar com Google</button>
       </div>
       <p class="cloud-account-status" id="cloud-account-status" role="status">Escolha uma forma de entrar para sincronizar seus sermões e estudos.</p>
+      <section class="cloud-profile-editor teleios-focus-settings" id="teleios-focus-settings" aria-label="Modo foco e Pomodoro">
+        <div class="teleios-focus-settings-row">
+          <div>
+            <h3>Modo foco (Pomodoro)</h3>
+            <p>Exibe um ícone discreto no canto da tela com timer, esquemas e áudio do YouTube.</p>
+          </div>
+          <label class="teleios-switch" aria-label="Exibir ícone do Pomodoro">
+            <input id="setting-pomodoro-visible" type="checkbox" checked>
+            <span class="teleios-switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+      </section>
       <footer><button type="button" data-cloud-cancel>Fechar</button><button type="submit" class="primary" id="cloud-connect" hidden>Salvar projeto</button></footer>
     </form>
   </dialog>
@@ -211,7 +223,7 @@
   <div class="toolbar-group toolbar-note-group" role="group" aria-label="Notas e pesquisa"><button id="add-footnote" title="Adicionar nota ao trecho selecionado (Alt+N; Ctrl para incluir outros trechos)" aria-label="Adicionar nota ao trecho selecionado" aria-keyshortcuts="Alt+N"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v12H9l-3 4zM9 8h6m-6 4h4"/></svg></button><button id="chapter-annotation-button" type="button" data-reader-chapter-note title="Anotações do capítulo" aria-label="Anotações do capítulo" aria-expanded="false" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10v14H5zM8 8h4m-4 3h4m2 6 4-4 3 3-4 4-4 1 1-4Z"/></svg></button><button type="button" data-reader-study-notebooks title="Cadernos de estudo" aria-label="Cadernos de estudo" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Zm0 12.5h14M8 8h7m-7 3h7"/></svg></button><button type="button" data-reader-bible-search title="Pesquisar versículos na Bíblia" aria-label="Pesquisar versículos na Bíblia" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button></div>
 </div><footer class="reader-footer"><span class="independent-reader-status" data-reader-status role="status"></span><span class="reader-footer-hint">Texto local. Selecione um trecho, vers&iacute;culo ou par&aacute;grafo.</span></footer>
       </section>
-        <footer class="bible-zoom-statusbar" aria-label="Zoom e atalhos do texto b&#237;blico"><span class="bible-shortcut-hint">Alt+N: nota &middot; Ctrl+arrastar: m&#250;ltiplos trechos &middot; Alt+B: passagem &middot; Alt+setas: cap&#237;tulo</span><label class="outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="100" data-bible-zoom aria-label="Zoom do texto b&#237;blico em porcentagem"><output data-bible-zoom-value>100%</output></label></footer>
+        <footer class="bible-zoom-statusbar" aria-label="Zoom e atalhos do texto b&#237;blico"><button type="button" class="bible-mobile-chapter-nav" data-bible-nav="prev" aria-label="Cap&#237;tulo anterior" title="Cap&#237;tulo anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 18-6-6 6-6"/></svg></button><span class="bible-shortcut-hint">Alt+N: nota &middot; Ctrl+arrastar: m&#250;ltiplos trechos &middot; Alt+B: passagem &middot; Alt+setas: cap&#237;tulo</span><div class="outline-zoom" role="group" aria-label="Zoom do texto b&#237;blico"><span class="outline-zoom-label">Zoom</span><button type="button" class="outline-zoom-step" data-bible-zoom-step="-10" aria-label="Diminuir zoom" title="Diminuir zoom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input type="range" min="50" max="200" step="5" value="100" data-bible-zoom aria-label="Zoom do texto b&#237;blico em porcentagem"><output data-bible-zoom-value role="button" tabindex="0" aria-label="Restaurar zoom para 100%" title="Toque para restaurar para 100%">100%</output><button type="button" class="outline-zoom-step" data-bible-zoom-step="10" aria-label="Aumentar zoom" title="Aumentar zoom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div><button type="button" class="bible-mobile-chapter-nav" data-bible-nav="next" aria-label="Pr&#243;ximo cap&#237;tulo" title="Pr&#243;ximo cap&#237;tulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 18 6-6-6-6"/></svg></button></footer>
        </section>
        <dialog id="passage-picker-dialog" class="passage-picker-dialog" aria-labelledby="passage-picker-title">
         <header><div><span class="eyebrow">BÍBLIA</span><h2 id="passage-picker-title">Selecionar passagem</h2><p>Busque pelo nome ou abreviação, ou escolha um livro e capítulo.</p></div><button id="close-passage-picker" type="button" autofocus aria-label="Fechar seletor">×</button></header>
@@ -524,6 +536,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261225-38"></script>
+  <script type="module" src="./app.bundle.js?v=20261226-2"></script>
 </body>
 </html>

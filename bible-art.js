@@ -205,6 +205,18 @@ function prefersReducedMotion() {
   }
 }
 
+function shouldSuppressBibleArtOnMobile() {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(
+      document.body?.classList.contains('is-phone-viewport') ||
+      window.matchMedia?.('(max-width: 760px)').matches
+    );
+  } catch {
+    return false;
+  }
+}
+
 function clearTimer(map, reader) {
   const id = map.get(reader);
   if (id) {
@@ -1014,6 +1026,12 @@ export function updateBibleArtBackdrop(paneRoot, book, chapter, range = null) {
   state.scenes = findChapterBibleArtworks(book, chapter);
   ensurePericopeListeners(paneRoot, reader, state);
 
+  if (shouldSuppressBibleArtOnMobile()) {
+    updateToggleButton(paneRoot, false, null);
+    clearBibleArtBackdrop(paneRoot, { immediate: true });
+    return null;
+  }
+
   const enabled = isBibleArtEnabled();
   if (!enabled) {
     updateToggleButton(paneRoot, false, null);
@@ -1054,8 +1072,8 @@ export function updateBibleArtBackdrop(paneRoot, book, chapter, range = null) {
   return applyArtwork(paneRoot, reader, state, art);
 }
 
-// Pré-carrega o catálogo em segundo plano assim que o app abre (se Arte de fundo estiver ativa)
-if (typeof window !== 'undefined' && isBibleArtEnabled()) {
+// Pré-carrega o catálogo em segundo plano assim que o app abre (apenas fora do mobile)
+if (typeof window !== 'undefined' && !shouldSuppressBibleArtOnMobile() && isBibleArtEnabled()) {
   if (!catalogData) {
     loadBibleArtCatalog();
   } else if (Date.now() - catalogCachedAt > BIBLE_ART_CATALOG_TTL_MS) {
