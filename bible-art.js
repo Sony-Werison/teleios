@@ -205,12 +205,24 @@ function prefersReducedMotion() {
   }
 }
 
+export function isPortraitViewport() {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.matchMedia?.('(orientation: portrait)').matches) return true;
+    if (window.innerWidth > 0 && window.innerHeight > 0 && window.innerHeight > window.innerWidth) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function shouldSuppressBibleArtOnMobile() {
   if (typeof window === 'undefined') return false;
   try {
     return Boolean(
       document.body?.classList.contains('is-phone-viewport') ||
-      window.matchMedia?.('(max-width: 760px)').matches
+      window.matchMedia?.('(max-width: 760px)').matches ||
+      isPortraitViewport()
     );
   } catch {
     return false;
@@ -373,16 +385,26 @@ export function ensureBibleArtToggle(paneRoot, onToggle) {
     centerGroup.prepend(btn);
   }
   ensureBibleArtControlsRight(paneRoot);
-  btn.setAttribute('aria-pressed', String(isBibleArtEnabled()));
+  const suppressed = shouldSuppressBibleArtOnMobile();
+  const portrait = isPortraitViewport();
+  btn.disabled = suppressed;
+  if (suppressed) btn.setAttribute('aria-disabled', 'true');
+  else btn.removeAttribute('aria-disabled');
+  btn.setAttribute('aria-pressed', String(!suppressed && isBibleArtEnabled()));
+  if (portrait) {
+    btn.title = 'Arte de fundo disponível apenas no modo paisagem';
+  }
   if (!btn.dataset.bibleArtBound) {
     btn.dataset.bibleArtBound = '1';
     btn.addEventListener('click', () => {
+      if (shouldSuppressBibleArtOnMobile()) return;
       const next = setBibleArtEnabled(!isBibleArtEnabled());
       if (typeof onToggle === 'function') onToggle(next);
     });
   }
   const reader = paneRoot.querySelector('.passage-reader');
   const activeArt = Boolean(
+    !suppressed &&
     reader?.classList.contains('has-bible-art') &&
     !reader.classList.contains('is-bible-art-fading-out')
   );
@@ -540,7 +562,20 @@ function resolveEffectiveArtwork(state, passageText, { fromScroll = false } = {}
 function updateToggleButton(paneRoot, enabled, art) {
   const toggleBtn = paneRoot.querySelector('[data-bible-art-toggle]');
   if (!toggleBtn) return;
-  toggleBtn.setAttribute('aria-pressed', String(enabled));
+  const suppressed = shouldSuppressBibleArtOnMobile();
+  const portrait = isPortraitViewport();
+  toggleBtn.disabled = suppressed;
+  if (suppressed) toggleBtn.setAttribute('aria-disabled', 'true');
+  else toggleBtn.removeAttribute('aria-disabled');
+  toggleBtn.setAttribute('aria-pressed', String(!suppressed && enabled));
+  if (portrait) {
+    toggleBtn.title = 'Arte de fundo disponível apenas no modo paisagem';
+    return;
+  }
+  if (suppressed) {
+    toggleBtn.title = 'Arte de fundo indisponível nesta tela';
+    return;
+  }
   toggleBtn.title = !enabled
     ? 'Ativar ilustração de fundo nesta leitura'
     : art
@@ -595,7 +630,7 @@ function scrollToPericopeStart(state, art) {
 
 function cycleChapterScene(state, delta, focusedAttr) {
   const { scenes, paneRoot, reader } = state;
-  if (!isBibleArtEnabled() || scenes.length <= 1) return;
+  if (shouldSuppressBibleArtOnMobile() || !isBibleArtEnabled() || scenes.length <= 1) return;
   const currentIndex = Math.max(0, scenes.findIndex(item => item.id === state.activeArtId));
   const nextIndex = (currentIndex + delta + scenes.length) % scenes.length;
   const nextArt = scenes[nextIndex];
@@ -753,7 +788,7 @@ function scheduleNeighborPreload(reader, state) {
   const scenesSnapshot = state.scenes;
   const timer = window.setTimeout(() => {
     nextChapterTimers.delete(reader);
-    if (!isBibleArtEnabled() || state.book !== bookId || state.chapter !== nextChapter - 1) return;
+    if (shouldSuppressBibleArtOnMobile() || !isBibleArtEnabled() || state.book !== bookId || state.chapter !== nextChapter - 1) return;
     if (scenesSnapshot.length > 1) preloadChapterArtworks(scenesSnapshot, activeArtId);
     const nextScenes = findChapterBibleArtworks(bookId, nextChapter);
     if (nextScenes[0]?.url) preloadArtUrl(nextScenes[0].url);
@@ -791,12 +826,12 @@ function ensurePericopeListeners(paneRoot, reader, state) {
   passageText.addEventListener(
     'scroll',
     () => {
-      if (!isBibleArtEnabled() || state.scenes.length <= 1) return;
+      if (shouldSuppressBibleArtOnMobile() || !isBibleArtEnabled() || state.scenes.length <= 1) return;
       if (Date.now() < state.ignoreScrollUntil) return;
       clearScrollTimer(state);
       state.scrollTimer = window.setTimeout(() => {
         state.scrollTimer = null;
-        if (!isBibleArtEnabled() || state.scenes.length <= 1) return;
+        if (shouldSuppressBibleArtOnMobile() || !isBibleArtEnabled() || state.scenes.length <= 1) return;
         if (Date.now() < state.ignoreScrollUntil) return;
         const nextArt = resolveEffectiveArtwork(state, passageText, { fromScroll: true });
         if (nextArt && nextArt.id !== state.activeArtId) {
@@ -808,13 +843,13 @@ function ensurePericopeListeners(paneRoot, reader, state) {
   );
 
   passageText.addEventListener('click', event => {
-    if (!isBibleArtEnabled() || state.scenes.length <= 1) return;
+    if (shouldSuppressBibleArtOnMobile() || !isBibleArtEnabled() || state.scenes.length <= 1) return;
     const verseEl = event.target?.closest?.('.verse-text[data-verse]');
     if (!verseEl || !passageText.contains(verseEl)) return;
     const clickedVerse = Number(verseEl.dataset.verse);
     if (!Number.isFinite(clickedVerse)) return;
     requestAnimationFrame(() => {
-      if (!isBibleArtEnabled() || state.scenes.length <= 1) return;
+      if (shouldSuppressBibleArtOnMobile() || !isBibleArtEnabled() || state.scenes.length <= 1) return;
       const liveVerseEl = passageText.querySelector(`.verse-text[data-verse="${clickedVerse}"]`);
       if (liveVerseEl?.classList.contains('is-selected')) {
         state.selectedVerse = clickedVerse;
@@ -992,7 +1027,7 @@ export function refreshBibleArtPericope(paneRoot) {
   const reader = paneRoot.querySelector('.passage-reader');
   if (!reader) return null;
   const state = readerStates.get(reader);
-  if (!state || !isBibleArtEnabled() || state.scenes.length <= 1) return null;
+  if (!state || shouldSuppressBibleArtOnMobile() || !isBibleArtEnabled() || state.scenes.length <= 1) return null;
   const passageText = reader.querySelector('.passage-text');
   const selectedEl = passageText?.querySelector('.verse-text.is-selected[data-verse]');
   if (selectedEl && state.selectedVerse === null && !state.manualPinId) {
@@ -1044,7 +1079,7 @@ export function updateBibleArtBackdrop(paneRoot, book, chapter, range = null) {
     const expectedBook = bookId;
     const expectedChapter = chapterNumber;
     loadBibleArtCatalog().then(loaded => {
-      if (!loaded || !isBibleArtEnabled()) return;
+      if (!loaded || shouldSuppressBibleArtOnMobile() || !isBibleArtEnabled()) return;
       if (state.book !== expectedBook || state.chapter !== expectedChapter) return;
       if (!paneRoot.isConnected || !reader.isConnected) return;
       state.scenes = findChapterBibleArtworks(expectedBook, expectedChapter);

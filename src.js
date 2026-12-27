@@ -6,6 +6,7 @@ import {defaultHighlightPresets} from './highlight-presets.js';
 import {defaultDiagramNotePresets,normalizeDiagramNotePreset,renderDiagramNotePresetEditor} from './diagram-note-presets.js';
 import {renderPresetEditor,openPresetEditor,paintPreset} from './highlight-preset-editor.js';
 import {createCloudStorage} from './cloud-storage.js';
+import {openHandwritingSidebar,refreshOpenHandwritingSidebar,updateHandwritingTriggerBadge,cloneHandwritingData,countHandwritingStrokes} from './handwriting-notes.js';
 import bundledSermonOutline from './sermon-outline.json';
 import bundledSermonStructureProfiles from './sermon-outline-profiles.json';
 import expositorySermonOutline from './sermon-outline-expositiva.js';
@@ -3962,6 +3963,28 @@ function openAppConfirmDialog({title,message='',confirmLabel='Confirmar',cancelL
   if(dlg.open)dlg.close();
   dlg.showModal();
 }
+function openAppPromptDialog({title,message='',label='',initialValue='',placeholder='',confirmLabel='Salvar',cancelLabel='Cancelar',maxLength=60,onConfirm}){
+  let dlg=document.getElementById('app-prompt-dialog');
+  if(!dlg){
+    dlg=document.createElement('dialog');
+    dlg.id='app-prompt-dialog';
+    dlg.className='dock-close-confirm-dialog app-prompt-dialog';
+    dlg.setAttribute('aria-labelledby','app-prompt-title');
+    dlg.innerHTML='<form method="dialog"><h2 id="app-prompt-title"></h2><p id="app-prompt-message"></p><label class="app-prompt-field"><span id="app-prompt-label"></span><input id="app-prompt-input" type="text" required></label><footer><button type="submit" value="cancel" class="quiet-button" formnovalidate></button><button type="submit" value="confirm" class="primary"></button></footer></form>';
+    document.body.append(dlg);
+  }
+  dlg.querySelector('#app-prompt-title').textContent=title||'';
+  const msgEl=dlg.querySelector('#app-prompt-message');msgEl.textContent=message;msgEl.hidden=!message;
+  const labelEl=dlg.querySelector('#app-prompt-label');labelEl.textContent=label;labelEl.hidden=!label;
+  const inputEl=dlg.querySelector('#app-prompt-input');inputEl.value=initialValue;inputEl.placeholder=placeholder;inputEl.maxLength=maxLength;
+  dlg.querySelector('button[value="cancel"]').textContent=cancelLabel;
+  dlg.querySelector('button[value="confirm"]').textContent=confirmLabel;
+  dlg.onclose=()=>{if(dlg.returnValue==='confirm'&&typeof onConfirm==='function'){const val=inputEl.value.trim();if(val)onConfirm(val)}};
+  dlg.returnValue='cancel';
+  if(dlg.open)dlg.close();
+  dlg.showModal();
+  requestAnimationFrame(()=>{inputEl.focus();inputEl.select()});
+}
 function renderSermonRowMenu(item,index) {
   const popoverId='sermon-row-options-'+index;
   const id=escapeHtml(item.id);
@@ -4080,7 +4103,397 @@ function closeLibraryOverlays(){
   closeStudyNotebookLibrary();
   closeBibleSearchLibrary();
 }
+const HOME_NAV_ITEM={
+  id:'home',
+  label:'Início',
+  description:'Tela inicial e menu',
+  ariaLabel:'Ir para a tela inicial',
+  icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-4.25v-5.5a1 1 0 0 0-1-1h-2.5a1 1 0 0 0-1 1v5.5H5.5A1.5 1.5 0 0 1 4 19v-8.5Z"/></svg>'
+};
+const START_SCREEN_STORAGE_KEY='canvas-biblico-start-screen-v1';
+const START_SCREEN_OPTIONS=[
+  {id:'home',label:'Início'},
+  {id:'sermons',label:'Sermões'},
+  {id:'bible',label:'Bíblia'},
+  {id:'notebooks',label:'Cadernos'},
+  {id:'search',label:'Pesquisar'},
+];
+const HOME_EPIGRAPHS=[
+  // Reflexão pessoal (15)
+  {category:'Reflexão pessoal',bookId:'Sl',bookName:'Salmos',chapter:119,vStart:105,vEnd:105,ref:'Salmos 119.105',text:'Lâmpada para os meus pés é a tua palavra e luz, para o meu caminho.'},
+  {category:'Reflexão pessoal',bookId:'Sl',bookName:'Salmos',chapter:1,vStart:2,vEnd:2,ref:'Salmos 1.2',text:'Antes, tem o seu prazer na lei do Senhor, e na sua lei medita de dia e de noite.'},
+  {category:'Reflexão pessoal',bookId:'Sl',bookName:'Salmos',chapter:19,vStart:14,vEnd:14,ref:'Salmos 19.14',text:'As palavras dos meus lábios e o meditar do meu coração sejam agradáveis na tua presença, Senhor, rocha minha e redentor meu!'},
+  {category:'Reflexão pessoal',bookId:'Sl',bookName:'Salmos',chapter:51,vStart:10,vEnd:10,ref:'Salmos 51.10',text:'Cria em mim, ó Deus, um coração puro e renova dentro de mim um espírito inabalável.'},
+  {category:'Reflexão pessoal',bookId:'Sl',bookName:'Salmos',chapter:119,vStart:11,vEnd:11,ref:'Salmos 119.11',text:'Guardei a tua palavra no meu coração para não pecar contra ti.'},
+  {category:'Reflexão pessoal',bookId:'Sl',bookName:'Salmos',chapter:139,vStart:23,vEnd:24,ref:'Salmos 139.23-24',text:'Sonda-me, ó Deus, e conhece o meu coração; prova-me e conhece os meus pensamentos. Vê se há em mim algum caminho mau e guia-me pelo caminho eterno.'},
+  {category:'Reflexão pessoal',bookId:'Pv',bookName:'Provérbios',chapter:3,vStart:5,vEnd:6,ref:'Provérbios 3.5-6',text:'Confia no Senhor de todo o teu coração e não te estribes no teu próprio entendimento. Reconhece-o em todos os teus caminhos, e ele endireitará as tuas veredas.'},
+  {category:'Reflexão pessoal',bookId:'Pv',bookName:'Provérbios',chapter:4,vStart:23,vEnd:23,ref:'Provérbios 4.23',text:'Sobre tudo o que se deve guardar, guarda o coração, porque dele procedem as fontes da vida.'},
+  {category:'Reflexão pessoal',bookId:'Mq',bookName:'Miqueias',chapter:6,vStart:8,vEnd:8,ref:'Miqueias 6.8',text:'Ele te declarou, ó homem, o que é bom e que é o que o Senhor pede de ti: que pratiques a justiça, e ames a misericórdia, e andes humildemente com o teu Deus.'},
+  {category:'Reflexão pessoal',bookId:'Rm',bookName:'Romanos',chapter:12,vStart:2,vEnd:2,ref:'Romanos 12.2',text:'Não vos conformeis com este século, mas transformai-vos pela renovação da vossa mente, para que experimenteis qual seja a boa, agradável e perfeita vontade de Deus.'},
+  {category:'Reflexão pessoal',bookId:'Gl',bookName:'Gálatas',chapter:2,vStart:20,vEnd:20,ref:'Gálatas 2.20',text:'Logo, já não sou eu quem vive, mas Cristo vive em mim; e esse viver que, agora, tenho na carne, vivo pela fé no Filho de Deus, que me amou e a si mesmo se entregou por mim.'},
+  {category:'Reflexão pessoal',bookId:'Fp',bookName:'Filipenses',chapter:4,vStart:8,vEnd:8,ref:'Filipenses 4.8',text:'Tudo o que é verdadeiro, tudo o que é respeitável, tudo o que é justo, tudo o que é puro, tudo o que é amável, tudo o que é de boa fama, seja isso o que ocupe o vosso pensamento.'},
+  {category:'Reflexão pessoal',bookId:'Cl',bookName:'Colossenses',chapter:3,vStart:16,vEnd:16,ref:'Colossenses 3.16',text:'Habite, ricamente, em vós a palavra de Cristo; instruí-vos e aconselhai-vos mutuamente em toda a sabedoria.'},
+  {category:'Reflexão pessoal',bookId:'Tg',bookName:'Tiago',chapter:1,vStart:22,vEnd:22,ref:'Tiago 1.22',text:'Tornai-vos, pois, praticantes da palavra e não somente ouvintes, enganando-vos a vós mesmos.'},
+  {category:'Reflexão pessoal',bookId:'Hb',bookName:'Hebreus',chapter:4,vStart:12,vEnd:12,ref:'Hebreus 4.12',text:'Porque a palavra de Deus é viva, e eficaz, e mais cortante do que qualquer espada de dois gumes.'},
+  // Ministério e pregação (15)
+  {category:'Ministério e pregação',bookId:'2Tm',bookName:'2 Timóteo',chapter:2,vStart:15,vEnd:15,ref:'2 Timóteo 2.15',text:'Procura apresentar-te a Deus aprovado, como obreiro que não tem de que se envergonhar, que maneja bem a palavra da verdade.'},
+  {category:'Ministério e pregação',bookId:'2Tm',bookName:'2 Timóteo',chapter:3,vStart:16,vEnd:17,ref:'2 Timóteo 3.16-17',text:'Toda a Escritura é inspirada por Deus e útil para o ensino, para a repreensão, para a correção, para a educação na justiça, a fim de que o homem de Deus seja perfeito e perfeitamente habilitado para toda boa obra.'},
+  {category:'Ministério e pregação',bookId:'2Tm',bookName:'2 Timóteo',chapter:4,vStart:2,vEnd:2,ref:'2 Timóteo 4.2',text:'Prega a palavra, insta, quer seja oportuno, quer não, corrige, repreende, exorta com toda a longanimidade e doutrina.'},
+  {category:'Ministério e pregação',bookId:'1Tm',bookName:'1 Timóteo',chapter:4,vStart:15,vEnd:16,ref:'1 Timóteo 4.15-16',text:'Medita estas coisas e nelas sê diligente, para que o teu progresso a todos seja manifesto. Tem cuidado de ti mesmo e da doutrina.'},
+  {category:'Ministério e pregação',bookId:'Ed',bookName:'Esdras',chapter:7,vStart:10,vEnd:10,ref:'Esdras 7.10',text:'Porque Esdras tinha disposto o coração para buscar a lei do Senhor, e para a cumprir, e para ensinar em Israel os seus estatutos e os seus juízos.'},
+  {category:'Ministério e pregação',bookId:'Ne',bookName:'Neemias',chapter:8,vStart:8,vEnd:8,ref:'Neemias 8.8',text:'Leram no livro, na Lei de Deus, claramente, dando explicações, de maneira que entendessem o que se lia.'},
+  {category:'Ministério e pregação',bookId:'Is',bookName:'Isaías',chapter:55,vStart:11,vEnd:11,ref:'Isaías 55.11',text:'Assim será a palavra que sair da minha boca: não voltará para mim vazia, mas fará o que me apraz e prosperará naquilo para que a designei.'},
+  {category:'Ministério e pregação',bookId:'At',bookName:'Atos',chapter:20,vStart:28,vEnd:28,ref:'Atos 20.28',text:'Atendei por vós e por todo o rebanho sobre o qual o Espírito Santo vos constituiu bispos, para pastoreardes a igreja de Deus, a qual ele comprou com o seu próprio sangue.'},
+  {category:'Ministério e pregação',bookId:'Rm',bookName:'Romanos',chapter:1,vStart:16,vEnd:16,ref:'Romanos 1.16',text:'Pois não me envergonho do evangelho, porque é o poder de Deus para a salvação de todo aquele que crê.'},
+  {category:'Ministério e pregação',bookId:'1Co',bookName:'1 Coríntios',chapter:2,vStart:2,vEnd:2,ref:'1 Coríntios 2.2',text:'Porque decidi nada saber entre vós, senão a Jesus Cristo e este crucificado.'},
+  {category:'Ministério e pregação',bookId:'2Co',bookName:'2 Coríntios',chapter:4,vStart:5,vEnd:5,ref:'2 Coríntios 4.5',text:'Porque não nos pregamos a nós mesmos, mas a Cristo Jesus como Senhor e a nós mesmos como vossos servos, por amor de Jesus.'},
+  {category:'Ministério e pregação',bookId:'2Co',bookName:'2 Coríntios',chapter:5,vStart:20,vEnd:20,ref:'2 Coríntios 5.20',text:'De sorte que somos embaixadores em nome de Cristo, como se Deus exortasse por nosso intermédio.'},
+  {category:'Ministério e pregação',bookId:'Ef',bookName:'Efésios',chapter:4,vStart:11,vEnd:12,ref:'Efésios 4.11-12',text:'E ele mesmo concedeu uns para apóstolos, outros para profetas, outros para evangelistas e outros para pastores e mestres, com vistas ao aperfeiçoamento dos santos para o desempenho do seu serviço.'},
+  {category:'Ministério e pregação',bookId:'Cl',bookName:'Colossenses',chapter:1,vStart:28,vEnd:28,ref:'Colossenses 1.28',text:'O qual nós anunciamos, advertindo a todo homem e ensinando a todo homem em toda a sabedoria, a fim de que apresentemos todo homem perfeito em Cristo.'},
+  {category:'Ministério e pregação',bookId:'1Pe',bookName:'1 Pedro',chapter:5,vStart:2,vEnd:3,ref:'1 Pedro 5.2-3',text:'Pastoreai o rebanho de Deus que há entre vós, não por constrangimento, mas espontaneamente, como Deus quer; não por sórdida ganância, mas de boa vontade.'},
+  // Cristologia (15)
+  {category:'Cristologia',bookId:'Jo',bookName:'João',chapter:1,vStart:1,vEnd:1,ref:'João 1.1',text:'No princípio era o Verbo, e o Verbo estava com Deus, e o Verbo era Deus.'},
+  {category:'Cristologia',bookId:'Jo',bookName:'João',chapter:1,vStart:14,vEnd:14,ref:'João 1.14',text:'E o Verbo se fez carne e habitou entre nós, cheio de graça e de verdade, e vimos a sua glória, glória como do unigênito do Pai.'},
+  {category:'Cristologia',bookId:'Jo',bookName:'João',chapter:14,vStart:6,vEnd:6,ref:'João 14.6',text:'Respondeu-lhe Jesus: Eu sou o caminho, e a verdade, e a vida; ninguém vem ao Pai senão por mim.'},
+  {category:'Cristologia',bookId:'Jo',bookName:'João',chapter:17,vStart:3,vEnd:3,ref:'João 17.3',text:'E a vida eterna é esta: que te conheçam a ti, o único Deus verdadeiro, e a Jesus Cristo, a quem enviaste.'},
+  {category:'Cristologia',bookId:'Jo',bookName:'João',chapter:17,vStart:17,vEnd:17,ref:'João 17.17',text:'Santifica-os na verdade; a tua palavra é a verdade.'},
+  {category:'Cristologia',bookId:'Cl',bookName:'Colossenses',chapter:1,vStart:15,vEnd:17,ref:'Colossenses 1.15-17',text:'Este é a imagem do Deus invisível, o primogênito de toda a criação; pois nele foram criadas todas as coisas, e ele é antes de todas as coisas. Nele, tudo subsiste.'},
+  {category:'Cristologia',bookId:'Cl',bookName:'Colossenses',chapter:2,vStart:9,vEnd:10,ref:'Colossenses 2.9-10',text:'Porquanto, nele, habita, corporalmente, toda a plenitude da Divindade. Também, nele, estais aperfeiçoados. Ele é o cabeça de todo principado e potestade.'},
+  {category:'Cristologia',bookId:'Hb',bookName:'Hebreus',chapter:1,vStart:1,vEnd:3,ref:'Hebreus 1.1-3',text:'Havendo Deus, outrora, falado, muitas vezes e de muitas maneiras, aos pais, pelos profetas, nestes últimos dias, nos falou pelo Filho, o qual é o resplendor da glória e a expressão exata do seu Ser.'},
+  {category:'Cristologia',bookId:'Hb',bookName:'Hebreus',chapter:12,vStart:2,vEnd:2,ref:'Hebreus 12.2',text:'Olhando firmemente para o Autor e Consumador da fé, Jesus, o qual, em troca da alegria que lhe estava proposta, suportou a cruz.'},
+  {category:'Cristologia',bookId:'Fp',bookName:'Filipenses',chapter:2,vStart:9,vEnd:11,ref:'Filipenses 2.9-11',text:'Pelo que também Deus o exaltou sobremaneira e lhe deu o nome que está acima de todo nome, para que ao nome de Jesus se dobre todo joelho e toda língua confesse que Jesus Cristo é Senhor.'},
+  {category:'Cristologia',bookId:'Rm',bookName:'Romanos',chapter:11,vStart:36,vEnd:36,ref:'Romanos 11.36',text:'Porque dele, e por meio dele, e para ele são todas as coisas. A ele, pois, a glória eternamente. Amém!'},
+  {category:'Cristologia',bookId:'Ef',bookName:'Efésios',chapter:1,vStart:22,vEnd:23,ref:'Efésios 1.22-23',text:'E pôs todas as coisas debaixo dos pés e, para ser o cabeça sobre todas as coisas, o deu à igreja, a qual é o seu corpo, a plenitude daquele que a tudo enche em todas as coisas.'},
+  {category:'Cristologia',bookId:'Lc',bookName:'Lucas',chapter:24,vStart:27,vEnd:27,ref:'Lucas 24.27',text:'E, começando por Moisés, discorrendo por todos os Profetas, expunha-lhes o que a seu respeito constava em todas as Escrituras.'},
+  {category:'Cristologia',bookId:'Is',bookName:'Isaías',chapter:53,vStart:5,vEnd:5,ref:'Isaías 53.5',text:'Mas ele foi traspassado pelas nossas transgressões e moído pelas nossas iniquidades; o castigo que nos traz a paz estava sobre ele, e pelas suas pisaduras fomos sarados.'},
+  {category:'Cristologia',bookId:'Ap',bookName:'Apocalipse',chapter:5,vStart:12,vEnd:12,ref:'Apocalipse 5.12',text:'Digno é o Cordeiro que foi morto de receber o poder, e riqueza, e sabedoria, e força, e honra, e glória, e louvor.'},
+  // Consolo e esperança (15)
+  {category:'Consolo e esperança',bookId:'Mt',bookName:'Mateus',chapter:11,vStart:28,vEnd:29,ref:'Mateus 11.28-29',text:'Vinde a mim, todos os que estais cansados e sobrecarregados, e eu vos aliviarei. Tomai sobre vós o meu jugo e aprendei de mim, porque sou manso e humilde de coração.'},
+  {category:'Consolo e esperança',bookId:'Sl',bookName:'Salmos',chapter:23,vStart:1,vEnd:3,ref:'Salmos 23.1-3',text:'O Senhor é o meu pastor; nada me faltará. Ele me faz repousar em pastos verdejantes. Leva-me para junto das águas de descanso; refrigera-me a alma.'},
+  {category:'Consolo e esperança',bookId:'Sl',bookName:'Salmos',chapter:46,vStart:1,vEnd:1,ref:'Salmos 46.1',text:'Deus é o nosso refúgio e fortaleza, socorro bem presente nas tribulações.'},
+  {category:'Consolo e esperança',bookId:'Sl',bookName:'Salmos',chapter:121,vStart:1,vEnd:2,ref:'Salmos 121.1-2',text:'Elevo os olhos para os montes: de onde me virá o socorro? O meu socorro vem do Senhor, que fez o céu e a terra.'},
+  {category:'Consolo e esperança',bookId:'Lm',bookName:'Lamentações',chapter:3,vStart:22,vEnd:23,ref:'Lamentações 3.22-23',text:'As misericórdias do Senhor são a causa de não sermos consumidos, porque as suas misericórdias não têm fim; renovam-se cada manhã. Grande é a tua fidelidade.'},
+  {category:'Consolo e esperança',bookId:'Is',bookName:'Isaías',chapter:40,vStart:31,vEnd:31,ref:'Isaías 40.31',text:'Mas os que esperam no Senhor renovam as suas forças, sobem com asas como águias, correm e não se cansam, caminham e não se fatigam.'},
+  {category:'Consolo e esperança',bookId:'Is',bookName:'Isaías',chapter:41,vStart:10,vEnd:10,ref:'Isaías 41.10',text:'Não temas, porque eu sou contigo; não te assombres, porque eu sou o teu Deus; eu te fortaleço, e te ajudo, e te sustento com a minha destra fiel.'},
+  {category:'Consolo e esperança',bookId:'Rm',bookName:'Romanos',chapter:8,vStart:28,vEnd:28,ref:'Romanos 8.28',text:'Sabemos que todas as coisas cooperam para o bem daqueles que amam a Deus, daqueles que são chamados segundo o seu propósito.'},
+  {category:'Consolo e esperança',bookId:'Rm',bookName:'Romanos',chapter:8,vStart:38,vEnd:39,ref:'Romanos 8.38-39',text:'Porque eu estou bem certo de que nem a morte, nem a vida, nem quaisquer outras criaturas poderão separar-nos do amor de Deus, que está em Cristo Jesus, nosso Senhor.'},
+  {category:'Consolo e esperança',bookId:'2Co',bookName:'2 Coríntios',chapter:12,vStart:9,vEnd:9,ref:'2 Coríntios 12.9',text:'Então, ele me disse: A minha graça te basta, porque o poder se aperfeiçoa na fraqueza.'},
+  {category:'Consolo e esperança',bookId:'Fp',bookName:'Filipenses',chapter:4,vStart:6,vEnd:7,ref:'Filipenses 4.6-7',text:'Não andeis ansiosos de coisa alguma; em tudo, porém, sejam conhecidas, diante de Deus, as vossas petições, pela oração e pela súplica, com ações de graças. E a paz de Deus guardará o vosso coração.'},
+  {category:'Consolo e esperança',bookId:'1Pe',bookName:'1 Pedro',chapter:5,vStart:7,vEnd:7,ref:'1 Pedro 5.7',text:'Lançando sobre ele toda a vossa ansiedade, porque ele tem cuidado de vós.'},
+  {category:'Consolo e esperança',bookId:'Jo',bookName:'João',chapter:16,vStart:33,vEnd:33,ref:'João 16.33',text:'Estas coisas vos tenho dito para que tenhais paz em mim. No mundo, passais por aflições; mas tende bom ânimo; eu venci o mundo.'},
+  {category:'Consolo e esperança',bookId:'Jr',bookName:'Jeremias',chapter:29,vStart:11,vEnd:11,ref:'Jeremias 29.11',text:'Eu é que sei que pensamentos tenho a vosso respeito, diz o Senhor; pensamentos de paz e não de mal, para vos dar o fim que desejais.'},
+  {category:'Consolo e esperança',bookId:'Hb',bookName:'Hebreus',chapter:13,vStart:8,vEnd:8,ref:'Hebreus 13.8',text:'Jesus Cristo, ontem e hoje, é o mesmo e o será para sempre.'},
+];
+let homeEpigraphIndex=-1;
+let homeEpigraphRequestId=0;
+function getDefaultHomeEpigraphIndex(now=new Date()){
+  const dayOfYear=Math.floor((now-new Date(now.getFullYear(),0,0))/86400000);
+  return Math.abs(dayOfYear)%HOME_EPIGRAPHS.length;
+}
+function nextHomeEpigraphIndex(){
+  if(HOME_EPIGRAPHS.length<=1)return 0;
+  let next=Math.floor(Math.random()*HOME_EPIGRAPHS.length);
+  if(next===homeEpigraphIndex)next=(homeEpigraphIndex+1)%HOME_EPIGRAPHS.length;
+  homeEpigraphIndex=next;
+  return next;
+}
+async function resolveHomeEpigraphText(entry){
+  if(!entry)return null;
+  const preferred=typeof getPreferredBibleVersion==='function'?getPreferredBibleVersion():'';
+  if(!preferred||isOriginalVersion(preferred))return null;
+  const versionId=offlineVersionId(preferred);
+  if(!versionId)return null;
+  if(!Array.isArray(offlineBibles)||!offlineBibles.length){
+    try{offlineBibles=await readOfflineBibles()}catch{return null}
+  }
+  const bible=offlineBibles.find(item=>item.id===versionId);
+  if(!bible||!Array.isArray(bible.books))return null;
+  const normName=normalizeRef(entry.bookName);
+  const normId=normalizeRef(entry.bookId);
+  const book=bible.books.find(item=>normalizeRef(item.name)===normName||normalizeRef(item.id)===normId);
+  const chapter=book?.chapters?.find(item=>Number(item.number)===Number(entry.chapter));
+  if(!chapter||!Array.isArray(chapter.verses))return null;
+  const verses=chapter.verses.filter(v=>{
+    const n=Number(v.number??v.verse);
+    return n>=Number(entry.vStart)&&n<=Number(entry.vEnd);
+  });
+  if(!verses.length)return null;
+  const joined=verses.map(v=>String(v.text||'').trim()).filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
+  if(!joined)return null;
+  const code=String(bible.abbreviation||bible.id||'').toUpperCase();
+  return {text:joined,versionCode:code};
+}
+function getStartScreenPreference(){
+  try{
+    const raw=localStorage.getItem(START_SCREEN_STORAGE_KEY)||'home';
+    return START_SCREEN_OPTIONS.some(opt=>opt.id===raw)?raw:'home';
+  }catch{return 'home'}
+}
+function syncStartScreenSettingControls(value=getStartScreenPreference()){
+  const select=$('setting-start-screen');
+  if(select&&select.value!==value)select.value=value;
+}
+function setStartScreenPreference(target){
+  const valid=START_SCREEN_OPTIONS.some(opt=>opt.id===target)?target:'home';
+  try{localStorage.setItem(START_SCREEN_STORAGE_KEY,valid)}catch{}
+  syncStartScreenSettingControls(valid);
+}
+function hideHomeScreen(){
+  const screen=document.querySelector('#home-screen');
+  if(screen)screen.hidden=true;
+  document.body.classList.remove('home-screen-open');
+}
+function getHomeDisplayName(){
+  const user=cloudSession?.user;
+  if(!user)return '';
+  const values=typeof accountProfileValues==='function'?accountProfileValues(user):{firstName:''};
+  const first=String(values.firstName||'').trim();
+  if(first)return first;
+  const meta=user.user_metadata||{};
+  const fallback=String(meta.user_name||meta.preferred_username||'').trim();
+  return fallback.split(/\s+/)[0]||'';
+}
+function getHomeResumeData(){
+  const latestSermon=Array.isArray(sermonLibrary)&&sermonLibrary.length
+    ?[...sermonLibrary].filter(item=>item&&typeof item.id==='string').sort((a,b)=>(Date.parse(b.updatedAt||'')||0)-(Date.parse(a.updatedAt||'')||0))[0]||null
+    :null;
+  let lastPassage=null;
+  if(Array.isArray(passageTabs)&&passageTabs.length){
+    const tab=passageTabs.find(item=>item.id===currentPassageId)||passageTabs[0];
+    if(tab){
+      const bookObj=typeof apiBooks!=='undefined'?apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===tab.book):null;
+      const bName=bookObj?.name||tab.bookLabel||String(tab.label||'').replace(/\s+\d+$/,'')||tab.book;
+      const vLabel=typeof notebookVersionLabel==='function'?notebookVersionLabel(tab.version):String(tab.version||'').toUpperCase();
+      lastPassage={id:tab.id,book:tab.book,chapter:Number(tab.chapter)||1,version:tab.version,label:`${bName} ${Number(tab.chapter)||1}`,versionLabel:vLabel};
+    }
+  }
+  return {latestSermon,lastPassage};
+}
+function renderHomeEpigraph(screen=document.querySelector('#home-screen')){
+  if(!screen)return;
+  if(homeEpigraphIndex<0||homeEpigraphIndex>=HOME_EPIGRAPHS.length){
+    homeEpigraphIndex=getDefaultHomeEpigraphIndex();
+  }
+  const verse=HOME_EPIGRAPHS[homeEpigraphIndex];
+  const textEl=screen.querySelector('[data-home-verse-text]');
+  const metaEl=screen.querySelector('[data-home-verse-ref]');
+  const noticeEl=screen.querySelector('[data-home-fav-notice]');
+  if(textEl)textEl.textContent=`“${verse.text}”`;
+  const baseMeta=[verse.category,verse.ref].filter(Boolean).join(' · ');
+  if(metaEl)metaEl.textContent=baseMeta;
+
+  const preferred=typeof getPreferredBibleVersion==='function'?getPreferredBibleVersion():'';
+  const hasOffline=Array.isArray(offlineBibles)&&offlineBibles.length>0;
+  if(noticeEl){
+    noticeEl.hidden=!(hasOffline&&!preferred);
+  }
+
+  const reqId=++homeEpigraphRequestId;
+  if(preferred&&!isOriginalVersion(preferred)){
+    resolveHomeEpigraphText(verse).then(resolved=>{
+      if(reqId!==homeEpigraphRequestId)return;
+      if(!resolved)return;
+      if(textEl)textEl.textContent=`“${resolved.text}”`;
+      if(metaEl)metaEl.textContent=[verse.category,verse.ref,resolved.versionCode].filter(Boolean).join(' · ');
+    }).catch(()=>{});
+  }
+}
+function ensureHomeScreen(){
+  let screen=document.querySelector('#home-screen');
+  if(screen)return screen;
+  screen=document.createElement('section');
+  screen.id='home-screen';
+  screen.className='home-screen';
+  screen.hidden=true;
+  screen.setAttribute('aria-labelledby','home-greeting-title');
+  screen.innerHTML=`
+    <div class="home-shell">
+      <header class="library-header home-header">
+        <div class="home-header-brand" data-home-brand-slot></div>
+        <div class="library-header-actions home-header-actions"></div>
+      </header>
+      <main class="home-main">
+        <div class="home-hero">
+          <p class="home-date" data-home-date></p>
+          <h1 id="home-greeting-title" class="home-greeting" data-home-greeting>Bem-vindo ao Téleios</h1>
+          <blockquote class="home-epigraph">
+            <p data-home-verse-text></p>
+            <div class="home-epigraph-footer">
+              <cite class="home-epigraph-meta" data-home-verse-ref></cite>
+              <button type="button" class="home-epigraph-refresh" data-home-verse-next title="Ver outro versículo" aria-label="Ver outro versículo">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                <span>Outro</span>
+              </button>
+            </div>
+            <div class="home-fav-notice" data-home-fav-notice hidden>
+              <span>Defina sua versão favorita para ver os versículos nela.</span>
+              <button type="button" data-home-pick-favorite>Escolher versão</button>
+            </div>
+          </blockquote>
+        </div>
+
+        <section class="home-menu-section" aria-label="Menu principal">
+          <div class="home-grid" data-home-grid></div>
+        </section>
+
+        <section class="home-resume-section" data-home-resume hidden aria-label="Continuar de onde parou">
+          <h2 class="home-section-label">Continuar de onde parou</h2>
+          <div class="home-resume-list" data-home-resume-list></div>
+        </section>
+
+        <footer class="library-footer sync-only-footer home-footer"></footer>
+      </main>
+    </div>
+  `;
+  const brandSlot=screen.querySelector('[data-home-brand-slot]');
+  if(brandSlot){
+    brandSlot.replaceWith(createBrandNavSwitcher({menuId:'home-brand-nav-menu',variant:'corner-arc'}));
+  }
+  const actions=screen.querySelector('.home-header-actions');
+  if(actions){
+    const frag=createUnifiedUtilitiesFragment();
+    const firstDivider=frag.querySelector('.header-util-divider');
+    if(firstDivider)firstDivider.remove();
+    actions.append(frag);
+  }
+  screen.querySelector('[data-home-verse-next]')?.addEventListener('click',()=>{
+    nextHomeEpigraphIndex();
+    renderHomeEpigraph(screen);
+  });
+  screen.querySelector('[data-home-pick-favorite]')?.addEventListener('click',()=>{
+    if(typeof openPreferredVersionDialog==='function'){
+      openPreferredVersionDialog({
+        title:'Escolha sua versão favorita',
+        message:'Usaremos essa versão nos versículos da tela inicial e como referência principal nas leituras.',
+        forceChoose:true,
+      });
+    }
+  });
+  screen.querySelector('[data-home-grid]').addEventListener('click',event=>{
+    const card=event.target.closest('[data-home-target]');
+    if(!card)return;
+    navigateToAppScreen(card.dataset.homeTarget);
+  });
+  screen.querySelector('[data-home-resume-list]').addEventListener('click',event=>{
+    const btn=event.target.closest('[data-home-resume-sermon]');
+    if(btn){
+      const rec=sermonLibrary.find(item=>item.id===btn.dataset.homeResumeSermon);
+      if(rec){hideHomeScreen();openSermon(rec)}
+      return;
+    }
+    const passageBtn=event.target.closest('[data-home-resume-passage]');
+    if(passageBtn){
+      hideHomeScreen();
+      openStandaloneBible(false);
+    }
+  });
+  document.body.append(screen);
+  ensureSyncStatusChips();
+  renderAccountProfile(cloudSession?.user||null,false);
+  const email=cloudSession?(cloudSession.user.email||cloudSession.user.user_metadata?.user_name||'Conta conectada'):'';
+  screen.querySelectorAll('[data-account-email]').forEach(node=>{node.textContent=email});
+  screen.querySelectorAll('[data-account-sign-out]').forEach(button=>{button.hidden=!cloudSession});
+  return screen;
+}
+function renderHomeScreen(){
+  const screen=ensureHomeScreen();
+  const now=new Date();
+  const hour=now.getHours();
+  const salutation=hour<12?'Bom dia':hour<18?'Boa tarde':'Boa noite';
+  const name=getHomeDisplayName();
+  const dateFmt=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long'}).format(now);
+  const capitalizedDate=dateFmt.charAt(0).toUpperCase()+dateFmt.slice(1);
+  screen.querySelector('[data-home-date]').textContent=capitalizedDate;
+  screen.querySelector('[data-home-greeting]').textContent=name?`${salutation}, ${name}`:`${salutation}`;
+
+  renderHomeEpigraph(screen);
+
+  const sermonCount=Array.isArray(sermonLibrary)?sermonLibrary.length:0;
+  let notebookChapterCount=0;
+  try{notebookChapterCount=typeof studyNotebookLibraryEntries==='function'?studyNotebookLibraryEntries().length:0}catch{}
+  const offlineCount=Array.isArray(offlineBibles)?offlineBibles.length:0;
+  const {latestSermon,lastPassage}=getHomeResumeData();
+
+  const cardMeta={
+    sermons:{
+      subtitle:'Prepare esboços, fluxo e púlpito',
+      meta:sermonCount===0?'Nenhum sermão ainda':sermonCount===1?'1 sermão':`${sermonCount} sermões`,
+    },
+    bible:{
+      subtitle:'Leia, destaque e anote à mão',
+      meta:lastPassage?`${lastPassage.label} · ${lastPassage.versionLabel}`:(offlineCount?`${offlineCount} ${offlineCount===1?'versão disponível':'versões disponíveis'}`:'Leitor bíblico'),
+    },
+    notebooks:{
+      subtitle:'Notas, realces e escrita reunidos',
+      meta:notebookChapterCount===0?'Comece um estudo':notebookChapterCount===1?'1 capítulo anotado':`${notebookChapterCount} capítulos anotados`,
+    },
+    search:{
+      subtitle:'Busque termos em todas as versões',
+      meta:offlineCount===0?'Instale uma versão para buscar':offlineCount===1?'1 versão instalada':`${offlineCount} versões instaladas`,
+    },
+  };
+
+  const esc=escapeHtml;
+  const arrowSvg='<svg class="home-card-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
+  const grid=screen.querySelector('[data-home-grid]');
+  grid.innerHTML=UNIFIED_NAV_ITEMS.map((item,idx)=>{
+    const info=cardMeta[item.id]||{subtitle:item.description,meta:''};
+    return `<button type="button" class="home-card" data-home-target="${item.id}" style="--card-index:${idx}">
+      <span class="home-card-top">
+        <span class="home-card-icon" aria-hidden="true">${item.icon}</span>
+        ${arrowSvg}
+      </span>
+      <span class="home-card-title">${esc(item.label)}</span>
+      <span class="home-card-desc">${esc(info.subtitle)}</span>
+      <span class="home-card-meta">${esc(info.meta)}</span>
+    </button>`;
+  }).join('');
+
+  const resumeSection=screen.querySelector('[data-home-resume]');
+  const resumeList=screen.querySelector('[data-home-resume-list]');
+  const resumeCards=[];
+  if(latestSermon){
+    const title=latestSermon.title||'Sermão sem título';
+    const place=String(latestSermon.data?.form_locais||'').trim();
+    const updated=latestSermon.updatedAt?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(latestSermon.updatedAt)):'';
+    const meta=[place,updated?`Editado em ${updated}`:''].filter(Boolean).join(' · ');
+    resumeCards.push(`<button type="button" class="home-resume-item" data-home-resume-sermon="${esc(latestSermon.id)}">
+      <span class="home-resume-kicker">Último sermão</span>
+      <strong class="home-resume-title">${esc(title)}</strong>
+      ${meta?`<span class="home-resume-meta">${esc(meta)}</span>`:''}
+    </button>`);
+  }
+  if(lastPassage){
+    resumeCards.push(`<button type="button" class="home-resume-item" data-home-resume-passage="${esc(lastPassage.id)}">
+      <span class="home-resume-kicker">Leitura recente</span>
+      <strong class="home-resume-title">${esc(lastPassage.label)}</strong>
+      <span class="home-resume-meta">${esc(lastPassage.versionLabel)}</span>
+    </button>`);
+  }
+  resumeList.innerHTML=resumeCards.join('');
+  resumeSection.hidden=!resumeCards.length;
+}
+function showHomeScreen(){
+  window._focusPomodoro?.flushStudyLog?.();
+  clearTimeout(outlineSaveTimer);
+  outlineSaveTimer=0;
+  closeAllHeaderDrawers();
+  closeLibraryOverlays();
+  closeDiagramTools();
+  saveActiveDiagramToSermon();
+  saveSermon();
+  const libScreen=document.querySelector('#sermon-library-screen');
+  if(libScreen)libScreen.hidden=true;
+  document.body.classList.remove('sermon-library-open','standalone-bible-mode','notebook-library-open','bible-search-library-open');
+  const screen=ensureHomeScreen();
+  renderHomeScreen();
+  screen.hidden=false;
+  document.body.classList.add('home-screen-open');
+  syncUnifiedHeaderActiveNav('home');
+  window._focusPomodoro?.syncVisibility?.();
+}
 function getActiveAppScreen(){
+  if(document.body.classList.contains('home-screen-open'))return 'home';
   if(document.body.classList.contains('notebook-library-open'))return 'notebooks';
   if(document.body.classList.contains('bible-search-library-open'))return 'search';
   if(document.body.classList.contains('sermon-library-open'))return 'sermons';
@@ -4088,20 +4501,25 @@ function getActiveAppScreen(){
   return 'sermons';
 }
 function syncUnifiedHeaderActiveNav(activeOverride){
-  const inSermonEditor=!document.body.classList.contains('sermon-library-open')
+  const inSermonEditor=!document.body.classList.contains('home-screen-open')
+    &&!document.body.classList.contains('sermon-library-open')
     &&!document.body.classList.contains('notebook-library-open')
     &&!document.body.classList.contains('bible-search-library-open')
     &&!document.body.classList.contains('standalone-bible-mode')
     &&!document.body.classList.contains('reader-view');
   document.body.classList.toggle('sermon-editor-mode',inSermonEditor);
   const active=activeOverride||getActiveAppScreen();
-  const currentLabel=inSermonEditor?'Editor':(UNIFIED_NAV_ITEMS.find(item=>item.id===active)?.label||'Sermões');
+  const currentLabel=inSermonEditor?'Editor':active==='home'?'Início':(UNIFIED_NAV_ITEMS.find(item=>item.id===active)?.label||'Sermões');
   document.querySelectorAll('.brand-nav-wrap').forEach(wrap=>{
     const currentEl=wrap.querySelector('.brand-nav-current');
     if(currentEl)currentEl.textContent=currentLabel;
     const trigger=wrap.querySelector('.brand-nav-trigger');
     if(trigger){
       trigger.setAttribute('aria-label',`Téleios — ${currentLabel}. Abrir menu de navegação`);
+      const icon=trigger.querySelector('.library-brand-icon');
+      if(icon){
+        icon.title=active==='home'?'Abrir seletor de menus':'Ir para a tela inicial';
+      }
     }
     wrap.querySelectorAll('button[data-nav-target]').forEach(button=>{
       const isActive=button.dataset.navTarget===active;
@@ -4115,6 +4533,11 @@ function syncUnifiedHeaderActiveNav(activeOverride){
 function navigateToAppScreen(target){
   closeAllBrandNavMenus();
   closeAccountMenus();
+  if(target==='home'){
+    showHomeScreen();
+    return;
+  }
+  hideHomeScreen();
   if(target==='sermons'){
     closeLibraryOverlays();
     showSermonLibrary();
@@ -4146,7 +4569,7 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
   trigger.setAttribute('aria-expanded','false');
   if(menuId)trigger.setAttribute('aria-controls',menuId);
   if(!isCornerArc)trigger.title='Navegar entre as telas';
-  trigger.innerHTML=`<img src="./assets/teleios-icon.png" alt="" class="library-brand-icon"><span class="brand-nav-brand">Téleios</span><span class="brand-nav-sep" aria-hidden="true">/</span><span class="brand-nav-current">Sermões</span>${BRAND_CHEVRON_SVG}`;
+  trigger.innerHTML=`<img src="./assets/teleios-icon.png" alt="" class="library-brand-icon" title="Ir para a tela inicial"><span class="brand-nav-brand">Téleios</span><span class="brand-nav-sep" aria-hidden="true">/</span><span class="brand-nav-current">Sermões</span>${BRAND_CHEVRON_SVG}`;
   const brandIcon=trigger.querySelector('.library-brand-icon');
   const syncArcOrigin=()=>{
     if(!isCornerArc||!brandIcon)return;
@@ -4322,6 +4745,11 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
     });
     trigger.addEventListener('click',event=>{
       event.stopPropagation();
+      const clickedIcon=event.detail!==0&&Boolean(event.target?.closest?.('.library-brand-icon'));
+      if(clickedIcon&&!document.body.classList.contains('home-screen-open')){
+        navigateToAppScreen('home');
+        return;
+      }
       if(event.detail===0){
         toggleMenu(undefined,{mode:'keyboard',focus:true});
         return;
@@ -4340,6 +4768,11 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
   }else{
     trigger.addEventListener('click',event=>{
       event.stopPropagation();
+      const clickedIcon=event.detail!==0&&Boolean(event.target?.closest?.('.library-brand-icon'));
+      if(clickedIcon&&!document.body.classList.contains('home-screen-open')){
+        navigateToAppScreen('home');
+        return;
+      }
       toggleMenu(undefined,{mode:'click',focus:true});
     });
   }
@@ -4464,8 +4897,8 @@ function attachUnifiedHeaderToOverlay(screen,menuId){
   header.querySelectorAll('[data-account-email]').forEach(node=>{node.textContent=email});
   header.querySelectorAll('[data-account-sign-out]').forEach(button=>{button.hidden=!cloudSession});
 }
-function showSermonLibrary(){window._focusPomodoro?.flushStudyLog?.();clearTimeout(outlineSaveTimer);outlineSaveTimer=0;closeAllHeaderDrawers();closeLibraryOverlays();closeDiagramTools();saveActiveDiagramToSermon();saveSermon();renderSermonLibrary();document.querySelector('#sermon-library-screen').hidden=false;document.body.classList.add('sermon-library-open');syncUnifiedHeaderActiveNav('sermons');window._focusPomodoro?.syncVisibility?.()}
-function openStandaloneBible(showPicker=true){window._focusPomodoro?.flushStudyLog?.();clearTimeout(outlineSaveTimer);outlineSaveTimer=0;closeAllHeaderDrawers();closeLibraryOverlays();saveActiveDiagramToSermon();saveSermon();activeDiagramSermonId='';selectSermon(null);switchDiagramWorkspace(standaloneDiagramStorageKey,true);setPassageWorkspace(true,true);document.querySelector('#sermon-library-screen').hidden=true;document.body.classList.remove('sermon-library-open');document.body.classList.add('standalone-bible-mode');window.openStandaloneBiblePane();syncUnifiedHeaderActiveNav('bible');window._focusPomodoro?.syncVisibility?.();if(showPicker&&!passageTabs.length)showPassagePicker();}
+function showSermonLibrary(){window._focusPomodoro?.flushStudyLog?.();clearTimeout(outlineSaveTimer);outlineSaveTimer=0;closeAllHeaderDrawers();closeLibraryOverlays();hideHomeScreen();closeDiagramTools();saveActiveDiagramToSermon();saveSermon();renderSermonLibrary();document.querySelector('#sermon-library-screen').hidden=false;document.body.classList.add('sermon-library-open');syncUnifiedHeaderActiveNav('sermons');window._focusPomodoro?.syncVisibility?.()}
+function openStandaloneBible(showPicker=true){window._focusPomodoro?.flushStudyLog?.();clearTimeout(outlineSaveTimer);outlineSaveTimer=0;closeAllHeaderDrawers();closeLibraryOverlays();hideHomeScreen();saveActiveDiagramToSermon();saveSermon();activeDiagramSermonId='';selectSermon(null);switchDiagramWorkspace(standaloneDiagramStorageKey,true);setPassageWorkspace(true,true);document.querySelector('#sermon-library-screen').hidden=true;document.body.classList.remove('sermon-library-open');document.body.classList.add('standalone-bible-mode');window.openStandaloneBiblePane();syncUnifiedHeaderActiveNav('bible');window._focusPomodoro?.syncVisibility?.();if(showPicker&&!passageTabs.length)showPassagePicker();}
 const resumeSermonKey='canvas-biblico-resume-sermon-v1';
 let currentAppliedProfileId='';
 function snapshotSermonStructure(profile){if(!profile)return null;return {profileId:profile.id,name:profile.name,structure:JSON.parse(JSON.stringify(profile.structure))}}
@@ -4512,6 +4945,7 @@ function openSermon(record) {
   if(sermonDiagram?.version===1&&Array.isArray(sermonDiagram.items))switchDiagramWorkspace(diagramStorageKey,false,sermonDiagram);
   else switchDiagramWorkspace(diagramStorageKey,true);
   setPassageWorkspace(false);
+  hideHomeScreen();
   $('sermon-library-screen').hidden=true;
   document.body.classList.remove('sermon-library-open');
   document.body.classList.remove('standalone-bible-mode');
@@ -5142,21 +5576,96 @@ function normalizePreferredVersionValue(value){const raw=String(value||'').trim(
 function getPreferredBibleVersion(){try{return normalizePreferredVersionValue(localStorage.getItem(preferredBibleVersionKey)||'')}catch{return ''}}
 function resolvePreferredBibleVersion(fallback=''){const preferred=getPreferredBibleVersion();if(preferred&&(isOriginalVersion(preferred)||offlineBibles.some(bible=>`offline:${bible.id}`===preferred)))return preferred;const normalizedFallback=normalizePreferredVersionValue(fallback);if(normalizedFallback&&(isOriginalVersion(normalizedFallback)||offlineBibles.some(bible=>`offline:${bible.id}`===normalizedFallback)))return normalizedFallback;return offlineBibles[0]?`offline:${offlineBibles[0].id}`:ORIGINAL_VERSION_ID}
 function versionLabel(code){if(isOriginalVersion(code))return ORIGINAL_VERSION_LABEL;return [...translationSelect.options].find(option=>option.value===code)?.textContent||bibleDisplayName(offlineBibles.find(bible=>`offline:${bible.id}`===code)||{id:offlineVersionId(code),abbreviation:offlineVersionId(code),name:offlineVersionId(code).toUpperCase()})}
-function clearPreferredBibleVersion({notify=true}={}){try{localStorage.removeItem(preferredBibleVersionKey)}catch{}if(notify)report('Versão preferida removida.');return ''}
-function setPreferredBibleVersion(version,{notify=true}={}){const normalized=normalizePreferredVersionValue(version);if(!normalized)return '';try{localStorage.setItem(preferredBibleVersionKey,normalized)}catch{}if(notify)report(`Versão preferida definida: ${versionLabel(normalized)}`);return normalized}
+function clearPreferredBibleVersion({notify=true}={}){try{localStorage.removeItem(preferredBibleVersionKey)}catch{}syncFavoriteVersionSelect();if(document.body.classList.contains('home-screen-open'))renderHomeEpigraph();if(notify)report('Versão preferida removida.');return ''}
+function setPreferredBibleVersion(version,{notify=true}={}){const normalized=normalizePreferredVersionValue(version);if(!normalized)return '';try{localStorage.setItem(preferredBibleVersionKey,normalized)}catch{}syncFavoriteVersionSelect();syncTranslationMenuFavoriteButtons(document);if(document.body.classList.contains('home-screen-open'))renderHomeEpigraph();if(notify)report(`Versão preferida definida: ${versionLabel(normalized)}`);return normalized}
 function togglePreferredBibleVersion(version,{notify=true}={}){const normalized=normalizePreferredVersionValue(version);if(!normalized)return '';if(getPreferredBibleVersion()===normalized)return clearPreferredBibleVersion({notify});return setPreferredBibleVersion(normalized,{notify})}
+function syncFavoriteVersionSelect(){
+  const select=$('setting-favorite-version');
+  if(!select)return;
+  const preferred=getPreferredBibleVersion();
+  const options=[];
+  if(!offlineBibles.length){
+    options.push(new Option('Nenhuma versão instalada',''));
+    options.push(new Option('Baixar versões...','__download__'));
+  }else{
+    if(!preferred){
+      options.push(new Option('Escolher versão...',''));
+    }
+    for(const bible of offlineBibles){
+      options.push(new Option(bibleDisplayName(bible),`offline:${bible.id}`));
+    }
+  }
+  select.replaceChildren(...options);
+  if(preferred&&[...select.options].some(opt=>opt.value===preferred)){
+    select.value=preferred;
+  }else{
+    select.value='';
+  }
+}
+function openPreferredVersionDialog({title='Escolha sua versão favorita',message='Usaremos essa versão nos versículos da tela inicial e como referência principal nas leituras.',forceChoose=false,onDone}={}){
+  if(!Array.isArray(offlineBibles)||!offlineBibles.length){
+    showBibleRepositoryPicker();
+    return null;
+  }
+  document.querySelector('#fav-version-dialog')?.remove();
+  const dialog=document.createElement('dialog');
+  dialog.id='fav-version-dialog';
+  dialog.className='dock-close-confirm-dialog fav-version-dialog';
+  dialog.setAttribute('aria-labelledby','fav-version-dialog-title');
+  const current=getPreferredBibleVersion();
+  const esc=escapeHtml;
+  const listHtml=offlineBibles.map(bible=>{
+    const value=`offline:${bible.id}`;
+    const label=bibleDisplayName(bible);
+    const active=current===value;
+    return `<button type="button" class="fav-version-option${active?' is-active':''}" data-fav-version="${esc(value)}" aria-pressed="${active}">
+      <span class="fav-version-option-label">${esc(label)}</span>
+      <span class="fav-version-option-mark" aria-hidden="true">${active?'★':'☆'}</span>
+    </button>`;
+  }).join('');
+  dialog.innerHTML=`<form method="dialog">
+    <h3 id="fav-version-dialog-title">${esc(title)}</h3>
+    <p>${esc(message)}</p>
+    <div class="fav-version-list" role="group" aria-label="Versões instaladas">${listHtml}</div>
+    ${forceChoose?'':'<footer><button type="button" data-fav-cancel>Agora não</button></footer>'}
+  </form>`;
+  if(forceChoose){
+    dialog.addEventListener('cancel',event=>event.preventDefault());
+  }
+  dialog.querySelectorAll('[data-fav-version]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const chosen=btn.dataset.favVersion;
+      setPreferredBibleVersion(chosen,{notify:true});
+      const picker=$('bible-repository-picker');
+      if(picker?.open)renderBibleRepositoryPickerList(picker);
+      dialog.close();
+      dialog.remove();
+      onDone?.(chosen);
+    });
+  });
+  dialog.querySelector('[data-fav-cancel]')?.addEventListener('click',()=>{
+    dialog.close();
+    dialog.remove();
+  });
+  dialog.addEventListener('close',()=>{
+    if(dialog.isConnected)dialog.remove();
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
 function syncTranslationMenuFavoriteButtons(root=document){const preferred=getPreferredBibleVersion();for(const btn of root.querySelectorAll('.translation-version-favorite')){const active=Boolean(preferred)&&normalizePreferredVersionValue(btn.dataset.preferredVersion)===preferred,label=btn.dataset.preferredLabel||'esta versão';btn.setAttribute('aria-pressed',String(active));btn.textContent=active?'★':'☆';btn.title=active?'Remover versão preferida':'Definir como versão preferida';btn.setAttribute('aria-label',active?`Remover ${label} como versão preferida`:`Definir ${label} como versão preferida`)}}
 function buildTranslationVersionMenu({selectEl,onPick}={}){const menu=document.createElement('div');menu.className='translation-version-menu';menu.setAttribute('role','listbox');menu.setAttribute('aria-label','Vers\u00f5es b\u00edblicas');const heading=document.createElement('span');heading.className='translation-menu-heading';heading.textContent='Vers\u00f5es (★ preferida)';menu.append(heading);const preferred=getPreferredBibleVersion();for(const option of selectEl.options){if(!option.value||option.disabled)continue;const row=document.createElement('div');row.className='translation-version-option-row';const choice=document.createElement('button');choice.type='button';choice.className='translation-version-choice';choice.setAttribute('role','option');choice.setAttribute('aria-selected',String(option.value===selectEl.value));choice.dataset.readerVersion=option.value;choice.textContent=option.textContent;choice.onclick=event=>{event.preventDefault();event.stopPropagation();onPick?.(option.value);menu.remove()};const fav=document.createElement('button');fav.type='button';fav.className='translation-version-favorite';fav.dataset.preferredVersion=normalizePreferredVersionValue(option.value);fav.dataset.preferredLabel=option.textContent;const isPreferred=Boolean(preferred)&&fav.dataset.preferredVersion===preferred;fav.setAttribute('aria-pressed',String(isPreferred));fav.setAttribute('aria-label',isPreferred?`Remover ${option.textContent} como versão preferida`:`Definir ${option.textContent} como versão preferida`);fav.title=isPreferred?'Remover versão preferida':'Definir como versão preferida';fav.textContent=isPreferred?'★':'☆';fav.onclick=event=>{event.preventDefault();event.stopPropagation();togglePreferredBibleVersion(option.value);syncTranslationMenuFavoriteButtons(document);const picker=$('bible-repository-picker');if(picker?.open)renderBibleRepositoryPickerList(picker)};row.append(choice,fav);menu.append(row)}appendBibleManagementActions(menu);return menu}
 async function readOfflineChapter(id,book,chapter){const bible=offlineBibles.find(item=>item.id===id)|| (offlineBibles=await readOfflineBibles(),offlineBibles.find(item=>item.id===id));if(!bible)throw new Error('Esta B\u00edblia n\u00e3o est\u00e1 baixada neste dispositivo.');const row=bible.books.find(item=>item.id===book||normalizeRef(item.name)===normalizeRef(apiBooks.find(entry=>(entry.abbrev?.pt||entry.abbrev)===book)?.name||book));const found=row?.chapters.find(item=>item.number===Number(chapter));if(!found)throw Object.assign(new Error('A passagem n\u00e3o existe nesta vers\u00e3o.'),{status:404});return {verses:found.verses.map(verse=>({number:verse.number,text:verse.text}))}}
 function editionMetadata(edition){if(!edition)return '';const year=edition.year&&edition.year!=='\u2014'?edition.year:'',publisher=edition.publisher&&edition.publisher!=='\u2014'?edition.publisher:'';const details=[year,publisher].filter(Boolean);return details.length?' ('+details.join('; ')+')':''}
 function renderOfflineBibleList(){const list=$('offline-bible-list');if(!list)return;list.replaceChildren();for(const bible of offlineBibles){const item=document.createElement('li'),name=document.createElement('span'),remove=document.createElement('button'),edition=bibleEdition(bible.abbreviation||bible.id);name.textContent=bibleDisplayName(bible)+editionMetadata(edition)+' \u00b7 '+bible.books.length+' livros';remove.type='button';remove.textContent='Remover';remove.setAttribute('aria-label','Remover '+bibleDisplayName(bible));remove.onclick=()=>removeOfflineBibleVersion(bible.id);item.append(name,remove);list.append(item)}}
-async function refreshBibleVersionOptions(preferDefault=false){const selected=translationSelect.value,options=offlineBibles.map(bible=>new Option(bibleDisplayName(bible),`offline:${bible.id}`));options.push(new Option(ORIGINAL_VERSION_LABEL,ORIGINAL_VERSION_ID));translationSelect.replaceChildren(...options);const preferred=resolvePreferredBibleVersion(preferDefault?'':selected);if(!preferDefault&&[...translationSelect.options].some(option=>option.value===selected))translationSelect.value=selected;else if(preferred&&[...translationSelect.options].some(option=>option.value===preferred))translationSelect.value=preferred;else translationSelect.selectedIndex=0;const picker=$('picker-translation');if(picker){picker.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));picker.value=translationSelect.value}document.querySelectorAll('.independent-reader-pane [data-reader-copy-id="translation"]').forEach(sel=>{const prev=sel.value;sel.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));if([...sel.options].some(option=>option.value===prev))sel.value=prev;else sel.value=translationSelect.value})}
-async function removeOfflineBibleVersion(id,{confirmRemoval=true}={}){const bible=offlineBibles.find(item=>item.id===id);if(!bible||(confirmRemoval&&!confirm('Remover '+bibleDisplayName(bible)+' deste dispositivo?')))return false;await offlineBibleTransaction('readwrite',store=>store.delete(id));if(getPreferredBibleVersion()===`offline:${id}`){try{localStorage.removeItem(preferredBibleVersionKey)}catch{}}offlineBibles=await readOfflineBibles();persistBibleEditionSelection();await cloudStorage?.flush?.();renderOfflineBibleList();await refreshBibleVersionOptions();await loadBooks();const status=$('offline-bible-status');if(status)status.textContent='Vers\u00e3o removida deste dispositivo e da lista sincronizada.';return true}
+async function refreshBibleVersionOptions(preferDefault=false){const selected=translationSelect.value,options=offlineBibles.map(bible=>new Option(bibleDisplayName(bible),`offline:${bible.id}`));options.push(new Option(ORIGINAL_VERSION_LABEL,ORIGINAL_VERSION_ID));translationSelect.replaceChildren(...options);const preferred=resolvePreferredBibleVersion(preferDefault?'':selected);if(!preferDefault&&[...translationSelect.options].some(option=>option.value===selected))translationSelect.value=selected;else if(preferred&&[...translationSelect.options].some(option=>option.value===preferred))translationSelect.value=preferred;else translationSelect.selectedIndex=0;const picker=$('picker-translation');if(picker){picker.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));picker.value=translationSelect.value}document.querySelectorAll('.independent-reader-pane [data-reader-copy-id="translation"]').forEach(sel=>{const prev=sel.value;sel.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));if([...sel.options].some(option=>option.value===prev))sel.value=prev;else sel.value=translationSelect.value});syncFavoriteVersionSelect()}
+async function removeOfflineBibleVersion(id,{confirmRemoval=true}={}){const bible=offlineBibles.find(item=>item.id===id);if(!bible||(confirmRemoval&&!confirm('Remover '+bibleDisplayName(bible)+' deste dispositivo?')))return false;const wasPreferred=getPreferredBibleVersion()===`offline:${id}`;await offlineBibleTransaction('readwrite',store=>store.delete(id));if(wasPreferred){try{localStorage.removeItem(preferredBibleVersionKey)}catch{}}offlineBibles=await readOfflineBibles();persistBibleEditionSelection();await cloudStorage?.flush?.();renderOfflineBibleList();await refreshBibleVersionOptions();await loadBooks();if(document.body.classList.contains('home-screen-open'))renderHomeEpigraph();const status=$('offline-bible-status');if(status)status.textContent='Vers\u00e3o removida deste dispositivo e da lista sincronizada.';if(wasPreferred&&offlineBibles.length>0){openPreferredVersionDialog({title:'Escolha uma nova versão favorita',message:'A versão favorita anterior foi removida. Selecione qual versão deve ficar como favorita.',forceChoose:true})}return true}
 function ensureBibleRepositoryPicker(){let dialog=$('bible-repository-picker');if(dialog)return dialog;dialog=document.createElement('dialog');dialog.id='bible-repository-picker';dialog.className='bible-repository-picker';dialog.setAttribute('aria-labelledby','bible-repository-picker-title');dialog.innerHTML='<form method="dialog"><header><div><span class="library-eyebrow">B\u00cdBLIAS OFFLINE</span><h2 id="bible-repository-picker-title">Escolha vers\u00f5es</h2><p>Os textos selecionados ser\u00e3o baixados do reposit\u00f3rio para este dispositivo. Clique em ★ para definir a vers\u00e3o preferida.</p></div><button type="button" data-repository-close aria-label="Fechar">&times;</button></header><p class="repository-license-note">O software e o cat\u00e1logo do reposit\u00f3rio s\u00e3o licenciados sob MIT; as tradu\u00e7\u00f5es podem ter termos pr\u00f3prios. <a href="'+BIBLE_REPOSITORY_LICENSE_URL+'" target="_blank" rel="noreferrer">Consultar LICENSE</a>.</p><div class="repository-edition-list" data-repository-editions></div><p data-repository-status role="status"></p><footer><button type="button" data-repository-cancel>Cancelar</button><button type="button" class="primary" data-repository-download>Baixar selecionadas</button></footer></form>';document.body.append(dialog);dialog.querySelector('[data-repository-close]').onclick=()=>dialog.close();dialog.querySelector('[data-repository-cancel]').onclick=()=>dialog.close();dialog.querySelector('[data-repository-download]').onclick=downloadSelectedRepositoryBibles;renderBibleRepositoryPickerList(dialog);return dialog}
 function renderBibleRepositoryPickerList(dialog){const list=dialog.querySelector('[data-repository-editions]');if(!list)return;list.replaceChildren();const preferred=getPreferredBibleVersion();for(const edition of BIBLE_REPOSITORY_EDITIONS){const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),description=document.createElement('span'),installed=offlineBibles.some(bible=>bible.id===edition.code.toLowerCase()),versionValue=normalizePreferredVersionValue(edition.code);row.className='repository-edition-row';row.dataset.repositoryEdition=edition.code;input.type='checkbox';input.value=edition.code;input.checked=installed;description.textContent=edition.code+' - '+edition.name+editionMetadata(edition);label.append(input,description);row.append(label);if(installed){const star=document.createElement('button'),isPreferred=Boolean(preferred)&&preferred===versionValue;star.type='button';star.className='repository-preferred-button';star.setAttribute('aria-pressed',String(isPreferred));star.setAttribute('aria-label',isPreferred?`Remover ${edition.code} como versão preferida`:`Definir ${edition.code} como versão preferida`);star.title=isPreferred?'Remover versão preferida':'Definir como versão preferida';star.textContent=isPreferred?'★':'☆';star.onclick=()=>{const next=togglePreferredBibleVersion(versionValue,{notify:false});dialog.querySelector('[data-repository-status]').textContent=next?edition.code+' definida como versão preferida.':edition.code+' removida como versão preferida.';renderBibleRepositoryPickerList(dialog);syncTranslationMenuFavoriteButtons(document)};const remove=document.createElement('button');remove.type='button';remove.textContent='Excluir';remove.setAttribute('aria-label','Excluir '+edition.code+' instalada');remove.onclick=async()=>{remove.disabled=true;try{if(await removeOfflineBibleVersion(edition.code.toLowerCase(),{confirmRemoval:false})){dialog.querySelector('[data-repository-status]').textContent=edition.code+' removida deste dispositivo.';renderBibleRepositoryPickerList(dialog);syncTranslationMenuFavoriteButtons(document)}}finally{remove.disabled=false}};row.append(star,remove)}list.append(row)}}
 function showBibleRepositoryPicker(){const dialog=ensureBibleRepositoryPicker();renderBibleRepositoryPickerList(dialog);dialog.showModal();return dialog}
-async function downloadSelectedRepositoryBibles(){const dialog=ensureBibleRepositoryPicker(),status=dialog.querySelector('[data-repository-status]'),button=dialog.querySelector('[data-repository-download]'),selected=[...dialog.querySelectorAll('[data-repository-editions] input:checked')].map(input=>input.value);if(!selected.length){status.textContent='Selecione pelo menos uma vers\u00e3o.';return}if(!acceptBibleRights())return;const toDownload=selected.filter(code=>!offlineBibles.some(bible=>bible.id===code.toLowerCase()));if(!toDownload.length){status.textContent='Todas as vers\u00f5es selecionadas j\u00e1 est\u00e3o dispon\u00edveis neste dispositivo.';return}button.disabled=true;try{for(const [index,code] of toDownload.entries()){const edition=bibleEdition(code);status.textContent='Baixando '+edition.code+' ('+(index+1)+' de '+toDownload.length+')...';const bible=normalizeOfflineBible(await downloadBibleEdition(code));await offlineBibleTransaction('readwrite',store=>store.put(bible));offlineBibles=offlineBibles.filter(item=>item.id!==bible.id);offlineBibles.push(bible)}persistBibleEditionSelection();renderOfflineBibleList();await refreshBibleVersionOptions();await loadBooks();status.textContent=toDownload.length+' vers\u00e3o(\u00f5es) baixada(s) neste dispositivo.';const settingsStatus=$('offline-bible-status');if(settingsStatus)settingsStatus.textContent=status.textContent;await cloudStorage?.flush?.();dialog.close()}catch(error){offlineBibles=await readOfflineBibles();renderOfflineBibleList();await refreshBibleVersionOptions();await loadBooks();status.textContent=error?.message||'N\u00e3o foi poss\u00edvel baixar as vers\u00f5es.'}finally{button.disabled=false}}
-async function syncOfflineBibleLibrary(){let codes=[];try{codes=JSON.parse(localStorage.getItem(bibleEditionSyncKey)||'[]')}catch{}if(!Array.isArray(codes)||!codes.length||!acceptBibleRights())return;const missing=codes.filter(code=>bibleEdition(code)&&!offlineBibles.some(bible=>bible.id===code.toLowerCase()));for(const code of missing){const bible=normalizeOfflineBible(await downloadBibleEdition(code));await offlineBibleTransaction('readwrite',store=>store.put(bible))}if(missing.length){offlineBibles=await readOfflineBibles();renderOfflineBibleList();persistBibleEditionSelection();await refreshBibleVersionOptions();await loadBooks()}}
+async function downloadSelectedRepositoryBibles(){const dialog=ensureBibleRepositoryPicker(),status=dialog.querySelector('[data-repository-status]'),button=dialog.querySelector('[data-repository-download]'),selected=[...dialog.querySelectorAll('[data-repository-editions] input:checked')].map(input=>input.value);if(!selected.length){status.textContent='Selecione pelo menos uma vers\u00e3o.';return}if(!acceptBibleRights())return;const toDownload=selected.filter(code=>!offlineBibles.some(bible=>bible.id===code.toLowerCase()));if(!toDownload.length){status.textContent='Todas as vers\u00f5es selecionadas j\u00e1 est\u00e3o dispon\u00edveis neste dispositivo.';return}button.disabled=true;try{for(const [index,code] of toDownload.entries()){const edition=bibleEdition(code);status.textContent='Baixando '+edition.code+' ('+(index+1)+' de '+toDownload.length+')...';const bible=normalizeOfflineBible(await downloadBibleEdition(code));await offlineBibleTransaction('readwrite',store=>store.put(bible));offlineBibles=offlineBibles.filter(item=>item.id!==bible.id);offlineBibles.push(bible)}persistBibleEditionSelection();renderOfflineBibleList();await refreshBibleVersionOptions();await loadBooks();status.textContent=toDownload.length+' vers\u00e3o(\u00f5es) baixada(s) neste dispositivo.';const settingsStatus=$('offline-bible-status');if(settingsStatus)settingsStatus.textContent=status.textContent;await cloudStorage?.flush?.();dialog.close();if(offlineBibles.length>0&&!getPreferredBibleVersion()){openPreferredVersionDialog({title:'Escolha sua versão favorita',message:'Usaremos essa versão nos versículos da tela inicial e como referência principal nas leituras.',forceChoose:true})}else if(document.body.classList.contains('home-screen-open')){renderHomeEpigraph()}}catch(error){offlineBibles=await readOfflineBibles();renderOfflineBibleList();await refreshBibleVersionOptions();await loadBooks();status.textContent=error?.message||'N\u00e3o foi poss\u00edvel baixar as vers\u00f5es.'}finally{button.disabled=false}}
+async function syncOfflineBibleLibrary(){let codes=[];try{codes=JSON.parse(localStorage.getItem(bibleEditionSyncKey)||'[]')}catch{}if(!Array.isArray(codes)||!codes.length||!acceptBibleRights())return;const missing=codes.filter(code=>bibleEdition(code)&&!offlineBibles.some(bible=>bible.id===code.toLowerCase()));for(const code of missing){const bible=normalizeOfflineBible(await downloadBibleEdition(code));await offlineBibleTransaction('readwrite',store=>store.put(bible))}if(missing.length){offlineBibles=await readOfflineBibles();renderOfflineBibleList();persistBibleEditionSelection();await refreshBibleVersionOptions();await loadBooks();if(document.body.classList.contains('home-screen-open'))renderHomeEpigraph()}}
 function appendBibleManagementActions(menu){const separator=document.createElement('div');separator.className='translation-menu-separator';menu.append(separator);const choose=document.createElement('button');choose.type='button';choose.className='translation-menu-action';choose.textContent='Escolher vers\u00f5es do reposit\u00f3rio...';choose.onclick=()=>{menu.remove();showBibleRepositoryPicker()};menu.append(choose)}
 
 function normalizeRef(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');}
@@ -7067,18 +7576,95 @@ function renderPassagePicker(){const booksRoot=$('passage-picker-books'),chapter
 let passagePickerTarget='bible',parallelPassagePicker=null,passagePickerNotebookName='';
 function showDiagramRangePicker(entry,chapter){const root=$('passage-picker-chapters'),chapters=Array.from({length:entry.chapters},(_,index)=>index+1),chapterOptions=selected=>chapters.map(value=>`<option value="${value}" ${value===selected?'selected':''}>${value}</option>`).join('');$('picker-breadcrumb').innerHTML=`<button id="picker-back" type="button">&larr; Capítulos</button><span>${escapeHtml(entry.name)} · intervalo de versículos</span>`;$('picker-back').onclick=()=>showPickerChapters(entry);root.classList.add('picker-range-step');delete root.dataset.category;root.innerHTML=`<form class="diagram-picker-range"><div class="diagram-picker-range-fields"><label>Capítulo inicial<select name="startChapter">${chapterOptions(chapter)}</select></label><label>Versículo inicial<input name="startVerse" type="number" min="1" step="1" value="1" required></label><span aria-hidden="true">–</span><label>Capítulo final<select name="endChapter">${chapterOptions(chapter)}</select></label><label>Versículo final<input name="endVerse" type="number" min="1" step="1" value="1" required></label></div><div class="diagram-picker-range-actions"><button type="button" class="quiet-button" data-whole-chapter>Adicionar capítulo inteiro</button><button type="submit" class="primary">Adicionar intervalo ao diagrama</button></div></form>`;root.querySelector('[data-whole-chapter]').onclick=()=>{const reference=readableReference(entry.name,chapter);$('passage-picker-dialog').close();addBibleReferenceToDiagram(reference)};root.querySelector('form').onsubmit=event=>{event.preventDefault();const form=event.currentTarget,startChapter=Number(form.elements.startChapter.value),startVerse=Number(form.elements.startVerse.value),endChapter=Number(form.elements.endChapter.value),endVerse=Number(form.elements.endVerse.value);if(endChapter<startChapter||endChapter===startChapter&&endVerse<startVerse){report('Confira a ordem do intervalo de versículos.');return}const reference=readableReference(entry.name,startChapter,startVerse,endVerse,endChapter);$('passage-picker-dialog').close();addBibleReferenceToDiagram(reference)}}
 function showPickerChapters(entry){const book=apiBooks.find(item=>normalizeRef(item.name)===normalizeRef(entry.name));if(!book)return report('Livro não disponível na API.');const annotated=passagePickerTarget==='notebook'&&passagePickerNotebookName?notebookAnnotatedChaptersByBook(passagePickerNotebookName).get(entry.id):null;$('picker-breadcrumb').innerHTML=`<button id="picker-back" type="button">&larr; Todos os livros</button><span>${escapeHtml(entry.name)} &middot; selecione o capítulo</span>`;$('picker-back').onclick=()=>{$('passage-picker-books').hidden=false;$('passage-picker-chapters').hidden=true;delete $('passage-picker-chapters').dataset.category;$('picker-breadcrumb').textContent='Todos os livros'};$('passage-picker-books').hidden=true;const root=$('passage-picker-chapters');root.hidden=false;root.classList.remove('picker-range-step');if(entry.cat)root.dataset.category=entry.cat;else delete root.dataset.category;root.replaceChildren();for(let chapter=1;chapter<=entry.chapters;chapter++){const button=document.createElement('button');button.type='button';button.textContent=chapter;if(annotated?.has(chapter)){button.classList.add('is-notebook-annotated');button.title='Este capítulo já possui notas ou realces neste caderno.'}button.onclick=()=>{const version=$('picker-translation').value;if(passagePickerTarget==='diagram'){showDiagramRangePicker(entry,chapter);return}if(passagePickerTarget==='parallel'){const context=parallelPassagePicker;$('passage-picker-dialog').close();parallelPassagePicker=null;context?.openReference(`${entry.id} ${chapter}`,version);return}if(passagePickerTarget==='notebook'){openNotebookChapter(entry.id,chapter,version,passagePickerNotebookName);return}$('reference-input').value=`${entry.id} ${chapter}`;$('passage-picker-dialog').close();openPassageReference($('reference-input').value)};root.append(button)}}
-function showPassagePicker(target='bible'){passagePickerTarget=target;const dialog=$('passage-picker-dialog');dialog.classList.toggle('diagram-passage-picker',target==='diagram');const title=$('passage-picker-title');if(title)title.textContent=target==='diagram'?'Adicionar passagem ao diagrama':target==='notebook'?`Novo capítulo · ${passagePickerNotebookName}`:'Selecionar passagem';const description=dialog.querySelector('header p');if(description)description.textContent=target==='diagram'?'Busque uma referência completa ou escolha livro, capítulo e intervalo de versículos.':target==='notebook'?'Escolha uma referência bíblica para abrir no caderno selecionado.':'Busque pelo nome ou abreviação, ou escolha um livro e capítulo.';const picker=$('picker-translation');if(picker){picker.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));picker.value=target==='parallel'?parallelPassagePicker?.version||translationSelect.value:translationSelect.value;}$('passage-picker-books').hidden=false;$('passage-picker-chapters').hidden=true;$('passage-picker-chapters').classList.remove('picker-range-step');delete $('passage-picker-chapters').dataset.category;$('passage-picker-search').value='';renderPassagePicker();dialog.showModal();const mobile=window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;const focusTarget=mobile?$('close-passage-picker'):$('passage-picker-search');requestAnimationFrame(()=>focusTarget?.focus({preventScroll:true}))}
+const hardwareKeyboardState={
+  lastPointerType:'',
+  lastHardwareKeyAt:0,
+  softKeyboardOpen:false,
+  baseViewportHeight:typeof window!=='undefined'?(window.visualViewport?.height||window.innerHeight||0):0,
+};
+if(typeof window!=='undefined'){
+  document.addEventListener('pointerdown',event=>{
+    if(event?.pointerType)hardwareKeyboardState.lastPointerType=event.pointerType;
+  },{capture:true,passive:true});
+  const syncViewportBaseline=()=>{
+    const h=window.visualViewport?.height||window.innerHeight||0;
+    const winH=window.innerHeight||h;
+    const active=document.activeElement;
+    const editing=Boolean(active instanceof HTMLElement&&(active.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)));
+    if(editing&&winH-h>=140){
+      hardwareKeyboardState.softKeyboardOpen=true;
+      hardwareKeyboardState.lastHardwareKeyAt=0;
+    }else if(winH-h<100){
+      hardwareKeyboardState.softKeyboardOpen=false;
+      hardwareKeyboardState.baseViewportHeight=h;
+    }
+  };
+  window.visualViewport?.addEventListener('resize',syncViewportBaseline,{passive:true});
+  window.addEventListener('orientationchange',()=>{
+    hardwareKeyboardState.softKeyboardOpen=false;
+    hardwareKeyboardState.baseViewportHeight=window.visualViewport?.height||window.innerHeight||0;
+  },{passive:true});
+  document.addEventListener('keydown',event=>{
+    if(!event||event.isComposing)return;
+    const key=String(event.key||'');
+    const isModifierShortcut=(event.ctrlKey||event.metaKey||event.altKey)&&!['Control','Meta','Alt','Shift'].includes(key);
+    const isNavKey=/^(Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown|F\d{1,2})$/.test(key);
+    const active=document.activeElement;
+    const editing=Boolean(active instanceof HTMLElement&&(active.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)));
+    if(isModifierShortcut||isNavKey){
+      if(!hardwareKeyboardState.softKeyboardOpen)hardwareKeyboardState.lastHardwareKeyAt=Date.now();
+      return;
+    }
+    if(editing&&!hardwareKeyboardState.softKeyboardOpen){
+      const vpH=window.visualViewport?.height||window.innerHeight||0;
+      const winH=window.innerHeight||vpH;
+      if(winH-vpH<120&&key.length===1){
+        hardwareKeyboardState.lastHardwareKeyAt=Date.now();
+      }
+    }
+  },{capture:true,passive:true});
+}
+function shouldAutoFocusPassageSearch(openedByKeyboard=false){
+  if(openedByKeyboard)return true;
+  const coarsePrimary=Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  const smallPhone=Boolean(window.matchMedia?.('(max-width: 700px)').matches);
+  if(!coarsePrimary&&!smallPhone)return true;
+  if(hardwareKeyboardState.softKeyboardOpen)return false;
+  if(hardwareKeyboardState.lastPointerType==='mouse')return true;
+  if(hardwareKeyboardState.lastHardwareKeyAt>0)return true;
+  return false;
+}
+function showPassagePicker(target='bible',{openedByKeyboard=false}={}){passagePickerTarget=target;const dialog=$('passage-picker-dialog');dialog.classList.toggle('diagram-passage-picker',target==='diagram');const title=$('passage-picker-title');if(title)title.textContent=target==='diagram'?'Adicionar passagem ao diagrama':target==='notebook'?`Novo capítulo · ${passagePickerNotebookName}`:'Selecionar passagem';const description=dialog.querySelector('header p');if(description)description.textContent=target==='diagram'?'Busque uma referência completa ou escolha livro, capítulo e intervalo de versículos.':target==='notebook'?'Escolha uma referência bíblica para abrir no caderno selecionado.':'Busque pelo nome ou abreviação, ou escolha um livro e capítulo.';const picker=$('picker-translation');if(picker){picker.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));picker.value=target==='parallel'?parallelPassagePicker?.version||translationSelect.value:translationSelect.value;}$('passage-picker-books').hidden=false;$('passage-picker-chapters').hidden=true;$('passage-picker-chapters').classList.remove('picker-range-step');delete $('passage-picker-chapters').dataset.category;$('passage-picker-search').value='';renderPassagePicker();dialog.showModal();const shouldFocusSearch=shouldAutoFocusPassageSearch(openedByKeyboard);const focusTarget=shouldFocusSearch?$('passage-picker-search'):$('close-passage-picker');requestAnimationFrame(()=>focusTarget?.focus({preventScroll:true}))}
 function renderReferenceOptions(){const list=$('bible-reference-options');list.replaceChildren();for(const entry of bibleReferenceBooks){const option=document.createElement('option');option.value=`${entry.id} 1`;option.label=entry.name;list.append(option)}}
 function readableReference(book,chapter,start,end,endChapter=chapter){const title=`${book} ${chapter}`;if(!start)return title;if(endChapter!==chapter)return `${title}:${start}-${endChapter}:${end}`;if(start===end)return `${title}:${start}`;return `${title}:${start}-${end}`;}
 const passageTabsRoot=$('passage-tabs'),sermonPassageStateKey='canvas-biblico-passages-v1',standalonePassageStateKey='canvas-biblico-reader-passages-v1',standaloneActivePassageIdKey='canvas-biblico-reader-active-passage-v1';let passageStateKey=sermonPassageStateKey,passageTabs=[],standaloneBibleWorkspace=false;try{const storedPassageTabs=JSON.parse(localStorage.getItem(passageStateKey)||'[]');if(Array.isArray(storedPassageTabs))passageTabs=storedPassageTabs}catch{}let currentPassageId='';let passageCache={};renderSermonLibrary();try{passageCache=JSON.parse(localStorage.getItem('canvas-biblico-scripture-notes-v1')||'{}');let _deduped=false;for(const data of Object.values(passageCache)){if(data?.notes&&typeof data.notes==='object')if(deduplicateLinkedNotes(data.notes))_deduped=true}if(_deduped)localStorage.setItem('canvas-biblico-scripture-notes-v1',JSON.stringify(passageCache))}catch{}
 function passageId(version,book,chapter){return `${version}:${book}:${chapter}`}
-function copyStudyNotebookContent(content){return {breaks:Array.isArray(content.breaks)?[...content.breaks]:[],marks:content.marks&&typeof content.marks==='object'?JSON.parse(JSON.stringify(content.marks)): {},notes:content.notes&&typeof content.notes==='object'?JSON.parse(JSON.stringify(content.notes)): {},chapterNote:typeof content.chapterNote==='string'?content.chapterNote:''}}
+function copyStudyNotebookContent(content){
+  const copy={breaks:Array.isArray(content?.breaks)?[...content.breaks]:[],marks:content?.marks&&typeof content.marks==='object'?JSON.parse(JSON.stringify(content.marks)):{},notes:content?.notes&&typeof content.notes==='object'?JSON.parse(JSON.stringify(content.notes)):{},chapterNote:typeof content?.chapterNote==='string'?content.chapterNote:''};
+  const hw=cloneHandwritingData(content?.handwriting);
+  if(hw)copy.handwriting=hw;
+  if(typeof content?.updatedAt==='string'&&content.updatedAt)copy.updatedAt=content.updatedAt;
+  return copy;
+}
 function studyNotebookContent(data){return copyStudyNotebookContent(data)}
-function hasStudyNotebookContent(content){return hasNotebookNoteText(content?.chapterNote)||countNotebookNotes(content?.notes)>0||countNotebookMarks(content?.marks)>0||countNotebookBreaks(content?.breaks)>0}
-function applyStudyNotebookContent(data,content){Object.assign(data,copyStudyNotebookContent(content));data.selected=[]}
+function hasStudyNotebookContent(content){return hasNotebookNoteText(content?.chapterNote)||countNotebookNotes(content?.notes)>0||countNotebookMarks(content?.marks)>0||countNotebookBreaks(content?.breaks)>0||countHandwritingStrokes(content?.handwriting)>0}
+function applyStudyNotebookContent(data,content){
+  const next=copyStudyNotebookContent(content);
+  data.breaks=next.breaks;data.marks=next.marks;data.notes=next.notes;data.chapterNote=next.chapterNote;
+  if(next.handwriting)data.handwriting=next.handwriting;else delete data.handwriting;
+  if(next.updatedAt)data.updatedAt=next.updatedAt;else delete data.updatedAt;
+  data.selected=[];
+}
+const notebookContentSigMap=new WeakMap();
+function computeStudyNotebookSig(content){
+  const hwCount=countHandwritingStrokes(content?.handwriting);
+  const hwLen=hwCount?JSON.stringify(content.handwriting).length:0;
+  return JSON.stringify({b:content?.breaks||[],m:content?.marks||{},n:content?.notes||{},c:content?.chapterNote||'',hw:[hwCount,hwLen]});
+}
 function ensureStudyNotebooks(data){
   if(!Array.isArray(data.studyNotebooks)||!data.studyNotebooks.length){
     const profile={id:'study-default',name:'Caderno principal',content:studyNotebookContent(data)};
+    notebookContentSigMap.set(profile,computeStudyNotebookSig(profile.content));
     data.studyNotebooks=[profile];data.activeStudyNotebookId=profile.id;
     return data.studyNotebooks;
   }
@@ -7087,17 +7673,35 @@ function ensureStudyNotebooks(data){
   let active=data.studyNotebooks.find(profile=>profile.id===data.activeStudyNotebookId);
   if(!active){active=data.studyNotebooks[0];data.activeStudyNotebookId=active.id;applyStudyNotebookContent(data,active.content||studyNotebookContent(data))}
   else if(!active.content)active.content=studyNotebookContent(data);
+  for(const profile of data.studyNotebooks){
+    if(!notebookContentSigMap.has(profile)&&profile.content){
+      notebookContentSigMap.set(profile,computeStudyNotebookSig(profile.content));
+    }
+  }
   return data.studyNotebooks;
 }
 function syncStudyNotebookContent(data){
   if(!Array.isArray(data?.studyNotebooks))return;
   const active=data.studyNotebooks.find(profile=>profile.id===data.activeStudyNotebookId);
-  if(active)active.content=studyNotebookContent(data);
+  if(!active)return;
+  const nextContent=studyNotebookContent(data);
+  const nextSig=computeStudyNotebookSig(nextContent);
+  const prevSig=notebookContentSigMap.get(active);
+  if(prevSig!==undefined&&prevSig!==nextSig){
+    const nowIso=new Date().toISOString();
+    nextContent.updatedAt=nowIso;
+    active.updatedAt=nowIso;
+    data.updatedAt=nowIso;
+  }else if(active.updatedAt&&!nextContent.updatedAt){
+    nextContent.updatedAt=active.updatedAt;
+  }
+  notebookContentSigMap.set(active,nextSig);
+  active.content=nextContent;
 }
 function switchStudyNotebook(data,profileId){
   const profiles=ensureStudyNotebooks(data),active=profiles.find(profile=>profile.id===data.activeStudyNotebookId),target=profiles.find(profile=>profile.id===profileId);
   if(!target||target===active)return false;
-  if(active)active.content=studyNotebookContent(data);
+  syncStudyNotebookContent(data);
   data.activeStudyNotebookId=target.id;applyStudyNotebookContent(data,target.content||{});
   return true;
 }
@@ -7106,15 +7710,23 @@ function transferStudyNotebookContent(data,targetId){
   if(!source||!target||source===target)return {ok:false,message:'Escolha outro caderno de destino.'};
   syncStudyNotebookContent(data);
   const moved=copyStudyNotebookContent(source.content||{}),destination=copyStudyNotebookContent(target.content||{});
-  const hasContent=hasNotebookNoteText(moved.chapterNote)||countNotebookNotes(moved.notes)>0||countNotebookMarks(moved.marks)>0||countNotebookBreaks(moved.breaks)>0;
-  if(!hasContent)return {ok:false,message:'O caderno atual não tem anotações ou realces para mover.'};
+  if(!hasStudyNotebookContent(moved))return {ok:false,message:'O caderno atual não tem anotações ou realces para mover.'};
   const merge=(left,right)=>[...new Map([...left,...right].map(item=>[JSON.stringify(item),item])).values()],toSegments=value=>Array.isArray(value)?value:Array.isArray(value?.segments)?value.segments:value&&typeof value==='object'&&Object.keys(value).some(key=>['color','backgroundColor','fontColor','underline','bold','italic','strike','borderColor'].includes(key))?[value]:[];
   destination.breaks=[...new Set([...destination.breaks,...moved.breaks].map(Number).filter(value=>Number.isInteger(value)&&value>0))];
   for(const [verse,segments] of Object.entries(moved.marks))destination.marks[verse]=merge(toSegments(destination.marks[verse]),toSegments(segments));
   for(const [verse,notes] of Object.entries(moved.notes)){const incoming=Array.isArray(notes)?notes:typeof notes==='string'?[{text:notes}]:notes&&typeof notes==='object'?[notes]:[];const existing=destination.notes[verse],current=Array.isArray(existing)?existing:typeof existing==='string'?[{text:existing}]:existing&&typeof existing==='object'?[existing]:[];destination.notes[verse]=merge(current,incoming)}
   const targetNote=destination.chapterNote.trim(),sourceNote=moved.chapterNote.trim();destination.chapterNote=targetNote&&sourceNote&&targetNote!==sourceNote?`${targetNote}\n\n${sourceNote}`:targetNote||sourceNote;
-  target.content=destination;source.content={breaks:[],marks:{},notes:{},chapterNote:''};data.activeStudyNotebookId=target.id;applyStudyNotebookContent(data,destination);
-  return {ok:true,message:`Anotações e realces movidos para ${target.name}.`};
+  if(moved.handwriting?.strokes?.length){
+    const existingHw=destination.handwriting?.strokes||[];
+    destination.handwriting={template:destination.handwriting?.template||moved.handwriting.template||'lined',strokes:[...existingHw,...moved.handwriting.strokes]};
+  }
+  const nowIso=new Date().toISOString();
+  destination.updatedAt=nowIso;target.updatedAt=nowIso;data.updatedAt=nowIso;
+  target.content=destination;source.content={breaks:[],marks:{},notes:{},chapterNote:''};
+  notebookContentSigMap.set(target,computeStudyNotebookSig(destination));
+  notebookContentSigMap.set(source,computeStudyNotebookSig(source.content));
+  data.activeStudyNotebookId=target.id;applyStudyNotebookContent(data,destination);
+  return {ok:true,message:`Anotações movidas para ${target.name}.`};
 }
 function createStudyNotebook(data,name){
   const cleanName=String(name||'').trim();
@@ -7854,6 +8466,7 @@ function openChapterAnnotationSidebar(reader,context){
   }
   hideStudyNotebookSidebar(body);
   hideBibleSearchSidebar(body);
+  {const hw=[...body.children].find(child=>child.classList.contains('handwriting-sidebar'));if(hw){hw._hwFlush?.();hw.hidden=true;body.querySelectorAll('[data-reader-handwriting]').forEach(btn=>btn.setAttribute('aria-expanded','false'))}}
   const sameOpenNote=!sidebar.hidden&&sidebar.dataset.noteKey===context.noteKey;
   if(!sameOpenNote){hideNoteVersePreview();closeAnnotationReferenceView(sidebar,false);const highlights=[...body.children].find(child=>child.classList.contains('shared-highlight-preset-sidebar'));if(highlights)highlights.hidden=true;const scriptureNote=[...body.children].find(child=>child.classList.contains('scripture-note-sidebar'));if(scriptureNote){closeAnnotationReferenceView(scriptureNote,false);scriptureNote.hidden=true;scriptureNote._scriptureNoteContext?.trigger?.setAttribute('aria-expanded','false')}body.querySelectorAll('[data-open-highlight-presets]').forEach(button=>button.setAttribute('aria-expanded','false'))}
   sidebar.hidden=sameOpenNote;
@@ -7884,6 +8497,7 @@ function openScriptureNoteSidebar(reader,context){
       if(child.classList.contains('chapter-annotation-sidebar')){closeAnnotationReferenceView(child,false);child.hidden=true;child._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false')}
       if(child.classList.contains('study-notebook-sidebar')){child.hidden=true;child._studyNotebookContext?.trigger?.setAttribute('aria-expanded','false')}
       if(child.classList.contains('bible-search-sidebar')){child.hidden=true;child._bibleSearchContext?.trigger?.setAttribute('aria-expanded','false')}
+      if(child.classList.contains('handwriting-sidebar')){child._hwFlush?.();child.hidden=true;body.querySelectorAll('[data-reader-handwriting]').forEach(btn=>btn.setAttribute('aria-expanded','false'))}
       if(child.classList.contains('shared-highlight-preset-sidebar'))child.hidden=true;
     }
     body.querySelectorAll('[data-open-highlight-presets]').forEach(button=>button.setAttribute('aria-expanded','false'));
@@ -8147,7 +8761,7 @@ function setupMainPassageTabDrag(){
   const root=$('stage-bible-pane'),tabsRoot=$('passage-tabs');if(!root||!tabsRoot||root._passageTabDragBound)return;
   setupDockSplitDropTargets();
   bindPassagePaneClose(root);
-  root._openPassagePicker=()=>showPassagePicker();
+  root._openPassagePicker=opts=>showPassagePicker('bible',opts);
   root._navigateBibleChapter=navigateMainBibleChapter;
   const makeTabsDraggable=()=>tabsRoot.querySelectorAll('.passage-tab').forEach(tab=>{tab.draggable=true;tab.title='Arraste para reordenar ou mover para outro painel'});
   new MutationObserver(makeTabsDraggable).observe(tabsRoot,{childList:true});makeTabsDraggable();
@@ -8155,13 +8769,14 @@ function setupMainPassageTabDrag(){
   root._parallelReaderTransfer=root._passageTransfer;
   document.addEventListener('click',handlePassageTabAction,true);
   $('chapter-annotation-button').onclick=()=>openMainChapterNote();
+  root.querySelector('[data-reader-handwriting]')?.addEventListener('click',event=>{event.preventDefault();openMainHandwriting(event.currentTarget)});
   const chapterNoteIndicator=root.querySelector('[data-chapter-note-indicator]');chapterNoteIndicator?.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();forceOpenChapterAnnotationTab(root,openMainChapterNote)});
   root.querySelector('[data-reader-study-notebooks]').onclick=event=>{event.preventDefault();openMainStudyNotebooks()};
   bindReaderNotebookSelect(root,()=>mainStudyNotebookContext(root),()=>openMainStudyNotebooks());
   root.addEventListener('teleios:notebooks-updated',()=>{syncReaderNotebookSelect(root,mainStudyNotebookContext(root));refreshOpenStudyNotebookSidebar(root,mainStudyNotebookContext(root))});
   root.querySelector('[data-reader-bible-search]')?.addEventListener('click',event=>{event.preventDefault();openMainBibleSearch(event.currentTarget)});
   const noteButton=$('chapter-annotation-button'),readerStatus=root.querySelector('[data-reader-status]');
-  new MutationObserver(()=>{const state=passageCache[currentPassageId];noteButton.setAttribute('aria-pressed',String(!!state?.chapterNote));updateAnnotationBadge(noteButton,state,activeVerses);updateChapterNoteIndicator(root,state);refreshOpenVerseAnnotations(passageRoot);if(readerStatus)readerStatus.textContent=activeVerses.length?`${activeVerses.length} versículos · ${translationSelect.selectedOptions[0]?.textContent||translationSelect.value}`:''}).observe(passageRoot,{childList:true});
+  new MutationObserver(()=>{const state=passageCache[currentPassageId];noteButton.setAttribute('aria-pressed',String(!!state?.chapterNote));updateAnnotationBadge(noteButton,state,activeVerses);updateChapterNoteIndicator(root,state);updateHandwritingTriggerBadge(root.querySelector('[data-reader-handwriting]'),countHandwritingStrokes(state?.handwriting)>0);refreshOpenVerseAnnotations(passageRoot);if(readerStatus)readerStatus.textContent=activeVerses.length?`${activeVerses.length} versículos · ${translationSelect.selectedOptions[0]?.textContent||translationSelect.value}`:''}).observe(passageRoot,{childList:true});
 }
 function handlePassageTabAction(event){
   const action=event.target instanceof Element?event.target.closest('.passage-tab-split,.remove-passage-tab'):null;
@@ -8259,10 +8874,31 @@ function bindReaderNotebookSelect(root,getContext,openSidebar){
     refreshOpenStudyNotebookSidebar(root,context);
   });
 }
+function mainHandwritingContext(root,triggerOverride=null){
+  const trigger=triggerOverride||root.querySelector('[data-reader-handwriting]'),state=currentPassageData(),book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookSelect.value),chapter=Number(chapterInput.value),id=passageId(translationSelect.value,bookSelect.value,chapter),sourceId=root.closest('.dock-pane')?.dataset.paneId||root.id;
+  ensureStudyNotebooks(state);
+  const activeProfile=state.studyNotebooks.find(item=>item.id===state.activeStudyNotebookId);
+  return {
+    handwritingKey:`${sourceId}:${id}:${activeProfile?.id||'default'}`,
+    title:`${book?.name||bookSelect.value} ${chapter}`,
+    notebookName:activeProfile?.name||'',
+    value:state.handwriting,
+    trigger,
+    save(nextHw){
+      if(nextHw)state.handwriting=nextHw;else delete state.handwriting;
+      persistPassageData();
+      updateHandwritingTriggerBadge(trigger,countHandwritingStrokes(state.handwriting)>0);
+    },
+  };
+}
+function openMainHandwriting(trigger){
+  const root=$('stage-bible-pane');if(!root)return;
+  openHandwritingSidebar(root,mainHandwritingContext(root,trigger),{confirmClear:onConfirm=>openAppConfirmDialog({title:'Limpar página à mão?',message:'Todos os traços desenhados neste capítulo e caderno serão apagados.',confirmLabel:'Limpar página',onConfirm})});
+}
 function mainStudyNotebookContext(root){
   const trigger=root.querySelector('[data-reader-study-notebooks]'),state=currentPassageData(),book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookSelect.value),chapter=Number(chapterInput.value),id=passageId(translationSelect.value,bookSelect.value,chapter),sourceId=root.closest('.dock-pane')?.dataset.paneId||root.id;
   if(!state._notebookChosen)applyRememberedStudyNotebook(state);
-  const refresh=()=>{persistPassageData();if(currentPassageId===id&&passageCache[id]===state){renderScriptureVerses(bookSelect.value,Number(chapterInput.value));root.querySelector('[data-reader-chapter-note]')?.setAttribute('aria-pressed',String(!!state.chapterNote));syncReaderNotebookSelect(root,ctx)}};
+  const refresh=()=>{persistPassageData();if(currentPassageId===id&&passageCache[id]===state){renderScriptureVerses(bookSelect.value,Number(chapterInput.value));root.querySelector('[data-reader-chapter-note]')?.setAttribute('aria-pressed',String(!!state.chapterNote));updateHandwritingTriggerBadge(root.querySelector('[data-reader-handwriting]'),countHandwritingStrokes(state.handwriting)>0);refreshOpenHandwritingSidebar(root,mainHandwritingContext(root));syncReaderNotebookSelect(root,ctx)}};
   const ctx={notebookKey:`${sourceId}:${id}`,reference:`${book?.name||bookSelect.value} ${chapter}`,trigger,profiles:()=>ensureStudyNotebooks(state),activeId:()=>{ensureStudyNotebooks(state);return state.activeStudyNotebookId},select(profileId){state._notebookChosen=true;const changed=switchStudyNotebook(state,profileId);if(changed){rememberStudyNotebook(state,profileId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return changed},create(name){state._notebookChosen=true;const result=createStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return result},rename(name){state._notebookChosen=true;const result=renameStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);refresh()}return result},remove(){state._notebookChosen=true;const result=removeStudyNotebook(state);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return result},move(targetId){state._notebookChosen=true;const result=transferStudyNotebookContent(state,targetId);if(result.ok){rememberStudyNotebook(state,targetId);clearScriptureSelection(state);scriptureUndoStack=[];scriptureRedoStack=[];refresh()}return result}};
   return ctx;
 }
@@ -8952,6 +9588,7 @@ function openBibleSearchSidebar(reader,context){
       if(child.classList.contains('chapter-annotation-sidebar')){closeAnnotationReferenceView(child,false);child.hidden=true;child._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false')}
       if(child.classList.contains('scripture-note-sidebar')){closeAnnotationReferenceView(child,false);child.hidden=true;child._scriptureNoteContext?.trigger?.setAttribute('aria-expanded','false')}
       if(child.classList.contains('study-notebook-sidebar')){child.hidden=true;child._studyNotebookContext?.trigger?.setAttribute('aria-expanded','false')}
+      if(child.classList.contains('handwriting-sidebar')){child._hwFlush?.();child.hidden=true;body.querySelectorAll('[data-reader-handwriting]').forEach(btn=>btn.setAttribute('aria-expanded','false'))}
       if(child.classList.contains('shared-highlight-preset-sidebar'))child.hidden=true;
     }
     body.querySelectorAll('[data-open-highlight-presets]').forEach(button=>button.setAttribute('aria-expanded','false'));
@@ -8973,6 +9610,7 @@ function closeBibleSearchLibrary(){
   syncUnifiedHeaderActiveNav();
 }
 async function openBibleSearchLibrary(){
+  hideHomeScreen();
   closeStudyNotebookLibrary();
   closeAllHeaderDrawers();
   let screen=document.querySelector('#bible-search-library-dialog');
@@ -9030,14 +9668,14 @@ function navigateMainBibleChapter(direction){
   return true;
 }
 function handleBibleShortcut(event){
-  if(!event.altKey||event.ctrlKey||event.metaKey||event.repeat||document.querySelector('dialog[open]')||document.body.classList.contains('sermon-library-open'))return;
+  if(!event.altKey||event.ctrlKey||event.metaKey||event.repeat||document.querySelector('dialog[open]')||document.body.classList.contains('home-screen-open')||document.body.classList.contains('sermon-library-open'))return;
   const activeReader=document.querySelector('.dock-pane.dock-pane-focused .stage-bible-pane');
   if(!activeReader||!activeReader.getClientRects().length)return;
   if(event.target instanceof HTMLElement&&(event.target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)))return;
   const key=event.key.toLowerCase();
   if(key!=='b'&&key!=='arrowleft'&&key!=='arrowright')return;
   event.preventDefault();
-  if(key==='b')activeReader._openPassagePicker?.();
+  if(key==='b')activeReader._openPassagePicker?.({openedByKeyboard:true});
   else activeReader._navigateBibleChapter?.(key==='arrowleft'?-1:1);
 }
 document.addEventListener('keydown',handleBibleShortcut,true);
@@ -9063,7 +9701,7 @@ function renderParallelPassage(root,entry){
   function persistLocal(){for(const data of Object.values(localCache))syncStudyNotebookContent(data);try{localStorage.setItem(storageKey,JSON.stringify({tabs:localTabs,activeId,cache:localCache,zoom:rangeInput.value}))}catch{}}
   function setStatus(message){status.textContent=message}
   function bookFor(id){return apiBooks.find(book=>(book.abbrev?.pt||book.abbrev)===id)}
-  function updateHeader(){const book=bookFor(bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value)||1,option=versionSelect.selectedOptions[0],noteState=currentData(),id=passageId(versionSelect.value,bookSelect.value,chapter),prevDisabled=chapter<=1,nextDisabled=!!book?.chapters&&chapter>=book.chapters;title.textContent=`${bookName} ${chapter}`;applyBibleBadgeLabel(badge,option?.textContent||versionSelect.value,versionSelect.value);referenceInput.value=readableReference(bookShortName(book||{name:bookName}),chapter,selectedRange?.start,selectedRange?.end,selectedRange?.endChapter||chapter);$reader('chapter-prev').disabled=prevDisabled;$reader('chapter-next').disabled=nextDisabled;syncMobileChapterNav(root,prevDisabled,nextDisabled);noteButton.setAttribute('aria-pressed',String(!!noteState.chapterNote));updateChapterNoteIndicator(root,noteState);updateAnnotationBadge(noteButton,noteState,activeVerses);refreshOpenChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentData().notes,bookName,chapter,passageRoot,saveNotes(){persistLocal();updateAnnotationBadge(noteButton,currentData(),activeVerses);renderVerses()}}},save(value){noteState.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));updateAnnotationBadge(noteButton,currentData(),activeVerses);persistLocal()}});root.querySelector('.passage-heading-reference')?.classList.toggle('passage-heading-empty',!localTabs.length);const nbCtx=localStudyNotebookContext(root.querySelector('[data-reader-study-notebooks]'));syncReaderNotebookSelect(root,nbCtx);refreshOpenStudyNotebookSidebar(root,nbCtx);ensureBibleArtToggle(root,()=>syncAllBibleArtBackdrops());if(localTabs.length)updateBibleArtBackdrop(root,bookSelect.value,chapter,selectedRange);else clearBibleArtBackdrop(root)}
+  function updateHeader(){const book=bookFor(bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value)||1,option=versionSelect.selectedOptions[0],noteState=currentData(),id=passageId(versionSelect.value,bookSelect.value,chapter),prevDisabled=chapter<=1,nextDisabled=!!book?.chapters&&chapter>=book.chapters;title.textContent=`${bookName} ${chapter}`;applyBibleBadgeLabel(badge,option?.textContent||versionSelect.value,versionSelect.value);referenceInput.value=readableReference(bookShortName(book||{name:bookName}),chapter,selectedRange?.start,selectedRange?.end,selectedRange?.endChapter||chapter);$reader('chapter-prev').disabled=prevDisabled;$reader('chapter-next').disabled=nextDisabled;syncMobileChapterNav(root,prevDisabled,nextDisabled);noteButton.setAttribute('aria-pressed',String(!!noteState.chapterNote));updateChapterNoteIndicator(root,noteState);updateAnnotationBadge(noteButton,noteState,activeVerses);refreshOpenChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentData().notes,bookName,chapter,passageRoot,saveNotes(){persistLocal();updateAnnotationBadge(noteButton,currentData(),activeVerses);renderVerses()}}},save(value){noteState.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));updateAnnotationBadge(noteButton,currentData(),activeVerses);persistLocal()}});updateHandwritingTriggerBadge(root.querySelector('[data-reader-handwriting]'),countHandwritingStrokes(noteState.handwriting)>0);refreshOpenHandwritingSidebar(root,localHandwritingContext());root.querySelector('.passage-heading-reference')?.classList.toggle('passage-heading-empty',!localTabs.length);const nbCtx=localStudyNotebookContext(root.querySelector('[data-reader-study-notebooks]'));syncReaderNotebookSelect(root,nbCtx);refreshOpenStudyNotebookSidebar(root,nbCtx);ensureBibleArtToggle(root,()=>syncAllBibleArtBackdrops());if(localTabs.length)updateBibleArtBackdrop(root,bookSelect.value,chapter,selectedRange);else clearBibleArtBackdrop(root)}
   root._syncBibleArt=()=>localTabs.length?updateBibleArtBackdrop(root,bookSelect.value,Math.max(1,Number(chapterInput.value)||1),selectedRange):clearBibleArtBackdrop(root);
   root._getScriptureNoteContext=button=>{
     const number=Number(button.closest('.verse-text')?.dataset.verse),verse=activeVerses.find(item=>Number(item.number)===number);
@@ -9142,7 +9780,7 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
   function recordTab(replaceActive){const version=versionSelect.value,book=bookSelect.value,chapter=Number(chapterInput.value),id=passageId(version,book,chapter),old=currentTab(),bookName=bookFor(book)?.name||book,label=selectedRange?.book===book?readableReference(bookShortName(bookFor(book)||{name:book}),selectedRange.chapter,selectedRange.start,selectedRange.end,selectedRange.endChapter||selectedRange.chapter):`${bookName} ${chapter}`;let tab;if(replaceActive&&old&&old.id!==id){const existing=localTabs.find(item=>item.id===id);if(existing&&existing!==old)localTabs=localTabs.filter(item=>item!==existing);Object.assign(old,{id,version,book,chapter,range:selectedRange,label});tab=old}else{tab=localTabs.find(item=>item.id===id);if(!tab){tab={id,version,book,chapter,range:selectedRange,label};localTabs.push(tab)}else Object.assign(tab,{version,book,chapter,range:selectedRange,label})}activeId=tab.id;return tab}
   async function loadPassage(replaceActive=false){const request=++requestSerial,version=versionSelect.value,book=bookSelect.value,chapter=Math.max(1,Number(chapterInput.value)||1);chapterInput.value=chapter;const syncEntry=bibleScrollSyncPanes.get(passageRoot),prevRef=syncEntry?.lastRef?{...syncEntry.lastRef}:null;if(syncEntry)syncEntry.lastRef={book,chapter};recordTab(replaceActive);updateHeader();renderTabs();persistLocal();if(replaceActive)syncBiblePassageChange(passageRoot,prevRef,{book,chapter});passageRoot.replaceChildren();applyOriginalPassageMeta(passageRoot,null);passageRoot.setAttribute('aria-busy','true');setStatus('Carregando texto bíblico…');try{const data=await fetchChapter(version,book,chapter);if(request!==requestSerial||!root.isConnected)return;activeVerses=(data.verses||[]).map(item=>({number:Number(item.number??item.verse),text:item.text||''})).filter(item=>item.text);if(selectedRange&&selectedRange.book===book&&chapter>=selectedRange.chapter&&chapter<=(selectedRange.endChapter||chapter)){const from=chapter===selectedRange.chapter?selectedRange.start:1,to=chapter===(selectedRange.endChapter||chapter)?selectedRange.end:Infinity;currentData().selected=activeVerses.filter(item=>item.number>=from&&item.number<=to).map(item=>item.number)}passageRoot.removeAttribute('aria-busy');if(!activeVerses.length){passageRoot.innerHTML='<p class="reader-error">Não encontramos essa passagem. Confira livro e capítulo.</p>';setStatus('Nenhum versículo encontrado.');return}applyOriginalPassageMeta(passageRoot,data.originalMeta||null);updateHeader();renderVerses();const credit=$reader('api-credit-link');if(credit){if(data.originalMeta){credit.href=data.originalMeta.sourceUrl;credit.target='_blank';credit.rel='noreferrer';credit.textContent=`${data.originalMeta.sourceName} (${data.originalMeta.license})`}else{const edition=bibleEdition(offlineVersionId(version));credit.removeAttribute('href');credit.textContent=edition?[edition.year,edition.publisher].filter(value=>value&&value!==String.fromCharCode(8212)).join(' \u00b7 '):''}}persistLocal()}catch(error){if(request!==requestSerial)return;passageRoot.removeAttribute('aria-busy');applyOriginalPassageMeta(passageRoot,null);passageRoot.innerHTML=`<p class="reader-error">${error.status===401?'Chave da API inválida.':error.status===403?'Esta versão não está disponível.':error.status===429?'Limite da API atingido. Tente mais tarde.':'Não foi possível carregar esta passagem.'}</p>`;setStatus('Não foi possível carregar a passagem.')} }
   function openReference(raw,version=versionSelect.value){const parsed=parseReference(raw);if(!parsed){setStatus('Use uma referência como João 3:16.');return false}const book=parsed.book.abbrev?.pt||parsed.book.abbrev;versionSelect.value=version;bookSelect.value=book;chapterInput.value=parsed.chapter;selectedRange=parsed.start?{book,chapter:parsed.chapter,start:parsed.start,end:parsed.end||parsed.start,endChapter:parsed.endChapter||parsed.chapter}:null;const id=passageId(version,book,parsed.chapter),existing=localTabs.find(tab=>tab.id===id);if(existing){existing.range=selectedRange;existing.label=readableReference(bookShortName(parsed.book),parsed.chapter,parsed.start,parsed.end,parsed.endChapter||parsed.chapter);activeId=existing.id}else activeId='';loadPassage(false);return true}
-  function showReferencePicker(){parallelPassagePicker={version:versionSelect.value,setVersion(version){this.version=version},openReference:(reference,version)=>openReference(reference,version)};showPassagePicker('parallel')}
+  function showReferencePicker(opts){parallelPassagePicker={version:versionSelect.value,setVersion(version){this.version=version},openReference:(reference,version)=>openReference(reference,version)};showPassagePicker('parallel',opts)}
   root._openPassagePicker=showReferencePicker;
   root._navigateBibleChapter=direction=>{const chapter=Number(chapterInput.value)||1,nextChapter=chapter+direction,book=bookFor(bookSelect.value);if(nextChapter<1||book?.chapters&&nextChapter>book.chapters)return false;chapterInput.value=nextChapter;if(!selectedRange||nextChapter<selectedRange.chapter||nextChapter>(selectedRange.endChapter||selectedRange.chapter))selectedRange=null;loadPassage(true);return true};
   function setVersion(version){versionSelect.value=version;loadPassage(true)}
@@ -9161,10 +9799,30 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
     }else{renderTabs();persistLocal()}
   }
   function openLocalChapterNote(){const state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter);openChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${book?.name||bookSelect.value} ${chapter}`,value:state.chapterNote,trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentData().notes,bookName:book?.name||bookSelect.value,chapter,passageRoot,saveNotes(){persistLocal()},render:renderVerses}},save(value){state.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));updateChapterNoteIndicator(root,state);persistLocal()}})}
+  function localHandwritingContext(triggerOverride=null){
+    const trigger=triggerOverride||root.querySelector('[data-reader-handwriting]'),state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter);
+    ensureStudyNotebooks(state);
+    const activeProfile=state.studyNotebooks.find(item=>item.id===state.activeStudyNotebookId);
+    return {
+      handwritingKey:`${panelId}:${id}:${activeProfile?.id||'default'}`,
+      title:`${book?.name||bookSelect.value} ${chapter}`,
+      notebookName:activeProfile?.name||'',
+      value:state.handwriting,
+      trigger,
+      save(nextHw){
+        if(nextHw)state.handwriting=nextHw;else delete state.handwriting;
+        persistLocal();
+        updateHandwritingTriggerBadge(trigger,countHandwritingStrokes(state.handwriting)>0);
+      },
+    };
+  }
+  function openLocalHandwriting(trigger){
+    openHandwritingSidebar(root,localHandwritingContext(trigger),{confirmClear:onConfirm=>openAppConfirmDialog({title:'Limpar página à mão?',message:'Todos os traços desenhados neste capítulo e caderno serão apagados.',confirmLabel:'Limpar página',onConfirm})});
+  }
   function localStudyNotebookContext(trigger){
     const state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter);
     if(!state._notebookChosen)applyRememberedStudyNotebook(state);
-    const refresh=()=>{persistLocal();if(currentData()===state){renderVerses();noteButton.setAttribute('aria-pressed',String(!!state.chapterNote));updateChapterNoteIndicator(root,state);updateAnnotationBadge(noteButton,state,activeVerses);refreshOpenVerseAnnotations(passageRoot);syncReaderNotebookSelect(root,ctx)}};
+    const refresh=()=>{persistLocal();if(currentData()===state){renderVerses();noteButton.setAttribute('aria-pressed',String(!!state.chapterNote));updateChapterNoteIndicator(root,state);updateAnnotationBadge(noteButton,state,activeVerses);refreshOpenVerseAnnotations(passageRoot);updateHandwritingTriggerBadge(root.querySelector('[data-reader-handwriting]'),countHandwritingStrokes(state.handwriting)>0);refreshOpenHandwritingSidebar(root,localHandwritingContext());syncReaderNotebookSelect(root,ctx)}};
     const ctx={notebookKey:`${panelId}:${id}`,reference:`${book?.name||bookSelect.value} ${chapter}`,trigger,profiles:()=>ensureStudyNotebooks(state),activeId:()=>{ensureStudyNotebooks(state);return state.activeStudyNotebookId},select(profileId){state._notebookChosen=true;const changed=switchStudyNotebook(state,profileId);if(changed){rememberStudyNotebook(state,profileId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return changed},create(name){state._notebookChosen=true;const result=createStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return result},rename(name){state._notebookChosen=true;const result=renameStudyNotebook(state,name);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);refresh()}return result},remove(){state._notebookChosen=true;const result=removeStudyNotebook(state);if(result.ok){rememberStudyNotebook(state,state.activeStudyNotebookId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return result},move(targetId){state._notebookChosen=true;const result=transferStudyNotebookContent(state,targetId);if(result.ok){rememberStudyNotebook(state,targetId);clearSelection(state);undoStack=[];redoStack=[];refresh()}return result}};
     return ctx;
   }
@@ -9216,6 +9874,7 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
   },true);
   root.addEventListener('click',event=>{const indicator=event.target.closest('[data-chapter-note-indicator]');if(!indicator||!root.contains(indicator))return;event.preventDefault();event.stopImmediatePropagation();forceOpenChapterAnnotationTab(root,openLocalChapterNote)},true);
   root.addEventListener('click',event=>{if(event.target.closest('[data-reader-chapter-note]')===noteButton)openLocalChapterNote()});
+  root.addEventListener('click',event=>{const trigger=event.target.closest('[data-reader-handwriting]');if(!trigger||!root.contains(trigger))return;event.preventDefault();event.stopImmediatePropagation();openLocalHandwriting(trigger)},true);
   root.addEventListener('click',event=>{const trigger=event.target.closest('[data-reader-study-notebooks]');if(!trigger||!root.contains(trigger))return;event.preventDefault();event.stopImmediatePropagation();openLocalStudyNotebooks(trigger)},true);
   root.addEventListener('click',event=>{const trigger=event.target.closest('[data-reader-bible-search]');if(!trigger||!root.contains(trigger))return;event.preventDefault();event.stopImmediatePropagation();openBibleSearchSidebar(root,{trigger,getActiveVersion:()=>offlineVersionId(versionSelect.value),getCurrentBook:()=>({id:bookSelect.value,name:bookFor(bookSelect.value)?.name||bookSelect.value}),getCurrentChapter:()=>Math.max(1,Number(chapterInput.value)||1),openResult:match=>root._openSearchResult?.(match)})},true);
   root.querySelector('[data-reader-status]')?.remove();status.className='independent-reader-status';status.setAttribute('role','status');root.querySelector('.reader-footer')?.prepend(status);if(rangeInput)syncBibleZoomUI(root,saved?.zoom||100);root.querySelectorAll('[data-bible-nav]').forEach(btn=>btn.addEventListener('click',()=>{if(!btn.disabled)root._navigateBibleChapter(btn.dataset.bibleNav==='next'?1:-1)}));
@@ -9271,7 +9930,7 @@ function renderPassageTabs(){
 function openPassageReference(raw){const parsed=parseReference(raw);if(!parsed){const match=String(raw||'').trim();const book=findApiBook(match);if(book){const row=bibleReferenceBooks.find(item=>normalizeRef(item.name)===normalizeRef(book.name));if(row){$('passage-picker-dialog').showModal();$('passage-picker-books').hidden=true;showPickerChapters(row);return;}}return report('Use uma refer\u00eancia como Jo 1:1-2.');}const {book,chapter,start,end,endChapter}=parsed;const bookId=book.abbrev?.pt||book.abbrev;const version=translationSelect.value,id=passageId(version,bookId,chapter);bookSelect.value=bookId;chapterInput.value=chapter;selectedRange=start?{book:bookId,chapter,start,end:end||start,endChapter:endChapter||chapter}:null;const row=bibleReferenceBooks.find(item=>normalizeRef(item.name)===normalizeRef(book.name));const label=`${book.name} ${chapter}`;const tab=passageTabs.find(item=>item.id===id);if(!tab)passageTabs.push({id,book:bookId,chapter,version,range:selectedRange,label});else Object.assign(tab,{book:bookId,chapter,version,range:selectedRange,label});currentPassageId=id;persistPassageData();renderPassageTabs();loadPassage()}
 function openNotebookChapter(bookId,chapter,version,name){
   if(!name)return report('Selecione um caderno antes de abrir um novo capítulo.');
-  $('passage-picker-dialog').close();closeStudyNotebookLibrary();$('sermon-library-screen').hidden=true;document.body.classList.remove('sermon-library-open');window.openWorkspacePane?.('bible-main',true);
+  $('passage-picker-dialog').close();closeStudyNotebookLibrary();hideHomeScreen();$('sermon-library-screen').hidden=true;document.body.classList.remove('sermon-library-open');window.openWorkspacePane?.('bible-main',true);
   if([...translationSelect.options].some(option=>option.value===version)){translationSelect.value=version;translationSelect.dispatchEvent(new Event('change',{bubbles:true}))}
   selectedRange=null;bookSelect.value=bookId;chapterInput.value=String(chapter);
   const id=passageId(version,bookId,chapter);let data=passageCache[id];if(!data||typeof data!=='object')data=passageCache[id]={breaks:[],marks:{},notes:{},selected:[],chapterNote:'',studyNotebooks:[]};
@@ -9282,14 +9941,16 @@ function openNotebookChapter(bookId,chapter,version,name){
   data.activeStudyNotebookId=profile.id;applyStudyNotebookContent(data,profile.content||{});currentPassageId=id;persistPassageData();openPassageReference(`${bookId} ${chapter}`);
 }
 function renderStudyNotebookSidebar(sidebar,context){
-  const available=context.profiles();for(const name of notebookCatalog())if(!available.some(profile=>profile.name===name))available.push({id:id(),name,content:{breaks:[],marks:{},notes:{},chapterNote:''}});
   const profiles=context.profiles(),select=sidebar.querySelector('[data-study-notebook-select]'),active=profiles.find(profile=>profile.id===context.activeId());
   select.replaceChildren(...profiles.map(profile=>{const option=document.createElement('option');option.value=profile.id;option.textContent=profile.name;return option}));
   select.value=active?.id||'';
   sidebar.querySelector('[data-study-notebook-rename-input]').value=active?.name||'';
-  const moveTarget=sidebar.querySelector('[data-study-notebook-move-target]'),moveButton=sidebar.querySelector('[data-study-notebook-move]'),targets=profiles.filter(profile=>profile.id!==active?.id);
+  const moveTarget=sidebar.querySelector('[data-study-notebook-move-target]'),moveButton=sidebar.querySelector('[data-study-notebook-move]'),moveToggle=sidebar.querySelector('[data-study-notebook-move-toggle]'),targets=profiles.filter(profile=>profile.id!==active?.id);
   moveTarget.replaceChildren(...targets.map(profile=>{const option=document.createElement('option');option.value=profile.id;option.textContent=profile.name;return option}));
-  moveTarget.disabled=!targets.length;moveButton.disabled=!targets.length||!hasStudyNotebookContent(active?.content);moveButton.title=moveButton.disabled?'O caderno atual n\u00e3o tem conte\u00fado para mover.':'Mover notas, realces, formata\u00e7\u00f5es e divis\u00f5es para o caderno escolhido.';
+  moveTarget.disabled=!targets.length;
+  const canMove=targets.length>0&&hasStudyNotebookContent(active?.content);
+  moveButton.disabled=!canMove;
+  if(moveToggle){moveToggle.disabled=!canMove;moveToggle.title=!targets.length?'Crie outro caderno para poder mover notas.':!hasStudyNotebookContent(active?.content)?'Este caderno ainda não tem notas para mover.':'Mover notas e realces deste capítulo para outro caderno.'}
   sidebar.querySelector('[data-study-notebook-reference]').textContent=context.reference;
   syncReaderNotebookSelect(sidebar.closest('.dock-pane-body')?.querySelector('.stage-bible-pane'),context);
 }
@@ -9311,18 +9972,32 @@ function countNotebookBreaks(breaks){return Array.isArray(breaks)?new Set(breaks
 function refreshPassageCacheFromStorage(){try{const saved=JSON.parse(localStorage.getItem('canvas-biblico-scripture-notes-v1')||'{}');if(!saved||typeof saved!=='object'||Array.isArray(saved))return;let anyChanged=false;for(const [id,data] of Object.entries(saved)){if(!data||typeof data!=='object')continue;if(passageCache[id])Object.assign(passageCache[id],data);else passageCache[id]=data;if(data.notes&&typeof data.notes==='object'){if(deduplicateLinkedNotes(data.notes))anyChanged=true}if(sanitizeScriptureMarks(passageCache[id].marks))anyChanged=true;if(Array.isArray(passageCache[id].studyNotebooks))for(const nb of passageCache[id].studyNotebooks)if(nb?.content&&sanitizeScriptureMarks(nb.content.marks))anyChanged=true}if(anyChanged)try{localStorage.setItem('canvas-biblico-scripture-notes-v1',JSON.stringify(passageCache))}catch{}}catch{}}
 function parseNotebookPassageId(id){const parts=String(id||'').split(':');if(parts[0]==='offline'||parts[0]==='original'){if(parts.length!==4)return null;return {version:`${parts[0]}:${parts[1]}`,bookId:parts[2],chapter:Number(parts[3])}}if(parts.length!==3)return null;return {version:parts[0],bookId:parts[1],chapter:Number(parts[2])}}
 function notebookVersionLabel(version){if(isOriginalVersion(version))return 'ORIG';return [...translationSelect.options].find(option=>option.value===version)?.textContent.split(' - ')[0]||offlineVersionId(version).toUpperCase()}
+function formatNotebookVersions(versions){
+  const list=Array.isArray(versions)?versions.filter(Boolean):[];
+  if(!list.length)return '—';
+  if(list.length<=2)return list.join(', ');
+  return `${list.slice(0,2).join(', ')} +${list.length-2}`;
+}
+function latestIsoDate(a,b){
+  const ta=a?Date.parse(a):NaN,tb=b?Date.parse(b):NaN;
+  if(Number.isFinite(ta)&&Number.isFinite(tb))return ta>=tb?a:b;
+  if(Number.isFinite(ta))return a;
+  if(Number.isFinite(tb))return b;
+  return '';
+}
 function studyNotebookLibraryEntries(){
   refreshPassageCacheFromStorage();
   const deduped=new Map(),caches=[{source:'sermon',data:passageCache||{}}];
   for(let index=0;index<localStorage.length;index++){const key=localStorage.key(index);if(!key||key==='canvas-biblico-scripture-notes-v1')continue;try{const readerState=JSON.parse(localStorage.getItem(key)||'null');if(readerState?.cache&&typeof readerState.cache==='object'&&!Array.isArray(readerState.cache))caches.push({source:key,data:readerState.cache})}catch{}}
-  const scoreEntry=entry=>entry.noteCount*10+entry.markCount*10+entry.breakCount*5+(entry.chapterNote?20:0);
+  const scoreEntry=entry=>entry.noteCount*10+entry.markCount*10+entry.breakCount*5+entry.handwritingCount*12+(entry.chapterNote?20:0);
   const pushEntry=entry=>{
     const versionNorm=isOriginalVersion(entry.version)?`original:${offlineVersionId(entry.version)}`:offlineVersionId(entry.version);
     const dedupeKey=`${normalizeRef(entry.name)}|${normalizeRef(entry.book)}|${entry.chapter}|${versionNorm}`;
     const existing=deduped.get(dedupeKey);
     if(!existing){deduped.set(dedupeKey,entry);return}
     const nextScore=scoreEntry(entry),prevScore=scoreEntry(existing);
-    if(nextScore>prevScore||(nextScore===prevScore&&entry.source==='sermon'&&existing.source!=='sermon'))deduped.set(dedupeKey,entry);
+    const best=nextScore>prevScore||(nextScore===prevScore&&entry.source==='sermon'&&existing.source!=='sermon')?entry:existing;
+    deduped.set(dedupeKey,{...best,updatedAt:latestIsoDate(entry.updatedAt,existing.updatedAt)});
   };
   for(const cache of caches)for(const [id,data] of Object.entries(cache.data)){
     if(!data||typeof data!=='object')continue;
@@ -9331,46 +10006,84 @@ function studyNotebookLibraryEntries(){
     const profiles=Array.isArray(data.studyNotebooks)?data.studyNotebooks:[];
     for(const profile of profiles){
       const content=profile?.content&&typeof profile.content==='object'?copyStudyNotebookContent(profile.content):profile?.id===data.activeStudyNotebookId?studyNotebookContent(data):copyStudyNotebookContent({});
-      const noteCount=countNotebookNotes(content.notes),markCount=countNotebookMarks(content.marks),breakCount=countNotebookBreaks(content.breaks);
-      const chapterNote=hasNotebookNoteText(content.chapterNote),hasContent=chapterNote||noteCount>0||markCount>0||breakCount>0;
+      const noteCount=countNotebookNotes(content.notes),markCount=countNotebookMarks(content.marks),breakCount=countNotebookBreaks(content.breaks),handwritingCount=countHandwritingStrokes(content.handwriting);
+      const chapterNote=hasNotebookNoteText(content.chapterNote),hasContent=chapterNote||noteCount>0||markCount>0||breakCount>0||handwritingCount>0;
       if(!hasContent)continue;
       const book=canonicalBibleBookName(bookId);
-      pushEntry({id,source:cache.source,version,bookId,chapter,book,profileId:profile.id,name:profile.name||'Caderno principal',noteCount,markCount,breakCount,chapterNote});
+      const updatedAt=latestIsoDate(content.updatedAt,latestIsoDate(profile?.updatedAt,data.updatedAt||''));
+      pushEntry({id,source:cache.source,version,bookId,chapter,book,profileId:profile.id,name:profile.name||'Caderno principal',noteCount,markCount,breakCount,handwritingCount,chapterNote,updatedAt});
     }
-    if(!profiles.length&&(hasNotebookNoteText(data.chapterNote)||countNotebookNotes(data.notes)>0||countNotebookMarks(data.marks)>0||countNotebookBreaks(data.breaks)>0)){
-      const book=canonicalBibleBookName(bookId);
-      const noteCount=countNotebookNotes(data.notes),markCount=countNotebookMarks(data.marks),breakCount=countNotebookBreaks(data.breaks);
-      pushEntry({id,source:cache.source,version,bookId,chapter,book,profileId:'study-default',name:'Caderno principal',noteCount,markCount,breakCount,chapterNote:hasNotebookNoteText(data.chapterNote)});
+    if(!profiles.length){
+      const noteCount=countNotebookNotes(data.notes),markCount=countNotebookMarks(data.marks),breakCount=countNotebookBreaks(data.breaks),handwritingCount=countHandwritingStrokes(data.handwriting);
+      const chapterNote=hasNotebookNoteText(data.chapterNote);
+      if(chapterNote||noteCount>0||markCount>0||breakCount>0||handwritingCount>0){
+        const book=canonicalBibleBookName(bookId);
+        pushEntry({id,source:cache.source,version,bookId,chapter,book,profileId:'study-default',name:'Caderno principal',noteCount,markCount,breakCount,handwritingCount,chapterNote,updatedAt:typeof data.updatedAt==='string'?data.updatedAt:''});
+      }
     }
   }
-  return [...deduped.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.book.localeCompare(b.book,'pt-BR')||a.chapter-b.chapter);
+  // Group multiple translations of the same chapter + notebook into one row
+  const grouped=new Map();
+  for(const entry of deduped.values()){
+    const groupKey=`${normalizeRef(entry.name)}|${normalizeRef(entry.book)}|${entry.chapter}`;
+    const existing=grouped.get(groupKey);
+    const vLabel=notebookVersionLabel(entry.version);
+    if(!existing){
+      grouped.set(groupKey,{...entry,versions:[vLabel],versionKeys:[offlineVersionId(entry.version)]});
+      continue;
+    }
+    const replacePrimary=scoreEntry(entry)>scoreEntry(existing)||(scoreEntry(entry)===scoreEntry(existing)&&entry.source==='sermon'&&existing.source!=='sermon');
+    const primary=replacePrimary?entry:existing;
+    const versions=existing.versions.includes(vLabel)?existing.versions:(replacePrimary?[vLabel,...existing.versions]:[...existing.versions,vLabel]);
+    const versionKeys=existing.versionKeys.includes(offlineVersionId(entry.version))?existing.versionKeys:[...existing.versionKeys,offlineVersionId(entry.version)];
+    grouped.set(groupKey,{
+      ...primary,
+      versions,
+      versionKeys,
+      noteCount:existing.noteCount+entry.noteCount,
+      markCount:existing.markCount+entry.markCount,
+      breakCount:existing.breakCount+entry.breakCount,
+      handwritingCount:existing.handwritingCount+entry.handwritingCount,
+      chapterNote:existing.chapterNote||entry.chapterNote,
+      updatedAt:latestIsoDate(existing.updatedAt,entry.updatedAt),
+    });
+  }
+  return [...grouped.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.book.localeCompare(b.book,'pt-BR')||a.chapter-b.chapter);
 }
 let notebookLibrarySort='chapter',notebookLibraryDirection='asc',notebookLibraryPage=0;
 function openStudyNotebookLibrary(){
+  hideHomeScreen();
   closeBibleSearchLibrary();
   closeAllHeaderDrawers();
   let dialog=document.querySelector('#study-notebook-library-dialog');
   if(!dialog){
     dialog=document.createElement('section');dialog.id='study-notebook-library-dialog';dialog.className='sermon-library-screen notebook-library-screen';dialog.hidden=true;dialog.setAttribute('aria-labelledby','study-notebook-library-title');
-    dialog.innerHTML='<div class="sermon-library-shell"><header class="library-header"><a href="#" class="library-brand" data-notebook-library-close><img src="./assets/teleios-icon.png" alt="" class="library-brand-icon"><span class="library-brand-label">Téleios</span></a><div class="library-header-actions"><button type="button" class="primary" data-notebook-manage="create">＋ Novo caderno</button></div></header><main class="sermon-library-main"><h1 id="study-notebook-library-title">Biblioteca de cadernos</h1><p class="library-intro">Seus capítulos com notas e realces, organizados por caderno.</p><div class="notebook-library-toolbar"><label class="library-search"><input type="search" data-notebook-search placeholder="Buscar capítulo ou caderno…" aria-label="Buscar capítulo ou caderno"></label><label class="study-notebook-library-filter"><span>Caderno</span><select data-notebook-library-select></select></label><div class="notebook-manager-actions"><button type="button" data-notebook-manage="new-chapter">Novo capítulo</button><button type="button" data-notebook-manage="rename">Renomear</button><button type="button" data-notebook-manage="duplicate">Duplicar</button><button type="button" data-notebook-manage="delete">Excluir</button></div></div><p data-notebook-manager-status role="status"></p><div class="study-notebook-library-list"></div><p class="study-notebook-library-empty" hidden>Nenhum capítulo com anotações encontrado.</p></main></div>';
+    dialog.innerHTML='<div class="sermon-library-shell"><header class="library-header"><a href="#" class="library-brand" data-notebook-library-close><img src="./assets/teleios-icon.png" alt="" class="library-brand-icon"><span class="library-brand-label">Téleios</span></a><div class="library-header-actions"><button type="button" class="primary" data-notebook-manage="create">＋ Novo caderno</button></div></header><main class="sermon-library-main"><h1 id="study-notebook-library-title">Biblioteca de cadernos</h1><p class="library-intro">Seus capítulos com notas, realces e escrita à mão, organizados por caderno.</p><div class="notebook-library-management"><label class="study-notebook-library-filter"><span>Caderno</span><select data-notebook-library-select></select></label><button type="button" class="notebook-new-chapter-btn" data-notebook-manage="new-chapter">＋ Novo capítulo</button><details class="notebook-manage-menu" data-notebook-manage-menu hidden><summary>Gerenciar caderno</summary><div class="notebook-manage-dropdown"><button type="button" data-notebook-manage="rename">Renomear</button><button type="button" data-notebook-manage="duplicate">Duplicar</button><button type="button" class="is-danger" data-notebook-manage="delete">Excluir caderno</button></div></details></div><div class="notebook-library-toolbar library-table-toolbar"><label class="library-search"><input type="search" data-notebook-search placeholder="Buscar capítulo ou caderno…" aria-label="Buscar capítulo ou caderno"></label><label class="library-sort-label">Ordenar por<select data-notebook-sort aria-label="Ordenar capítulos"><option value="chapter">Livro e capítulo</option><option value="updated">Modificado em</option><option value="notebook">Caderno</option><option value="version">Tradução</option><option value="notes">Notas</option><option value="marks">Formatação e realces</option></select></label><button type="button" class="library-sort-direction" data-notebook-sort-direction aria-label="Ordem crescente">↑</button><span class="library-table-count" data-notebook-count></span></div><p data-notebook-manager-status role="status"></p><div class="study-notebook-library-list"></div><p class="study-notebook-library-empty" hidden>Nenhum capítulo com anotações encontrado.</p></main></div>';
     document.body.append(dialog);
     attachUnifiedHeaderToOverlay(dialog,'notebook-library-header-nav');
-    dialog.querySelector('.notebook-library-toolbar').classList.add('library-table-toolbar');
-    dialog.querySelector('.notebook-manager-actions').insertAdjacentHTML('beforebegin','<label class="library-sort-label">Ordenar por<select data-notebook-sort aria-label="Ordenar capítulos"><option value="chapter">Livro e capítulo</option><option value="notebook">Caderno</option><option value="version">Tradução</option><option value="notes">Notas</option><option value="marks">Formatação e realces</option></select></label><button type="button" class="library-sort-direction" data-notebook-sort-direction aria-label="Ordem crescente">↑</button>');
-    dialog.querySelector('.notebook-library-toolbar').insertAdjacentHTML('beforeend','<span class="library-table-count" data-notebook-count></span>');
-    const management=document.createElement('div');management.className='notebook-library-management';
-    dialog.querySelector('.notebook-library-toolbar').before(management);management.append(dialog.querySelector('.study-notebook-library-filter'),dialog.querySelector('.notebook-manager-actions'));
-    dialog.querySelectorAll('[data-notebook-manage]').forEach(button=>button.onclick=()=>{if(button.dataset.notebookManage==='new-chapter'){passagePickerNotebookName=dialog.querySelector('[data-notebook-library-select]').value;showPassagePicker('notebook')}else manageNotebook(button.dataset.notebookManage,dialog)});
+    dialog.querySelectorAll('[data-notebook-manage]').forEach(button=>button.onclick=()=>{
+      const menu=dialog.querySelector('[data-notebook-manage-menu]');if(menu)menu.open=false;
+      const action=button.dataset.notebookManage;
+      if(action==='new-chapter'){
+        const sel=dialog.querySelector('[data-notebook-library-select]').value;
+        passagePickerNotebookName=sel||'Caderno principal';
+        showPassagePicker('notebook');
+      }else manageNotebook(action,dialog);
+    });
     dialog.querySelector('[data-notebook-library-select]').onchange=()=>{notebookLibraryPage=0;renderStudyNotebookLibrary(dialog)};
     dialog.querySelector('[data-notebook-search]').oninput=()=>{notebookLibraryPage=0;renderStudyNotebookLibrary(dialog)};
-    dialog.querySelector('[data-notebook-sort]').onchange=event=>{notebookLibrarySort=event.target.value;notebookLibraryPage=0;renderStudyNotebookLibrary(dialog)};
+    dialog.querySelector('[data-notebook-sort]').onchange=event=>{
+      notebookLibrarySort=event.target.value;
+      notebookLibraryDirection=notebookLibrarySort==='updated'?'desc':'asc';
+      notebookLibraryPage=0;renderStudyNotebookLibrary(dialog);
+    };
     dialog.querySelector('[data-notebook-sort-direction]').onclick=()=>{notebookLibraryDirection=notebookLibraryDirection==='asc'?'desc':'asc';notebookLibraryPage=0;renderStudyNotebookLibrary(dialog)};
     dialog.querySelector('.study-notebook-library-list').addEventListener('click',event=>{
       const pagination=event.target.closest('[data-notebook-page]');
       if(pagination){notebookLibraryPage+=pagination.dataset.notebookPage==='next'?1:-1;renderStudyNotebookLibrary(dialog);return}
       const button=event.target.closest('[data-notebook-library-entry]');if(!button)return;
       const entry=studyNotebookLibraryEntries().find(item=>item.id===button.dataset.entry&&item.profileId===button.dataset.profile&&item.source===button.dataset.source);if(!entry)return;
-      closeStudyNotebookLibrary();$('sermon-library-screen').hidden=true;document.body.classList.remove('sermon-library-open');
+      closeStudyNotebookLibrary();hideHomeScreen();$('sermon-library-screen').hidden=true;document.body.classList.remove('sermon-library-open');
       let data;
       if(entry.source==='sermon')data=passageCache[entry.id];
       else{const state=JSON.parse(localStorage.getItem(entry.source)||'{}');data=state.cache?.[entry.id]}
@@ -9406,7 +10119,7 @@ function renderStudyNotebookLibrary(dialog){
       return sameBook&&entry.chapter===parsedRef.chapter;
     }
     const aliases=refBook?[refBook.id,...(refBook.altNames||[])].join(' '):'';
-    const haystack=normalizeRef(`${entry.book} ${entry.chapter} ${aliases} ${entry.name} ${offlineVersionId(entry.version)}`);
+    const haystack=normalizeRef(`${entry.book} ${entry.chapter} ${aliases} ${entry.name} ${(entry.versionKeys||[offlineVersionId(entry.version)]).join(' ')}`);
     if(haystack.includes(query))return true;
     const strictQuery=strictRef(rawQuery);
     if(strictQuery&&refBook){
@@ -9421,17 +10134,35 @@ function renderStudyNotebookLibrary(dialog){
     return (ai<0?999:ai)-(bi<0?999:bi)||compareText(a.book,b.book)||a.chapter-b.chapter||compareText(a.name,b.name)||compareText(a.version,b.version)||compareText(a.source,b.source);
   };
   const notes=entry=>entry.noteCount+Number(entry.chapterNote);
+  const dateMs=entry=>{const t=entry.updatedAt?Date.parse(entry.updatedAt):NaN;return Number.isFinite(t)?t:null};
   filtered.sort((a,b)=>{
-  const value=notebookLibrarySort==='notebook'?compareText(a.name,b.name):notebookLibrarySort==='version'?compareText(offlineVersionId(a.version),offlineVersionId(b.version)):notebookLibrarySort==='notes'?notes(a)-notes(b):notebookLibrarySort==='marks'?(a.markCount+a.breakCount)-(b.markCount+b.breakCount):0;
+    if(notebookLibrarySort==='updated'){
+      const ta=dateMs(a),tb=dateMs(b);
+      if(ta===null&&tb===null)return chapterOrder(a,b);
+      if(ta===null)return 1;
+      if(tb===null)return -1;
+      return (ta-tb)*(notebookLibraryDirection==='asc'?1:-1)||chapterOrder(a,b);
+    }
+    const value=notebookLibrarySort==='notebook'?compareText(a.name,b.name):notebookLibrarySort==='version'?compareText(formatNotebookVersions(a.versions),formatNotebookVersions(b.versions)):notebookLibrarySort==='notes'?notes(a)-notes(b):notebookLibrarySort==='marks'?(a.markCount+a.breakCount)-(b.markCount+b.breakCount):0;
     return (value||chapterOrder(a,b))*(notebookLibraryDirection==='asc'?1:-1);
   });
+  const dateFmt=new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'});
   const pageSize=10,pages=Math.max(1,Math.ceil(filtered.length/pageSize));notebookLibraryPage=Math.max(0,Math.min(notebookLibraryPage,pages-1));
   const visible=filtered.slice(notebookLibraryPage*pageSize,(notebookLibraryPage+1)*pageSize),esc=escapeHtml;
-  list.innerHTML=`<div class="library-table-scroll"><table class="library-table notebook-library-table"><caption class="sr-only">Capítulos com anotações, formatações e realces nos cadernos de estudo</caption><thead><tr><th scope="col">Capítulo</th><th scope="col">Caderno</th><th scope="col">Tradução</th><th scope="col">Notas</th><th scope="col">Formatação e realces</th></tr></thead><tbody>${visible.map(entry=>`<tr><td><button type="button" class="library-row-open" data-notebook-library-entry="${esc(entry.id)}" data-entry="${esc(entry.id)}" data-profile="${esc(entry.profileId)}" data-source="${esc(entry.source)}" aria-label="Abrir ${esc(entry.book)} ${entry.chapter}, ${esc(entry.name)}, ${esc(notebookVersionLabel(entry.version))}"><span>${esc(entry.book)} ${entry.chapter}</span></button></td><td>${esc(entry.name)}</td><td>${esc(notebookVersionLabel(entry.version))}</td><td>${notes(entry)}</td><td>${entry.markCount+entry.breakCount}</td></tr>`).join('')}</tbody></table></div><nav class="library-pagination" aria-label="Paginação dos capítulos"><span>${filtered.length?`${notebookLibraryPage*pageSize+1}-${Math.min((notebookLibraryPage+1)*pageSize,filtered.length)} de ${filtered.length}`:'0 capítulos'}</span><div><button type="button" data-notebook-page="prev" ${notebookLibraryPage===0?'disabled':''} aria-label="Página anterior">‹</button><span>Página ${notebookLibraryPage+1} de ${pages}</span><button type="button" data-notebook-page="next" ${notebookLibraryPage>=pages-1?'disabled':''} aria-label="Próxima página">›</button></div></nav>`;
+  const penBadge='<svg class="notebook-hw-badge" viewBox="0 0 24 24" aria-label="Inclui anotações à mão" role="img"><title>Inclui anotações à mão</title><path d="m12 19 7-7 3 3-7 7-3-3Z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5Z"/></svg>';
+  list.innerHTML=`<div class="library-table-scroll"><table class="library-table notebook-library-table"><caption class="sr-only">Capítulos com anotações, formatações, realces e escrita à mão nos cadernos de estudo</caption><thead><tr><th scope="col">Capítulo</th><th scope="col">Caderno</th><th scope="col">Tradução</th><th scope="col">Notas</th><th scope="col">Formatação e realces</th><th scope="col">Modificado em</th></tr></thead><tbody>${visible.map(entry=>{
+    const versions=entry.versions||[notebookVersionLabel(entry.version)];
+    const versionText=formatNotebookVersions(versions);
+    const versionTitle=versions.join(', ');
+    const updatedMs=dateMs(entry);
+    const updatedLabel=updatedMs!==null?dateFmt.format(new Date(updatedMs)):'—';
+    return `<tr><td><button type="button" class="library-row-open" data-notebook-library-entry="${esc(entry.id)}" data-entry="${esc(entry.id)}" data-profile="${esc(entry.profileId)}" data-source="${esc(entry.source)}" aria-label="Abrir ${esc(entry.book)} ${entry.chapter}, ${esc(entry.name)}, ${esc(versionTitle)}"><span>${esc(entry.book)} ${entry.chapter}</span>${entry.handwritingCount>0?penBadge:''}</button></td><td>${esc(entry.name)}</td><td title="${esc(versionTitle)}">${esc(versionText)}</td><td>${notes(entry)}</td><td>${entry.markCount+entry.breakCount}</td><td class="library-date-cell">${esc(updatedLabel)}</td></tr>`;
+  }).join('')}</tbody></table></div><nav class="library-pagination" aria-label="Paginação dos capítulos"><span>${filtered.length?`${notebookLibraryPage*pageSize+1}-${Math.min((notebookLibraryPage+1)*pageSize,filtered.length)} de ${filtered.length}`:'0 capítulos'}</span><div><button type="button" data-notebook-page="prev" ${notebookLibraryPage===0?'disabled':''} aria-label="Página anterior">‹</button><span>Página ${notebookLibraryPage+1} de ${pages}</span><button type="button" data-notebook-page="next" ${notebookLibraryPage>=pages-1?'disabled':''} aria-label="Próxima página">›</button></div></nav>`;
   dialog.querySelector('[data-notebook-sort]').value=notebookLibrarySort;
   const direction=dialog.querySelector('[data-notebook-sort-direction]');direction.textContent=notebookLibraryDirection==='asc'?'↑':'↓';direction.setAttribute('aria-label',notebookLibraryDirection==='asc'?'Ordem crescente':'Ordem decrescente');
   dialog.querySelector('[data-notebook-count]').textContent=`${filtered.length} ${filtered.length===1?'capítulo':'capítulos'}`;
-  dialog.querySelectorAll('.notebook-manager-actions button').forEach(button=>button.disabled=!select.value);
+  const manageMenu=dialog.querySelector('[data-notebook-manage-menu]');
+  if(manageMenu)manageMenu.hidden=!select.value;
   dialog.querySelector('.study-notebook-library-filter').hidden=!names.length;dialog.querySelector('.study-notebook-library-empty').hidden=filtered.length>0;
 }
 function openStudyNotebookSidebar(reader,context){
@@ -9439,19 +10170,36 @@ function openStudyNotebookSidebar(reader,context){
   let sidebar=[...body.children].find(child=>child.classList.contains('study-notebook-sidebar'));
   if(!sidebar){
     sidebar=document.createElement('aside');sidebar.className='study-notebook-sidebar';sidebar.hidden=true;sidebar.setAttribute('aria-label','Cadernos de estudo');
-    sidebar.innerHTML='<header><div><strong>Cadernos de estudo</strong><span data-study-notebook-reference></span></div><button type="button" data-study-notebook-close aria-label="Fechar cadernos">×</button></header><div class="study-notebook-content"><label class="study-notebook-field"><span>Caderno ativo</span><select data-study-notebook-select aria-label="Selecionar caderno"></select></label><button type="button" class="quiet-button" data-study-notebook-move-toggle aria-expanded="false">Mover anota&#231;&#245;es e realces</button><div data-study-notebook-move-panel hidden><label class="study-notebook-field"><span>Para qual caderno?</span><select data-study-notebook-move-target aria-label="Caderno de destino"></select></label><button type="button" class="quiet-button" data-study-notebook-move disabled>Confirmar movimenta&#231;&#227;o</button></div><details class="study-notebook-actions-menu"><summary>Opções do caderno</summary><div class="study-notebook-actions-options"><button type="button" class="quiet-button" data-study-notebook-rename-toggle>Renomear</button><button type="button" class="quiet-button study-notebook-delete" data-study-notebook-delete>Remover</button><button type="button" class="quiet-button" data-study-notebook-create-toggle>Novo caderno</button></div></details><form data-study-notebook-rename-form hidden><label class="study-notebook-field"><span>Novo nome</span><input data-study-notebook-rename-input maxlength="60" required></label><div class="study-notebook-actions"><button type="submit" class="primary">Salvar nome</button><button type="button" class="quiet-button" data-study-notebook-rename-cancel>Cancelar</button></div></form><form data-study-notebook-create-form hidden><label class="study-notebook-field"><span>Nome do novo caderno</span><input data-study-notebook-create-input maxlength="60" placeholder="Ex.: Exegese" required></label><div class="study-notebook-actions"><button type="submit" class="primary">Criar e abrir caderno</button><button type="button" class="quiet-button" data-study-notebook-create-cancel>Cancelar</button></div></form><p class="study-notebook-status" role="status" aria-live="polite"></p></div>';
+    sidebar.innerHTML='<header><div><strong>Cadernos de estudo</strong><span data-study-notebook-reference></span></div><button type="button" data-study-notebook-close aria-label="Fechar cadernos">×</button></header><div class="study-notebook-content"><div class="study-notebook-picker-row"><label class="study-notebook-field"><span>Caderno ativo</span><select data-study-notebook-select aria-label="Selecionar caderno"></select></label><button type="button" class="quiet-button study-notebook-new-btn" data-study-notebook-create-toggle title="Criar novo caderno">＋ Novo</button></div><div class="study-notebook-quick-bar" role="group" aria-label="Ações do caderno"><button type="button" class="quiet-button" data-study-notebook-rename-toggle>Renomear</button><button type="button" class="quiet-button" data-study-notebook-move-toggle aria-expanded="false">Mover notas</button><button type="button" class="quiet-button study-notebook-delete" data-study-notebook-delete>Excluir</button></div><div class="study-notebook-inline-panel" data-study-notebook-move-panel hidden><label class="study-notebook-field"><span>Mover notas deste capítulo para</span><select data-study-notebook-move-target aria-label="Caderno de destino"></select></label><div class="study-notebook-actions"><button type="button" class="quiet-button" data-study-notebook-move-cancel>Cancelar</button><button type="button" class="primary" data-study-notebook-move disabled>Mover</button></div></div><form class="study-notebook-inline-panel" data-study-notebook-rename-form hidden><label class="study-notebook-field"><span>Novo nome do caderno</span><input data-study-notebook-rename-input maxlength="60" required></label><div class="study-notebook-actions"><button type="button" class="quiet-button" data-study-notebook-rename-cancel>Cancelar</button><button type="submit" class="primary">Salvar</button></div></form><form class="study-notebook-inline-panel" data-study-notebook-create-form hidden><label class="study-notebook-field"><span>Nome do novo caderno</span><input data-study-notebook-create-input maxlength="60" placeholder="Ex.: Exegese" required></label><div class="study-notebook-actions"><button type="button" class="quiet-button" data-study-notebook-create-cancel>Cancelar</button><button type="submit" class="primary">Criar</button></div></form><p class="study-notebook-status" role="status" aria-live="polite"></p><div class="study-notebook-footer"><button type="button" class="quiet-button study-notebook-open-library" data-study-notebook-open-library>Abrir Biblioteca de cadernos</button></div></div>';
     body.append(sidebar);
+    const hideAllPanels=()=>{
+      sidebar.querySelector('[data-study-notebook-move-panel]').hidden=true;
+      sidebar.querySelector('[data-study-notebook-move-toggle]').setAttribute('aria-expanded','false');
+      sidebar.querySelector('[data-study-notebook-rename-form]').hidden=true;
+      sidebar.querySelector('[data-study-notebook-create-form]').hidden=true;
+    };
     sidebar.querySelector('[data-study-notebook-close]').onclick=()=>{sidebar.hidden=true;sidebar._studyNotebookContext?.trigger?.setAttribute('aria-expanded','false')};
-    sidebar.querySelector('[data-study-notebook-move-toggle]').onclick=()=>{const panel=sidebar.querySelector('[data-study-notebook-move-panel]'),toggle=sidebar.querySelector('[data-study-notebook-move-toggle]');panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)sidebar.querySelector('[data-study-notebook-move-target]').focus()};
-    sidebar.querySelector('[data-study-notebook-move]').onclick=()=>{const context=sidebar._studyNotebookContext,target=sidebar.querySelector('[data-study-notebook-move-target]').value,result=context.move(target);sidebar.querySelector('.study-notebook-status').textContent=result.message;if(result.ok)renderStudyNotebookSidebar(sidebar,context)};
-    sidebar.querySelector('[data-study-notebook-select]').onchange=event=>{const result=sidebar._studyNotebookContext.select(event.target.value);if(result){sidebar.querySelector('[data-study-notebook-rename-form]').hidden=true;sidebar.querySelector('[data-study-notebook-create-form]').hidden=true;renderStudyNotebookSidebar(sidebar,sidebar._studyNotebookContext);sidebar.querySelector('.study-notebook-status').textContent='Caderno aberto.'}};
-    sidebar.querySelector('[data-study-notebook-rename-toggle]').onclick=()=>{sidebar.querySelector('.study-notebook-actions-menu').open=false;sidebar.querySelector('[data-study-notebook-create-form]').hidden=true;const form=sidebar.querySelector('[data-study-notebook-rename-form]');form.hidden=!form.hidden;if(!form.hidden)sidebar.querySelector('[data-study-notebook-rename-input]').focus()};
-    sidebar.querySelector('[data-study-notebook-create-toggle]').onclick=()=>{sidebar.querySelector('.study-notebook-actions-menu').open=false;sidebar.querySelector('[data-study-notebook-rename-form]').hidden=true;const form=sidebar.querySelector('[data-study-notebook-create-form]');form.hidden=!form.hidden;if(!form.hidden)sidebar.querySelector('[data-study-notebook-create-input]').focus()};
-    sidebar.querySelector('[data-study-notebook-delete]').onclick=()=>{const context=sidebar._studyNotebookContext,active=context.profiles().find(profile=>profile.id===context.activeId());sidebar.querySelector('.study-notebook-actions-menu').open=false;sidebar.querySelector('[data-study-notebook-rename-form]').hidden=true;sidebar.querySelector('[data-study-notebook-create-form]').hidden=true;if(!active||!confirm(`Remover o caderno “${active.name}” e apagar suas notas e formatações deste capítulo?`))return;const result=context.remove();sidebar.querySelector('.study-notebook-status').textContent=result.message;if(result.ok)renderStudyNotebookSidebar(sidebar,context)};
-    sidebar.querySelector('[data-study-notebook-rename-cancel]').onclick=()=>{sidebar.querySelector('[data-study-notebook-rename-form]').hidden=true;renderStudyNotebookSidebar(sidebar,sidebar._studyNotebookContext)};
-    sidebar.querySelector('[data-study-notebook-create-cancel]').onclick=()=>{sidebar.querySelector('[data-study-notebook-create-form]').hidden=true};
-    sidebar.querySelector('[data-study-notebook-rename-form]').onsubmit=event=>{event.preventDefault();const form=event.currentTarget,result=sidebar._studyNotebookContext.rename(sidebar.querySelector('[data-study-notebook-rename-input]').value);sidebar.querySelector('.study-notebook-status').textContent=result.message||'Caderno renomeado.';if(result.ok){renderStudyNotebookSidebar(sidebar,sidebar._studyNotebookContext);form.hidden=true}};
-    sidebar.querySelector('[data-study-notebook-create-form]').onsubmit=event=>{event.preventDefault();const form=event.currentTarget,input=sidebar.querySelector('[data-study-notebook-create-input]'),result=sidebar._studyNotebookContext.create(input.value);sidebar.querySelector('.study-notebook-status').textContent=result.message||'Caderno criado e aberto.';if(result.ok){input.value='';renderStudyNotebookSidebar(sidebar,sidebar._studyNotebookContext);form.hidden=true}};
+    sidebar.querySelector('[data-study-notebook-move-toggle]').onclick=()=>{const panel=sidebar.querySelector('[data-study-notebook-move-panel]'),opening=panel.hidden;hideAllPanels();panel.hidden=!opening;sidebar.querySelector('[data-study-notebook-move-toggle]').setAttribute('aria-expanded',String(opening));if(opening)sidebar.querySelector('[data-study-notebook-move-target]').focus()};
+    sidebar.querySelector('[data-study-notebook-move-cancel]').onclick=hideAllPanels;
+    sidebar.querySelector('[data-study-notebook-move]').onclick=()=>{const context=sidebar._studyNotebookContext,target=sidebar.querySelector('[data-study-notebook-move-target]').value,result=context.move(target);sidebar.querySelector('.study-notebook-status').textContent=result.message;if(result.ok){hideAllPanels();renderStudyNotebookSidebar(sidebar,context)}};
+    sidebar.querySelector('[data-study-notebook-select]').onchange=event=>{const result=sidebar._studyNotebookContext.select(event.target.value);if(result){hideAllPanels();renderStudyNotebookSidebar(sidebar,sidebar._studyNotebookContext);sidebar.querySelector('.study-notebook-status').textContent='Caderno aberto.'}};
+    sidebar.querySelector('[data-study-notebook-rename-toggle]').onclick=()=>{const form=sidebar.querySelector('[data-study-notebook-rename-form]'),opening=form.hidden;hideAllPanels();form.hidden=!opening;if(opening){const input=sidebar.querySelector('[data-study-notebook-rename-input]');input.focus();input.select()}};
+    sidebar.querySelector('[data-study-notebook-create-toggle]').onclick=()=>{const form=sidebar.querySelector('[data-study-notebook-create-form]'),opening=form.hidden;hideAllPanels();form.hidden=!opening;if(opening)sidebar.querySelector('[data-study-notebook-create-input]').focus()};
+    sidebar.querySelector('[data-study-notebook-delete]').onclick=()=>{
+      const context=sidebar._studyNotebookContext,active=context.profiles().find(profile=>profile.id===context.activeId());
+      hideAllPanels();if(!active)return;
+      openAppConfirmDialog({
+        title:`Excluir “${active.name}” deste capítulo?`,
+        message:'As notas, realces e escrita à mão deste caderno serão removidos apenas deste capítulo.',
+        confirmLabel:'Excluir',
+        onConfirm:()=>{const result=context.remove();sidebar.querySelector('.study-notebook-status').textContent=result.message;if(result.ok)renderStudyNotebookSidebar(sidebar,context)},
+      });
+    };
+    sidebar.querySelector('[data-study-notebook-rename-cancel]').onclick=()=>{hideAllPanels();renderStudyNotebookSidebar(sidebar,sidebar._studyNotebookContext)};
+    sidebar.querySelector('[data-study-notebook-create-cancel]').onclick=hideAllPanels;
+    sidebar.querySelector('[data-study-notebook-rename-form]').onsubmit=event=>{event.preventDefault();const result=sidebar._studyNotebookContext.rename(sidebar.querySelector('[data-study-notebook-rename-input]').value);sidebar.querySelector('.study-notebook-status').textContent=result.message||'Caderno renomeado.';if(result.ok){hideAllPanels();renderStudyNotebookSidebar(sidebar,sidebar._studyNotebookContext)}};
+    sidebar.querySelector('[data-study-notebook-create-form]').onsubmit=event=>{event.preventDefault();const input=sidebar.querySelector('[data-study-notebook-create-input]'),result=sidebar._studyNotebookContext.create(input.value);sidebar.querySelector('.study-notebook-status').textContent=result.message||'Caderno criado e aberto.';if(result.ok){input.value='';hideAllPanels();renderStudyNotebookSidebar(sidebar,sidebar._studyNotebookContext)}};
+    sidebar.querySelector('[data-study-notebook-open-library]').onclick=()=>{sidebar.hidden=true;sidebar._studyNotebookContext?.trigger?.setAttribute('aria-expanded','false');openStudyNotebookLibrary()};
   }
   const sameOpen=!sidebar.hidden&&sidebar.dataset.notebookKey===context.notebookKey;
   if(!sameOpen){
@@ -9460,6 +10208,7 @@ function openStudyNotebookSidebar(reader,context){
       if(child.classList.contains('chapter-annotation-sidebar')){child.hidden=true;child._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false')}
       if(child.classList.contains('scripture-note-sidebar')){child.hidden=true;child._scriptureNoteContext?.trigger?.setAttribute('aria-expanded','false')}
       if(child.classList.contains('bible-search-sidebar')){child.hidden=true;child._bibleSearchContext?.trigger?.setAttribute('aria-expanded','false')}
+      if(child.classList.contains('handwriting-sidebar')){child._hwFlush?.();child.hidden=true;body.querySelectorAll('[data-reader-handwriting]').forEach(btn=>btn.setAttribute('aria-expanded','false'))}
       if(child.classList.contains('shared-highlight-preset-sidebar'))child.hidden=true;
     }
     body.querySelectorAll('[data-open-highlight-presets]').forEach(button=>button.setAttribute('aria-expanded','false'));
@@ -9613,7 +10362,25 @@ function syncAllBibleArtBackdrops(){
 window.addEventListener('storage',event=>{
   if(event.key==='canvas-biblico-bible-art-v1'||event.key==='teleios-bible-art-v1'||event.key===null)syncAllBibleArtBackdrops();
 });
-async function loadPassage(replaceActive=false){const sermonAtRequest=sermonData,request=++passageLoadSerial,version=translationSelect.value,book=bookSelect.value,chapter=Math.max(1,Number(chapterInput.value)||1);chapterInput.value=chapter;const syncEntry=bibleScrollSyncPanes.get(passageRoot),prevRef=syncEntry?.lastRef?{...syncEntry.lastRef}:null;if(syncEntry)syncEntry.lastRef={book,chapter};const chapterBook=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===book),previousButton=$('chapter-prev'),nextButton=$('chapter-next'),prevDisabled=chapter<=1,nextDisabled=!!chapterBook?.chapters&&chapter>=chapterBook.chapters;if(previousButton)previousButton.disabled=prevDisabled;if(nextButton)nextButton.disabled=nextDisabled;syncMobileChapterNav($('stage-bible-pane'),prevDisabled,nextDisabled);const id=passageId(version,book,chapter),activeTab=passageTabs.find(tab=>tab.id===currentPassageId),existingTab=passageTabs.find(tab=>tab.id===id);if(replaceActive&&activeTab&&activeTab.id!==id){if(existingTab&&existingTab!==activeTab)passageTabs=passageTabs.filter(tab=>tab!==existingTab);activeTab.id=id;activeTab.version=version;activeTab.book=book;activeTab.chapter=chapter;currentPassageId=id;}else currentPassageId=id;if(replaceActive)syncBiblePassageChange(passageRoot,prevRef,{book,chapter});const noteState=currentPassageData(),noteButton=$('chapter-annotation-button'),bookName=chapterBook?.name||book;refreshOpenChapterAnnotationSidebar($('stage-bible-pane'),{noteKey:`${$('stage-bible-pane').closest('.dock-pane')?.dataset.paneId||'stage-bible-pane'}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentPassageData().notes,bookName,chapter,passageRoot,saveNotes(){persistPassageData();updateAnnotationBadge(noteButton,currentPassageData(),activeVerses);renderScriptureVerses(book,chapter)}}},save(value){noteState.chapterNote=value;persistPassageData();noteButton?.setAttribute('aria-pressed',String(!!value))}});noteButton?.setAttribute('aria-pressed',String(!!noteState.chapterNote));const nbCtx=mainStudyNotebookContext($('stage-bible-pane'));syncReaderNotebookSelect($('stage-bible-pane'),nbCtx);refreshOpenStudyNotebookSidebar($('stage-bible-pane'),nbCtx);const currentTab=passageTabs.find(tab=>tab.id===id),shortBook=bookShortName(chapterBook||{name:book}),tabLabel=selectedRange?.book===book?readableReference(shortBook,selectedRange.chapter,selectedRange.start,selectedRange.end,selectedRange.endChapter||chapter):`${shortBook} ${chapter}`;if(!currentTab)passageTabs.push({id,book,chapter,version,range:selectedRange,label:tabLabel});else Object.assign(currentTab,{book,chapter,version,range:selectedRange,label:tabLabel});renderPassageTabs();ensureBibleArtToggle($('stage-bible-pane'),()=>syncAllBibleArtBackdrops());updateBibleArtBackdrop($('stage-bible-pane'),book,chapter,selectedRange);persistPassageData();passageRoot.innerHTML='';passageRoot.setAttribute('aria-busy','true');try{let data;data=await fetchChapter(version,book,chapter);if(request!==passageLoadSerial)return;passageRoot.removeAttribute('aria-busy');activeVerses=(data.verses||[]).map(item=>({number:Number(item.number??item.verse),text:item.text||''})).filter(item=>item.text);if(!activeVerses.length)throw Error('Conteúdo vazio');if(activeSermonId&&sermonAtRequest===sermonData&&!sermonData.form_genre){
+{
+  let lastBibleArtPortrait=window.innerHeight>window.innerWidth;
+  let bibleArtResizeTimer=0;
+  const checkBibleArtOrientation=()=>{
+    const portrait=Boolean(window.matchMedia?.('(orientation: portrait)').matches||window.innerHeight>window.innerWidth);
+    if(portrait!==lastBibleArtPortrait){
+      lastBibleArtPortrait=portrait;
+      syncAllBibleArtBackdrops();
+    }
+  };
+  const portraitMedia=window.matchMedia?.('(orientation: portrait)');
+  portraitMedia?.addEventListener?.('change',checkBibleArtOrientation);
+  window.addEventListener('orientationchange',()=>window.setTimeout(checkBibleArtOrientation,60),{passive:true});
+  window.addEventListener('resize',()=>{
+    clearTimeout(bibleArtResizeTimer);
+    bibleArtResizeTimer=window.setTimeout(checkBibleArtOrientation,120);
+  },{passive:true});
+}
+async function loadPassage(replaceActive=false){const sermonAtRequest=sermonData,request=++passageLoadSerial,version=translationSelect.value,book=bookSelect.value,chapter=Math.max(1,Number(chapterInput.value)||1);chapterInput.value=chapter;const syncEntry=bibleScrollSyncPanes.get(passageRoot),prevRef=syncEntry?.lastRef?{...syncEntry.lastRef}:null;if(syncEntry)syncEntry.lastRef={book,chapter};const chapterBook=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===book),previousButton=$('chapter-prev'),nextButton=$('chapter-next'),prevDisabled=chapter<=1,nextDisabled=!!chapterBook?.chapters&&chapter>=chapterBook.chapters;if(previousButton)previousButton.disabled=prevDisabled;if(nextButton)nextButton.disabled=nextDisabled;syncMobileChapterNav($('stage-bible-pane'),prevDisabled,nextDisabled);const id=passageId(version,book,chapter),activeTab=passageTabs.find(tab=>tab.id===currentPassageId),existingTab=passageTabs.find(tab=>tab.id===id);if(replaceActive&&activeTab&&activeTab.id!==id){if(existingTab&&existingTab!==activeTab)passageTabs=passageTabs.filter(tab=>tab!==existingTab);activeTab.id=id;activeTab.version=version;activeTab.book=book;activeTab.chapter=chapter;currentPassageId=id;}else currentPassageId=id;if(replaceActive)syncBiblePassageChange(passageRoot,prevRef,{book,chapter});const noteState=currentPassageData(),noteButton=$('chapter-annotation-button'),bookName=chapterBook?.name||book;refreshOpenChapterAnnotationSidebar($('stage-bible-pane'),{noteKey:`${$('stage-bible-pane').closest('.dock-pane')?.dataset.paneId||'stage-bible-pane'}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentPassageData().notes,bookName,chapter,passageRoot,saveNotes(){persistPassageData();updateAnnotationBadge(noteButton,currentPassageData(),activeVerses);renderScriptureVerses(book,chapter)}}},save(value){noteState.chapterNote=value;persistPassageData();noteButton?.setAttribute('aria-pressed',String(!!value))}});noteButton?.setAttribute('aria-pressed',String(!!noteState.chapterNote));updateHandwritingTriggerBadge($('stage-bible-pane')?.querySelector('[data-reader-handwriting]'),countHandwritingStrokes(noteState.handwriting)>0);refreshOpenHandwritingSidebar($('stage-bible-pane'),mainHandwritingContext($('stage-bible-pane')));const nbCtx=mainStudyNotebookContext($('stage-bible-pane'));syncReaderNotebookSelect($('stage-bible-pane'),nbCtx);refreshOpenStudyNotebookSidebar($('stage-bible-pane'),nbCtx);const currentTab=passageTabs.find(tab=>tab.id===id),shortBook=bookShortName(chapterBook||{name:book}),tabLabel=selectedRange?.book===book?readableReference(shortBook,selectedRange.chapter,selectedRange.start,selectedRange.end,selectedRange.endChapter||chapter):`${shortBook} ${chapter}`;if(!currentTab)passageTabs.push({id,book,chapter,version,range:selectedRange,label:tabLabel});else Object.assign(currentTab,{book,chapter,version,range:selectedRange,label:tabLabel});renderPassageTabs();ensureBibleArtToggle($('stage-bible-pane'),()=>syncAllBibleArtBackdrops());updateBibleArtBackdrop($('stage-bible-pane'),book,chapter,selectedRange);persistPassageData();passageRoot.innerHTML='';passageRoot.setAttribute('aria-busy','true');try{let data;data=await fetchChapter(version,book,chapter);if(request!==passageLoadSerial)return;passageRoot.removeAttribute('aria-busy');activeVerses=(data.verses||[]).map(item=>({number:Number(item.number??item.verse),text:item.text||''})).filter(item=>item.text);if(!activeVerses.length)throw Error('Conteúdo vazio');if(activeSermonId&&sermonAtRequest===sermonData&&!sermonData.form_genre){
   const reference=parseReference(sermonData.h_texto||sermonData.texto);
   if((reference?.book.abbrev?.pt||reference?.book.abbrev)===book&&reference.chapter===chapter){
     sermonData.form_genre=inferSermonGenre(book,activeVerses);
@@ -9638,12 +10405,12 @@ async function addBibleReferenceToDiagram(raw){const parsed=parseReference(raw);
 registerBibleScrollSync($('stage-bible-pane'),passageRoot,()=>({book:bookSelect.value,chapter:Number(chapterInput.value)}),(nextBook,nextChapter)=>{bookSelect.value=nextBook;chapterInput.value=String(nextChapter);selectedRange=null;loadPassage(true)});
 translationSelect.onchange=()=>loadPassage(true);$('load-passage').onclick=()=>loadPassage(true);$('chapter-prev').onclick=()=>navigateMainBibleChapter(-1);$('chapter-next').onclick=()=>navigateMainBibleChapter(1);document.querySelectorAll('#stage-bible-pane [data-bible-nav]').forEach(btn=>btn.addEventListener('click',()=>{if(!btn.disabled)navigateMainBibleChapter(btn.dataset.bibleNav==='next'?1:-1)}));chapterInput.onkeydown=event=>{if(event.key==='Enter')loadPassage(true);};
 document.addEventListener('click',event=>{const trigger=event.target.closest?.('.diagram-empty-passage');if(!trigger)return;event.preventDefault();event.stopPropagation();try{showPassagePicker('diagram')}catch(error){report('Não foi possível abrir o seletor de passagem.');console.error(error)}},true);
-$('load-reference').onclick=()=>openPassageReference($('reference-input').value);$('reference-input').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();$('load-reference').click()}};$('passage-title').onclick=showPassagePicker;$('translation-badge').onclick=()=>{
+$('load-reference').onclick=()=>openPassageReference($('reference-input').value);$('reference-input').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();$('load-reference').click()}};$('passage-title').onclick=event=>showPassagePicker('bible',{openedByKeyboard:event?.detail===0});$('translation-badge').onclick=()=>{
   const host=$('translation-badge').parentElement;let menu=host.querySelector('.translation-version-menu');
   if(menu){menu.remove();return}
   menu=buildTranslationVersionMenu({selectEl:translationSelect,onPick:version=>{translationSelect.value=version;translationSelect.dispatchEvent(new Event('change'))}});
   host.append(menu);menu.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'});
-};document.addEventListener('click',event=>{const menu=document.querySelector('.translation-version-menu');if(menu&&!menu.parentElement.contains(event.target))menu.remove()});$('add-passage-tab').onclick=showPassagePicker;$('change-passage').onclick=showPassagePicker;$('close-passage-picker').onclick=()=>$('passage-picker-dialog').close();$('picker-search-submit').onclick=()=>{const query=$('passage-picker-search').value.trim();if(!query)return;const parsed=parseReference(query);if(parsed){if(passagePickerTarget==='notebook'){const version=$('picker-translation').value;openNotebookChapter(parsed.book.abbrev?.pt||parsed.book.abbrev,parsed.chapter,version,passagePickerNotebookName);return}$('passage-picker-dialog').close();if(passagePickerTarget==='diagram'){addBibleReferenceToDiagram(query);return}$('reference-input').value=query;openPassageReference(query);return}const book=findApiBook(query),row=bibleReferenceBooks.find(item=>normalizeRef(item.name)===normalizeRef(book?.name));if(book&&row)showPickerChapters(row);else report('Livro ou refer\u00eancia n\u00e3o encontrados.');};$('picker-translation').onchange=()=>{translationSelect.value=$('picker-translation').value;translationSelect.dispatchEvent(new Event('change'))};$('passage-picker-search').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();$('picker-search-submit').click()}};
+};document.addEventListener('click',event=>{const menu=document.querySelector('.translation-version-menu');if(menu&&!menu.parentElement.contains(event.target))menu.remove()});$('add-passage-tab').onclick=event=>showPassagePicker('bible',{openedByKeyboard:event?.detail===0});$('change-passage').onclick=event=>showPassagePicker('bible',{openedByKeyboard:event?.detail===0});$('close-passage-picker').onclick=()=>$('passage-picker-dialog').close();$('picker-search-submit').onclick=()=>{const query=$('passage-picker-search').value.trim();if(!query)return;const parsed=parseReference(query);if(parsed){if(passagePickerTarget==='notebook'){const version=$('picker-translation').value;openNotebookChapter(parsed.book.abbrev?.pt||parsed.book.abbrev,parsed.chapter,version,passagePickerNotebookName);return}$('passage-picker-dialog').close();if(passagePickerTarget==='diagram'){addBibleReferenceToDiagram(query);return}$('reference-input').value=query;openPassageReference(query);return}const book=findApiBook(query),row=bibleReferenceBooks.find(item=>normalizeRef(item.name)===normalizeRef(book?.name));if(book&&row)showPickerChapters(row);else report('Livro ou refer\u00eancia n\u00e3o encontrados.');};$('picker-translation').onchange=()=>{translationSelect.value=$('picker-translation').value;translationSelect.dispatchEvent(new Event('change'))};$('passage-picker-search').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();$('picker-search-submit').click()}};
 document.addEventListener('click',event=>{const submit=event.target.closest?.('#picker-search-submit');if(!submit||passagePickerTarget!=='parallel')return;event.preventDefault();event.stopImmediatePropagation();const query=$('passage-picker-search').value.trim();if(!query)return;const parsed=parseReference(query);if(parsed){const context=parallelPassagePicker,version=$('picker-translation').value;$('passage-picker-dialog').close();parallelPassagePicker=null;context?.openReference(query,version);return}const book=findApiBook(query),row=bibleReferenceBooks.find(item=>normalizeRef(item.name)===normalizeRef(book?.name));if(book&&row)showPickerChapters(row);else report('Livro ou referência não encontrados.')},true);$('picker-translation').addEventListener('change',event=>{if(passagePickerTarget!=='parallel')return;event.stopImmediatePropagation();parallelPassagePicker?.setVersion(event.target.value)},true);
 let pendingScriptureRanges=[],scriptureUndoStack=[],scriptureRedoStack=[],multiSelectedRanges=[],verseNoteReferenceEdit=null,lastSelectedBibleReader=null;
 function clearAllBibleSelections(){
@@ -9693,7 +10460,7 @@ function ensureHighlightPresetUI(){let sidebar=document.querySelector('.shared-h
  return {sidebar,editor}}
  function closeHighlightPresetSidebar(){const sidebar=document.querySelector('.shared-highlight-preset-sidebar');if(sidebar)sidebar.hidden=true;for(const button of document.querySelectorAll('[data-open-highlight-presets]'))button.setAttribute('aria-expanded','false')}
  function setHighlightPresetMode(mode){presetMode=mode==='annotations'?'annotations':'highlights';if(highlightPresetTarget==='diagram'){diagramPresetModes[currentDiagramPresetKey()]=presetMode;try{localStorage.setItem(diagramPresetModesKey,JSON.stringify(diagramPresetModes))}catch{}}const sidebar=document.querySelector('.shared-highlight-preset-sidebar');if(!sidebar)return;const annotations=presetMode==='annotations',annotationsTab=sidebar.querySelector('[data-preset-mode="annotations"]');if(annotationsTab)annotationsTab.hidden=highlightPresetTarget!=='diagram';sidebar.classList.toggle('is-annotation-mode',annotations);sidebar.querySelectorAll('[data-preset-mode]').forEach(button=>{button.setAttribute('aria-selected',String(button.dataset.presetMode===presetMode));button.setAttribute('aria-pressed',String(button.dataset.presetMode===presetMode))});sidebar.querySelector('.preset-profile-switch').hidden=annotations;sidebar.querySelector('[data-category-create]').hidden=annotations;sidebar.querySelector('.preset-search span').textContent=annotations?'Buscar modelos de anota\u00e7\u00e3o':'Buscar realces';sidebar.querySelector('.preset-search input').placeholder=annotations?'Nome, descri\u00e7\u00e3o ou categoria':'Nome ou categoria';sidebar.querySelector('[data-preset-create]').textContent=annotations?'+ Criar anota\u00e7\u00e3o':'+ Criar realce';sidebar.querySelector('.shared-highlight-preset-list').hidden=annotations;sidebar.querySelector('.diagram-note-preset-list').hidden=!annotations;sidebar.querySelector('header strong').textContent=annotations?'Anota\u00e7\u00f5es':'Realces';sidebar.querySelector('header span').textContent=annotations?'Modelos para notas no diagrama':'Compartilhados entre B\u00edblia e diagrama';renderHighlightPresetSidebar()}
- function openHighlightPresetSidebar(target,trigger){highlightPresetTarget=target;const {sidebar}=ensureHighlightPresetUI();const pane=trigger?.closest('.dock-pane-body');if(pane&&sidebar.parentElement!==pane)pane.append(sidebar);const opening=sidebar.hidden;if(opening&&target==='diagram')closeDiagramSidePanels(sidebar);if(pane){for(const noteSidebar of pane.querySelectorAll(':scope > .chapter-annotation-sidebar,:scope > .scripture-note-sidebar,:scope > .study-notebook-sidebar,:scope > .bible-search-sidebar')){noteSidebar.hidden=true;noteSidebar._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false');noteSidebar._scriptureNoteContext?.trigger?.setAttribute('aria-expanded','false');noteSidebar._studyNotebookContext?.trigger?.setAttribute('aria-expanded','false');noteSidebar._bibleSearchContext?.trigger?.setAttribute('aria-expanded','false')}}sidebar.hidden=!opening;for(const button of document.querySelectorAll('[data-open-highlight-presets]'))button.setAttribute('aria-expanded',String(opening&&button===trigger));setHighlightPresetMode(target==='diagram'?(diagramPresetModes[currentDiagramPresetKey()]||'highlights'):'highlights');if(opening)sidebar.querySelector('.preset-search input').focus()}
+ function openHighlightPresetSidebar(target,trigger){highlightPresetTarget=target;const {sidebar}=ensureHighlightPresetUI();const pane=trigger?.closest('.dock-pane-body');if(pane&&sidebar.parentElement!==pane)pane.append(sidebar);const opening=sidebar.hidden;if(opening&&target==='diagram')closeDiagramSidePanels(sidebar);if(pane){for(const noteSidebar of pane.querySelectorAll(':scope > .chapter-annotation-sidebar,:scope > .scripture-note-sidebar,:scope > .study-notebook-sidebar,:scope > .bible-search-sidebar,:scope > .handwriting-sidebar')){noteSidebar._hwFlush?.();noteSidebar.hidden=true;noteSidebar._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false');noteSidebar._scriptureNoteContext?.trigger?.setAttribute('aria-expanded','false');noteSidebar._studyNotebookContext?.trigger?.setAttribute('aria-expanded','false');noteSidebar._bibleSearchContext?.trigger?.setAttribute('aria-expanded','false');noteSidebar._handwritingContext?.trigger?.setAttribute('aria-expanded','false')}}sidebar.hidden=!opening;for(const button of document.querySelectorAll('[data-open-highlight-presets]'))button.setAttribute('aria-expanded',String(opening&&button===trigger));setHighlightPresetMode(target==='diagram'?(diagramPresetModes[currentDiagramPresetKey()]||'highlights'):'highlights');if(opening)sidebar.querySelector('.preset-search input').focus()}
 function saveDiagramNotePresets(){try{localStorage.setItem(diagramNotePresetStorageKey,JSON.stringify(diagramNotePresets))}catch{report('N\u00e3o foi poss\u00edvel salvar os modelos neste navegador.')}}
 function applyDiagramNotePreset(preset){pendingDiagramNotePreset=preset;closeHighlightPresetSidebar();beginDiagramAnnotation('note')}
 function openDiagramNotePresetEditor(preset=null){let editor=document.querySelector('#diagram-note-preset-editor');if(!editor){editor=document.createElement('dialog');editor.id='diagram-note-preset-editor';document.body.append(editor)}const source=preset||{id:id(),category:'Estudo',name:'',template:'',shape:'rounded',size:20,background:'#fff2bd',border:'#dfbd62',color:'#303943'};renderDiagramNotePresetEditor(editor,source,fields=>{const index=diagramNotePresets.findIndex(item=>item.id===fields.id);if(index>=0)diagramNotePresets[index]=fields;else diagramNotePresets.push(fields);saveDiagramNotePresets();setHighlightPresetMode('annotations')});editor.showModal()}
@@ -9806,7 +10573,7 @@ let footnoteTargets=[];$('add-footnote').onclick=()=>{footnoteTargets=selectedVe
 const downloadRepoButton=$('download-repository-bibles');if(downloadRepoButton)downloadRepoButton.onclick=()=>showBibleRepositoryPicker();
 // Opening IndexedDB can be delayed or blocked by another tab. Keep that
 // optional local-library read from blocking the rest of app initialization.
-void (async()=>{offlineBibles=await readOfflineBibles();renderOfflineBibleList();await refreshBibleVersionOptions(true);await loadBooks();preloadXref()})();
+void (async()=>{offlineBibles=await readOfflineBibles();renderOfflineBibleList();await refreshBibleVersionOptions(true);await loadBooks();if(document.body.classList.contains('home-screen-open')&&document.querySelector('#home-screen:not([hidden])'))renderHomeScreen();preloadXref()})();
 
  $('diagram-zoom-in').onclick=()=>zoomBy(1.15);$('diagram-zoom-out').onclick=()=>zoomBy(1/1.15);$('diagram-export-pptx').onclick=exportDiagramToPptx;new ResizeObserver(syncDiagramViewport).observe(diagramViewport);
 const themeToggle=$('theme-toggle');
@@ -9845,6 +10612,7 @@ function renderAccountProfile(user,reset=false){
   const first=$('cloud-profile-first-name'),last=$('cloud-profile-last-name'),userId=user.id||'';
   if(reset||accountProfileUserId!==userId){if(first)first.value=values.firstName;if(last)last.value=values.lastName;accountProfileUserId=userId}
   if(preview&&avatar&&!preview.src)preview.src=avatar;if(preview&&avatar&&preview.dataset.profileUrl!==avatar){preview.src=avatar;preview.dataset.profileUrl=avatar}
+  {const hGreet=document.querySelector('#home-screen [data-home-greeting]');if(hGreet){const hr=new Date().getHours(),sal=hr<12?'Bom dia':hr<18?'Boa tarde':'Boa noite',nm=getHomeDisplayName();hGreet.textContent=nm?`${sal}, ${nm}`:sal}}
 }
 
 let authMode='signin';
@@ -9994,7 +10762,7 @@ function ensureSyncStatusChips(){
     meta.append(createSyncStatusChip());
   }
 
-  document.querySelectorAll('#study-notebook-library-dialog .sermon-library-main, #bible-search-library-dialog .sermon-library-main').forEach(main=>{
+  document.querySelectorAll('#study-notebook-library-dialog .sermon-library-main, #bible-search-library-dialog .sermon-library-main, #home-screen .home-main').forEach(main=>{
     let footer=main.querySelector(':scope > .library-footer');
     if(!footer){
       footer=document.createElement('footer');
@@ -10335,6 +11103,7 @@ window.addEventListener('teleios:cloud-update',event=>{
         switchDiagramWorkspace(diagramStorageKey,false,activeRecord.data.diagram);
       }
       if(!document.querySelector('#sermon-library-screen')?.hidden)renderSermonLibrary();
+      if(document.body.classList.contains('home-screen-open'))renderHomeScreen();
     }
   }else if(updatedKey===sermonTrashKey){
     sermonTrash=normalizeSermonTrash(readSermonStorage(sermonTrashKey));
@@ -10349,9 +11118,38 @@ window.addEventListener('teleios:cloud-update',event=>{
   }else if(updatedKey==='canvas-biblico-theme'){
     const incomingTheme=localStorage.getItem('canvas-biblico-theme');
     if(incomingTheme==='dark'||incomingTheme==='light')applyTheme(incomingTheme==='dark',{persist:false});
+  }else if(updatedKey===START_SCREEN_STORAGE_KEY){
+    syncStartScreenSettingControls(getStartScreenPreference());
+  }else if(updatedKey===preferredBibleVersionKey){
+    syncFavoriteVersionSelect();
+    syncTranslationMenuFavoriteButtons(document);
+    if(document.body.classList.contains('home-screen-open'))renderHomeEpigraph();
   }
   if(cloudStatus)cloudStatus.textContent='Outro dispositivo sincronizou alterações. Os dados atualizados foram carregados.';
 });
+
+const startScreenSelect=$('setting-start-screen');
+if(startScreenSelect){
+  startScreenSelect.value=getStartScreenPreference();
+  startScreenSelect.addEventListener('change',()=>setStartScreenPreference(startScreenSelect.value));
+}
+const favoriteVersionSelect=$('setting-favorite-version');
+if(favoriteVersionSelect){
+  syncFavoriteVersionSelect();
+  favoriteVersionSelect.addEventListener('change',()=>{
+    const val=favoriteVersionSelect.value;
+    if(val==='__download__'){
+      syncFavoriteVersionSelect();
+      showBibleRepositoryPicker();
+      return;
+    }
+    if(!val){
+      syncFavoriteVersionSelect();
+      return;
+    }
+    setPreferredBibleVersion(val,{notify:true});
+  });
+}
 
 // Profile changes rebuild the stage navigation, then resume the requested sermon once.
 const resumeSermonId=sessionStorage.getItem(resumeSermonKey);
@@ -10359,6 +11157,13 @@ if(resumeSermonId){
   sessionStorage.removeItem(resumeSermonKey);
   const record=sermonLibrary.find(item=>item.id===resumeSermonId);
   if(record)openSermon(record);
+}else{
+  const startTarget=getStartScreenPreference();
+  if(startTarget==='bible')openStandaloneBible(false);
+  else if(startTarget==='notebooks')openStudyNotebookLibrary();
+  else if(startTarget==='search')openBibleSearchLibrary();
+  else if(startTarget==='sermons')showSermonLibrary();
+  else showHomeScreen();
 }
 
 
@@ -10388,21 +11193,33 @@ function manageNotebook(action,dialog){
  const selected=dialog.querySelector('[data-notebook-library-select]').value,status=dialog.querySelector('[data-notebook-manager-status]');
  if(action!=='create'&&!selected)return;
  const entries=studyNotebookLibraryEntries(),names=[...new Set([...notebookCatalog(),...entries.map(entry=>entry.name)])];
- const name=action==='delete'?selected:prompt(action==='create'?'Nome do caderno':action==='rename'?'Novo nome do caderno':'Nome da cópia',action==='create'?'':action==='duplicate'?selected+' (cópia)':selected)?.trim();if(!name)return;
- if(action!=='delete'&&names.some(item=>normalizeRef(item)===normalizeRef(name)&&!(action==='rename'&&item===selected))){status.textContent='Já existe um caderno com esse nome.';return}
- if(action==='delete'&&!confirm('Excluir o caderno “'+selected+'” e suas anotações de todos os capítulos?'))return;
- const catalog=action==='delete'?names.filter(item=>item!==selected):action==='rename'?names.map(item=>item===selected?name:item):[...names,name];
- const mutateCache=cache=>{for(const data of Object.values(cache||{})){
-  if(!Array.isArray(data?.studyNotebooks))continue;syncStudyNotebookContent(data);
-  const originals=data.studyNotebooks.filter(profile=>profile.name===selected);
-  if(action==='rename')originals.forEach(profile=>profile.name=name);
-  if(action==='duplicate')originals.forEach(profile=>data.studyNotebooks.push({...profile,id:id(),name,content:copyStudyNotebookContent(profile.content||{})}));
-  if(action==='delete'){data.studyNotebooks=data.studyNotebooks.filter(profile=>profile.name!==selected);if(!data.studyNotebooks.some(profile=>profile.id===data.activeStudyNotebookId)){data.activeStudyNotebookId='';if(data.studyNotebooks.length){data.activeStudyNotebookId=data.studyNotebooks[0].id;applyStudyNotebookContent(data,data.studyNotebooks[0].content||{})}else{applyStudyNotebookContent(data,{});ensureStudyNotebooks(data)}}}
- }};
- mutateCache(passageCache);persistPassageData();
- for(const key of Object.keys(localStorage).filter(key=>key.startsWith('canvas-biblico-independent-reader-v1:'))){try{const state=JSON.parse(localStorage.getItem(key));mutateCache(state.cache);localStorage.setItem(key,JSON.stringify(state))}catch{}}
- localStorage.setItem(notebookCatalogKey,JSON.stringify(catalog));document.querySelectorAll('.stage-bible-pane').forEach(reader=>reader.dispatchEvent(new Event('teleios:notebooks-updated')));renderStudyNotebookLibrary(dialog);dialog.querySelector('[data-notebook-library-select]').value=action==='delete'?'':name;renderStudyNotebookLibrary(dialog);status.textContent=action==='delete'?'Caderno excluído.':'Caderno salvo.';
- if(activeVerses.length)renderScriptureVerses(bookSelect.value,Number(chapterInput.value));
+ const applyMutation=name=>{
+  if(action!=='delete'&&names.some(item=>normalizeRef(item)===normalizeRef(name)&&!(action==='rename'&&item===selected))){status.textContent='Já existe um caderno com esse nome.';return}
+  const catalog=action==='delete'?names.filter(item=>item!==selected):action==='rename'?names.map(item=>item===selected?name:item):[...names,name];
+  const mutateCache=cache=>{for(const data of Object.values(cache||{})){
+   if(!Array.isArray(data?.studyNotebooks))continue;syncStudyNotebookContent(data);
+   const originals=data.studyNotebooks.filter(profile=>profile.name===selected);
+   if(action==='rename')originals.forEach(profile=>profile.name=name);
+   if(action==='duplicate')originals.forEach(profile=>data.studyNotebooks.push({...profile,id:id(),name,content:copyStudyNotebookContent(profile.content||{})}));
+   if(action==='delete'){data.studyNotebooks=data.studyNotebooks.filter(profile=>profile.name!==selected);if(!data.studyNotebooks.some(profile=>profile.id===data.activeStudyNotebookId)){data.activeStudyNotebookId='';if(data.studyNotebooks.length){data.activeStudyNotebookId=data.studyNotebooks[0].id;applyStudyNotebookContent(data,data.studyNotebooks[0].content||{})}else{applyStudyNotebookContent(data,{});ensureStudyNotebooks(data)}}}
+  }};
+  mutateCache(passageCache);persistPassageData();
+  for(const key of Object.keys(localStorage).filter(key=>key.startsWith('canvas-biblico-independent-reader-v1:'))){try{const state=JSON.parse(localStorage.getItem(key));mutateCache(state.cache);localStorage.setItem(key,JSON.stringify(state))}catch{}}
+  localStorage.setItem(notebookCatalogKey,JSON.stringify(catalog));document.querySelectorAll('.stage-bible-pane').forEach(reader=>reader.dispatchEvent(new Event('teleios:notebooks-updated')));renderStudyNotebookLibrary(dialog);dialog.querySelector('[data-notebook-library-select]').value=action==='delete'?'':name;renderStudyNotebookLibrary(dialog);status.textContent=action==='delete'?'Caderno excluído.':'Caderno salvo.';
+  if(activeVerses.length)renderScriptureVerses(bookSelect.value,Number(chapterInput.value));
+ };
+ if(action==='delete'){
+  openAppConfirmDialog({title:`Excluir o caderno “${selected}”?`,message:'Todas as anotações, realces e escrita à mão deste caderno serão removidos de todos os capítulos.',confirmLabel:'Excluir caderno',onConfirm:()=>applyMutation(selected)});
+  return;
+ }
+ openAppPromptDialog({
+  title:action==='create'?'Novo caderno':action==='rename'?'Renomear caderno':'Duplicar caderno',
+  label:action==='create'?'Nome do caderno':action==='rename'?'Novo nome':'Nome da cópia',
+  initialValue:action==='create'?'':action==='duplicate'?selected+' (cópia)':selected,
+  placeholder:'Ex.: Exegese, Devocionais…',
+  confirmLabel:action==='create'?'Criar':'Salvar',
+  onConfirm:applyMutation,
+ });
 }
  {
    const libHeader=document.querySelector('#sermon-library-screen .library-header');
@@ -10556,7 +11373,7 @@ function manageNotebook(action,dialog){
      if (cls.contains('auth-required') || cls.contains('auth-pending')) return false;
      const libScreen = document.querySelector('#sermon-library-screen');
      if (libScreen && !libScreen.hidden) return false;
-     if (cls.contains('sermon-library-open') || cls.contains('notebook-library-open') || cls.contains('bible-search-library-open')) return false;
+     if (cls.contains('home-screen-open') || cls.contains('sermon-library-open') || cls.contains('notebook-library-open') || cls.contains('bible-search-library-open')) return false;
      if (cls.contains('standalone-bible-mode') || cls.contains('reader-view')) return true;
      if (cls.contains('sermon-editor-mode') && Boolean(activeSermonId)) return true;
      return Boolean(document.querySelector('#workflow-layout .stage-bible-pane, .independent-reader-pane'));
