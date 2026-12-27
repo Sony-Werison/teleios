@@ -90,15 +90,29 @@ function localDayKey(date = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
+function normalizeBreakMode(rawMode, rawMinutes, fallbackMode = 'timed') {
+  if (rawMode === 'timed' || rawMode === 'manual' || rawMode === 'disabled') return rawMode;
+  if (Number(rawMinutes) === 0 && rawMinutes !== undefined && rawMinutes !== '') return 'disabled';
+  return fallbackMode;
+}
+
 function normalizePreset(raw, fallbackIndex = 0) {
   const base = DEFAULT_PRESETS[fallbackIndex % DEFAULT_PRESETS.length];
   const mode = raw?.mode === 'stopwatch' ? 'stopwatch' : 'pomodoro';
+  const shortBreakMode = mode === 'stopwatch'
+    ? 'disabled'
+    : normalizeBreakMode(raw?.shortBreakMode, raw?.shortBreakMin, 'timed');
+  const longBreakMode = mode === 'stopwatch'
+    ? 'disabled'
+    : normalizeBreakMode(raw?.longBreakMode, raw?.longBreakMin, 'timed');
   return {
     id: String(raw?.id || makeId('preset')),
     name: String(raw?.name || base.name).trim().slice(0, 48) || 'Esquema',
     mode,
     focusMin: clampNum(raw?.focusMin, 1, 180, base.focusMin || 25),
+    shortBreakMode,
     shortBreakMin: mode === 'stopwatch' ? 0 : clampNum(raw?.shortBreakMin, 1, 60, base.shortBreakMin || 5),
+    longBreakMode,
     longBreakMin: mode === 'stopwatch' ? 0 : clampNum(raw?.longBreakMin, 1, 90, base.longBreakMin || 15),
     cyclesBeforeLong: mode === 'stopwatch' ? 1 : clampNum(raw?.cyclesBeforeLong, 1, 12, base.cyclesBeforeLong || 4),
     startPaused: raw?.startPaused === undefined ? false : Boolean(raw.startPaused),
@@ -463,10 +477,12 @@ export function initFocusPomodoro({
   let lastTickMs = 0;
   let tickTimer = null;
   let elapsedStopwatchSec = 0;
+  let elapsedManualBreakSec = 0;
   let dirtyStudySeconds = 0;
   let preAlertFired = false;
   let alertNoticeText = '';
   let alertNoticeTimeout = null;
+  let screenFlashTimeout = null;
   let ytPlayer = null;
   let ytPlayerReady = false;
   let ytCurrentTrackId = '';
@@ -482,11 +498,38 @@ export function initFocusPomodoro({
 
   const currentPreset = () => config.presets.find(p => p.id === config.activePresetId) || config.presets[0];
   const isStopwatch = () => currentPreset()?.mode === 'stopwatch';
+  const breakModeFor = (targetPhase, preset = currentPreset()) => {
+    if (!preset || preset.mode === 'stopwatch') return 'disabled';
+    if (targetPhase === 'short') return preset.shortBreakMode || 'timed';
+    if (targetPhase === 'long') return preset.longBreakMode || 'timed';
+    return 'timed';
+  };
+  const isBreakEnabled = (targetPhase, preset = currentPreset()) => breakModeFor(targetPhase, preset) !== 'disabled';
+  const isManualBreak = (targetPhase = phase, preset = currentPreset()) => {
+    if (!preset || preset.mode === 'stopwatch') return false;
+    return (targetPhase === 'short' || targetPhase === 'long') && breakModeFor(targetPhase, preset) === 'manual';
+  };
+  const getNextBreakPhase = (preset = currentPreset(), nextCycleCount = completedFocusCycles + 1) => {
+    if (!preset || preset.mode === 'stopwatch') return 'focus';
+    const shortOn = isBreakEnabled('short', preset);
+    const longOn = isBreakEnabled('long', preset);
+    if (!shortOn && !longOn) return 'focus';
+    const goLong = longOn && (nextCycleCount % Math.max(1, preset.cyclesBeforeLong) === 0);
+    if (goLong) return 'long';
+    if (shortOn) return 'short';
+    return 'focus';
+  };
   const phaseDurationSec = (targetPhase = phase) => {
     const p = currentPreset();
     if (p.mode === 'stopwatch') return 0;
-    if (targetPhase === 'short') return Math.max(1, p.shortBreakMin) * 60;
-    if (targetPhase === 'long') return Math.max(1, p.longBreakMin) * 60;
+    if (targetPhase === 'short') {
+      if (breakModeFor('short', p) !== 'timed') return 0;
+      return Math.max(1, p.shortBreakMin) * 60;
+    }
+    if (targetPhase === 'long') {
+      if (breakModeFor('long', p) !== 'timed') return 0;
+      return Math.max(1, p.longBreakMin) * 60;
+    }
     return Math.max(1, p.focusMin) * 60;
   };
   let remainingSec = phaseDurationSec('focus');
@@ -554,15 +597,41 @@ export function initFocusPomodoro({
     confirmHide(() => setShowIcon(false, { announce: true }));
   }
 
-  function setAlertNotice(text) {
+  const screenFlash = document.createElement('div');
+  screenFlash.className = 'focus-screen-flash';
+  screenFlash.setAttribute('aria-hidden', 'true');
+  document.body.append(screenFlash);
+
+  function triggerScreenFlash(kind = 'alert') {
+    if (screenFlashTimeout) window.clearTimeout(screenFlashTimeout);
+    screenFlash.classList.remove('is-alert', 'is-done');
+    void screenFlash.offsetWidth;
+    screenFlash.classList.add(kind === 'done' ? 'is-done' : 'is-alert');
+    screenFlashTimeout = window.setTimeout(() => {
+      screenFlash.classList.remove('is-alert', 'is-done');
+    }, 3900);
+  }
+
+  function clearAlertNotice() {
+    if (alertNoticeTimeout) window.clearTimeout(alertNoticeTimeout);
+    alertNoticeText = '';
+    root.classList.remove('is-alerting');
+    body.querySelector('.focus-ring-wrap')?.classList.remove('is-alerting');
+    if (isOpen && activeTab === 'timer') renderTimerNotice();
+  }
+
+  function setAlertNotice(text, kind = 'alert') {
     alertNoticeText = text;
     if (alertNoticeTimeout) window.clearTimeout(alertNoticeTimeout);
     root.classList.add('is-alerting');
+    body.querySelector('.focus-ring-wrap')?.classList.add('is-alerting');
+    triggerScreenFlash(kind);
     alertNoticeTimeout = window.setTimeout(() => {
       alertNoticeText = '';
       root.classList.remove('is-alerting');
+      body.querySelector('.focus-ring-wrap')?.classList.remove('is-alerting');
       if (isOpen && activeTab === 'timer') renderTimerNotice();
-    }, 6500);
+    }, 7500);
     if (isOpen && activeTab === 'timer') renderTimerNotice();
   }
 
@@ -574,17 +643,26 @@ export function initFocusPomodoro({
   }
 
   function currentClockSeconds() {
-    return isStopwatch() ? elapsedStopwatchSec : remainingSec;
+    if (isStopwatch()) return elapsedStopwatchSec;
+    if (isManualBreak()) return elapsedManualBreakSec;
+    return remainingSec;
   }
 
   function currentPhaseLabel() {
-    return isStopwatch() ? PHASE_LABELS.stopwatch : PHASE_LABELS[phase];
+    if (isStopwatch()) return PHASE_LABELS.stopwatch;
+    if (isManualBreak()) return `${PHASE_LABELS[phase]} · livre`;
+    return PHASE_LABELS[phase];
   }
 
   function updateFab() {
     const sw = isStopwatch();
-    const active = sw ? (running || elapsedStopwatchSec > 0) : (running || remainingSec < phaseTotalSec);
-    fab.classList.toggle('is-running', running);
+    const manual = isManualBreak();
+    const active = sw
+      ? (running || elapsedStopwatchSec > 0)
+      : manual
+        ? true
+        : (running || remainingSec < phaseTotalSec);
+    fab.classList.toggle('is-running', running || manual);
     fab.classList.toggle('is-break', !sw && phase !== 'focus');
     fab.classList.toggle('is-stopwatch', sw);
     fab.classList.toggle('is-compact-time', active);
@@ -602,14 +680,17 @@ export function initFocusPomodoro({
     updateFab();
     if (!isOpen || activeTab !== 'timer') return;
     const sw = isStopwatch();
+    const manual = isManualBreak();
     const clockEl = body.querySelector('[data-fp-clock]');
     if (clockEl) clockEl.textContent = formatClock(currentClockSeconds());
     const ringEl = body.querySelector('[data-fp-ring-progress]');
     if (ringEl) {
       const circumference = 2 * Math.PI * 52;
       if (sw) {
-        const loopSec = elapsedStopwatchSec % 60;
-        const ratio = loopSec / 60;
+        const ratio = (elapsedStopwatchSec % 60) / 60;
+        ringEl.style.strokeDashoffset = String(circumference * (1 - ratio));
+      } else if (manual) {
+        const ratio = (elapsedManualBreakSec % 60) / 60;
         ringEl.style.strokeDashoffset = String(circumference * (1 - ratio));
       } else {
         const ratio = phaseTotalSec > 0 ? Math.max(0, Math.min(1, remainingSec / phaseTotalSec)) : 0;
@@ -617,9 +698,12 @@ export function initFocusPomodoro({
       }
     }
     const wrapEl = body.querySelector('.focus-ring-wrap');
-    if (wrapEl) wrapEl.classList.toggle('is-running', running);
+    if (wrapEl) {
+      wrapEl.classList.toggle('is-running', running);
+      wrapEl.classList.toggle('is-alerting', Boolean(alertNoticeText));
+    }
     const toggleBtn = body.querySelector('[data-fp-toggle]');
-    if (toggleBtn) {
+    if (toggleBtn && !manual) {
       toggleBtn.innerHTML = `${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>`;
       toggleBtn.setAttribute('aria-label', running ? 'Pausar cronômetro' : 'Iniciar cronômetro');
     }
@@ -893,11 +977,13 @@ export function initFocusPomodoro({
 
   function switchPhase(nextPhase, { fromCompletion = false, autoStart = null } = {}) {
     flushStudyLog();
+    if (!fromCompletion) clearAlertNotice();
     if (isStopwatch()) {
       phase = 'focus';
       phaseTotalSec = 0;
       remainingSec = 0;
       elapsedStopwatchSec = 0;
+      elapsedManualBreakSec = 0;
       preAlertFired = false;
       running = Boolean(autoStart);
       if (running) {
@@ -911,12 +997,19 @@ export function initFocusPomodoro({
       if (isOpen) renderPanel();
       return;
     }
-    phase = nextPhase;
-    phaseTotalSec = phaseDurationSec(nextPhase);
+    const preset = currentPreset();
+    const resolvedPhase = (nextPhase === 'short' || nextPhase === 'long') && !isBreakEnabled(nextPhase, preset)
+      ? 'focus'
+      : nextPhase;
+    phase = resolvedPhase;
+    const manual = isManualBreak(phase, preset);
+    elapsedManualBreakSec = 0;
+    phaseTotalSec = phaseDurationSec(phase);
     remainingSec = phaseTotalSec;
     preAlertFired = false;
-    const preset = currentPreset();
-    const shouldStart = autoStart !== null ? autoStart : (fromCompletion ? !preset.startPaused : false);
+    const shouldStart = manual
+      ? true
+      : (autoStart !== null ? autoStart : (fromCompletion ? !preset.startPaused : false));
     running = shouldStart;
     if (running) {
       lastTickMs = Date.now();
@@ -935,15 +1028,24 @@ export function initFocusPomodoro({
     if (phase === 'focus') {
       bumpStudySession();
       completedFocusCycles += 1;
-      const goLong = completedFocusCycles % preset.cyclesBeforeLong === 0;
-      const next = goLong ? 'long' : 'short';
-      const msg = goLong ? 'Foco concluído. Hora da pausa longa.' : 'Foco concluído. Hora de uma pausa curta.';
-      setAlertNotice(msg);
+      const next = getNextBreakPhase(preset, completedFocusCycles);
+      if (next === 'focus') {
+        const msg = 'Foco concluído. Novo ciclo pronto.';
+        setAlertNotice(msg, 'done');
+        notify(msg);
+        switchPhase('focus', { fromCompletion: true });
+        return;
+      }
+      const isManual = isManualBreak(next, preset);
+      const msg = isManual
+        ? `Foco concluído. ${PHASE_LABELS[next]} livre — retome manualmente quando estiver pronto.`
+        : (next === 'long' ? 'Foco concluído. Hora da pausa longa.' : 'Foco concluído. Hora de uma pausa curta.');
+      setAlertNotice(msg, 'done');
       notify(msg);
       switchPhase(next, { fromCompletion: true });
     } else {
       const msg = 'Pausa finalizada. Pronto para retomar o foco.';
-      setAlertNotice(msg);
+      setAlertNotice(msg, 'done');
       notify(msg);
       switchPhase('focus', { fromCompletion: true });
     }
@@ -963,6 +1065,12 @@ export function initFocusPomodoro({
       return;
     }
 
+    if (isManualBreak()) {
+      elapsedManualBreakSec += elapsed;
+      updateLiveTimerDom();
+      return;
+    }
+
     remainingSec = Math.max(0, remainingSec - elapsed);
     if (phase === 'focus') {
       recordActiveSermonTime(elapsed);
@@ -972,8 +1080,11 @@ export function initFocusPomodoro({
     if (alertSec > 0 && !preAlertFired && remainingSec > 0 && remainingSec <= alertSec && phaseTotalSec > alertSec) {
       preAlertFired = true;
       playGentleChime('alert');
-      const label = phase === 'focus' ? 'pausa' : 'fim da pausa';
-      setAlertNotice(`${formatClock(remainingSec)} para ${label}`);
+      const nextAfterFocus = getNextBreakPhase(currentPreset(), completedFocusCycles + 1);
+      const label = phase === 'focus'
+        ? (nextAfterFocus === 'focus' ? 'fim do ciclo' : 'pausa')
+        : 'fim da pausa';
+      setAlertNotice(`${formatClock(remainingSec)} para ${label}`, 'alert');
     }
 
     if (remainingSec <= 0.05) {
@@ -992,6 +1103,11 @@ export function initFocusPomodoro({
   }
 
   function toggleTimer() {
+    if (isManualBreak()) {
+      switchPhase('focus', { autoStart: !currentPreset().startPaused });
+      return;
+    }
+    clearAlertNotice();
     if (running) {
       tick();
       running = false;
@@ -1013,11 +1129,14 @@ export function initFocusPomodoro({
 
   function resetTimer() {
     flushStudyLog();
+    clearAlertNotice();
     activeSessionId = '';
     running = false;
     stopInterval();
     if (isStopwatch()) {
       elapsedStopwatchSec = 0;
+    } else if (isManualBreak()) {
+      elapsedManualBreakSec = 0;
     } else {
       phaseTotalSec = phaseDurationSec(phase);
       remainingSec = phaseTotalSec;
@@ -1030,25 +1149,32 @@ export function initFocusPomodoro({
   function renderTimerTab() {
     const preset = currentPreset();
     const sw = isStopwatch();
+    const manual = isManualBreak();
+    const shortOn = !sw && isBreakEnabled('short', preset);
+    const longOn = !sw && isBreakEnabled('long', preset);
+    const enabledPhases = ['focus', ...(shortOn ? ['short'] : []), ...(longOn ? ['long'] : [])];
+    const hasBreaks = shortOn || longOn;
     const track = activeTrack();
     const sermon = getActiveSermon();
     const sermonSeconds = sermon?.id ? getDisplayedSermonTotal(studyLog[sermon.id]) : 0;
     const circumference = 2 * Math.PI * 52;
     const ratio = sw
       ? (elapsedStopwatchSec % 60) / 60
-      : (phaseTotalSec > 0 ? Math.max(0, Math.min(1, remainingSec / phaseTotalSec)) : 0);
+      : manual
+        ? (elapsedManualBreakSec % 60) / 60
+        : (phaseTotalSec > 0 ? Math.max(0, Math.min(1, remainingSec / phaseTotalSec)) : 0);
     const dashOffset = circumference * (1 - ratio);
     const cycleIndex = completedFocusCycles % Math.max(1, preset.cyclesBeforeLong);
 
     body.innerHTML = `
-      ${sw ? '' : `
+      ${!hasBreaks ? '' : `
         <div class="focus-phase-row" role="group" aria-label="Fase atual">
-          ${['focus', 'short', 'long'].map(p => `
+          ${enabledPhases.map(p => `
             <button type="button" class="focus-phase-chip${phase === p ? ' is-active' : ''}" data-fp-phase="${p}">${PHASE_LABELS[p]}</button>
           `).join('')}
         </div>
       `}
-      <div class="focus-ring-wrap${running ? ' is-running' : ''}${sw ? ' is-stopwatch' : ''}">
+      <div class="focus-ring-wrap${running ? ' is-running' : ''}${sw ? ' is-stopwatch' : ''}${alertNoticeText ? ' is-alerting' : ''}">
         <svg class="focus-ring" viewBox="0 0 124 124" aria-hidden="true">
           <circle class="focus-ring-inner" cx="62" cy="62" r="44" />
           <circle class="focus-ring-track" cx="62" cy="62" r="52" />
@@ -1058,7 +1184,7 @@ export function initFocusPomodoro({
         <div class="focus-ring-center">
           <strong class="focus-clock" data-fp-clock>${formatClock(currentClockSeconds())}</strong>
           <span class="focus-phase-sub" data-fp-phase-label>${currentPhaseLabel()}</span>
-          ${sw ? '' : `
+          ${!longOn ? '' : `
             <div class="focus-cycle-dots" title="Ciclos concluídos antes da pausa longa">
               ${Array.from({ length: preset.cyclesBeforeLong }, (_, i) => `<i class="${i < cycleIndex ? 'is-done' : ''}"></i>`).join('')}
             </div>
@@ -1068,10 +1194,10 @@ export function initFocusPomodoro({
       <p class="focus-alert-notice" data-fp-notice role="status" ${alertNoticeText ? '' : 'hidden'}>${escapeHtml(alertNoticeText)}</p>
       <div class="focus-controls">
         <button type="button" class="focus-control-btn" data-fp-reset title="Reiniciar" aria-label="Reiniciar">${ICONS.reset}</button>
-        <button type="button" class="focus-control-primary" data-fp-toggle aria-label="${running ? 'Pausar cronômetro' : 'Iniciar cronômetro'}">
-          ${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>
+        <button type="button" class="focus-control-primary" data-fp-toggle aria-label="${manual ? 'Retomar foco' : (running ? 'Pausar cronômetro' : 'Iniciar cronômetro')}">
+          ${manual ? `${ICONS.play}<span>Retomar foco</span>` : `${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>`}
         </button>
-        ${sw ? '' : `<button type="button" class="focus-control-btn" data-fp-skip title="Avançar para próxima fase" aria-label="Avançar">${ICONS.skip}</button>`}
+        ${!hasBreaks ? '' : `<button type="button" class="focus-control-btn" data-fp-skip title="Avançar para próxima fase" aria-label="Avançar">${ICONS.skip}</button>`}
       </div>
       <div class="focus-preset-row">
         <label for="focus-preset-select">Esquema</label>
@@ -1106,7 +1232,7 @@ export function initFocusPomodoro({
     body.querySelector('[data-fp-skip]')?.addEventListener('click', () => {
       const p = currentPreset();
       if (phase === 'focus') {
-        const next = ((completedFocusCycles + 1) % p.cyclesBeforeLong === 0) ? 'long' : 'short';
+        const next = getNextBreakPhase(p, completedFocusCycles + 1);
         switchPhase(next, { autoStart: !p.startPaused });
       } else {
         switchPhase('focus', { autoStart: !p.startPaused });
@@ -1134,6 +1260,8 @@ export function initFocusPomodoro({
   function renderSchemesTab() {
     const preset = currentPreset();
     const sw = preset.mode === 'stopwatch';
+    const shortMode = preset.shortBreakMode || 'timed';
+    const longMode = preset.longBreakMode || 'timed';
     const canDelete = config.presets.length > 1;
     body.innerHTML = `
       <div class="focus-preset-toolbar">
@@ -1159,19 +1287,37 @@ export function initFocusPomodoro({
           <div class="focus-field-grid">
             <label class="focus-field">
               <span>Foco (min)</span>
-              <input name="focusMin" type="number" min="1" max="180" value="${preset.focusMin || 25}" required>
+              <input name="focusMin" type="number" min="1" max="180" value="${preset.focusMin || 25}"${sw ? '' : ' required'}>
             </label>
+            <label class="focus-field" data-fp-cycles-field${longMode === 'disabled' ? ' hidden' : ''}>
+              <span>Ciclos p/ pausa longa</span>
+              <input name="cyclesBeforeLong" type="number" min="1" max="12" value="${preset.cyclesBeforeLong || 4}"${!sw && longMode !== 'disabled' ? ' required' : ''}>
+            </label>
+          </div>
+          <div class="focus-break-config">
             <label class="focus-field">
               <span>Pausa curta</span>
-              <input name="shortBreakMin" type="number" min="1" max="60" value="${preset.shortBreakMin || 5}" required>
+              <div class="focus-break-control-row">
+                <select name="shortBreakMode" data-fp-break-mode="short">
+                  <option value="timed"${shortMode === 'timed' ? ' selected' : ''}>Com tempo</option>
+                  <option value="manual"${shortMode === 'manual' ? ' selected' : ''}>Sem tempo (manual)</option>
+                  <option value="disabled"${shortMode === 'disabled' ? ' selected' : ''}>Desabilitada</option>
+                </select>
+                <input name="shortBreakMin" type="number" min="1" max="60" value="${preset.shortBreakMin || 5}" aria-label="Minutos de pausa curta" data-fp-break-min="short"${shortMode === 'timed' ? '' : ' hidden'}>
+              </div>
+              <small class="focus-break-hint" data-fp-break-hint="short"${shortMode === 'manual' ? '' : ' hidden'}>Retome o foco manualmente quando terminar a pausa.</small>
             </label>
             <label class="focus-field">
               <span>Pausa longa</span>
-              <input name="longBreakMin" type="number" min="1" max="90" value="${preset.longBreakMin || 15}" required>
-            </label>
-            <label class="focus-field">
-              <span>Ciclos</span>
-              <input name="cyclesBeforeLong" type="number" min="1" max="12" value="${preset.cyclesBeforeLong || 4}" required>
+              <div class="focus-break-control-row">
+                <select name="longBreakMode" data-fp-break-mode="long">
+                  <option value="timed"${longMode === 'timed' ? ' selected' : ''}>Com tempo</option>
+                  <option value="manual"${longMode === 'manual' ? ' selected' : ''}>Sem tempo (manual)</option>
+                  <option value="disabled"${longMode === 'disabled' ? ' selected' : ''}>Desabilitada</option>
+                </select>
+                <input name="longBreakMin" type="number" min="1" max="90" value="${preset.longBreakMin || 15}" aria-label="Minutos de pausa longa" data-fp-break-min="long"${longMode === 'timed' ? '' : ' hidden'}>
+              </div>
+              <small class="focus-break-hint" data-fp-break-hint="long"${longMode === 'manual' ? '' : ' hidden'}>Retome o foco manualmente quando terminar a pausa.</small>
             </label>
           </div>
           <label class="focus-field">
@@ -1197,6 +1343,32 @@ export function initFocusPomodoro({
       </div>
     `;
 
+    const syncSchemeVisibility = () => {
+      const modeSelect = body.querySelector('[data-fp-mode-select]');
+      const isSw = modeSelect?.value === 'stopwatch';
+      const only = body.querySelector('.focus-pomodoro-only');
+      if (only) only.hidden = isSw;
+      const focusInput = body.querySelector('input[name="focusMin"]');
+      if (focusInput) focusInput.required = !isSw;
+      const longModeSel = body.querySelector('[data-fp-break-mode="long"]');
+      const cyclesField = body.querySelector('[data-fp-cycles-field]');
+      const cyclesInput = body.querySelector('input[name="cyclesBeforeLong"]');
+      const showCycles = !isSw && longModeSel?.value !== 'disabled';
+      if (cyclesField) cyclesField.hidden = !showCycles;
+      if (cyclesInput) cyclesInput.required = showCycles;
+      for (const kind of ['short', 'long']) {
+        const sel = body.querySelector(`[data-fp-break-mode="${kind}"]`);
+        const minInp = body.querySelector(`[data-fp-break-min="${kind}"]`);
+        const hint = body.querySelector(`[data-fp-break-hint="${kind}"]`);
+        const val = sel?.value || 'timed';
+        if (minInp) {
+          minInp.hidden = val !== 'timed';
+          minInp.required = !isSw && val === 'timed';
+        }
+        if (hint) hint.hidden = val !== 'manual';
+      }
+    };
+
     body.querySelector('[data-fp-edit-select]')?.addEventListener('change', event => {
       config.activePresetId = event.target.value;
       saveConfig(config, canPersist());
@@ -1204,9 +1376,9 @@ export function initFocusPomodoro({
       activeTab = 'schemes';
       renderPanel();
     });
-    body.querySelector('[data-fp-mode-select]')?.addEventListener('change', event => {
-      const only = body.querySelector('.focus-pomodoro-only');
-      if (only) only.hidden = event.target.value === 'stopwatch';
+    body.querySelector('[data-fp-mode-select]')?.addEventListener('change', syncSchemeVisibility);
+    body.querySelectorAll('[data-fp-break-mode]').forEach(sel => {
+      sel.addEventListener('change', syncSchemeVisibility);
     });
     body.querySelector('[data-fp-add-preset]')?.addEventListener('click', () => {
       const next = normalizePreset({
@@ -1214,7 +1386,9 @@ export function initFocusPomodoro({
         name: `Esquema ${config.presets.length + 1}`,
         mode: 'pomodoro',
         focusMin: 25,
+        shortBreakMode: 'timed',
         shortBreakMin: 5,
+        longBreakMode: 'timed',
         longBreakMin: 15,
         cyclesBeforeLong: 4,
         startPaused: false,
@@ -1243,16 +1417,20 @@ export function initFocusPomodoro({
         name: fd.get('name'),
         mode: fd.get('mode'),
         focusMin: fd.get('focusMin'),
-        shortBreakMin: fd.get('shortBreakMin'),
-        longBreakMin: fd.get('longBreakMin'),
-        cyclesBeforeLong: fd.get('cyclesBeforeLong'),
+        shortBreakMode: fd.get('shortBreakMode'),
+        shortBreakMin: fd.get('shortBreakMin') || preset.shortBreakMin || 5,
+        longBreakMode: fd.get('longBreakMode'),
+        longBreakMin: fd.get('longBreakMin') || preset.longBreakMin || 15,
+        cyclesBeforeLong: fd.get('cyclesBeforeLong') || preset.cyclesBeforeLong || 4,
         alertBeforeEndSec: fd.get('alertBeforeEndSec'),
         startPaused: fd.get('startPaused') === 'on',
         keepMusicWhenPaused: fd.get('keepMusicWhenPaused') === 'on',
       });
       config.presets = config.presets.map(p => (p.id === preset.id ? updated : p));
       saveConfig(config, canPersist());
-      if (!running) {
+      if ((phase === 'short' || phase === 'long') && !isBreakEnabled(phase, updated)) {
+        switchPhase('focus', { autoStart: false });
+      } else if (!running) {
         if (updated.mode === 'stopwatch') {
           elapsedStopwatchSec = 0;
         } else {

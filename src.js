@@ -9313,8 +9313,17 @@ function parseNotebookPassageId(id){const parts=String(id||'').split(':');if(par
 function notebookVersionLabel(version){if(isOriginalVersion(version))return 'ORIG';return [...translationSelect.options].find(option=>option.value===version)?.textContent.split(' - ')[0]||offlineVersionId(version).toUpperCase()}
 function studyNotebookLibraryEntries(){
   refreshPassageCacheFromStorage();
-  const entries=[],caches=[{source:'sermon',data:passageCache||{}}];
+  const deduped=new Map(),caches=[{source:'sermon',data:passageCache||{}}];
   for(let index=0;index<localStorage.length;index++){const key=localStorage.key(index);if(!key||key==='canvas-biblico-scripture-notes-v1')continue;try{const readerState=JSON.parse(localStorage.getItem(key)||'null');if(readerState?.cache&&typeof readerState.cache==='object'&&!Array.isArray(readerState.cache))caches.push({source:key,data:readerState.cache})}catch{}}
+  const scoreEntry=entry=>entry.noteCount*10+entry.markCount*10+entry.breakCount*5+(entry.chapterNote?20:0);
+  const pushEntry=entry=>{
+    const versionNorm=isOriginalVersion(entry.version)?`original:${offlineVersionId(entry.version)}`:offlineVersionId(entry.version);
+    const dedupeKey=`${normalizeRef(entry.name)}|${normalizeRef(entry.book)}|${entry.chapter}|${versionNorm}`;
+    const existing=deduped.get(dedupeKey);
+    if(!existing){deduped.set(dedupeKey,entry);return}
+    const nextScore=scoreEntry(entry),prevScore=scoreEntry(existing);
+    if(nextScore>prevScore||(nextScore===prevScore&&entry.source==='sermon'&&existing.source!=='sermon'))deduped.set(dedupeKey,entry);
+  };
   for(const cache of caches)for(const [id,data] of Object.entries(cache.data)){
     if(!data||typeof data!=='object')continue;
     const parsed=parseNotebookPassageId(id);if(!parsed)continue;const {version,bookId,chapter}=parsed;
@@ -9326,15 +9335,15 @@ function studyNotebookLibraryEntries(){
       const chapterNote=hasNotebookNoteText(content.chapterNote),hasContent=chapterNote||noteCount>0||markCount>0||breakCount>0;
       if(!hasContent)continue;
       const book=canonicalBibleBookName(bookId);
-      entries.push({id,source:cache.source,version,bookId,chapter,book,profileId:profile.id,name:profile.name||'Caderno principal',noteCount,markCount,breakCount,chapterNote});
+      pushEntry({id,source:cache.source,version,bookId,chapter,book,profileId:profile.id,name:profile.name||'Caderno principal',noteCount,markCount,breakCount,chapterNote});
     }
     if(!profiles.length&&(hasNotebookNoteText(data.chapterNote)||countNotebookNotes(data.notes)>0||countNotebookMarks(data.marks)>0||countNotebookBreaks(data.breaks)>0)){
       const book=canonicalBibleBookName(bookId);
       const noteCount=countNotebookNotes(data.notes),markCount=countNotebookMarks(data.marks),breakCount=countNotebookBreaks(data.breaks);
-      entries.push({id,source:cache.source,version,bookId,chapter,book,profileId:'study-default',name:'Caderno principal',noteCount,markCount,breakCount,chapterNote:hasNotebookNoteText(data.chapterNote)});
+      pushEntry({id,source:cache.source,version,bookId,chapter,book,profileId:'study-default',name:'Caderno principal',noteCount,markCount,breakCount,chapterNote:hasNotebookNoteText(data.chapterNote)});
     }
   }
-  return entries.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.book.localeCompare(b.book,'pt-BR')||a.chapter-b.chapter);
+  return [...deduped.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.book.localeCompare(b.book,'pt-BR')||a.chapter-b.chapter);
 }
 let notebookLibrarySort='chapter',notebookLibraryDirection='asc',notebookLibraryPage=0;
 function openStudyNotebookLibrary(){
@@ -9801,9 +9810,9 @@ void (async()=>{offlineBibles=await readOfflineBibles();renderOfflineBibleList()
 
  $('diagram-zoom-in').onclick=()=>zoomBy(1.15);$('diagram-zoom-out').onclick=()=>zoomBy(1/1.15);$('diagram-export-pptx').onclick=exportDiagramToPptx;new ResizeObserver(syncDiagramViewport).observe(diagramViewport);
 const themeToggle=$('theme-toggle');
-function applyTheme(dark){document.body.classList.toggle('dark-theme',dark);document.documentElement.dataset.theme=dark?'dark':'light';document.documentElement.style.colorScheme=dark?'dark':'light';document.documentElement.style.backgroundColor=dark?'#191919':'#f5f6f3';window._syncPulpitViewerTheme?.(dark?'dark':'light');flowMapInstance?.setTheme(dark);document.querySelectorAll('.theme-button').forEach(button=>{button.setAttribute('aria-pressed',String(dark));button.setAttribute('aria-label',dark?'Ativar modo claro':'Ativar modo escuro');button.title=dark?'Ativar modo claro':'Ativar modo escuro'});document.querySelector('meta[name="theme-color"]')?.setAttribute('content','#191919');document.querySelectorAll('.quick-mark').forEach(mark=>mark.style.setProperty('--mark-color',themedHighlight(mark.dataset.markColor)));render();try{localStorage.setItem('teleios-theme-v1',dark?'dark':'light');localStorage.setItem('canvas-biblico-theme',dark?'dark':'light');}catch{}}
+function applyTheme(dark,{persist=true}={}){document.body.classList.toggle('dark-theme',dark);document.documentElement.dataset.theme=dark?'dark':'light';document.documentElement.style.colorScheme=dark?'dark':'light';document.documentElement.style.backgroundColor=dark?'#191919':'#f5f6f3';window._syncPulpitViewerTheme?.(dark?'dark':'light');flowMapInstance?.setTheme(dark);document.querySelectorAll('.theme-button').forEach(button=>{button.setAttribute('aria-pressed',String(dark));button.setAttribute('aria-label',dark?'Ativar modo claro':'Ativar modo escuro');button.title=dark?'Ativar modo claro':'Ativar modo escuro'});document.querySelector('meta[name="theme-color"]')?.setAttribute('content','#191919');document.querySelectorAll('.quick-mark').forEach(mark=>mark.style.setProperty('--mark-color',themedHighlight(mark.dataset.markColor)));render();try{localStorage.setItem('teleios-theme-v1',dark?'dark':'light');if(persist)localStorage.setItem('canvas-biblico-theme',dark?'dark':'light');}catch{}}
 let darkTheme=document.documentElement.dataset.theme==='dark';
-applyTheme(darkTheme);
+applyTheme(darkTheme,{persist:false});
 document.querySelectorAll('.theme-button').forEach(button=>button.onclick=()=>applyTheme(!document.body.classList.contains('dark-theme')));
 
 const cloudDialog=$('cloud-account-dialog'),cloudForm=$('cloud-account-form'),cloudStatus=$('cloud-account-status'),cloudConnectButton=$('cloud-connect'),cloudAccountButton=$('cloud-account-button'),cloudLoginOptions=$('cloud-login-options'),cloudAccountFields=$('cloud-account-fields'),authGate=$('auth-gate'),authGateStatus=$('auth-gate-status'),authProviderButtons=document.querySelector('.auth-provider-buttons'),authEmailForm=$('auth-email-form'),authEmailLinks=document.querySelector('.auth-email-links'),authDivider=document.querySelector('.auth-divider');
@@ -10337,6 +10346,9 @@ window.addEventListener('teleios:cloud-update',event=>{
     }
   }else if(updatedKey==='canvas-biblico-focus-pomodoro-v1'||updatedKey==='canvas-biblico-focus-study-log-v1'){
     window._focusPomodoro?.reloadFromStorage?.();
+  }else if(updatedKey==='canvas-biblico-theme'){
+    const incomingTheme=localStorage.getItem('canvas-biblico-theme');
+    if(incomingTheme==='dark'||incomingTheme==='light')applyTheme(incomingTheme==='dark',{persist:false});
   }
   if(cloudStatus)cloudStatus.textContent='Outro dispositivo sincronizou alterações. Os dados atualizados foram carregados.';
 });
@@ -10572,4 +10584,91 @@ function manageNotebook(action,dialog){
    focusBodyObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
  }
 
-
+ // Global typing shortcut: typing "-" then ">" anywhere editable inserts "→"
+ {
+   const SKIP_ARROW_INPUT_TYPES = new Set([
+     'password', 'email', 'url', 'number', 'date', 'time', 'datetime-local',
+     'month', 'week', 'color', 'range', 'file', 'hidden', 'checkbox', 'radio',
+   ]);
+   let replacingArrow = false;
+   const canReplaceArrowTarget = el => {
+     if (!(el instanceof HTMLElement)) return false;
+     if (el.closest('[data-no-arrow-replace], code, pre')) return false;
+     if (el instanceof HTMLInputElement) {
+       const type = (el.type || 'text').toLowerCase();
+       return !el.readOnly && !el.disabled && !SKIP_ARROW_INPUT_TYPES.has(type);
+     }
+     if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled;
+     return el.isContentEditable;
+   };
+   const replaceArrowInEditable = (el, mode) => {
+     if (replacingArrow || !canReplaceArrowTarget(el)) return false;
+     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+       const start = el.selectionStart, end = el.selectionEnd;
+       if (start == null || end == null || start !== end) return false;
+       if (mode === 'before') {
+         if (start < 1 || el.value[start - 1] !== '-') return false;
+         replacingArrow = true;
+         try {
+           el.setRangeText('→', start - 1, start, 'end');
+           el.dispatchEvent(new Event('input', { bubbles: true }));
+         } finally {
+           replacingArrow = false;
+         }
+         return true;
+       }
+       if (start < 2 || el.value.slice(start - 2, start) !== '->') return false;
+       replacingArrow = true;
+       try {
+         el.setRangeText('→', start - 2, start, 'end');
+         el.dispatchEvent(new Event('input', { bubbles: true }));
+       } finally {
+         replacingArrow = false;
+       }
+       return true;
+     }
+     const sel = window.getSelection();
+     if (!sel || !sel.isCollapsed || !sel.rangeCount) return false;
+     const range = sel.getRangeAt(0);
+     const node = range.startContainer, offset = range.startOffset;
+     if (node.nodeType !== Node.TEXT_NODE) return false;
+     const text = node.nodeValue || '';
+     const matched = mode === 'before'
+       ? (offset >= 1 && text[offset - 1] === '-')
+       : (offset >= 2 && text.slice(offset - 2, offset) === '->');
+     if (!matched) return false;
+     const removeLen = mode === 'before' ? 1 : 2;
+     replacingArrow = true;
+     try {
+       const replaceRange = document.createRange();
+       replaceRange.setStart(node, offset - removeLen);
+       replaceRange.setEnd(node, offset);
+       sel.removeAllRanges();
+       sel.addRange(replaceRange);
+       if (!document.execCommand?.('insertText', false, '→')) {
+         replaceRange.deleteContents();
+         const arrowNode = document.createTextNode('→');
+         replaceRange.insertNode(arrowNode);
+         const after = document.createRange();
+         after.setStartAfter(arrowNode);
+         after.collapse(true);
+         sel.removeAllRanges();
+         sel.addRange(after);
+         el.dispatchEvent(new Event('input', { bubbles: true }));
+       }
+     } finally {
+       replacingArrow = false;
+     }
+     return true;
+   };
+   document.addEventListener('beforeinput', event => {
+     if (event.isComposing || event.inputType !== 'insertText' || event.data !== '>') return;
+     if (replaceArrowInEditable(event.target, 'before')) event.preventDefault();
+   }, true);
+   document.addEventListener('input', event => {
+     if (replacingArrow || event.isComposing) return;
+     if (event.inputType && event.inputType.startsWith('delete')) return;
+     if (event.data !== null && event.data !== '>' && !String(event.data || '').endsWith('>')) return;
+     replaceArrowInEditable(event.target, 'after');
+   }, true);
+ }
