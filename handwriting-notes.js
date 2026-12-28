@@ -1,13 +1,12 @@
 const PREFS_KEY = 'canvas-biblico-handwriting-prefs-v1';
 const PREFS_VERSION = 2;
 const MAX_HISTORY = 50;
-const BASE_HEIGHT = 820;
-const VERSE_BASE_HEIGHT = 420;
-const GROW_MARGIN = 180;
-const GROW_STEP = 420;
-const HOLD_SNAP_MS = 420;
-const HOLD_SNAP_MOVE_THRESHOLD = 6;
-const HOLD_SNAP_MIN_LENGTH = 22;
+const BASE_HEIGHT = 1000;
+const GROW_MARGIN = 200;
+const GROW_STEP = 480;
+const HOLD_SNAP_MS = 650;
+const HOLD_SNAP_MOVE_THRESHOLD = 4.5;
+const HOLD_SNAP_MIN_LENGTH = 36;
 
 const DEFAULT_QUICK_PENS = [
   { color: 'ink-auto', width: 2.6, nib: 'fountain' },
@@ -81,7 +80,6 @@ const ICONS = {
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
   download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
-  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
   palette: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="14" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="14" r="1.2" fill="currentColor" stroke="none"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>',
 };
@@ -96,12 +94,6 @@ function round2(n) {
 
 function makeStrokeId() {
   return `st-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-}
-
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, ch => (
-    ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '"' ? '&quot;' : '&#39;'
-  ));
 }
 
 function sanitizeQuickPens(raw) {
@@ -442,38 +434,6 @@ function drawPaperTemplate(ctx, width, height, template, isDark) {
   }
 }
 
-export function renderHandwritingThumbnailDataUrl(raw, { width = 280, height = 128, isDark = false } = {}) {
-  const normalized = normalizeHandwritingData(raw, 'blank');
-  if (!normalized.strokes.length) return '';
-  const bounds = allStrokesBounds(normalized.strokes);
-  if (!bounds) return '';
-  const pad = 14;
-  const contentW = Math.max(40, bounds.width + pad * 2);
-  const contentH = Math.max(30, bounds.height + pad * 2);
-  const scale = Math.min(width / contentW, height / contentH, 1.6);
-  const drawW = Math.max(1, contentW * scale);
-  const drawH = Math.max(1, contentH * scale);
-  const dpr = 2;
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * dpr);
-  canvas.height = Math.round(height * dpr);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
-  ctx.scale(dpr, dpr);
-  drawPaperTemplate(ctx, width, height, normalized.template === 'blank' ? 'blank' : 'lined', isDark);
-  ctx.save();
-  ctx.translate((width - drawW) * 0.5 + (pad - bounds.minX) * scale, (height - drawH) * 0.5 + (pad - bounds.minY) * scale);
-  ctx.scale(scale, scale);
-  for (const s of normalized.strokes) if (s.tool === 'highlighter') drawStroke(ctx, s, isDark);
-  for (const s of normalized.strokes) if (s.tool !== 'highlighter') drawStroke(ctx, s, isDark);
-  ctx.restore();
-  try {
-    return canvas.toDataURL('image/png');
-  } catch {
-    return '';
-  }
-}
-
 export function updateHandwritingTriggerBadge(trigger, hasStrokes) {
   if (!trigger) return;
   trigger.classList.toggle('has-handwriting', Boolean(hasStrokes));
@@ -514,13 +474,14 @@ function ensureSidebar(body, confirmClear) {
   return sidebar;
 }
 
-export function openHandwritingSidebar(reader, context, { confirmClear = onConfirm => onConfirm(), initialTab = 'chapter' } = {}) {
+export function openHandwritingSidebar(reader, context, { confirmClear = onConfirm => onConfirm() } = {}) {
   const body = reader?.closest('.dock-pane-body');
   if (!body) return;
   const sidebar = ensureSidebar(body, confirmClear);
 
-  const sameOpen = !sidebar.hidden && sidebar.dataset.handwritingKey === context.handwritingKey && !sidebar._hwIsInVerseEditor?.() && initialTab === 'chapter';
+  const sameOpen = !sidebar.hidden && sidebar.dataset.handwritingKey === context.handwritingKey;
   if (sameOpen) {
+    sidebar._hwHideCursor?.();
     sidebar._hwFlush?.();
     sidebar.hidden = true;
     context.trigger?.setAttribute('aria-expanded', 'false');
@@ -529,18 +490,9 @@ export function openHandwritingSidebar(reader, context, { confirmClear = onConfi
 
   hideSiblingSidebars(body, sidebar);
   sidebar.hidden = false;
-  sidebar._hwLoadContext(context, { mode: initialTab });
+  sidebar._hwHideCursor?.();
+  sidebar._hwLoadContext(context);
   context.trigger?.setAttribute('aria-expanded', 'true');
-}
-
-export function openHandwritingVerseNoteSidebar(reader, chapterContext, verseNoteTarget, { confirmClear = onConfirm => onConfirm() } = {}) {
-  const body = reader?.closest('.dock-pane-body');
-  if (!body) return;
-  const sidebar = ensureSidebar(body, confirmClear);
-  hideSiblingSidebars(body, sidebar);
-  sidebar.hidden = false;
-  sidebar._hwLoadContext(chapterContext, { mode: 'verse-edit', verseNoteTarget });
-  chapterContext.trigger?.setAttribute('aria-expanded', 'true');
 }
 
 export function refreshOpenHandwritingSidebar(reader, context) {
@@ -548,14 +500,12 @@ export function refreshOpenHandwritingSidebar(reader, context) {
   if (!body) return;
   const sidebar = [...body.children].find(child => child.classList.contains('handwriting-sidebar'));
   if (!sidebar || sidebar.hidden) return;
-  sidebar._hwLoadContext(context, { preserveMode: true });
+  sidebar._hwLoadContext(context, { preserveState: true });
 }
 
 function createHandwritingSidebarElement(body, confirmClear) {
   let prefs = loadHandwritingPrefs();
   let context = null;
-  let viewMode = 'chapter'; // 'chapter' | 'verses-list' | 'verse-edit'
-  let verseTarget = null; // { id?, reference, excerpt, caption, value, save(hw, caption), remove?() }
   let data = normalizeHandwritingData(null, prefs.template);
   let undoStack = [];
   let redoStack = [];
@@ -563,7 +513,13 @@ function createHandwritingSidebarElement(body, confirmClear) {
   let saveTimer = 0;
   let activePointerId = null;
   let activeStroke = null;
+  let activeCaptured = false;
   let tempEraserActive = false;
+  let tempEraserEndedMidDrag = false;
+  let touchScrollPointerId = null;
+  let touchScrollLastY = 0;
+  let pendingResize = false;
+  let pendingGrow = false;
   let holdSnapTimer = 0;
   let holdSnapAnchor = null;
   let snappedCurrentStroke = false;
@@ -602,26 +558,6 @@ function createHandwritingSidebarElement(body, confirmClear) {
         <button type="button" class="hw-icon-btn" data-hw-close title="Fechar" aria-label="Fechar anotações à mão">${ICONS.close}</button>
       </div>
     </header>
-    <div class="hw-mode-tabs" role="tablist" aria-label="Escopo da escrita" data-hw-mode-tabs>
-      <button type="button" role="tab" data-hw-tab="chapter" aria-selected="true">Página</button>
-      <button type="button" role="tab" data-hw-tab="verses-list" aria-selected="false">Versículos <span class="hw-tab-count" data-hw-verse-count hidden>0</span></button>
-    </div>
-    <div class="hw-verse-banner" data-hw-verse-banner hidden>
-      <div class="hw-verse-banner-top">
-        <button type="button" class="hw-back-btn" data-hw-back-verses aria-label="Voltar para lista">${ICONS.back}<span>Voltar</span></button>
-        <span class="hw-verse-ref-pill" data-hw-verse-ref></span>
-        <button type="button" class="hw-verse-delete-btn" data-hw-verse-delete title="Excluir anotação manuscrita deste trecho" aria-label="Excluir anotação manuscrita">${ICONS.trash}</button>
-      </div>
-      <blockquote class="hw-verse-excerpt" data-hw-verse-excerpt></blockquote>
-      <input type="text" class="hw-verse-caption" data-hw-verse-caption placeholder="Legenda opcional (ex.: ideia central, aplicação)..." maxlength="240" aria-label="Legenda opcional da anotação manuscrita">
-    </div>
-    <div class="hw-verses-panel" data-hw-verses-panel hidden>
-      <div class="hw-verses-actions">
-        <button type="button" class="primary hw-new-verse-hw-btn" data-hw-new-verse-note>${ICONS.plus}<span>Anotar versículo ou trecho selecionado</span></button>
-        <p class="hw-verses-tip">Selecione um ou mais versículos (ou um trecho) no texto bíblico e toque no botão acima, ou pressione e segure um versículo.</p>
-      </div>
-      <div class="hw-verses-list" data-hw-verses-list></div>
-    </div>
     <div class="hw-workspace" data-hw-workspace>
       <nav class="hw-rail" aria-label="Ferramentas de escrita">
         <button type="button" class="hw-tool-btn" data-hw-tool="pen" title="Caneta (sensível à pressão)" aria-label="Caneta">${ICONS.pen}</button>
@@ -666,17 +602,6 @@ function createHandwritingSidebarElement(body, confirmClear) {
     </footer>
   `;
 
-  const modeTabsEl = sidebar.querySelector('[data-hw-mode-tabs]');
-  const verseCountBadge = sidebar.querySelector('[data-hw-verse-count]');
-  const verseBanner = sidebar.querySelector('[data-hw-verse-banner]');
-  const verseRefEl = sidebar.querySelector('[data-hw-verse-ref]');
-  const verseExcerptEl = sidebar.querySelector('[data-hw-verse-excerpt]');
-  const verseCaptionInput = sidebar.querySelector('[data-hw-verse-caption]');
-  const verseDeleteBtn = sidebar.querySelector('[data-hw-verse-delete]');
-  const versesPanel = sidebar.querySelector('[data-hw-verses-panel]');
-  const versesListEl = sidebar.querySelector('[data-hw-verses-list]');
-  const newVerseBtn = sidebar.querySelector('[data-hw-new-verse-note]');
-  const workspaceEl = sidebar.querySelector('[data-hw-workspace]');
   const scrollEl = sidebar.querySelector('[data-hw-scroll]');
   const sheetEl = sidebar.querySelector('[data-hw-sheet]');
   const canvas = sidebar.querySelector('[data-hw-canvas]');
@@ -745,39 +670,17 @@ function createHandwritingSidebarElement(body, confirmClear) {
       template: data.template,
       strokes: data.strokes,
     });
-    if (viewMode === 'verse-edit' && verseTarget) {
-      const caption = verseCaptionInput.value.trim();
-      verseTarget.value = saved;
-      verseTarget.caption = caption;
-      verseTarget.save(saved, caption);
-      updateVerseCountBadge();
-      updateFooter();
-      return;
-    }
     context.save(saved);
-    updateHandwritingTriggerBadge(context.trigger, hasAnyChapterHandwriting());
+    updateHandwritingTriggerBadge(context.trigger, hasChapterHandwriting());
     updateFooter();
   }
 
-  function hasAnyChapterHandwriting() {
-    if (!context) return false;
-    if (countHandwritingStrokes(context.value) > 0) return true;
-    const verseNotes = context.getVerseHandwritingNotes?.() || [];
-    return verseNotes.length > 0;
-  }
-
-  function updateVerseCountBadge() {
-    const items = context?.getVerseHandwritingNotes?.() || [];
-    verseCountBadge.textContent = String(items.length);
-    verseCountBadge.hidden = items.length === 0;
-  }
-
-  function baseHeightForMode() {
-    return viewMode === 'verse-edit' ? VERSE_BASE_HEIGHT : BASE_HEIGHT;
+  function hasChapterHandwriting() {
+    return countHandwritingStrokes(context?.value) > 0;
   }
 
   function computeNeededHeight() {
-    let maxY = baseHeightForMode();
+    let maxY = BASE_HEIGHT;
     for (const s of data.strokes) {
       for (const pt of s.points) {
         if (pt[1] + GROW_MARGIN > maxY) maxY = pt[1] + GROW_MARGIN;
@@ -787,7 +690,11 @@ function createHandwritingSidebarElement(body, confirmClear) {
   }
 
   function resizeCanvas() {
-    if (viewMode === 'verses-list') return;
+    if (activePointerId !== null) {
+      pendingResize = true;
+      return;
+    }
+    pendingResize = false;
     const w = Math.max(240, Math.floor(scrollEl.clientWidth || 360));
     const h = Math.max(canvasCssHeight, computeNeededHeight());
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -805,7 +712,6 @@ function createHandwritingSidebarElement(body, confirmClear) {
   }
 
   function render() {
-    if (viewMode === 'verses-list') return;
     const isDark = isDarkTheme();
     ctx.clearRect(0, 0, canvasCssWidth, canvasCssHeight);
 
@@ -849,142 +755,18 @@ function createHandwritingSidebarElement(body, confirmClear) {
     }
 
     emptyHint.hidden = data.strokes.length > 0 || Boolean(activeStroke);
-    emptyHint.textContent = viewMode === 'verse-edit'
-      ? 'Anote à mão sobre este versículo ou trecho. Segure parado no fim de um traço para fazer linha reta.'
-      : 'Escreva com a S-Pen ou mouse. Segure parado no fim de um traço para fazer linha reta.';
+    emptyHint.textContent = 'Escreva com a S-Pen ou mouse. Segure o botão lateral da S-Pen para apagar traços.';
     selBar.hidden = selectedIds.size === 0;
     if (selectedIds.size > 0) {
       selCount.textContent = `${selectedIds.size} ${selectedIds.size === 1 ? 'traço' : 'traços'}`;
     }
   }
 
-  function renderVersesList() {
-    const items = context?.getVerseHandwritingNotes?.() || [];
-    updateVerseCountBadge();
-    if (!items.length) {
-      versesListEl.innerHTML = '<p class="hw-verses-empty">Nenhuma anotação manuscrita vinculada a versículos neste capítulo ainda.</p>';
-      return;
-    }
-    const isDark = isDarkTheme();
-    versesListEl.innerHTML = items.map((item, idx) => {
-      const thumb = renderHandwritingThumbnailDataUrl(item.handwriting, { width: 320, height: 112, isDark });
-      const strokeCount = countHandwritingStrokes(item.handwriting);
-      return `
-        <article class="hw-verse-card" data-hw-verse-card="${idx}">
-          <div class="hw-verse-card-head">
-            <span class="hw-verse-ref-pill">${escapeHtml(item.reference)}</span>
-            <span class="hw-verse-card-meta">${strokeCount} ${strokeCount === 1 ? 'traço' : 'traços'}</span>
-            <button type="button" class="hw-icon-btn hw-card-del" data-hw-card-del="${idx}" title="Excluir" aria-label="Excluir anotação de ${escapeHtml(item.reference)}">${ICONS.trash}</button>
-          </div>
-          ${item.excerpt ? `<blockquote class="hw-verse-card-excerpt">${escapeHtml(item.excerpt)}</blockquote>` : ''}
-          ${thumb ? `<button type="button" class="hw-verse-card-thumb" data-hw-card-open="${idx}" aria-label="Editar anotação manuscrita de ${escapeHtml(item.reference)}"><img src="${thumb}" alt="Prévia da anotação manuscrita"></button>` : ''}
-          ${item.caption ? `<p class="hw-verse-card-caption">${escapeHtml(item.caption)}</p>` : ''}
-          <div class="hw-verse-card-footer">
-            <button type="button" class="quiet-button" data-hw-card-open="${idx}">Editar à mão</button>
-          </div>
-        </article>
-      `;
-    }).join('');
-
-    versesListEl.querySelectorAll('[data-hw-card-open]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const item = items[Number(btn.dataset.hwCardOpen)];
-        if (!item) return;
-        enterVerseEditMode(item);
-      });
-    });
-    versesListEl.querySelectorAll('[data-hw-card-del]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const item = items[Number(btn.dataset.hwCardDel)];
-        if (!item?.remove) return;
-        confirmClear(() => {
-          item.remove();
-          renderVersesList();
-          updateHandwritingTriggerBadge(context?.trigger, hasAnyChapterHandwriting());
-        });
-      });
-    });
-  }
-
-  function applyViewModeUI() {
-    const isList = viewMode === 'verses-list';
-    const isVerseEdit = viewMode === 'verse-edit';
-    modeTabsEl.hidden = isVerseEdit;
-    modeTabsEl.querySelectorAll('[data-hw-tab]').forEach(btn => {
-      const active = btn.dataset.hwTab === viewMode;
-      btn.setAttribute('aria-selected', String(active));
-      btn.classList.toggle('is-active', active);
-    });
-    versesPanel.hidden = !isList;
-    verseBanner.hidden = !isVerseEdit;
-    workspaceEl.hidden = isList;
-
-    if (isVerseEdit && verseTarget) {
-      verseRefEl.textContent = verseTarget.reference || 'Trecho selecionado';
-      verseExcerptEl.textContent = verseTarget.excerpt || '';
-      verseExcerptEl.hidden = !verseTarget.excerpt;
-      verseCaptionInput.value = verseTarget.caption || '';
-      verseDeleteBtn.hidden = typeof verseTarget.remove !== 'function';
-    }
-    updateVerseCountBadge();
-  }
-
-  function enterChapterMode() {
-    if (dirty) flushSave();
-    viewMode = 'chapter';
-    verseTarget = null;
-    closePopover();
-    data = normalizeHandwritingData(context?.value, prefs.template);
-    undoStack = [];
-    redoStack = [];
-    selectedIds.clear();
-    canvasCssHeight = BASE_HEIGHT;
-    scrollEl.scrollTop = 0;
-    applyViewModeUI();
-    syncHistoryButtons();
-    syncToolbarUI();
-    requestAnimationFrame(resizeCanvas);
-  }
-
-  function enterVersesListMode() {
-    if (dirty) flushSave();
-    viewMode = 'verses-list';
-    verseTarget = null;
-    closePopover();
-    selectedIds.clear();
-    applyViewModeUI();
-    renderVersesList();
-    updateFooter();
-  }
-
-  function enterVerseEditMode(target) {
-    if (dirty) flushSave();
-    viewMode = 'verse-edit';
-    verseTarget = target;
-    closePopover();
-    data = normalizeHandwritingData(target.value || target.handwriting, prefs.template);
-    undoStack = [];
-    redoStack = [];
-    selectedIds.clear();
-    canvasCssHeight = VERSE_BASE_HEIGHT;
-    scrollEl.scrollTop = 0;
-    applyViewModeUI();
-    syncHistoryButtons();
-    syncToolbarUI();
-    requestAnimationFrame(resizeCanvas);
-  }
-
   function updateFooter() {
     if (lastNotice) {
       modeStatus.textContent = lastNotice;
       const n = data.strokes.length;
-      countEl.textContent = viewMode === 'verses-list' ? '' : (n === 0 ? 'Vazio' : `${n} ${n === 1 ? 'traço' : 'traços'}`);
-      return;
-    }
-    if (viewMode === 'verses-list') {
-      const items = context?.getVerseHandwritingNotes?.() || [];
-      modeStatus.textContent = 'Manuscritos por versículo';
-      countEl.textContent = items.length === 0 ? 'Nenhum' : `${items.length} ${items.length === 1 ? 'nota' : 'notas'}`;
+      countEl.textContent = n === 0 ? 'Vazio' : `${n} ${n === 1 ? 'traço' : 'traços'}`;
       return;
     }
     const toolLabel = prefs.tool === 'pen'
@@ -1093,7 +875,7 @@ function createHandwritingSidebarElement(body, confirmClear) {
     drawPaperTemplate(octx, width, height, data.template, isDark);
     for (const s of data.strokes) if (s.tool === 'highlighter') drawStroke(octx, s, isDark);
     for (const s of data.strokes) if (s.tool !== 'highlighter') drawStroke(octx, s, isDark);
-    const refLabel = (viewMode === 'verse-edit' && verseTarget?.reference) || context?.title || 'anotacoes';
+    const refLabel = context?.title || 'anotacoes';
     const slug = refLabel.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'anotacoes';
     const a = document.createElement('a');
     a.href = out.toDataURL('image/png');
@@ -1333,15 +1115,38 @@ function createHandwritingSidebarElement(body, confirmClear) {
     }
   }
 
-  function updateCursorRing(event) {
-    if (event.pointerType === 'touch' || prefs.tool === 'lasso' || viewMode === 'verses-list') {
-      cursorRing.hidden = true;
+  function isPenEraserButtons(event) {
+    return event.pointerType === 'pen' && (((event.buttons & 32) !== 0) || ((event.buttons & 2) !== 0));
+  }
+
+  function isPenEraserEvent(event) {
+    return event.pointerType === 'pen' && (isPenEraserButtons(event) || event.button === 5 || event.button === 2);
+  }
+
+  function hideCursorRing() {
+    cursorRing.hidden = true;
+    cursorRing.classList.remove('is-eraser');
+  }
+
+  function updateCursorRing(event, forceEraser = false) {
+    if (sidebar.hidden || popoverOpen || event.pointerType === 'touch' || prefs.tool === 'lasso') {
+      hideCursorRing();
       return;
     }
-    const { x, y } = canvasCoords(event);
-    const isEraser = tempEraserActive || prefs.tool === 'eraser';
+    const rect = canvas.getBoundingClientRect();
+    if (
+      rect.width <= 0 || rect.height <= 0 ||
+      event.clientX < rect.left || event.clientX > rect.right ||
+      event.clientY < rect.top || event.clientY > rect.bottom
+    ) {
+      hideCursorRing();
+      return;
+    }
+    const x = round1(event.clientX - rect.left);
+    const y = round1(event.clientY - rect.top);
+    const isEraser = forceEraser || tempEraserActive || prefs.tool === 'eraser' || isPenEraserButtons(event);
     const size = isEraser
-      ? (prefs.eraserMode === 'partial' ? 26 : 20)
+      ? (tempEraserActive || isPenEraserButtons(event) || prefs.eraserMode === 'stroke' ? 24 : 26)
       : Math.max(6, Math.min(44, currentStrokeWidth() * (prefs.tool === 'highlighter' ? 1 : 1.4)));
     cursorRing.hidden = false;
     cursorRing.style.width = `${size}px`;
@@ -1354,7 +1159,7 @@ function createHandwritingSidebarElement(body, confirmClear) {
 
   function applyEraseAt(x, y, forceStrokeMode = false) {
     const strokeMode = forceStrokeMode || prefs.eraserMode === 'stroke';
-    const radius = strokeMode ? 10 : 13;
+    const radius = forceStrokeMode ? 12 : (strokeMode ? 10 : 13);
     let changed = false;
     if (strokeMode) {
       const kept = data.strokes.filter(s => !strokeHitTest(s, x, y, radius));
@@ -1389,20 +1194,43 @@ function createHandwritingSidebarElement(body, confirmClear) {
     return x >= b.minX - 8 && x <= b.maxX + 8 && y >= b.minY - 8 && y <= b.maxY + 8;
   }
 
-  canvas.addEventListener('pointerdown', event => {
+  function handlePointerDown(event) {
     if (popoverOpen) closePopover();
-    if (event.button !== 0 && event.button !== 5 && event.buttons !== 32) return;
-    // Smart palm rejection: block touch (palm/finger) while letting S-Pen ('pen') and mouse/trackpad work
-    if (prefs.penOnly && event.pointerType === 'touch') return;
+
+    // When palm rejection is active, allow vertical scrolling with a finger without hijacking S-Pen strokes
+    if (prefs.penOnly && event.pointerType === 'touch') {
+      hideCursorRing();
+      if (activePointerId === null && touchScrollPointerId === null) {
+        touchScrollPointerId = event.pointerId;
+        touchScrollLastY = event.clientY;
+      }
+      return;
+    }
+
+    const isPenEraser = isPenEraserEvent(event);
+    const isPrimary = event.button === 0 || (event.pointerType === 'pen' && (event.buttons & 1) !== 0);
+    if (!isPrimary && !isPenEraser) return;
+
+    // Never let a secondary touch/pointer overwrite or cut off an active stroke
+    if (activePointerId !== null && activePointerId !== event.pointerId) return;
 
     event.preventDefault();
-    canvas.setPointerCapture?.(event.pointerId);
+    touchScrollPointerId = null;
     activePointerId = event.pointerId;
+    activeCaptured = false;
+    try {
+      canvas.setPointerCapture?.(event.pointerId);
+      activeCaptured = Boolean(canvas.hasPointerCapture?.(event.pointerId));
+    } catch {}
+
     const { x, y, p } = canvasCoords(event);
     snappedCurrentStroke = false;
+    pendingGrow = false;
+    tempEraserEndedMidDrag = false;
     clearHoldSnap();
 
-    tempEraserActive = event.pointerType === 'pen' && (event.buttons === 32 || event.button === 5);
+    tempEraserActive = isPenEraser;
+    updateCursorRing(event, tempEraserActive);
 
     if (tempEraserActive || prefs.tool === 'eraser') {
       pushUndo();
@@ -1435,14 +1263,55 @@ function createHandwritingSidebarElement(body, confirmClear) {
       points: [[x, y, p]],
     };
     render();
-  });
+  }
 
-  canvas.addEventListener('pointermove', event => {
-    updateCursorRing(event);
-    if (activePointerId !== event.pointerId) return;
+  function handlePointerMove(event) {
+    if (touchScrollPointerId === event.pointerId && event.pointerType === 'touch') {
+      if (activePointerId !== null) {
+        touchScrollPointerId = null;
+        return;
+      }
+      const dy = touchScrollLastY - event.clientY;
+      touchScrollLastY = event.clientY;
+      if (Math.abs(dy) > 0.2) scrollEl.scrollTop += dy;
+      return;
+    }
+
+    if (activePointerId !== event.pointerId) {
+      if (event.target === canvas) updateCursorRing(event);
+      return;
+    }
+
     event.preventDefault();
     const events = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [event];
     const samples = events.length ? events : [event];
+
+    // Samsung Notes behavior: pressing or releasing the S-Pen side button mid-stroke toggles stroke eraser
+    if (event.pointerType === 'pen') {
+      const sideBtnHeld = isPenEraserButtons(event);
+      if (sideBtnHeld && !tempEraserActive) {
+        clearHoldSnap();
+        snappedCurrentStroke = false;
+        if (activeStroke) {
+          if (activeStroke.points.length > 0) data.strokes.push(activeStroke);
+          activeStroke = null;
+        }
+        draggingSelection = false;
+        dragLast = null;
+        lassoPoints = [];
+        tempEraserActive = true;
+        tempEraserEndedMidDrag = false;
+        pushUndo();
+      } else if (!sideBtnHeld && tempEraserActive && (event.buttons & 1) !== 0) {
+        tempEraserActive = false;
+        tempEraserEndedMidDrag = true;
+        scheduleSave();
+      }
+    }
+
+    updateCursorRing(event, tempEraserActive);
+
+    if (tempEraserEndedMidDrag) return;
 
     if (tempEraserActive || prefs.tool === 'eraser') {
       for (const sample of samples) {
@@ -1474,13 +1343,12 @@ function createHandwritingSidebarElement(body, confirmClear) {
     }
 
     if (!activeStroke) return;
-    let shouldGrow = false;
     let lastX = 0, lastY = 0, lastP = 0.5;
     if (snappedCurrentStroke) {
       const { x, y, p } = canvasCoords(event);
       const start = activeStroke.points[0];
       activeStroke.points = [start, [x, y, round2(Math.max(0.25, Math.min(0.95, p)))]];
-      if (y > canvasCssHeight - GROW_MARGIN) shouldGrow = true;
+      if (y > canvasCssHeight - GROW_MARGIN) pendingGrow = true;
     } else {
       for (const sample of samples) {
         const { x, y, p } = canvasCoords(sample);
@@ -1488,31 +1356,40 @@ function createHandwritingSidebarElement(body, confirmClear) {
         const last = activeStroke.points[activeStroke.points.length - 1];
         const dx = x - last[0];
         const dy = y - last[1];
-        if (dx * dx + dy * dy >= 1.2) {
+        if (dx * dx + dy * dy >= 1.0) {
           activeStroke.points.push([x, y, p]);
         }
-        if (y > canvasCssHeight - GROW_MARGIN) shouldGrow = true;
+        if (y > canvasCssHeight - GROW_MARGIN) pendingGrow = true;
       }
       scheduleHoldSnap(lastX, lastY, lastP);
     }
-    if (shouldGrow) {
-      canvasCssHeight += GROW_STEP;
-      resizeCanvas();
-    } else {
-      render();
-    }
-  });
+    render();
+  }
 
   const finishPointer = event => {
+    if (touchScrollPointerId === event.pointerId) {
+      touchScrollPointerId = null;
+      return;
+    }
     clearHoldSnap();
     if (activePointerId !== event.pointerId) return;
-    canvas.releasePointerCapture?.(event.pointerId);
+    if (activeCaptured) {
+      try { canvas.releasePointerCapture?.(event.pointerId); } catch {}
+    }
+    activeCaptured = false;
     activePointerId = null;
     snappedCurrentStroke = false;
+    const wasTempEraser = tempEraserActive || tempEraserEndedMidDrag;
+    tempEraserActive = false;
+    tempEraserEndedMidDrag = false;
 
-    if (tempEraserActive) {
-      tempEraserActive = false;
+    if (event.type === 'pointercancel' || event.pointerType === 'touch') {
+      hideCursorRing();
+    }
+
+    if (wasTempEraser) {
       scheduleSave();
+      if (pendingResize) resizeCanvas();
       return;
     }
 
@@ -1521,6 +1398,7 @@ function createHandwritingSidebarElement(body, confirmClear) {
         draggingSelection = false;
         dragLast = null;
         scheduleSave();
+        if (pendingResize) resizeCanvas();
         return;
       }
       if (lassoPoints.length > 3) {
@@ -1533,58 +1411,78 @@ function createHandwritingSidebarElement(body, confirmClear) {
       }
       lassoPoints = [];
       render();
+      if (pendingResize) resizeCanvas();
       return;
     }
 
     if (activeStroke) {
       data.strokes.push(activeStroke);
       activeStroke = null;
-      render();
+      if (pendingGrow) {
+        pendingGrow = false;
+        canvasCssHeight = Math.max(canvasCssHeight + GROW_STEP, computeNeededHeight());
+        resizeCanvas();
+      } else if (pendingResize) {
+        resizeCanvas();
+      } else {
+        render();
+      }
       scheduleSave();
-    }
-  };
-
-  canvas.addEventListener('pointerup', finishPointer);
-  canvas.addEventListener('pointercancel', finishPointer);
-  canvas.addEventListener('pointerleave', () => { cursorRing.hidden = true; });
-  canvas.addEventListener('contextmenu', event => event.preventDefault());
-
-  // Mode tabs & verse note controls
-  modeTabsEl.querySelectorAll('[data-hw-tab]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (btn.dataset.hwTab === 'verses-list') enterVersesListMode();
-      else enterChapterMode();
-    });
-  });
-
-  sidebar.querySelector('[data-hw-back-verses]').addEventListener('click', () => {
-    enterVersesListMode();
-  });
-
-  verseCaptionInput.addEventListener('input', () => {
-    if (viewMode !== 'verse-edit' || !verseTarget) return;
-    scheduleSave();
-  });
-
-  verseDeleteBtn.addEventListener('click', () => {
-    if (viewMode !== 'verse-edit' || !verseTarget?.remove) return;
-    const removeFn = verseTarget.remove;
-    confirmClear(() => {
-      dirty = false;
-      window.clearTimeout(saveTimer);
-      removeFn();
-      updateHandwritingTriggerBadge(context?.trigger, hasAnyChapterHandwriting());
-      enterVersesListMode();
-    });
-  });
-
-  newVerseBtn.addEventListener('click', () => {
-    const target = context?.createVerseNoteFromSelection?.();
-    if (!target) {
-      showTransientNotice('Selecione um versículo ou trecho no texto bíblico primeiro.', 2600);
       return;
     }
-    enterVerseEditMode(target);
+
+    if (pendingResize) resizeCanvas();
+  };
+
+  canvas.addEventListener('pointerdown', handlePointerDown);
+  canvas.addEventListener('pointermove', handlePointerMove);
+  canvas.addEventListener('pointerup', finishPointer);
+  canvas.addEventListener('pointercancel', finishPointer);
+  canvas.addEventListener('lostpointercapture', event => {
+    if (activePointerId === event.pointerId) finishPointer(event);
+  });
+  canvas.addEventListener('pointerleave', () => {
+    if (activePointerId === null) hideCursorRing();
+  });
+  canvas.addEventListener('pointerout', () => {
+    if (activePointerId === null) hideCursorRing();
+  });
+  sidebar.addEventListener('contextmenu', event => {
+    if (event.target === canvas || sheetEl.contains(event.target)) event.preventDefault();
+  });
+  scrollEl.addEventListener('scroll', () => {
+    if (activePointerId === null) hideCursorRing();
+  }, { passive: true });
+
+  // Global safeguards so S-Pen hover ring never stays stuck on screen or mid-stroke loses up event
+  window.addEventListener('pointerdown', event => {
+    if (!sidebar.hidden && !cursorRing.hidden && event.target !== canvas) {
+      hideCursorRing();
+    }
+  }, { capture: true, passive: true });
+  window.addEventListener('pointermove', event => {
+    if (activePointerId === event.pointerId && !activeCaptured) {
+      handlePointerMove(event);
+      return;
+    }
+    if (!sidebar.hidden && !cursorRing.hidden && activePointerId === null && event.target !== canvas) {
+      hideCursorRing();
+    }
+  }, { passive: false });
+  window.addEventListener('pointerup', event => {
+    if (activePointerId === event.pointerId || touchScrollPointerId === event.pointerId) {
+      finishPointer(event);
+    }
+  });
+  window.addEventListener('pointercancel', event => {
+    if (activePointerId === event.pointerId || touchScrollPointerId === event.pointerId) {
+      finishPointer(event);
+    }
+    if (!cursorRing.hidden) hideCursorRing();
+  });
+  window.addEventListener('blur', hideCursorRing);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hideCursorRing();
   });
 
   // Toolbar bindings
@@ -1599,6 +1497,7 @@ function createHandwritingSidebarElement(body, confirmClear) {
       prefs.tool = tool;
       saveHandwritingPrefs(prefs);
       selectedIds.clear();
+      hideCursorRing();
       closePopover();
       syncToolbarUI();
       render();
@@ -1745,6 +1644,7 @@ function createHandwritingSidebarElement(body, confirmClear) {
   sidebar.querySelector('[data-hw-close]').addEventListener('click', () => {
     flushSave();
     closePopover();
+    hideCursorRing();
     sidebar.hidden = true;
     context?.trigger?.setAttribute('aria-expanded', 'false');
   });
@@ -1785,14 +1685,15 @@ function createHandwritingSidebarElement(body, confirmClear) {
   });
 
   const resizeObserver = new ResizeObserver(() => {
-    if (!sidebar.hidden && viewMode !== 'verses-list') resizeCanvas();
+    if (!sidebar.hidden) resizeCanvas();
   });
   resizeObserver.observe(scrollEl);
 
   const onOrientationChange = () => {
     closePopover();
+    hideCursorRing();
     syncToolbarUI();
-    if (!sidebar.hidden && viewMode !== 'verses-list') {
+    if (!sidebar.hidden) {
       requestAnimationFrame(resizeCanvas);
     }
   };
@@ -1805,16 +1706,13 @@ function createHandwritingSidebarElement(body, confirmClear) {
 
   const themeObserver = new MutationObserver(() => {
     syncToolbarUI();
-    if (!sidebar.hidden) {
-      if (viewMode === 'verses-list') renderVersesList();
-      else render();
-    }
+    if (!sidebar.hidden) render();
   });
   themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
   sidebar._hwFlush = flushSave;
-  sidebar._hwIsInVerseEditor = () => viewMode === 'verse-edit';
-  sidebar._hwLoadContext = (nextContext, { mode = 'chapter', verseNoteTarget = null, preserveMode = false } = {}) => {
+  sidebar._hwHideCursor = hideCursorRing;
+  sidebar._hwLoadContext = (nextContext, { preserveState = false } = {}) => {
     if (dirty && context) flushSave();
     const sameChapter = context?.handwritingKey === nextContext.handwritingKey;
     context = nextContext;
@@ -1822,33 +1720,15 @@ function createHandwritingSidebarElement(body, confirmClear) {
     refEl.textContent = nextContext.notebookName
       ? `${nextContext.title} · ${nextContext.notebookName}`
       : nextContext.title;
+    hideCursorRing();
 
-    if (mode === 'verse-edit' && verseNoteTarget) {
-      enterVerseEditMode(verseNoteTarget);
-      updateHandwritingTriggerBadge(nextContext.trigger, hasAnyChapterHandwriting());
+    if (preserveState && sameChapter) {
+      data = normalizeHandwritingData(nextContext.value, prefs.template);
+      render();
+      updateHandwritingTriggerBadge(nextContext.trigger, hasChapterHandwriting());
       return;
     }
 
-    if (preserveMode && sameChapter) {
-      updateVerseCountBadge();
-      if (viewMode === 'verses-list') {
-        renderVersesList();
-      } else if (viewMode === 'chapter') {
-        data = normalizeHandwritingData(nextContext.value, prefs.template);
-        render();
-      }
-      updateHandwritingTriggerBadge(nextContext.trigger, hasAnyChapterHandwriting());
-      return;
-    }
-
-    if (mode === 'verses-list') {
-      enterVersesListMode();
-      updateHandwritingTriggerBadge(nextContext.trigger, hasAnyChapterHandwriting());
-      return;
-    }
-
-    viewMode = 'chapter';
-    verseTarget = null;
     data = normalizeHandwritingData(nextContext.value, prefs.template);
     if (!sameChapter) {
       undoStack = [];
@@ -1857,11 +1737,10 @@ function createHandwritingSidebarElement(body, confirmClear) {
       canvasCssHeight = BASE_HEIGHT;
       scrollEl.scrollTop = 0;
     }
-    applyViewModeUI();
     syncHistoryButtons();
     syncToolbarUI();
     requestAnimationFrame(resizeCanvas);
-    updateHandwritingTriggerBadge(nextContext.trigger, hasAnyChapterHandwriting());
+    updateHandwritingTriggerBadge(nextContext.trigger, hasChapterHandwriting());
   };
 
   return sidebar;

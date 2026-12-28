@@ -6,7 +6,7 @@ import {defaultHighlightPresets} from './highlight-presets.js';
 import {defaultDiagramNotePresets,normalizeDiagramNotePreset,renderDiagramNotePresetEditor} from './diagram-note-presets.js';
 import {renderPresetEditor,openPresetEditor,paintPreset} from './highlight-preset-editor.js';
 import {createCloudStorage} from './cloud-storage.js';
-import {openHandwritingSidebar,openHandwritingVerseNoteSidebar,refreshOpenHandwritingSidebar,updateHandwritingTriggerBadge,cloneHandwritingData,countHandwritingStrokes,renderHandwritingThumbnailDataUrl} from './handwriting-notes.js';
+import {openHandwritingSidebar,refreshOpenHandwritingSidebar,updateHandwritingTriggerBadge,cloneHandwritingData,countHandwritingStrokes} from './handwriting-notes.js';
 import bundledSermonOutline from './sermon-outline.json';
 import bundledSermonStructureProfiles from './sermon-outline-profiles.json';
 import expositorySermonOutline from './sermon-outline-expositiva.js';
@@ -7835,7 +7835,7 @@ function closeReaderFootnotePopovers(reader){
 function updateAnnotationTabBadges(sidebar){
   if(!sidebar)return;
   const context=sidebar._chapterNoteContext,data=context?.getVerseData?.(),chapterCount=hasNotebookNoteText(context?.value)?1:0;
-  const verseCount=data?.verses?.reduce((count,verse)=>count+verseNotes(data.notes?.[String(verse.number)],String(verse.text).length).filter(hasNoteContent).length,0)||0;
+  const verseCount=data?.verses?.reduce((count,verse)=>count+verseNotes(data.notes?.[String(verse.number)],String(verse.text).length).filter(hasNotebookNoteText).length,0)||0;
   for(const [tabName,count,label] of [['chapter',chapterCount,'notas do capítulo'],['verses',verseCount,'notas de versículo']]){
     const tab=sidebar.querySelector(`.chapter-annotation-tab[data-tab="${tabName}"]`);if(!tab)continue;
     let badge=tab.querySelector('.chapter-annotation-tab-count');
@@ -8304,10 +8304,9 @@ function renderVerseAnnotationsTab(sidebar,highlightKey){
   const groups=[];
   const seenLinked=new Set();
   for(const verse of verses){
-    const key=String(verse.number),text=String(verse.text),verseNotesArr=verseNotes(notes[key],text.length).filter(hasNoteContent);
+    const key=String(verse.number),text=String(verse.text),verseNotesArr=verseNotes(notes[key],text.length).filter(hasNotebookNoteText);
     for(let ni=0;ni<verseNotesArr.length;ni++){
       const note=verseNotesArr[ni];
-      const hwData=countHandwritingStrokes(note.handwriting)>0?note.handwriting:null;
       if(note.linkedId){
         if(seenLinked.has(note.linkedId))continue;
         seenLinked.add(note.linkedId);
@@ -8316,29 +8315,25 @@ function renderVerseAnnotationsTab(sidebar,highlightKey){
           const k=String(v.number),t=String(v.text),vn=verseNotes(notes[k],t.length).filter(n=>n.linkedId===note.linkedId);
           for(const ln of vn){
             const s=Math.max(0,Math.min(t.length,Number(ln.start)||0)),e=Math.max(s,Math.min(t.length,Number(ln.end??t.length)));
-            excerpts.push({verseKey:k,noteIndex:verseNotes(notes[k],t.length).filter(hasNoteContent).indexOf(ln),note:ln,verseNumber:v.number,start:s,end:e,excerpt:t.slice(s,e).trim(),isWholeVerse:s===0&&e>=t.length});
+            excerpts.push({verseKey:k,noteIndex:verseNotes(notes[k],t.length).filter(hasNotebookNoteText).indexOf(ln),note:ln,verseNumber:v.number,start:s,end:e,excerpt:t.slice(s,e).trim(),isWholeVerse:s===0&&e>=t.length});
           }
         }
-        groups.push({noteKey:note.linkedId,linkedId:note.linkedId,noteText:note.text||'',handwriting:hwData,excerpts});
+        groups.push({noteKey:note.linkedId,linkedId:note.linkedId,noteText:note.text||'',excerpts});
       }else{
         const s=Math.max(0,Math.min(text.length,Number(note.start)||0)),e=Math.max(s,Math.min(text.length,Number(note.end??text.length)));
-        groups.push({noteKey:`${verse.number}:${ni}`,linkedId:null,verseNumber:verse.number,noteIndex:ni,noteText:note.text||'',handwriting:hwData,excerpts:[{verseKey:key,noteIndex:verseNotes(notes[key],text.length).filter(hasNoteContent).indexOf(note),note,verseNumber:verse.number,start:s,end:e,excerpt:text.slice(s,e).trim(),isWholeVerse:s===0&&e>=text.length}]});
+        groups.push({noteKey:`${verse.number}:${ni}`,linkedId:null,verseNumber:verse.number,noteIndex:ni,noteText:note.text||'',excerpts:[{verseKey:key,noteIndex:verseNotes(notes[key],text.length).filter(hasNotebookNoteText).indexOf(note),note,verseNumber:verse.number,start:s,end:e,excerpt:text.slice(s,e).trim(),isWholeVerse:s===0&&e>=text.length}]});
       }
     }
   }
   if(!groups.length){list.innerHTML='<p class="verse-annotations-empty">Nenhuma anotação de versículo neste capítulo.</p>';return}
-  const isDarkNow=document.body.classList.contains('dark-theme');
   for(const group of groups){
     const item=document.createElement('div');
-    item.className='verse-annotation-item'+(group.handwriting?' is-handwriting':'')+(group.noteKey===highlightKey?' is-highlighted':'');
+    item.className='verse-annotation-item'+(group.noteKey===highlightKey?' is-highlighted':'');
     item.dataset.noteKey=group.noteKey;
     // Keep the card actions in their own header; pair each reference directly with its excerpt below.
     const headerEl=document.createElement('div');headerEl.className='verse-annotation-refs';
     // Action buttons
     const actions=document.createElement('div');actions.className='verse-annotation-actions';
-    if(typeof getVerseData.openHandwritingForGroup==='function'){
-      const hwBtn=document.createElement('button');hwBtn.type='button';hwBtn.className='verse-annotation-action';hwBtn.dataset.action='handwrite';hwBtn.title=group.handwriting?'Editar anotação à mão':'Adicionar escrita à mão';hwBtn.setAttribute('aria-label',group.handwriting?'Editar anotação à mão':'Adicionar escrita à mão');hwBtn.innerHTML=HANDWRITING_MINI_ICON;hwBtn.onclick=()=>getVerseData.openHandwritingForGroup(group);actions.append(hwBtn);
-    }
     const editBtn=document.createElement('button');editBtn.type='button';editBtn.className='verse-annotation-action';editBtn.dataset.action='edit';editBtn.setAttribute('aria-label','Editar nota');editBtn.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2l3 3-8 8H3v-3L11 2Z"/></svg>';
     const delBtn=document.createElement('button');delBtn.type='button';delBtn.className='verse-annotation-action';delBtn.dataset.action='delete';delBtn.setAttribute('aria-label','Excluir nota');delBtn.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2h4v2M5 4v8h6V4"/></svg>';
     actions.append(editBtn,delBtn);
@@ -8353,15 +8348,6 @@ function renderVerseAnnotationsTab(sidebar,highlightKey){
       pair.append(badge,excerptEl);excerptPairs.append(pair);
     }
     item.append(excerptPairs);
-    if(group.handwriting){
-      const thumbUrl=renderHandwritingThumbnailDataUrl(group.handwriting,{width:320,height:112,isDark:isDarkNow});
-      if(thumbUrl){
-        const previewBtn=document.createElement('button');previewBtn.type='button';previewBtn.className='verse-annotation-hw-preview';previewBtn.setAttribute('aria-label','Abrir anotação manuscrita para edição');
-        const img=document.createElement('img');img.src=thumbUrl;img.alt='Prévia da anotação manuscrita';previewBtn.append(img);
-        previewBtn.onclick=()=>{if(typeof getVerseData.openHandwritingForGroup==='function')getVerseData.openHandwritingForGroup(group)};
-        item.append(previewBtn);
-      }
-    }
     // Note display / edit area
     const noteDisplay=document.createElement('p');noteDisplay.className='verse-annotation-note';noteDisplay.hidden=!group.noteText;if(group.noteText)renderLinkedNoteText(noteDisplay,group.noteText,bookName,chapter);
     const editForm=document.createElement('div');editForm.className='verse-annotation-edit-form';editForm.hidden=true;
@@ -8383,12 +8369,12 @@ function renderVerseAnnotationsTab(sidebar,highlightKey){
     };
     cancelBtn.onclick=()=>{if(verseNoteReferenceEdit?.group===group){const root=verseNoteReferenceEdit.root;verseNoteReferenceEdit=null;multiSelectedRanges=[];root?._setMultiRanges?.([]);if(root===passageRoot)renderScriptureVerses(bookSelect.value,Number(chapterInput.value));else root?._renderVerses?.()}noteDisplay.hidden=!group.noteText;editForm.hidden=true;editBtn.hidden=false;delBtn.hidden=false};
     saveBtn.onclick=()=>{
-      const newText=editArea.value.trim();if(!newText&&!group.handwriting){editArea.focus();return}
+      const newText=editArea.value.trim();if(!newText){editArea.focus();return}
       if(group.linkedId){
         propagateLinkedNoteText(notes,group.linkedId,newText);
       }else{
         const arr=verseNotes(notes[String(group.verseNumber)],0);
-        const target=arr.filter(hasNoteContent)[group.noteIndex];
+        const target=arr.filter(hasNotebookNoteText)[group.noteIndex];
         if(target)target.text=newText;
         notes[String(group.verseNumber)]=arr;
       }
@@ -8411,9 +8397,9 @@ function renderVerseAnnotationsTab(sidebar,highlightKey){
             }
           }else{
             const arr=verseNotes(notes[String(group.verseNumber)],0);
-            const withText=arr.filter(hasNoteContent);
+            const withText=arr.filter(hasNotebookNoteText);
             withText.splice(group.noteIndex,1);
-            const remaining=arr.filter(n=>!hasNoteContent(n)).concat(withText);
+            const remaining=arr.filter(n=>!hasNotebookNoteText(n)).concat(withText);
             if(remaining.length)notes[String(group.verseNumber)]=remaining;else delete notes[String(group.verseNumber)];
           }
           saveNotes();
@@ -8527,7 +8513,7 @@ function openScriptureNoteSidebar(reader,context){
 }
 function updateAnnotationBadge(button,state,verses){
   if(!button)return;
-  const verseCount=verses?verses.reduce((n,v)=>{const notes=verseNotes(state?.notes?.[String(v.number)],String(v.text).length).filter(hasNoteContent);return n+notes.length},0):0;
+  const verseCount=verses?verses.reduce((n,v)=>{const notes=verseNotes(state?.notes?.[String(v.number)],String(v.text).length).filter(hasNotebookNoteText);return n+notes.length},0):0;
   const totalCount=verseCount+(hasNotebookNoteText(state?.chapterNote)?1:0);
   let badge=button.querySelector('.annotation-badge');
   if(!totalCount){if(badge)badge.remove();return}
@@ -8539,8 +8525,7 @@ function updateChapterNoteIndicator(reader,state){const indicator=reader?.queryS
 function scriptureNoteContext(bookName,chapter,number,text,note,noteIndex,noteKey,trigger){
   const start=Math.max(0,Math.min(text.length,Number(note.start)||0)),end=Math.max(start,Math.min(text.length,Number(note.end??text.length)));
   const isWholeVerse=start===0&&end>=text.length;
-  const handwriting=countHandwritingStrokes(note?.handwriting)>0?note.handwriting:null;
-  return {noteKey,trigger,bookName,chapter,reference:`${bookName} ${chapter}:${number} · ${isWholeVerse?'versículo completo':'trecho selecionado'}`,excerpt:text.slice(start,end).trim(),value:String(note.text||''),handwriting};
+  return {noteKey,trigger,bookName,chapter,reference:`${bookName} ${chapter}:${number} · ${isWholeVerse?'versículo completo':'trecho selecionado'}`,excerpt:text.slice(start,end).trim(),value:String(note.text||'')};
 }
 function addLinkedNoteExcerpts(context,note,verses,notes,bookName,chapter){
   if(!note.linkedId)return context;
@@ -8557,7 +8542,7 @@ function addLinkedNoteExcerpts(context,note,verses,notes,bookName,chapter){
 function mainScriptureNoteContext(button){
   const number=Number(button.closest('.verse-text')?.dataset.verse),verse=activeVerses.find(item=>Number(item.number)===number);
   if(!verse)return null;
-  const data=currentPassageData(),key=String(number),text=String(verse.text),noteIndex=Number(button.dataset.noteNumber)-1,notes=verseNotes(data.notes[key],text.length).filter(hasNoteContent),note=notes[noteIndex];
+  const data=currentPassageData(),key=String(number),text=String(verse.text),noteIndex=Number(button.dataset.noteNumber)-1,notes=verseNotes(data.notes[key],text.length).filter(hasNotebookNoteText),note=notes[noteIndex];
   if(!note)return null;
   const chapter=Number(chapterInput.value),bookName=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookSelect.value)?.name||bookSelect.value;
   return addLinkedNoteExcerpts(scriptureNoteContext(bookName,chapter,number,text,note,noteIndex,`${currentPassageId}:${key}:${note.start}:${note.end}:${noteIndex}`,button),note,activeVerses,data.notes,bookName,chapter);
@@ -8577,15 +8562,8 @@ function renderScriptureNoteTooltip(popover,context){
     const excerptLine=document.createElement('span');excerptLine.className='popover-line';excerptLine.append(excerptLabel,excerptText);excerptLines.push(ref,excerptLine);
   }
   popover.append(...excerptLines);
-  if(context.handwriting){
-    const thumb=renderHandwritingThumbnailDataUrl(context.handwriting,{width:280,height:112,isDark:document.body.classList.contains('dark-theme')});
-    if(thumb){
-      const img=document.createElement('img');img.className='popover-hw-preview';img.src=thumb;img.alt='Anotação manuscrita';
-      popover.append(img);
-    }
-  }
   if(context.value){
-    const noteLabel=document.createElement('span');noteLabel.className='popover-label';noteLabel.textContent=context.handwriting?'Legenda: ':'Anotação: ';
+    const noteLabel=document.createElement('span');noteLabel.className='popover-label';noteLabel.textContent='Anotação: ';
     const noteText=document.createElement('span');noteText.className='popover-note';noteText.textContent=context.value;
     const noteLine=document.createElement('span');noteLine.className='popover-line';noteLine.append(noteLabel,noteText);
     popover.append(noteLine);
@@ -8840,7 +8818,7 @@ function openMainChapterNote(){
   button.setAttribute('aria-pressed',String(!!state.chapterNote));
   updateAnnotationBadge(button,state,activeVerses);
   updateChapterNoteIndicator(root,state);
-  openChapterAnnotationSidebar(root,{noteKey:`${sourceId}:${id}`,title:`${book?.name||bookSelect.value} ${chapter}`,value:state.chapterNote||'',trigger:button,getVerseData(){return {verses:activeVerses,notes:currentPassageData().notes,bookName:book?.name||bookSelect.value,chapter,passageRoot,openHandwritingForGroup(group){openMainHandwritingForGroup(group)},saveNotes(){persistPassageData();updateAnnotationBadge(button,currentPassageData(),activeVerses);renderScriptureVerses(bookSelect.value,Number(chapterInput.value))}}},save(value){state.chapterNote=value;persistPassageData();button.setAttribute('aria-pressed',String(!!value));updateAnnotationBadge(button,currentPassageData(),activeVerses);updateChapterNoteIndicator(root,currentPassageData())}});
+  openChapterAnnotationSidebar(root,{noteKey:`${sourceId}:${id}`,title:`${book?.name||bookSelect.value} ${chapter}`,value:state.chapterNote||'',trigger:button,getVerseData(){return {verses:activeVerses,notes:currentPassageData().notes,bookName:book?.name||bookSelect.value,chapter,passageRoot,saveNotes(){persistPassageData();updateAnnotationBadge(button,currentPassageData(),activeVerses);renderScriptureVerses(bookSelect.value,Number(chapterInput.value))}}},save(value){state.chapterNote=value;persistPassageData();button.setAttribute('aria-pressed',String(!!value));updateAnnotationBadge(button,currentPassageData(),activeVerses);updateChapterNoteIndicator(root,currentPassageData())}});
 }
 const lastStudyNotebookKey='canvas-biblico-last-study-notebook-v1';
 function applyRememberedStudyNotebook(state){ensureStudyNotebooks(state);const profiles=state.studyNotebooks,hasContent=profile=>hasStudyNotebookContent(profile?.content);let profile=profiles.find(item=>item.id===state.activeStudyNotebookId);if(!hasContent(profile)){profile=[...profiles].reverse().find(hasContent)||profile;if(profile&&profile.id!==state.activeStudyNotebookId)switchStudyNotebook(state,profile.id)}if(!hasContent(profile)){let name='';try{name=localStorage.getItem(lastStudyNotebookKey)||''}catch{}const remembered=profiles.find(item=>item.name===name);if(remembered&&remembered.id!==state.activeStudyNotebookId){switchStudyNotebook(state,remembered.id);profile=remembered}}return profile?.name||''}
@@ -8899,206 +8877,13 @@ function bindReaderNotebookSelect(root,getContext,openSidebar){
     refreshOpenStudyNotebookSidebar(root,context);
   });
 }
-const HANDWRITING_MINI_ICON='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m8 12.7 4.7-4.7 2 2-4.7 4.7-2 .7Z"/><path d="m12 8.7-1-5L1.3 1.3l2.4 9.7 5 1 3.3-3.3Z"/><path d="m1.3 1.3 5 5"/></svg>';
-function hasNoteContent(note){
-  if(!note)return false;
-  if(typeof note==='string')return !!note.replace(/[\p{Cf}\uFEFF]/gu,'').trim();
-  if(typeof note!=='object')return false;
-  const hasText=typeof note.text==='string'&&!!note.text.replace(/[\p{Cf}\uFEFF]/gu,'').trim();
-  return hasText||countHandwritingStrokes(note.handwriting)>0;
-}
-function countVerseHandwritingStrokes(notes){
-  let total=0;
-  for(const value of Object.values(notes||{})){
-    const arr=Array.isArray(value)?value:value&&typeof value==='object'?[value]:[];
-    for(const item of arr)total+=countHandwritingStrokes(item?.handwriting);
-  }
-  return total;
-}
 function hasAnyChapterHandwriting(state){
-  if(!state)return false;
-  return countHandwritingStrokes(state.handwriting)>0||countVerseHandwritingStrokes(state.notes)>0;
-}
-function formatVerseRangesLabel(ranges,bookName,chapter){
-  const nums=[...new Set((ranges||[]).map(r=>Number(r.number)))].filter(Number.isFinite).sort((a,b)=>a-b);
-  if(!nums.length)return `${bookName} ${chapter}`;
-  const short=bookShortName({name:bookName})||bookName;
-  const contiguous=nums.every((n,i)=>i===0||n===nums[i-1]+1);
-  return contiguous?readableReference(short,chapter,nums[0],nums.at(-1),chapter):`${short} ${chapter}:${nums.join(', ')}`;
-}
-function buildExcerptsText(ranges,verses){
-  const parts=[];
-  for(const r of ranges||[]){
-    const verse=(verses||[]).find(v=>Number(v.number)===Number(r.number));
-    if(!verse)continue;
-    const text=String(verse.text||'');
-    const s=Math.max(0,Math.min(text.length,Number(r.start)||0));
-    const e=Math.max(s,Math.min(text.length,Number(r.end??text.length)));
-    const slice=text.slice(s,e).trim();
-    if(slice)parts.push(ranges.length>1?`${r.number} ${slice}`:slice);
-  }
-  return parts.join(' · ');
-}
-function collectVerseHandwritingNotes(state,verses,bookName,chapter,onAfterChange){
-  const notes=state?.notes||{};
-  const seenLinked=new Set();
-  const items=[];
-  const makeTargetFromEntries=(entries,reference,excerpt,linkedId)=>{
-    const primary=entries[0]?.note;
-    if(!primary)return null;
-    return {
-      id:linkedId||`${entries[0].verseKey}:${entries[0].rawIndex}`,
-      reference,
-      excerpt,
-      caption:String(primary.text||''),
-      handwriting:cloneHandwritingData(primary.handwriting),
-      value:cloneHandwritingData(primary.handwriting),
-      save(nextHw,caption){
-        const cleanCaption=String(caption||'').trim();
-        for(const ref of entries){
-          const arr=Array.isArray(notes[ref.verseKey])?notes[ref.verseKey]:[];
-          const target=arr.find(n=>n===ref.note);
-          if(!target)continue;
-          if(nextHw)target.handwriting=nextHw;else delete target.handwriting;
-          target.text=cleanCaption;
-          if(!hasNoteContent(target)){
-            const idx=arr.indexOf(target);
-            if(idx>=0)arr.splice(idx,1);
-            if(arr.length)notes[ref.verseKey]=arr;else delete notes[ref.verseKey];
-          }else{
-            notes[ref.verseKey]=arr;
-          }
-        }
-        onAfterChange();
-      },
-      remove(){
-        for(const ref of entries){
-          const arr=Array.isArray(notes[ref.verseKey])?notes[ref.verseKey]:[];
-          const idx=arr.indexOf(ref.note);
-          if(idx>=0)arr.splice(idx,1);
-          if(arr.length)notes[ref.verseKey]=arr;else delete notes[ref.verseKey];
-        }
-        onAfterChange();
-      },
-    };
-  };
-  const short=bookShortName({name:bookName})||bookName;
-  for(const [verseKey,raw] of Object.entries(notes)){
-    const arr=verseNotes(raw,0);
-    notes[verseKey]=arr;
-    for(let ri=0;ri<arr.length;ri++){
-      const note=arr[ri];
-      if(!countHandwritingStrokes(note?.handwriting))continue;
-      if(note.linkedId){
-        if(seenLinked.has(note.linkedId))continue;
-        seenLinked.add(note.linkedId);
-        const linkedEntries=[];
-        const ranges=[];
-        for(const [vk,rv] of Object.entries(notes)){
-          const la=verseNotes(rv,0);
-          notes[vk]=la;
-          for(let li=0;li<la.length;li++){
-            if(la[li].linkedId===note.linkedId){
-              linkedEntries.push({verseKey:vk,rawIndex:li,note:la[li]});
-              ranges.push({number:Number(vk),start:Number(la[li].start)||0,end:Number(la[li].end??0)});
-            }
-          }
-        }
-        const ref=formatVerseRangesLabel(ranges,bookName,chapter);
-        const exc=buildExcerptsText(ranges,verses);
-        const target=makeTargetFromEntries(linkedEntries,ref,exc,note.linkedId);
-        if(target)items.push(target);
-      }else{
-        const vNum=Number(verseKey);
-        const verse=(verses||[]).find(v=>Number(v.number)===vNum);
-        const len=String(verse?.text||'').length;
-        const s=Math.max(0,Math.min(len,Number(note.start)||0));
-        const e=Math.max(s,Math.min(len,Number(note.end??len)));
-        const exc=verse?String(verse.text||'').slice(s,e).trim():'';
-        const target=makeTargetFromEntries([{verseKey,rawIndex:ri,note}],`${short} ${chapter}:${verseKey}`,exc,null);
-        if(target)items.push(target);
-      }
-    }
-  }
-  return items.sort((a,b)=>(parseInt(a.reference.split(':')[1],10)||0)-(parseInt(b.reference.split(':')[1],10)||0));
-}
-function createVerseHandwritingTarget(state,ranges,verses,bookName,chapter,{initialCaption='',clearSel,onAfterChange}){
-  if(!ranges?.length)return null;
-  state.notes=state.notes&&typeof state.notes==='object'?state.notes:{};
-  const reference=formatVerseRangesLabel(ranges,bookName,chapter);
-  const excerpt=buildExcerptsText(ranges,verses);
-  const linkedId=ranges.length>1?crypto.randomUUID():undefined;
-  let createdEntries=null;
-  let selectionCleared=false;
-  const ensureEntries=()=>{
-    if(createdEntries)return createdEntries;
-    createdEntries=[];
-    for(const r of ranges){
-      const vk=String(r.number);
-      const len=verses.find(v=>Number(v.number)===Number(r.number))?.text.length||r.end;
-      const arr=verseNotes(state.notes[vk],len);
-      const entry={start:r.start,end:r.end,text:String(initialCaption||'').trim()};
-      if(linkedId)entry.linkedId=linkedId;
-      arr.push(entry);
-      state.notes[vk]=arr;
-      createdEntries.push({verseKey:vk,note:entry});
-    }
-    if(!selectionCleared&&clearSel){selectionCleared=true;clearSel()}
-    return createdEntries;
-  };
-  return {
-    id:`new-${Date.now().toString(36)}`,
-    reference,
-    excerpt,
-    caption:String(initialCaption||'').trim(),
-    value:undefined,
-    handwriting:undefined,
-    save(nextHw,caption){
-      const cleanCaption=String(caption||'').trim();
-      if(!nextHw&&!cleanCaption&&!createdEntries)return;
-      const entries=ensureEntries();
-      for(const ref of entries){
-        const arr=Array.isArray(state.notes[ref.verseKey])?state.notes[ref.verseKey]:[];
-        const target=ref.note;
-        if(nextHw)target.handwriting=nextHw;else delete target.handwriting;
-        target.text=cleanCaption;
-        if(!hasNoteContent(target)){
-          const idx=arr.indexOf(target);
-          if(idx>=0)arr.splice(idx,1);
-          if(arr.length)state.notes[ref.verseKey]=arr;else delete state.notes[ref.verseKey];
-        }else if(!arr.includes(target)){
-          arr.push(target);
-          state.notes[ref.verseKey]=arr;
-        }else{
-          state.notes[ref.verseKey]=arr;
-        }
-      }
-      onAfterChange();
-    },
-    remove(){
-      if(!createdEntries)return;
-      for(const ref of createdEntries){
-        const arr=Array.isArray(state.notes[ref.verseKey])?state.notes[ref.verseKey]:[];
-        const idx=arr.indexOf(ref.note);
-        if(idx>=0)arr.splice(idx,1);
-        if(arr.length)state.notes[ref.verseKey]=arr;else delete state.notes[ref.verseKey];
-      }
-      createdEntries=null;
-      onAfterChange();
-    },
-  };
+  return countHandwritingStrokes(state?.handwriting)>0;
 }
 function mainHandwritingContext(root,triggerOverride=null){
   const trigger=triggerOverride||root.querySelector('[data-reader-handwriting]'),state=currentPassageData(),book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value),id=passageId(translationSelect.value,bookSelect.value,chapter),sourceId=root.closest('.dock-pane')?.dataset.paneId||root.id;
   ensureStudyNotebooks(state);
   const activeProfile=state.studyNotebooks.find(item=>item.id===state.activeStudyNotebookId);
-  const afterChange=()=>{
-    persistPassageData();
-    updateAnnotationBadge($('chapter-annotation-button'),state,activeVerses);
-    updateHandwritingTriggerBadge(trigger,hasAnyChapterHandwriting(state));
-    renderScriptureVerses(bookSelect.value,chapter);
-    refreshOpenVerseAnnotations(passageRoot);
-  };
   return {
     handwritingKey:`${sourceId}:${id}:${activeProfile?.id||'default'}`,
     title:`${bookName} ${chapter}`,
@@ -9110,80 +8895,11 @@ function mainHandwritingContext(root,triggerOverride=null){
       persistPassageData();
       updateHandwritingTriggerBadge(trigger,hasAnyChapterHandwriting(state));
     },
-    getVerseHandwritingNotes(){
-      return collectVerseHandwritingNotes(state,activeVerses,bookName,chapter,afterChange);
-    },
-    createVerseNoteFromSelection(){
-      const ranges=selectedVerseRanges();
-      if(!ranges.length)return null;
-      return createVerseHandwritingTarget(state,ranges,activeVerses,bookName,chapter,{clearSel:()=>clearScriptureSelection(state),onAfterChange:afterChange});
-    },
   };
 }
 function openMainHandwriting(trigger){
   const root=$('stage-bible-pane');if(!root)return;
   openHandwritingSidebar(root,mainHandwritingContext(root,trigger),{confirmClear:onConfirm=>openAppConfirmDialog({title:'Limpar página à mão?',message:'Todos os traços desenhados neste espaço serão apagados.',confirmLabel:'Limpar',onConfirm})});
-}
-function openMainHandwritingForRanges(ranges,initialCaption=''){
-  const root=$('stage-bible-pane');if(!root||!ranges?.length)return;
-  const ctx=mainHandwritingContext(root);
-  const state=currentPassageData(),book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value);
-  const afterChange=()=>{
-    persistPassageData();
-    updateAnnotationBadge($('chapter-annotation-button'),state,activeVerses);
-    updateHandwritingTriggerBadge(ctx.trigger,hasAnyChapterHandwriting(state));
-    renderScriptureVerses(bookSelect.value,chapter);
-    refreshOpenVerseAnnotations(passageRoot);
-  };
-  const target=createVerseHandwritingTarget(state,ranges,activeVerses,bookName,chapter,{initialCaption,clearSel:()=>clearScriptureSelection(state),onAfterChange:afterChange});
-  if(!target)return;
-  openHandwritingVerseNoteSidebar(root,ctx,target,{confirmClear:onConfirm=>openAppConfirmDialog({title:'Apagar anotação manuscrita?',message:'Os traços desta anotação de versículo serão removidos.',confirmLabel:'Apagar',onConfirm})});
-}
-function openMainHandwritingForGroup(group){
-  const root=$('stage-bible-pane');if(!root||!group)return;
-  const ctx=mainHandwritingContext(root);
-  const state=currentPassageData(),book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value);
-  const afterChange=()=>{
-    persistPassageData();
-    updateAnnotationBadge($('chapter-annotation-button'),state,activeVerses);
-    updateHandwritingTriggerBadge(ctx.trigger,hasAnyChapterHandwriting(state));
-    renderScriptureVerses(bookSelect.value,chapter);
-    refreshOpenVerseAnnotations(passageRoot);
-  };
-  const entries=(group.excerpts||[]).map(ex=>({verseKey:ex.verseKey,note:ex.note})).filter(e=>e.note);
-  if(!entries.length)return;
-  const ranges=group.excerpts.map(ex=>({number:Number(ex.verseNumber),start:ex.start,end:ex.end}));
-  const primary=entries[0].note;
-  const target={
-    id:group.noteKey,
-    reference:formatVerseRangesLabel(ranges,bookName,chapter),
-    excerpt:buildExcerptsText(ranges,activeVerses),
-    caption:String(primary.text||''),
-    value:cloneHandwritingData(primary.handwriting),
-    handwriting:cloneHandwritingData(primary.handwriting),
-    save(nextHw,caption){
-      const cleanCaption=String(caption||'').trim();
-      for(const ref of entries){
-        const arr=Array.isArray(state.notes[ref.verseKey])?state.notes[ref.verseKey]:[];
-        if(nextHw)ref.note.handwriting=nextHw;else delete ref.note.handwriting;
-        ref.note.text=cleanCaption;
-        if(!hasNoteContent(ref.note)){
-          const idx=arr.indexOf(ref.note);if(idx>=0)arr.splice(idx,1);
-          if(arr.length)state.notes[ref.verseKey]=arr;else delete state.notes[ref.verseKey];
-        }else state.notes[ref.verseKey]=arr;
-      }
-      afterChange();
-    },
-    remove(){
-      for(const ref of entries){
-        const arr=Array.isArray(state.notes[ref.verseKey])?state.notes[ref.verseKey]:[];
-        const idx=arr.indexOf(ref.note);if(idx>=0)arr.splice(idx,1);
-        if(arr.length)state.notes[ref.verseKey]=arr;else delete state.notes[ref.verseKey];
-      }
-      afterChange();
-    },
-  };
-  openHandwritingVerseNoteSidebar(root,ctx,target,{confirmClear:onConfirm=>openAppConfirmDialog({title:'Apagar anotação manuscrita?',message:'Os traços desta anotação serão removidos.',confirmLabel:'Apagar',onConfirm})});
 }
 function mainStudyNotebookContext(root){
   const trigger=root.querySelector('[data-reader-study-notebooks]'),state=currentPassageData(),book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookSelect.value),chapter=Number(chapterInput.value),id=passageId(translationSelect.value,bookSelect.value,chapter),sourceId=root.closest('.dock-pane')?.dataset.paneId||root.id;
@@ -9996,7 +9712,7 @@ function renderParallelPassage(root,entry){
   root._getScriptureNoteContext=button=>{
     const number=Number(button.closest('.verse-text')?.dataset.verse),verse=activeVerses.find(item=>Number(item.number)===number);
     if(!verse)return null;
-    const data=currentData(),key=String(number),text=String(verse.text),noteIndex=Number(button.dataset.noteNumber)-1,notes=verseNotes(data.notes[key],text.length).filter(hasNoteContent),note=notes[noteIndex];
+    const data=currentData(),key=String(number),text=String(verse.text),noteIndex=Number(button.dataset.noteNumber)-1,notes=verseNotes(data.notes[key],text.length).filter(hasNotebookNoteText),note=notes[noteIndex];
     if(!note)return null;
     const chapter=Number(chapterInput.value),bookName=bookFor(bookSelect.value)?.name||bookSelect.value;
     return addLinkedNoteExcerpts(scriptureNoteContext(bookName,chapter,number,text,note,noteIndex,`${panelId}:${activeId}:${key}:${note.start}:${note.end}:${noteIndex}`,button),note,activeVerses,data.notes,bookName,chapter);
@@ -10014,7 +9730,7 @@ function renderParallelPassage(root,entry){
   };
   function renderTabs(){tabsRoot.querySelectorAll('.passage-tab').forEach(tab=>tab.remove());for(const item of localTabs){const bookName=bookFor(item.book)?.name||item.bookLabel||item.book,label=`${bookName} ${item.chapter}`,button=document.createElement('button');button.type='button';button.draggable=true;button.className=`passage-tab ${item.id===activeId?'active':''}`;button.dataset.passageId=item.id;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(item.id===activeId));button.title='Arraste esta passagem para outro painel';button.innerHTML=`<span>${escapeHtml(label)}</span><span class="passage-tab-split" role="button" aria-label="Abrir ${escapeHtml(label)} em tela dividida" title="Abrir passagem em tela dividida"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5h12v11H2zM8 2.5v11M4.5 5h1M4.5 7h1M10.5 5h1M10.5 7h1"/></svg></span><span class="remove-passage-tab" role="button" aria-label="Fechar ${escapeHtml(label)}" title="Fechar passagem">×</span>`;tabsRoot.insertBefore(button,$reader('add-passage-tab'))}}
   function localParagraphStarts(book,chapter,verses){const starts=new Set(currentData().breaks||[]);if(book==='jo'&&chapter===1)[1,3,6,9,14,19,29,35,43].forEach(value=>starts.add(value));else if(book==='mt'&&chapter===1)[1,18].forEach(value=>starts.add(value));else{if(verses.length)starts.add(verses[0].number);verses.filter(verse=>(verse.number-1)%5===0).forEach(verse=>starts.add(verse.number))}return starts}
-  function renderVerses(){const state=currentData(),book=bookSelect.value,chapter=Number(chapterInput.value),starts=localParagraphStarts(book,chapter,activeVerses);passageRoot.replaceChildren();let paragraph=null;for(const verse of activeVerses){if(starts.has(verse.number)||!paragraph){paragraph=document.createElement('p');paragraph.className='bible-paragraph';passageRoot.append(paragraph)}const key=String(verse.number),text=String(verse.text),span=document.createElement('span');span.className='verse-text';span.dataset.verse=key;if((state.selected||[]).includes(verse.number))span.classList.add('is-selected');const number=document.createElement('span');number.className='verse-number';number.textContent=key;number.tabIndex=0;number.setAttribute('aria-label',`Versículo ${key}`);number.title=`Selecionar versículo ${key}`;span.append(number);const marks=legacyMarkSegments(state.marks[key],text.length),notes=verseNotes(state.notes[key],text.length).filter(hasNoteContent),verseMultiRanges=multiRanges.filter(range=>range.number===Number(key)),points=new Set([0,text.length]);for(const item of [...marks,...notes,...verseMultiRanges]){points.add(Math.max(0,Math.min(text.length,Number(item.start)||0)));points.add(Math.max(0,Math.min(text.length,Number(item.end??text.length)||0)))}const ordered=[...points].sort((a,b)=>a-b);for(let index=0;index<ordered.length-1;index++){const start=ordered[index],end=ordered[index+1];if(end<=start)continue;const mark=marks.filter(item=>Number(item.start)<=start&&Number(item.end??text.length)>=end).at(-1),value=text.slice(start,end),isMultiSelected=verseMultiRanges.some(range=>start>=range.start&&end<=range.end);let segmentNode;if(hasVisibleScriptureMark(mark)){const marked=document.createElement('span');marked.className='verse-mark';marked.textContent=value;paintPreset(marked,mark,themedHighlight(mark.backgroundColor||mark.color));segmentNode=marked}else segmentNode=document.createTextNode(value);if(isMultiSelected){const selected=document.createElement('span');selected.className='verse-multi-selected';selected.append(segmentNode);span.append(selected)}else span.append(segmentNode);for(const [noteIndex,note] of notes.entries())if(Number(note.end)===end){const isHw=countHandwritingStrokes(note?.handwriting)>0;const anchor=document.createElement('span');anchor.className='footnote-anchor';const button=document.createElement('button');button.type='button';button.className='inline-footnote-ref'+(isHw?' is-handwriting':'');button.dataset.noteNumber=String(noteIndex+1);const nk=noteItemKey(verse.number,noteIndex,note.linkedId);button.dataset.noteKey=nk;button.setAttribute('aria-label',`${isHw?'Abrir anotação manuscrita':'Abrir nota'} ${noteIndex+1} do versículo ${key}`);button.innerHTML=isHw?HANDWRITING_MINI_ICON:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10v7H7l-3.5 2v-9Z"/></svg>';const popover=document.createElement('span');popover.className='inline-footnote-popover';popover.textContent=note.text||'';anchor.append(button,popover);span.append(anchor)}}paragraph.append(span,document.createTextNode(' '))}setStatus(`${activeVerses.length} versículos · ${badge.textContent}`);refreshBibleArtPericope(root)}
+  function renderVerses(){const state=currentData(),book=bookSelect.value,chapter=Number(chapterInput.value),starts=localParagraphStarts(book,chapter,activeVerses);passageRoot.replaceChildren();let paragraph=null;for(const verse of activeVerses){if(starts.has(verse.number)||!paragraph){paragraph=document.createElement('p');paragraph.className='bible-paragraph';passageRoot.append(paragraph)}const key=String(verse.number),text=String(verse.text),span=document.createElement('span');span.className='verse-text';span.dataset.verse=key;if((state.selected||[]).includes(verse.number))span.classList.add('is-selected');const number=document.createElement('span');number.className='verse-number';number.textContent=key;number.tabIndex=0;number.setAttribute('aria-label',`Versículo ${key}`);number.title=`Selecionar versículo ${key}`;span.append(number);const marks=legacyMarkSegments(state.marks[key],text.length),notes=verseNotes(state.notes[key],text.length).filter(hasNotebookNoteText),verseMultiRanges=multiRanges.filter(range=>range.number===Number(key)),points=new Set([0,text.length]);for(const item of [...marks,...notes,...verseMultiRanges]){points.add(Math.max(0,Math.min(text.length,Number(item.start)||0)));points.add(Math.max(0,Math.min(text.length,Number(item.end??text.length)||0)))}const ordered=[...points].sort((a,b)=>a-b);for(let index=0;index<ordered.length-1;index++){const start=ordered[index],end=ordered[index+1];if(end<=start)continue;const mark=marks.filter(item=>Number(item.start)<=start&&Number(item.end??text.length)>=end).at(-1),value=text.slice(start,end),isMultiSelected=verseMultiRanges.some(range=>start>=range.start&&end<=range.end);let segmentNode;if(hasVisibleScriptureMark(mark)){const marked=document.createElement('span');marked.className='verse-mark';marked.textContent=value;paintPreset(marked,mark,themedHighlight(mark.backgroundColor||mark.color));segmentNode=marked}else segmentNode=document.createTextNode(value);if(isMultiSelected){const selected=document.createElement('span');selected.className='verse-multi-selected';selected.append(segmentNode);span.append(selected)}else span.append(segmentNode);for(const [noteIndex,note] of notes.entries())if(Number(note.end)===end){const anchor=document.createElement('span');anchor.className='footnote-anchor';const button=document.createElement('button');button.type='button';button.className='inline-footnote-ref';button.dataset.noteNumber=String(noteIndex+1);const nk=noteItemKey(verse.number,noteIndex,note.linkedId);button.dataset.noteKey=nk;button.setAttribute('aria-label',`Abrir nota ${noteIndex+1} do versículo ${key}`);button.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10v7H7l-3.5 2v-9Z"/></svg>';const popover=document.createElement('span');popover.className='inline-footnote-popover';popover.textContent=note.text||'';anchor.append(button,popover);span.append(anchor)}}paragraph.append(span,document.createTextNode(' '))}setStatus(`${activeVerses.length} versículos · ${badge.textContent}`);refreshBibleArtPericope(root)}
   passageRoot.addEventListener('copy',event=>{if(!multiRanges.length||!event.clipboardData)return;const copied=multiRanges.map(range=>{const verse=activeVerses.find(item=>Number(item.number)===range.number);return verse?String(verse.text||'').slice(range.start,range.end):''}).filter(Boolean).join('\n');event.clipboardData.setData('text/plain',copied);event.preventDefault()});
 root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeVerseRanges(ranges||[])};
   function selectedRanges(){
@@ -10041,7 +9757,7 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
   };
   const openLocalContextMenu=(ranges,anchor)=>{
     if(!ranges?.length){setStatus('Selecione um vers\u00edculo ou trecho primeiro.');return}
-    openScriptureContextMenuAt(ranges,{...anchor,snapshotBuilder:buildLocalContextSnapshot,onAddToDiagram:addLocalRangesToDiagram,onHandwrite:r=>openLocalHandwritingForRanges(r),allowDiagram:!standaloneBibleWorkspace});
+    openScriptureContextMenuAt(ranges,{...anchor,snapshotBuilder:buildLocalContextSnapshot,onAddToDiagram:addLocalRangesToDiagram,allowDiagram:!standaloneBibleWorkspace});
   };
   bindTouchVerseContextMenu(passageRoot,(verse,clientX,clientY)=>{
     const num=Number(verse.dataset.verse);
@@ -10088,18 +9804,11 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
       else{activeId='';selectedRange=null;activeVerses=[];requestSerial++;noteButton.setAttribute('aria-pressed','false');passageRoot.innerHTML='<p class="reader-placeholder">Adicione uma passagem para começar.</p>';title.textContent='Selecionar passagem';setStatus('Escolha uma passagem para começar.');clearBibleArtBackdrop(root);renderTabs();persistLocal()}
     }else{renderTabs();persistLocal()}
   }
-  function openLocalChapterNote(){const state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter);openChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${book?.name||bookSelect.value} ${chapter}`,value:state.chapterNote,trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentData().notes,bookName:book?.name||bookSelect.value,chapter,passageRoot,openHandwritingForGroup:openLocalHandwritingForGroup,saveNotes(){persistLocal()},render:renderVerses}},save(value){state.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));updateChapterNoteIndicator(root,state);persistLocal()}})}
+  function openLocalChapterNote(){const state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter);openChapterAnnotationSidebar(root,{noteKey:`${panelId}:${id}`,title:`${book?.name||bookSelect.value} ${chapter}`,value:state.chapterNote,trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentData().notes,bookName:book?.name||bookSelect.value,chapter,passageRoot,saveNotes(){persistLocal()},render:renderVerses}},save(value){state.chapterNote=value;noteButton.setAttribute('aria-pressed',String(!!value));updateChapterNoteIndicator(root,state);persistLocal()}})}
   function localHandwritingContext(triggerOverride=null){
     const trigger=triggerOverride||root.querySelector('[data-reader-handwriting]'),state=currentData(),book=bookFor(bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter);
     ensureStudyNotebooks(state);
     const activeProfile=state.studyNotebooks.find(item=>item.id===state.activeStudyNotebookId);
-    const afterChange=()=>{
-      persistLocal();
-      updateAnnotationBadge(noteButton,state,activeVerses);
-      updateHandwritingTriggerBadge(trigger,hasAnyChapterHandwriting(state));
-      renderVerses();
-      refreshOpenVerseAnnotations(passageRoot);
-    };
     return {
       handwritingKey:`${panelId}:${id}:${activeProfile?.id||'default'}`,
       title:`${bookName} ${chapter}`,
@@ -10111,62 +9820,10 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
         persistLocal();
         updateHandwritingTriggerBadge(trigger,hasAnyChapterHandwriting(state));
       },
-      getVerseHandwritingNotes(){
-        return collectVerseHandwritingNotes(state,activeVerses,bookName,chapter,afterChange);
-      },
-      createVerseNoteFromSelection(){
-        const ranges=selectedRanges();
-        if(!ranges.length)return null;
-        return createVerseHandwritingTarget(state,ranges,activeVerses,bookName,chapter,{clearSel:()=>clearSelection(state),onAfterChange:afterChange});
-      },
     };
   }
   function openLocalHandwriting(trigger){
     openHandwritingSidebar(root,localHandwritingContext(trigger),{confirmClear:onConfirm=>openAppConfirmDialog({title:'Limpar página à mão?',message:'Todos os traços desenhados neste espaço serão apagados.',confirmLabel:'Limpar',onConfirm})});
-  }
-  function openLocalHandwritingForRanges(ranges,initialCaption=''){
-    if(!ranges?.length)return;
-    const ctx=localHandwritingContext(),state=currentData(),book=bookFor(bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value);
-    const afterChange=()=>{persistLocal();updateAnnotationBadge(noteButton,state,activeVerses);updateHandwritingTriggerBadge(ctx.trigger,hasAnyChapterHandwriting(state));renderVerses();refreshOpenVerseAnnotations(passageRoot)};
-    const target=createVerseHandwritingTarget(state,ranges,activeVerses,bookName,chapter,{initialCaption,clearSel:()=>clearSelection(state),onAfterChange:afterChange});
-    if(!target)return;
-    openHandwritingVerseNoteSidebar(root,ctx,target,{confirmClear:onConfirm=>openAppConfirmDialog({title:'Apagar anotação manuscrita?',message:'Os traços desta anotação de versículo serão removidos.',confirmLabel:'Apagar',onConfirm})});
-  }
-  function openLocalHandwritingForGroup(group){
-    if(!group)return;
-    const ctx=localHandwritingContext(),state=currentData(),book=bookFor(bookSelect.value),bookName=book?.name||bookSelect.value,chapter=Number(chapterInput.value);
-    const afterChange=()=>{persistLocal();updateAnnotationBadge(noteButton,state,activeVerses);updateHandwritingTriggerBadge(ctx.trigger,hasAnyChapterHandwriting(state));renderVerses();refreshOpenVerseAnnotations(passageRoot)};
-    const entries=(group.excerpts||[]).map(ex=>({verseKey:ex.verseKey,note:ex.note})).filter(e=>e.note);
-    if(!entries.length)return;
-    const ranges=group.excerpts.map(ex=>({number:Number(ex.verseNumber),start:ex.start,end:ex.end}));
-    const primary=entries[0].note;
-    const target={
-      id:group.noteKey,
-      reference:formatVerseRangesLabel(ranges,bookName,chapter),
-      excerpt:buildExcerptsText(ranges,activeVerses),
-      caption:String(primary.text||''),
-      value:cloneHandwritingData(primary.handwriting),
-      handwriting:cloneHandwritingData(primary.handwriting),
-      save(nextHw,caption){
-        const cleanCaption=String(caption||'').trim();
-        for(const ref of entries){
-          const arr=Array.isArray(state.notes[ref.verseKey])?state.notes[ref.verseKey]:[];
-          if(nextHw)ref.note.handwriting=nextHw;else delete ref.note.handwriting;
-          ref.note.text=cleanCaption;
-          if(!hasNoteContent(ref.note)){const idx=arr.indexOf(ref.note);if(idx>=0)arr.splice(idx,1);if(arr.length)state.notes[ref.verseKey]=arr;else delete state.notes[ref.verseKey]}else state.notes[ref.verseKey]=arr;
-        }
-        afterChange();
-      },
-      remove(){
-        for(const ref of entries){
-          const arr=Array.isArray(state.notes[ref.verseKey])?state.notes[ref.verseKey]:[];
-          const idx=arr.indexOf(ref.note);if(idx>=0)arr.splice(idx,1);
-          if(arr.length)state.notes[ref.verseKey]=arr;else delete state.notes[ref.verseKey];
-        }
-        afterChange();
-      },
-    };
-    openHandwritingVerseNoteSidebar(root,ctx,target,{confirmClear:onConfirm=>openAppConfirmDialog({title:'Apagar anotação manuscrita?',message:'Os traços desta anotação serão removidos.',confirmLabel:'Apagar',onConfirm})});
   }
   function localStudyNotebookContext(trigger){
     const state=currentData(),book=bookFor(bookSelect.value),chapter=Number(chapterInput.value),id=passageId(versionSelect.value,bookSelect.value,chapter);
@@ -10229,7 +9886,7 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
   root.querySelector('[data-reader-status]')?.remove();status.className='independent-reader-status';status.setAttribute('role','status');root.querySelector('.reader-footer')?.prepend(status);if(rangeInput)syncBibleZoomUI(root,saved?.zoom||100);root.querySelectorAll('[data-bible-nav]').forEach(btn=>btn.addEventListener('click',()=>{if(!btn.disabled)root._navigateBibleChapter(btn.dataset.bibleNav==='next'?1:-1)}));
   const initial=currentTab();if(initial){versionSelect.value=initial.version;bookSelect.value=initial.book;chapterInput.value=initial.chapter;selectedRange=initial.range||null}
   root.addEventListener('click',event=>{const target=event.target.closest('button,.verse-number');if(!target||!root.contains(target))return;const tab=target.closest('.passage-tab');if(tab){if(target.closest('.passage-tab-split')){event.preventDefault();event.stopPropagation();const item=localTabs.find(value=>value.id===tab.getAttribute('aria-controls'))||localTabs.find(value=>value.label===tab.textContent.trim())||localTabs.find(value=>value.id===activeId);const selected=localTabs.find(value=>value.id===tab.dataset.passageId)||item;if(selected){window._parallelReaderSeed=selected;try{window.openWorkspacePane?.(`passage:${selected.id}`,false,root.closest('.dock-pane'))}finally{delete window._parallelReaderSeed}}return}if(target.closest('.remove-passage-tab')){const item=localTabs.find(value=>value.id===tab.dataset.passageId);if(!item)return;if(!window.confirm(`Fechar a passagem ${item.label||item.id} deste painel?`))return;localTabs=localTabs.filter(value=>value!==item);if(activeId===item.id){const next=localTabs[0];if(next){activeId=next.id;versionSelect.value=next.version;bookSelect.value=next.book;chapterInput.value=next.chapter;selectedRange=next.range||null;loadPassage(false)}else{activeId='';selectedRange=null;activeVerses=[];passageRoot.innerHTML='<p class="reader-placeholder">Adicione uma passagem para começar.</p>';title.textContent='Selecionar passagem';setStatus('Escolha uma passagem para começar.');renderTabs();persistLocal()}}else{renderTabs();persistLocal()}return}const item=localTabs.find(value=>value.id===tab.dataset.passageId);if(item&&item.id!==activeId){activeId=item.id;versionSelect.value=item.version;bookSelect.value=item.book;chapterInput.value=item.chapter;selectedRange=item.range||null;loadPassage(false)}return}
-    if(target===badge){showVersionMenu();return}if(target===$reader('passage-title-trigger')||target===$reader('add-passage-tab')||target===$reader('change-passage')){showReferencePicker();return}if(target===$reader('chapter-prev')||target===$reader('chapter-next')){root._navigateBibleChapter(target===$reader('chapter-next')?1:-1);return}if(target.classList.contains('verse-number')){const state=currentData(),number=Number(target.textContent),chapter=Number(chapterInput.value),anchor=root._verseSelectionAnchor;if(event.shiftKey&&anchor&&anchor.book===bookSelect.value&&anchor.chapter===chapter){const start=Math.min(anchor.number,number),end=Math.max(anchor.number,number);state.selected=activeVerses.filter(verse=>Number(verse.number)>=start&&Number(verse.number)<=end).map(verse=>Number(verse.number))}else{const selected=new Set(state.selected||[]);selected.has(number)?selected.delete(number):selected.add(number);state.selected=[...selected];root._verseSelectionAnchor={book:bookSelect.value,chapter,number}}persistLocal();renderVerses();return}if(target.matches('.inline-footnote-ref')){if(root._openVerseAnnotationFromRef?.(target))return;const p=footnotePopoverFor(target);if(p?.classList.contains('is-positioned')){clearTimeout(target._popoverOpenTimer);delete target._popoverOpenTimer;clearPopoverPosition(p)}else updateScriptureNoteTooltip({target,type:'pointerover',relatedTarget:null});return}if(target.matches('[data-open-highlight-presets]')){showLocalPresets(target);return}if(target.matches('[data-scripture-actions]')){const rect=target.getBoundingClientRect();openLocalContextMenu(selectedRanges(),{clientX:rect.left,clientY:rect.bottom+6});return}if(target.matches('[data-scripture-format]')){const format=target.dataset.scriptureFormat;if(format==='bold'||format==='italic'||format==='underline'||format==='strike')applyFormat(format,true);else if(format==='clear')applyFormat('clear',null);return}if(target.matches('[data-scripture-history]')){history(target.dataset.scriptureHistory);return}if(target===$reader('add-footnote')){footnoteTargets=selectedRanges();if(!footnoteTargets.length){setStatus('Selecione um trecho para vincular a nota.');return}$reader('footnote-editor').hidden=false;$reader('footnote-input').value='';$reader('footnote-input').focus();return}if(target===$reader('footnote-handwriting')){const ranges=footnoteTargets.length?footnoteTargets:selectedRanges();const draft=$reader('footnote-input').value.trim();if(!ranges.length){setStatus('Selecione um trecho para anotar à mão.');return}$reader('footnote-editor').hidden=true;$reader('footnote-input').value='';openLocalHandwritingForRanges(ranges,draft);return}if(target===$reader('save-footnote')){saveFootnote();return}if(target===$reader('cancel-footnote')){$reader('footnote-editor').hidden=true;$reader('footnote-input').value='';return}if(target.dataset.readerCopyId==='clear-scripture-chapter')clearChapter()});
+    if(target===badge){showVersionMenu();return}if(target===$reader('passage-title-trigger')||target===$reader('add-passage-tab')||target===$reader('change-passage')){showReferencePicker();return}if(target===$reader('chapter-prev')||target===$reader('chapter-next')){root._navigateBibleChapter(target===$reader('chapter-next')?1:-1);return}if(target.classList.contains('verse-number')){const state=currentData(),number=Number(target.textContent),chapter=Number(chapterInput.value),anchor=root._verseSelectionAnchor;if(event.shiftKey&&anchor&&anchor.book===bookSelect.value&&anchor.chapter===chapter){const start=Math.min(anchor.number,number),end=Math.max(anchor.number,number);state.selected=activeVerses.filter(verse=>Number(verse.number)>=start&&Number(verse.number)<=end).map(verse=>Number(verse.number))}else{const selected=new Set(state.selected||[]);selected.has(number)?selected.delete(number):selected.add(number);state.selected=[...selected];root._verseSelectionAnchor={book:bookSelect.value,chapter,number}}persistLocal();renderVerses();return}if(target.matches('.inline-footnote-ref')){if(root._openVerseAnnotationFromRef?.(target))return;const p=footnotePopoverFor(target);if(p?.classList.contains('is-positioned')){clearTimeout(target._popoverOpenTimer);delete target._popoverOpenTimer;clearPopoverPosition(p)}else updateScriptureNoteTooltip({target,type:'pointerover',relatedTarget:null});return}if(target.matches('[data-open-highlight-presets]')){showLocalPresets(target);return}if(target.matches('[data-scripture-actions]')){const rect=target.getBoundingClientRect();openLocalContextMenu(selectedRanges(),{clientX:rect.left,clientY:rect.bottom+6});return}if(target.matches('[data-scripture-format]')){const format=target.dataset.scriptureFormat;if(format==='bold'||format==='italic'||format==='underline'||format==='strike')applyFormat(format,true);else if(format==='clear')applyFormat('clear',null);return}if(target.matches('[data-scripture-history]')){history(target.dataset.scriptureHistory);return}if(target===$reader('add-footnote')){footnoteTargets=selectedRanges();if(!footnoteTargets.length){setStatus('Selecione um trecho para vincular a nota.');return}$reader('footnote-editor').hidden=false;$reader('footnote-input').value='';$reader('footnote-input').focus();return}if(target===$reader('save-footnote')){saveFootnote();return}if(target===$reader('cancel-footnote')){$reader('footnote-editor').hidden=true;$reader('footnote-input').value='';return}if(target.dataset.readerCopyId==='clear-scripture-chapter')clearChapter()});
   root.addEventListener('click',event=>{const versionChoice=event.target.closest('.translation-version-menu [data-reader-version]');if(versionChoice){event.preventDefault();event.stopImmediatePropagation();setVersion(versionChoice.dataset.readerVersion);versionChoice.closest('.translation-version-menu').remove();return}const action=event.target.closest('.passage-tab-split,.remove-passage-tab');if(!action)return;event.preventDefault();event.stopImmediatePropagation();const tab=action.closest('.passage-tab'),item=localTabs.find(value=>value.id===tab?.dataset.passageId);if(!item)return;if(action.classList.contains('passage-tab-split')){window._parallelReaderSeed=item;try{window.openWorkspacePane?.(`passage:${item.id}`,false,root.closest('.dock-pane'))}finally{delete window._parallelReaderSeed}return}if(!window.confirm(`Fechar a passagem ${item.label||item.id} deste painel?`))return;localTabs=localTabs.filter(value=>value!==item);if(activeId===item.id){const next=localTabs[0];if(next){activeId=next.id;versionSelect.value=next.version;bookSelect.value=next.book;chapterInput.value=next.chapter;selectedRange=next.range||null;loadPassage(false)}else{activeId='';selectedRange=null;activeVerses=[];requestSerial++;passageRoot.innerHTML='<p class="reader-placeholder">Adicione uma passagem para começar.</p>';title.textContent='Selecionar passagem';setStatus('Escolha uma passagem para começar.');renderTabs();persistLocal()}}else{renderTabs();persistLocal()}},true);
   root.addEventListener('touchstart',event=>{const btn=event.target.closest('.scripture-quick-tools button');if(btn){const ranges=selectedRanges();if(ranges.length)saveCachedBibleSelection(root,bookSelect.value,Number(chapterInput.value),ranges);return}if(event.target.matches('.scripture-quick-tools input[type="color"]')){const ranges=selectedRanges();if(ranges.length){pendingRanges=ranges;saveCachedBibleSelection(root,bookSelect.value,Number(chapterInput.value),ranges)}}},{passive:true});
   root.addEventListener('pointerdown',event=>{if(event.target.closest('.scripture-quick-tools button')){const ranges=selectedRanges();if(ranges.length)saveCachedBibleSelection(root,bookSelect.value,Number(chapterInput.value),ranges);return}if(event.target.matches('input[type="color"]')){const ranges=selectedRanges();if(ranges.length){pendingRanges=ranges;saveCachedBibleSelection(root,bookSelect.value,Number(chapterInput.value),ranges)}}});
@@ -10312,7 +9969,7 @@ function canonicalBibleBookName(bookId){
     ||bibleReferenceBooks.find(item=>normalizeRef(item.id)===normalizeRef(bookId))?.name
     ||String(bookId).toUpperCase();
 }
-function hasNotebookNoteText(value){const visible=text=>typeof text==='string'&&!!text.replace(/[\p{Cf}\uFEFF]/gu,'').trim();return typeof value==='string'?visible(value):Array.isArray(value)?value.some(note=>visible(note?.text)||countHandwritingStrokes(note?.handwriting)>0):!!(value&&typeof value==='object'&&(visible(value.text)||countHandwritingStrokes(value.handwriting)>0))}
+function hasNotebookNoteText(value){const visible=text=>typeof text==='string'&&!!text.replace(/[\p{Cf}\uFEFF]/gu,'').trim();return typeof value==='string'?visible(value):Array.isArray(value)?value.some(note=>visible(note?.text)):!!(value&&typeof value==='object'&&visible(value.text))}
 function countNotebookNotes(notes){return Object.values(notes||{}).reduce((count,value)=>count+(Array.isArray(value)?value.filter(hasNotebookNoteText).length:Number(hasNotebookNoteText(value))),0)}
 const SCRIPTURE_MARK_ALL_KEYS=['presetId','presetName','color','backgroundColor','bgStyle','fontColor','bold','italic','underline','underlineStyle','underlineColor','strike','borderEnabled','borderColor','borderOpacity','borderPosition','borderWidth','borderStyle'];
 function hasVisibleScriptureMark(mark){if(!mark||typeof mark!=='object')return false;return Boolean(mark.color||mark.backgroundColor||mark.fontColor||mark.bold||mark.italic||mark.underline||mark.underlineColor||mark.strike||(mark.borderEnabled??!!mark.borderColor))}
@@ -10357,7 +10014,7 @@ function studyNotebookLibraryEntries(){
     const profiles=Array.isArray(data.studyNotebooks)?data.studyNotebooks:[];
     for(const profile of profiles){
       const content=profile?.content&&typeof profile.content==='object'?copyStudyNotebookContent(profile.content):profile?.id===data.activeStudyNotebookId?studyNotebookContent(data):copyStudyNotebookContent({});
-      const noteCount=countNotebookNotes(content.notes),markCount=countNotebookMarks(content.marks),breakCount=countNotebookBreaks(content.breaks),handwritingCount=countHandwritingStrokes(content.handwriting)+countVerseHandwritingStrokes(content.notes);
+      const noteCount=countNotebookNotes(content.notes),markCount=countNotebookMarks(content.marks),breakCount=countNotebookBreaks(content.breaks),handwritingCount=countHandwritingStrokes(content.handwriting);
       const chapterNote=hasNotebookNoteText(content.chapterNote),hasContent=chapterNote||noteCount>0||markCount>0||breakCount>0||handwritingCount>0;
       if(!hasContent)continue;
       const book=canonicalBibleBookName(bookId);
@@ -10365,7 +10022,7 @@ function studyNotebookLibraryEntries(){
       pushEntry({id,source:cache.source,version,bookId,chapter,book,profileId:profile.id,name:profile.name||'Caderno principal',noteCount,markCount,breakCount,handwritingCount,chapterNote,updatedAt});
     }
     if(!profiles.length){
-      const noteCount=countNotebookNotes(data.notes),markCount=countNotebookMarks(data.marks),breakCount=countNotebookBreaks(data.breaks),handwritingCount=countHandwritingStrokes(data.handwriting)+countVerseHandwritingStrokes(data.notes);
+      const noteCount=countNotebookNotes(data.notes),markCount=countNotebookMarks(data.marks),breakCount=countNotebookBreaks(data.breaks),handwritingCount=countHandwritingStrokes(data.handwriting);
       const chapterNote=hasNotebookNoteText(data.chapterNote);
       if(chapterNote||noteCount>0||markCount>0||breakCount>0||handwritingCount>0){
         const book=canonicalBibleBookName(bookId);
@@ -10647,7 +10304,7 @@ document.addEventListener('mouseup',captureBibleTextSelection);
 function retainVerseSelection(state,ranges){state.selected=[]}
 function selectedVerseNumbers(){return selectedVerseRanges().map(range=>range.number)}
 function legacyMarkSegments(value,length){if(Array.isArray(value))return value;if(value&&typeof value==='object'){if(Array.isArray(value.segments))return value.segments;if(value.color||value.underline)return [{start:0,end:length,...value}]}return []}
-function verseNotes(value,length){if(Array.isArray(value))return value;if(typeof value==='string'&&value)return [{start:0,end:length,text:value}];if(value&&typeof value==='object'&&(value.text||countHandwritingStrokes(value.handwriting)>0))return [{start:value.start||0,end:value.end??length,text:value.text||'',...(value.handwriting?{handwriting:value.handwriting}:{}) }];return []}
+function verseNotes(value,length){if(Array.isArray(value))return value;if(typeof value==='string'&&value)return [{start:0,end:length,text:value}];if(value&&typeof value==='object'&&value.text)return [{start:value.start||0,end:value.end??length,text:value.text}];return []}
 function collectLinkedNotes(notesMap,linkedId){
   const linked=[];
   for(const [verseKey,value] of Object.entries(notesMap)){
@@ -10686,7 +10343,7 @@ function deduplicateLinkedNotes(notesMap){
   }
   return changed;
 }
-function renderScriptureVerses(book,chapter){const state=currentPassageData(),starts=paragraphStarts(book,chapter,activeVerses);passageRoot.replaceChildren();let paragraph=null;for(const verse of activeVerses){if(starts.has(Number(verse.number))||!paragraph){paragraph=document.createElement('p');paragraph.className='bible-paragraph';passageRoot.append(paragraph)}const key=String(verse.number),text=String(verse.text),textLength=text.length,span=document.createElement('span');span.className='verse-text';span.dataset.verse=verse.number;if((state.selected||[]).includes(Number(verse.number)))span.classList.add('is-selected');const num=document.createElement('span');num.className='verse-number';num.textContent=verse.number;num.setAttribute('aria-label',`Vers\u00edculo ${verse.number}`);num.title=`Selecionar vers\u00edculo ${verse.number}`;num.tabIndex=0;num.onclick=event=>{event.stopPropagation();const number=Number(verse.number),chapterNumber=Number(chapterInput.value),anchor=passageRoot._verseSelectionAnchor;if(event.shiftKey&&anchor&&anchor.book===book&&anchor.chapter===chapterNumber){const start=Math.min(anchor.number,number),end=Math.max(anchor.number,number);state.selected=activeVerses.filter(item=>Number(item.number)>=start&&Number(item.number)<=end).map(item=>Number(item.number))}else if(window.isOriginalPanelOpen?.()&&!event.ctrlKey&&!event.metaKey){state.selected=[number];passageRoot._verseSelectionAnchor={book,chapter:chapterNumber,number}}else{const selected=new Set(state.selected||[]);selected.has(number)?selected.delete(number):selected.add(number);state.selected=[...selected];passageRoot._verseSelectionAnchor={book,chapter:chapterNumber,number}}persistPassageData();renderScriptureVerses(book,chapter);if(window.isOriginalPanelOpen?.()&&state.selected.length){window.syncOriginalForVerseClick?.(book,chapterNumber,event.shiftKey?state.selected:[number])}};num.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();num.click()}};span.append(num);const marks=legacyMarkSegments(state.marks[key],textLength),notes=verseNotes(state.notes[key],textLength).filter(hasNoteContent);const verseMultiRanges=multiSelectedRanges.filter(range=>range.number===Number(verse.number)),points=new Set([0,textLength]);for(const item of [...marks,...notes,...verseMultiRanges]){points.add(Math.max(0,Math.min(textLength,Number(item.start)||0)));points.add(Math.max(0,Math.min(textLength,Number(item.end??textLength)||0)))}const ordered=[...points].sort((a,b)=>a-b);for(let index=0;index<ordered.length-1;index++){const start=ordered[index],end=ordered[index+1];if(end<=start)continue;const mark=marks.filter(item=>Number(item.start)<=start&&Number(item.end??textLength)>=end).at(-1);const value=text.slice(start,end),isMultiSelected=verseMultiRanges.some(range=>start>=range.start&&end<=range.end);let segmentNode;if(hasVisibleScriptureMark(mark)){const marked=document.createElement('span');marked.className='verse-mark';marked.textContent=value;paintPreset(marked,mark,themedHighlight(mark.backgroundColor||mark.color));segmentNode=marked}else segmentNode=document.createTextNode(value);if(isMultiSelected){const selected=document.createElement('span');selected.className='verse-multi-selected';selected.append(segmentNode);span.append(selected)}else span.append(segmentNode);for(const [noteIndex,note] of notes.entries())if(Number(note.end)===end){const isHw=countHandwritingStrokes(note?.handwriting)>0;const anchor=document.createElement('span');anchor.className='footnote-anchor';const ref=document.createElement('button');ref.type='button';ref.className='inline-footnote-ref'+(isHw?' is-handwriting':'');ref.dataset.noteNumber=String(noteIndex+1);const nk=noteItemKey(verse.number,noteIndex,note.linkedId);ref.dataset.noteKey=nk;ref.setAttribute('aria-label',`${isHw?'Abrir anotação manuscrita':'Abrir nota'} ${noteIndex+1} do vers\u00edculo ${verse.number}`);ref.innerHTML=isHw?HANDWRITING_MINI_ICON:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10v7H7l-3.5 2v-9Z"/></svg>';const pop=document.createElement('span');pop.className='inline-footnote-popover';pop.textContent=note.text||'';ref.onclick=event=>{event.stopPropagation();if(pop.classList.contains('is-positioned')){clearTimeout(ref._popoverOpenTimer);delete ref._popoverOpenTimer;clearPopoverPosition(pop);return}updateScriptureNoteTooltip({target:ref,type:'pointerover',relatedTarget:null})};anchor.append(ref,pop);span.append(anchor)}}paragraph.append(span,document.createTextNode(' '))}}
+function renderScriptureVerses(book,chapter){const state=currentPassageData(),starts=paragraphStarts(book,chapter,activeVerses);passageRoot.replaceChildren();let paragraph=null;for(const verse of activeVerses){if(starts.has(Number(verse.number))||!paragraph){paragraph=document.createElement('p');paragraph.className='bible-paragraph';passageRoot.append(paragraph)}const key=String(verse.number),text=String(verse.text),textLength=text.length,span=document.createElement('span');span.className='verse-text';span.dataset.verse=verse.number;if((state.selected||[]).includes(Number(verse.number)))span.classList.add('is-selected');const num=document.createElement('span');num.className='verse-number';num.textContent=verse.number;num.setAttribute('aria-label',`Vers\u00edculo ${verse.number}`);num.title=`Selecionar vers\u00edculo ${verse.number}`;num.tabIndex=0;num.onclick=event=>{event.stopPropagation();const number=Number(verse.number),chapterNumber=Number(chapterInput.value),anchor=passageRoot._verseSelectionAnchor;if(event.shiftKey&&anchor&&anchor.book===book&&anchor.chapter===chapterNumber){const start=Math.min(anchor.number,number),end=Math.max(anchor.number,number);state.selected=activeVerses.filter(item=>Number(item.number)>=start&&Number(item.number)<=end).map(item=>Number(item.number))}else if(window.isOriginalPanelOpen?.()&&!event.ctrlKey&&!event.metaKey){state.selected=[number];passageRoot._verseSelectionAnchor={book,chapter:chapterNumber,number}}else{const selected=new Set(state.selected||[]);selected.has(number)?selected.delete(number):selected.add(number);state.selected=[...selected];passageRoot._verseSelectionAnchor={book,chapter:chapterNumber,number}}persistPassageData();renderScriptureVerses(book,chapter);if(window.isOriginalPanelOpen?.()&&state.selected.length){window.syncOriginalForVerseClick?.(book,chapterNumber,event.shiftKey?state.selected:[number])}};num.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();num.click()}};span.append(num);const marks=legacyMarkSegments(state.marks[key],textLength),notes=verseNotes(state.notes[key],textLength).filter(hasNotebookNoteText);const verseMultiRanges=multiSelectedRanges.filter(range=>range.number===Number(verse.number)),points=new Set([0,textLength]);for(const item of [...marks,...notes,...verseMultiRanges]){points.add(Math.max(0,Math.min(textLength,Number(item.start)||0)));points.add(Math.max(0,Math.min(textLength,Number(item.end??textLength)||0)))}const ordered=[...points].sort((a,b)=>a-b);for(let index=0;index<ordered.length-1;index++){const start=ordered[index],end=ordered[index+1];if(end<=start)continue;const mark=marks.filter(item=>Number(item.start)<=start&&Number(item.end??textLength)>=end).at(-1);const value=text.slice(start,end),isMultiSelected=verseMultiRanges.some(range=>start>=range.start&&end<=range.end);let segmentNode;if(hasVisibleScriptureMark(mark)){const marked=document.createElement('span');marked.className='verse-mark';marked.textContent=value;paintPreset(marked,mark,themedHighlight(mark.backgroundColor||mark.color));segmentNode=marked}else segmentNode=document.createTextNode(value);if(isMultiSelected){const selected=document.createElement('span');selected.className='verse-multi-selected';selected.append(segmentNode);span.append(selected)}else span.append(segmentNode);for(const [noteIndex,note] of notes.entries())if(Number(note.end)===end){const anchor=document.createElement('span');anchor.className='footnote-anchor';const ref=document.createElement('button');ref.type='button';ref.className='inline-footnote-ref';ref.dataset.noteNumber=String(noteIndex+1);const nk=noteItemKey(verse.number,noteIndex,note.linkedId);ref.dataset.noteKey=nk;ref.setAttribute('aria-label',`Abrir nota ${noteIndex+1} do vers\u00edculo ${verse.number}`);ref.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10v7H7l-3.5 2v-9Z"/></svg>';const pop=document.createElement('span');pop.className='inline-footnote-popover';pop.textContent=note.text||'';ref.onclick=event=>{event.stopPropagation();if(pop.classList.contains('is-positioned')){clearTimeout(ref._popoverOpenTimer);delete ref._popoverOpenTimer;clearPopoverPosition(pop);return}updateScriptureNoteTooltip({target:ref,type:'pointerover',relatedTarget:null})};anchor.append(ref,pop);span.append(anchor)}}paragraph.append(span,document.createTextNode(' '))}}
 let passageLoadSerial=0;
 function setPassageWorkspace(standalone,loadSaved=true){
   standaloneBibleWorkspace=standalone;clearAllBibleSelections();passageStateKey=standalone?standalonePassageStateKey:sermonPassageStateKey;passageTabs=[];
@@ -10731,7 +10388,7 @@ window.addEventListener('storage',event=>{
     bibleArtResizeTimer=window.setTimeout(checkBibleArtOrientation,120);
   },{passive:true});
 }
-async function loadPassage(replaceActive=false){const sermonAtRequest=sermonData,request=++passageLoadSerial,version=translationSelect.value,book=bookSelect.value,chapter=Math.max(1,Number(chapterInput.value)||1);chapterInput.value=chapter;const syncEntry=bibleScrollSyncPanes.get(passageRoot),prevRef=syncEntry?.lastRef?{...syncEntry.lastRef}:null;if(syncEntry)syncEntry.lastRef={book,chapter};const chapterBook=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===book),previousButton=$('chapter-prev'),nextButton=$('chapter-next'),prevDisabled=chapter<=1,nextDisabled=!!chapterBook?.chapters&&chapter>=chapterBook.chapters;if(previousButton)previousButton.disabled=prevDisabled;if(nextButton)nextButton.disabled=nextDisabled;syncMobileChapterNav($('stage-bible-pane'),prevDisabled,nextDisabled);const id=passageId(version,book,chapter),activeTab=passageTabs.find(tab=>tab.id===currentPassageId),existingTab=passageTabs.find(tab=>tab.id===id);if(replaceActive&&activeTab&&activeTab.id!==id){if(existingTab&&existingTab!==activeTab)passageTabs=passageTabs.filter(tab=>tab!==existingTab);activeTab.id=id;activeTab.version=version;activeTab.book=book;activeTab.chapter=chapter;currentPassageId=id;}else currentPassageId=id;if(replaceActive)syncBiblePassageChange(passageRoot,prevRef,{book,chapter});const noteState=currentPassageData(),noteButton=$('chapter-annotation-button'),bookName=chapterBook?.name||book;refreshOpenChapterAnnotationSidebar($('stage-bible-pane'),{noteKey:`${$('stage-bible-pane').closest('.dock-pane')?.dataset.paneId||'stage-bible-pane'}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentPassageData().notes,bookName,chapter,passageRoot,openHandwritingForGroup(group){openMainHandwritingForGroup(group)},saveNotes(){persistPassageData();updateAnnotationBadge(noteButton,currentPassageData(),activeVerses);renderScriptureVerses(book,chapter)}}},save(value){noteState.chapterNote=value;persistPassageData();noteButton?.setAttribute('aria-pressed',String(!!value))}});noteButton?.setAttribute('aria-pressed',String(!!noteState.chapterNote));updateHandwritingTriggerBadge($('stage-bible-pane')?.querySelector('[data-reader-handwriting]'),hasAnyChapterHandwriting(noteState));refreshOpenHandwritingSidebar($('stage-bible-pane'),mainHandwritingContext($('stage-bible-pane')));const nbCtx=mainStudyNotebookContext($('stage-bible-pane'));syncReaderNotebookSelect($('stage-bible-pane'),nbCtx);refreshOpenStudyNotebookSidebar($('stage-bible-pane'),nbCtx);const currentTab=passageTabs.find(tab=>tab.id===id),shortBook=bookShortName(chapterBook||{name:book}),tabLabel=selectedRange?.book===book?readableReference(shortBook,selectedRange.chapter,selectedRange.start,selectedRange.end,selectedRange.endChapter||chapter):`${shortBook} ${chapter}`;if(!currentTab)passageTabs.push({id,book,chapter,version,range:selectedRange,label:tabLabel});else Object.assign(currentTab,{book,chapter,version,range:selectedRange,label:tabLabel});renderPassageTabs();ensureBibleArtToggle($('stage-bible-pane'),()=>syncAllBibleArtBackdrops());updateBibleArtBackdrop($('stage-bible-pane'),book,chapter,selectedRange);persistPassageData();passageRoot.innerHTML='';passageRoot.setAttribute('aria-busy','true');try{let data;data=await fetchChapter(version,book,chapter);if(request!==passageLoadSerial)return;passageRoot.removeAttribute('aria-busy');activeVerses=(data.verses||[]).map(item=>({number:Number(item.number??item.verse),text:item.text||''})).filter(item=>item.text);if(!activeVerses.length)throw Error('Conteúdo vazio');if(activeSermonId&&sermonAtRequest===sermonData&&!sermonData.form_genre){
+async function loadPassage(replaceActive=false){const sermonAtRequest=sermonData,request=++passageLoadSerial,version=translationSelect.value,book=bookSelect.value,chapter=Math.max(1,Number(chapterInput.value)||1);chapterInput.value=chapter;const syncEntry=bibleScrollSyncPanes.get(passageRoot),prevRef=syncEntry?.lastRef?{...syncEntry.lastRef}:null;if(syncEntry)syncEntry.lastRef={book,chapter};const chapterBook=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===book),previousButton=$('chapter-prev'),nextButton=$('chapter-next'),prevDisabled=chapter<=1,nextDisabled=!!chapterBook?.chapters&&chapter>=chapterBook.chapters;if(previousButton)previousButton.disabled=prevDisabled;if(nextButton)nextButton.disabled=nextDisabled;syncMobileChapterNav($('stage-bible-pane'),prevDisabled,nextDisabled);const id=passageId(version,book,chapter),activeTab=passageTabs.find(tab=>tab.id===currentPassageId),existingTab=passageTabs.find(tab=>tab.id===id);if(replaceActive&&activeTab&&activeTab.id!==id){if(existingTab&&existingTab!==activeTab)passageTabs=passageTabs.filter(tab=>tab!==existingTab);activeTab.id=id;activeTab.version=version;activeTab.book=book;activeTab.chapter=chapter;currentPassageId=id;}else currentPassageId=id;if(replaceActive)syncBiblePassageChange(passageRoot,prevRef,{book,chapter});const noteState=currentPassageData(),noteButton=$('chapter-annotation-button'),bookName=chapterBook?.name||book;refreshOpenChapterAnnotationSidebar($('stage-bible-pane'),{noteKey:`${$('stage-bible-pane').closest('.dock-pane')?.dataset.paneId||'stage-bible-pane'}:${id}`,title:`${bookName} ${chapter}`,value:noteState.chapterNote||'',trigger:noteButton,getVerseData(){return {verses:activeVerses,notes:currentPassageData().notes,bookName,chapter,passageRoot,saveNotes(){persistPassageData();updateAnnotationBadge(noteButton,currentPassageData(),activeVerses);renderScriptureVerses(book,chapter)}}},save(value){noteState.chapterNote=value;persistPassageData();noteButton?.setAttribute('aria-pressed',String(!!value))}});noteButton?.setAttribute('aria-pressed',String(!!noteState.chapterNote));updateHandwritingTriggerBadge($('stage-bible-pane')?.querySelector('[data-reader-handwriting]'),hasAnyChapterHandwriting(noteState));refreshOpenHandwritingSidebar($('stage-bible-pane'),mainHandwritingContext($('stage-bible-pane')));const nbCtx=mainStudyNotebookContext($('stage-bible-pane'));syncReaderNotebookSelect($('stage-bible-pane'),nbCtx);refreshOpenStudyNotebookSidebar($('stage-bible-pane'),nbCtx);const currentTab=passageTabs.find(tab=>tab.id===id),shortBook=bookShortName(chapterBook||{name:book}),tabLabel=selectedRange?.book===book?readableReference(shortBook,selectedRange.chapter,selectedRange.start,selectedRange.end,selectedRange.endChapter||chapter):`${shortBook} ${chapter}`;if(!currentTab)passageTabs.push({id,book,chapter,version,range:selectedRange,label:tabLabel});else Object.assign(currentTab,{book,chapter,version,range:selectedRange,label:tabLabel});renderPassageTabs();ensureBibleArtToggle($('stage-bible-pane'),()=>syncAllBibleArtBackdrops());updateBibleArtBackdrop($('stage-bible-pane'),book,chapter,selectedRange);persistPassageData();passageRoot.innerHTML='';passageRoot.setAttribute('aria-busy','true');try{let data;data=await fetchChapter(version,book,chapter);if(request!==passageLoadSerial)return;passageRoot.removeAttribute('aria-busy');activeVerses=(data.verses||[]).map(item=>({number:Number(item.number??item.verse),text:item.text||''})).filter(item=>item.text);if(!activeVerses.length)throw Error('Conteúdo vazio');if(activeSermonId&&sermonAtRequest===sermonData&&!sermonData.form_genre){
   const reference=parseReference(sermonData.h_texto||sermonData.texto);
   if((reference?.book.abbrev?.pt||reference?.book.abbrev)===book&&reference.chapter===chapter){
     sermonData.form_genre=inferSermonGenre(book,activeVerses);
@@ -10745,8 +10402,8 @@ function addSelectedBibleTextToDiagram(ranges=selectedVerseRanges()){if(!ranges.
 let scriptureContextMenu=null,scriptureContextRanges=[],scriptureContextConfig=null;
 function closeScriptureContextMenu(){if(!scriptureContextMenu)return;scriptureContextMenu.remove();scriptureContextMenu=null;scriptureContextConfig=null}
 function buildMainScriptureSnapshot(ranges){const chapter=Number(chapterInput.value),bookId=bookSelect.value,bookName=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookId)?.name||bookId,numbers=[...new Set(ranges.map(range=>Number(range.number)))],verses=numbers.map(number=>{const verse=activeVerses.find(item=>Number(item.number)===number);return {number,text:String(verse?.text||'')}}).filter(verse=>verse.text),contiguous=numbers.every((number,index)=>index===0||number===numbers[index-1]+1),reference=contiguous?readableReference(bookName,chapter,numbers[0],numbers.at(-1),chapter):`${bookShortName({name:bookName})} ${chapter}:${numbers.join(', ')}`;return {version:translationSelect.value,book:bookId,chapter,range:null,verses,onlyVerseNumbers:numbers,reference}}
-function ensureScriptureContextMenu(){if(scriptureContextMenu)return scriptureContextMenu;const menu=document.createElement('div');menu.className='scripture-context-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','A\u00e7\u00f5es para a sele\u00e7\u00e3o b\u00edblica');menu.hidden=true;menu.innerHTML='<div class="scripture-context-menu-head"><span class="scripture-context-menu-ref" data-scripture-context-ref>A\u00e7\u00f5es da passagem</span><button type="button" class="scripture-context-menu-close" data-scripture-context-close aria-label="Fechar menu">&times;</button></div><button type="button" role="menuitem" data-scripture-context-handwrite>Anotar \u00e0 m\u00e3o</button><button type="button" role="menuitem" data-scripture-context-compare>Comparar vers\u00f5es</button><button type="button" role="menuitem" data-scripture-context-xref>Refer\u00eancias cruzadas</button><button type="button" role="menuitem" data-scripture-context-original>Original (Hebraico / Grego)</button><button type="button" role="menuitem" data-scripture-context-diagram>Adicionar ao diagrama</button>';document.body.append(menu);scriptureContextMenu=menu;const handwrite=menu.querySelector('[data-scripture-context-handwrite]'),compare=menu.querySelector('[data-scripture-context-compare]'),xref=menu.querySelector('[data-scripture-context-xref]'),orig=menu.querySelector('[data-scripture-context-original]'),diagram=menu.querySelector('[data-scripture-context-diagram]'),closer=menu.querySelector('[data-scripture-context-close]');const getSnapshot=ranges=>(scriptureContextConfig?.snapshotBuilder||buildMainScriptureSnapshot)(ranges);const onDiagram=ranges=>(scriptureContextConfig?.onAddToDiagram||addSelectedBibleTextToDiagram)(ranges);const onHandwrite=ranges=>(scriptureContextConfig?.onHandwrite||openMainHandwritingForRanges)(ranges);closer.onclick=()=>closeScriptureContextMenu();handwrite.onclick=()=>{const ranges=scriptureContextRanges;const fn=onHandwrite;closeScriptureContextMenu();fn(ranges)};compare.onclick=()=>{const ranges=scriptureContextRanges;const snap=ranges.length?getSnapshot(ranges):null;closeScriptureContextMenu();if(!snap)return;window.openTranslationComparisonForSelection?.(snap)};xref.onclick=()=>{const ranges=scriptureContextRanges;const snap=ranges.length?getSnapshot(ranges):null;closeScriptureContextMenu();if(!snap)return;window.openVerseXrefForSelection?.(snap)};orig.onclick=()=>{const ranges=scriptureContextRanges;const snap=ranges.length?getSnapshot(ranges):null;closeScriptureContextMenu();if(!snap)return;window.openOriginalForSelection?.(snap)};diagram.onclick=()=>{const ranges=scriptureContextRanges;const fn=onDiagram;closeScriptureContextMenu();fn(ranges)};return menu}
-function openScriptureContextMenuAt(ranges,{clientX=16,clientY=16,snapshotBuilder=buildMainScriptureSnapshot,onAddToDiagram=addSelectedBibleTextToDiagram,onHandwrite=openMainHandwritingForRanges,allowDiagram=!standaloneBibleWorkspace}={}){if(!ranges?.length)return false;scriptureContextRanges=ranges.map(r=>({...r}));scriptureContextConfig={snapshotBuilder,onAddToDiagram,onHandwrite,allowDiagram};const menu=ensureScriptureContextMenu();const diagramBtn=menu.querySelector('[data-scripture-context-diagram]');if(diagramBtn)diagramBtn.hidden=!allowDiagram;const refEl=menu.querySelector('[data-scripture-context-ref]');if(refEl){try{refEl.textContent=snapshotBuilder(ranges)?.reference||'A\u00e7\u00f5es da passagem'}catch{refEl.textContent='A\u00e7\u00f5es da passagem'}}menu.hidden=false;menu.setAttribute('aria-hidden','false');if(window.matchMedia('(max-width: 768px)').matches){menu.style.left='';menu.style.top=''}else{menu.style.left=`${Math.max(8,Math.min(clientX,innerWidth-menu.offsetWidth-8))}px`;menu.style.top=`${Math.max(8,Math.min(clientY,innerHeight-menu.offsetHeight-8))}px`}menu.querySelector('[role="menuitem"]:not([hidden])')?.focus();return true}
+function ensureScriptureContextMenu(){if(scriptureContextMenu)return scriptureContextMenu;const menu=document.createElement('div');menu.className='scripture-context-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','A\u00e7\u00f5es para a sele\u00e7\u00e3o b\u00edblica');menu.hidden=true;menu.innerHTML='<div class="scripture-context-menu-head"><span class="scripture-context-menu-ref" data-scripture-context-ref>A\u00e7\u00f5es da passagem</span><button type="button" class="scripture-context-menu-close" data-scripture-context-close aria-label="Fechar menu">&times;</button></div><button type="button" role="menuitem" data-scripture-context-compare>Comparar vers\u00f5es</button><button type="button" role="menuitem" data-scripture-context-xref>Refer\u00eancias cruzadas</button><button type="button" role="menuitem" data-scripture-context-original>Original (Hebraico / Grego)</button><button type="button" role="menuitem" data-scripture-context-diagram>Adicionar ao diagrama</button>';document.body.append(menu);scriptureContextMenu=menu;const compare=menu.querySelector('[data-scripture-context-compare]'),xref=menu.querySelector('[data-scripture-context-xref]'),orig=menu.querySelector('[data-scripture-context-original]'),diagram=menu.querySelector('[data-scripture-context-diagram]'),closer=menu.querySelector('[data-scripture-context-close]');const getSnapshot=ranges=>(scriptureContextConfig?.snapshotBuilder||buildMainScriptureSnapshot)(ranges);const onDiagram=ranges=>(scriptureContextConfig?.onAddToDiagram||addSelectedBibleTextToDiagram)(ranges);closer.onclick=()=>closeScriptureContextMenu();compare.onclick=()=>{const ranges=scriptureContextRanges;const snap=ranges.length?getSnapshot(ranges):null;closeScriptureContextMenu();if(!snap)return;window.openTranslationComparisonForSelection?.(snap)};xref.onclick=()=>{const ranges=scriptureContextRanges;const snap=ranges.length?getSnapshot(ranges):null;closeScriptureContextMenu();if(!snap)return;window.openVerseXrefForSelection?.(snap)};orig.onclick=()=>{const ranges=scriptureContextRanges;const snap=ranges.length?getSnapshot(ranges):null;closeScriptureContextMenu();if(!snap)return;window.openOriginalForSelection?.(snap)};diagram.onclick=()=>{const ranges=scriptureContextRanges;const fn=onDiagram;closeScriptureContextMenu();fn(ranges)};return menu}
+function openScriptureContextMenuAt(ranges,{clientX=16,clientY=16,snapshotBuilder=buildMainScriptureSnapshot,onAddToDiagram=addSelectedBibleTextToDiagram,allowDiagram=!standaloneBibleWorkspace}={}){if(!ranges?.length)return false;scriptureContextRanges=ranges.map(r=>({...r}));scriptureContextConfig={snapshotBuilder,onAddToDiagram,allowDiagram};const menu=ensureScriptureContextMenu();const diagramBtn=menu.querySelector('[data-scripture-context-diagram]');if(diagramBtn)diagramBtn.hidden=!allowDiagram;const refEl=menu.querySelector('[data-scripture-context-ref]');if(refEl){try{refEl.textContent=snapshotBuilder(ranges)?.reference||'A\u00e7\u00f5es da passagem'}catch{refEl.textContent='A\u00e7\u00f5es da passagem'}}menu.hidden=false;menu.setAttribute('aria-hidden','false');if(window.matchMedia('(max-width: 768px)').matches){menu.style.left='';menu.style.top=''}else{menu.style.left=`${Math.max(8,Math.min(clientX,innerWidth-menu.offsetWidth-8))}px`;menu.style.top=`${Math.max(8,Math.min(clientY,innerHeight-menu.offsetHeight-8))}px`}menu.querySelector('[role="menuitem"]:not([hidden])')?.focus();return true}
 function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
   if(!targetPassageRoot||targetPassageRoot.dataset.chapterSwipeInit||typeof onNavigate!=='function')return;
   targetPassageRoot.dataset.chapterSwipeInit='1';
@@ -11001,7 +10658,7 @@ for(const button of document.querySelectorAll('.scripture-quick-tools button')){
 }
 const captureColorPending=()=>{const ranges=selectedVerseRanges();if(ranges.length){pendingScriptureRanges=ranges;saveCachedBibleSelection($('stage-bible-pane'),bookSelect.value,Number(chapterInput.value),ranges)}};
 $('scripture-text-color').addEventListener('touchstart',captureColorPending,{passive:true});$('scripture-text-color').addEventListener('pointerdown',captureColorPending);$('scripture-text-color').oninput=event=>applyScriptureFormat('fontColor',event.target.value,pendingScriptureRanges);$('scripture-highlight-color').addEventListener('touchstart',captureColorPending,{passive:true});$('scripture-highlight-color').addEventListener('pointerdown',captureColorPending);$('scripture-highlight-color').oninput=event=>applyScriptureFormat('backgroundColor',event.target.value,pendingScriptureRanges);document.addEventListener('keydown',event=>{if(!event.altKey||event.ctrlKey||event.metaKey||event.key.toLowerCase()!=='n')return;const target=event.target;if(target instanceof HTMLElement&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))return;const selection=document.getSelection(),selectionReader=selection&&!selection.isCollapsed&&selection.rangeCount?(selection.getRangeAt(0).commonAncestorContainer.nodeType===Node.ELEMENT_NODE?selection.getRangeAt(0).commonAncestorContainer:selection.getRangeAt(0).commonAncestorContainer.parentElement)?.closest('.stage-bible-pane'):null,reader=selectionReader||lastSelectedBibleReader||document.querySelector('.dock-pane.dock-pane-focused .stage-bible-pane'),button=reader?.dataset.independentReader==='true'?reader.querySelector('[data-reader-copy-id="add-footnote"]'):$('add-footnote');if(!button)return;event.preventDefault();button.click()},true);
-let footnoteTargets=[];$('add-footnote').onclick=()=>{footnoteTargets=selectedVerseRanges();if(!footnoteTargets.length)return report('Selecione um trecho para vincular a nota.');$('footnote-editor').hidden=false;$('footnote-input').value='';$('footnote-input').focus()};$('footnote-handwriting')?.addEventListener('click',()=>{const ranges=footnoteTargets.length?footnoteTargets:selectedVerseRanges();const draft=$('footnote-input').value.trim();if(!ranges.length)return report('Selecione um trecho para anotar à mão.');$('footnote-editor').hidden=true;$('footnote-input').value='';openMainHandwritingForRanges(ranges,draft)});$('cancel-footnote').onclick=()=>{$('footnote-editor').hidden=true;$('footnote-input').value=''};$('footnote-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();$('save-footnote').click()}};$('save-footnote').onclick=()=>{const note=$('footnote-input').value.trim();if(!note)return report('Escreva o conteúdo da nota.');const state=currentPassageData();const linkedId=footnoteTargets.length>1?crypto.randomUUID():undefined;for(const target of footnoteTargets){const key=String(target.number),length=activeVerses.find(item=>item.number===target.number)?.text.length||target.end,items=verseNotes(state.notes[key],length);const entry={start:target.start,end:target.end,text:note};if(linkedId)entry.linkedId=linkedId;items.push(entry);state.notes[key]=items;}clearScriptureSelection(state);persistPassageData();$('footnote-editor').hidden=true;$('footnote-input').value='';updateAnnotationBadge($('chapter-annotation-button'),currentPassageData(),activeVerses);renderScriptureVerses(bookSelect.value,Number(chapterInput.value))};passageRoot.addEventListener('copy',event=>{const selection=document.getSelection();if(multiSelectedRanges.length&&event.clipboardData){const copied=multiSelectedRanges.map(range=>{const verse=activeVerses.find(item=>Number(item.number)===range.number);return verse?String(verse.text||'').slice(range.start,range.end):''}).filter(Boolean).join('\n');event.clipboardData.setData('text/plain',copied);event.preventDefault();return}if(!selection||selection.isCollapsed||!event.clipboardData||!passageRoot.contains(selection.getRangeAt(0).commonAncestorContainer))return;const holder=document.createElement('div');holder.append(selection.getRangeAt(0).cloneContents());holder.querySelectorAll('.verse-number,.inline-footnote-ref,.inline-footnote-popover').forEach(node=>node.remove());event.clipboardData.setData('text/plain',holder.innerText.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim());event.preventDefault()});
+let footnoteTargets=[];$('add-footnote').onclick=()=>{footnoteTargets=selectedVerseRanges();if(!footnoteTargets.length)return report('Selecione um trecho para vincular a nota.');$('footnote-editor').hidden=false;$('footnote-input').value='';$('footnote-input').focus()};$('cancel-footnote').onclick=()=>{$('footnote-editor').hidden=true;$('footnote-input').value=''};$('footnote-input').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();$('save-footnote').click()}};$('save-footnote').onclick=()=>{const note=$('footnote-input').value.trim();if(!note)return report('Escreva o conteúdo da nota.');const state=currentPassageData();const linkedId=footnoteTargets.length>1?crypto.randomUUID():undefined;for(const target of footnoteTargets){const key=String(target.number),length=activeVerses.find(item=>item.number===target.number)?.text.length||target.end,items=verseNotes(state.notes[key],length);const entry={start:target.start,end:target.end,text:note};if(linkedId)entry.linkedId=linkedId;items.push(entry);state.notes[key]=items;}clearScriptureSelection(state);persistPassageData();$('footnote-editor').hidden=true;$('footnote-input').value='';updateAnnotationBadge($('chapter-annotation-button'),currentPassageData(),activeVerses);renderScriptureVerses(bookSelect.value,Number(chapterInput.value))};passageRoot.addEventListener('copy',event=>{const selection=document.getSelection();if(multiSelectedRanges.length&&event.clipboardData){const copied=multiSelectedRanges.map(range=>{const verse=activeVerses.find(item=>Number(item.number)===range.number);return verse?String(verse.text||'').slice(range.start,range.end):''}).filter(Boolean).join('\n');event.clipboardData.setData('text/plain',copied);event.preventDefault();return}if(!selection||selection.isCollapsed||!event.clipboardData||!passageRoot.contains(selection.getRangeAt(0).commonAncestorContainer))return;const holder=document.createElement('div');holder.append(selection.getRangeAt(0).cloneContents());holder.querySelectorAll('.verse-number,.inline-footnote-ref,.inline-footnote-popover').forEach(node=>node.remove());event.clipboardData.setData('text/plain',holder.innerText.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim());event.preventDefault()});
 const downloadRepoButton=$('download-repository-bibles');if(downloadRepoButton)downloadRepoButton.onclick=()=>showBibleRepositoryPicker();
 // Opening IndexedDB can be delayed or blocked by another tab. Keep that
 // optional local-library read from blocking the rest of app initialization.
