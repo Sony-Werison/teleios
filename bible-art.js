@@ -124,6 +124,58 @@ export function loadBibleArtCatalog({ forceRefresh = false } = {}) {
   return catalogPromise;
 }
 
+let cachedUniqueCatalogEntries = null;
+let cachedUniqueCatalogRef = null;
+
+function getUniqueCatalogEntries() {
+  if (!catalogData?.chapters || typeof catalogData.chapters !== 'object') return [];
+  if (cachedUniqueCatalogRef === catalogData && Array.isArray(cachedUniqueCatalogEntries)) {
+    return cachedUniqueCatalogEntries;
+  }
+  const seen = new Set();
+  const entries = [];
+  for (const [bookId, chapters] of Object.entries(catalogData.chapters)) {
+    if (!chapters || typeof chapters !== 'object') continue;
+    for (const [chapterKey, list] of Object.entries(chapters)) {
+      if (!Array.isArray(list)) continue;
+      const chapterNum = Number(chapterKey);
+      for (let i = 0; i < list.length; i += 1) {
+        const raw = list[i];
+        if (!Array.isArray(raw) || !raw[0]) continue;
+        const filename = String(raw[0]);
+        if (seen.has(filename)) continue;
+        seen.add(filename);
+        const hydrated = hydrateCatalogEntry(bookId, chapterNum, raw, i);
+        if (hydrated) entries.push(hydrated);
+      }
+    }
+  }
+  cachedUniqueCatalogRef = catalogData;
+  cachedUniqueCatalogEntries = entries;
+  return entries;
+}
+
+function pickFromCatalogEntries(entries, excludeUrl = '') {
+  if (!entries.length) return null;
+  if (entries.length === 1) return entries[0];
+  const pool = excludeUrl ? entries.filter(item => item.url !== excludeUrl) : entries;
+  const target = pool.length ? pool : entries;
+  return target[Math.floor(Math.random() * target.length)] || null;
+}
+
+export function getCachedRandomBibleArtwork({ excludeUrl = '' } = {}) {
+  return pickFromCatalogEntries(getUniqueCatalogEntries(), excludeUrl);
+}
+
+export async function pickRandomBibleArtwork({ excludeUrl = '' } = {}) {
+  if (!catalogData) {
+    await loadBibleArtCatalog();
+  } else if (Date.now() - catalogCachedAt > BIBLE_ART_CATALOG_TTL_MS) {
+    loadBibleArtCatalog({ forceRefresh: true });
+  }
+  return pickFromCatalogEntries(getUniqueCatalogEntries(), excludeUrl);
+}
+
 export function isBibleArtEnabled() {
   try {
     const raw = localStorage.getItem(BIBLE_ART_PREF_KEY);

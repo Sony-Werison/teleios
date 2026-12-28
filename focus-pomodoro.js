@@ -707,11 +707,20 @@ export function initFocusPomodoro({
       toggleBtn.innerHTML = `${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>`;
       toggleBtn.setAttribute('aria-label', running ? 'Pausar cronômetro' : 'Iniciar cronômetro');
     }
+    const studyStrip = body.querySelector('[data-fp-study-strip]');
+    const studyLabel = body.querySelector('[data-fp-current-study-label]');
     const studyEl = body.querySelector('[data-fp-current-study]');
-    if (studyEl) {
+    if (studyStrip || studyEl) {
       const sermon = getActiveSermon();
-      const total = sermon?.id ? getDisplayedSermonTotal(studyLog[sermon.id]) : 0;
-      studyEl.textContent = sermon?.id ? formatStudyDuration(total) : '—';
+      const hasSermon = Boolean(sermon?.id);
+      if (studyStrip) studyStrip.hidden = !hasSermon;
+      if (studyLabel && hasSermon) {
+        studyLabel.innerHTML = `Foco em <strong>${escapeHtml(sermon.title || 'Sermão atual')}</strong>`;
+      }
+      if (studyEl) {
+        const total = hasSermon ? getDisplayedSermonTotal(studyLog[sermon.id]) : 0;
+        studyEl.textContent = hasSermon ? formatStudyDuration(total) : '';
+      }
     }
     const statusDot = body.querySelector('[data-fp-phase-label]');
     if (statusDot) statusDot.textContent = currentPhaseLabel();
@@ -1214,9 +1223,9 @@ export function initFocusPomodoro({
         ` : `<button type="button" class="focus-text-btn" data-fp-open-media>Adicionar</button>`}
       </div>
       ${ytStatusText ? `<p class="focus-muted-note" data-fp-yt-status>${escapeHtml(ytStatusText)}</p>` : '<p class="focus-muted-note" data-fp-yt-status hidden></p>'}
-      <div class="focus-study-strip">
-        <span title="Tempo contabilizado somente com o timer ou cronômetro ligado.">${sermon?.id ? `Foco em <strong>${escapeHtml(sermon.title || 'Sermão atual')}</strong>` : 'Abra um sermão para registrar o tempo'}</span>
-        <strong data-fp-current-study>${sermon?.id ? formatStudyDuration(sermonSeconds) : '—'}</strong>
+      <div class="focus-study-strip" data-fp-study-strip${sermon?.id ? '' : ' hidden'}>
+        <span data-fp-current-study-label title="Tempo contabilizado somente com o timer ou cronômetro ligado.">${sermon?.id ? `Foco em <strong>${escapeHtml(sermon.title || 'Sermão atual')}</strong>` : ''}</span>
+        <strong data-fp-current-study>${sermon?.id ? formatStudyDuration(sermonSeconds) : ''}</strong>
       </div>
     `;
 
