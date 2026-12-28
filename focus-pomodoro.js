@@ -115,7 +115,7 @@ function normalizePreset(raw, fallbackIndex = 0) {
     longBreakMode,
     longBreakMin: mode === 'stopwatch' ? 0 : clampNum(raw?.longBreakMin, 1, 90, base.longBreakMin || 15),
     cyclesBeforeLong: mode === 'stopwatch' ? 1 : clampNum(raw?.cyclesBeforeLong, 1, 12, base.cyclesBeforeLong || 4),
-    startPaused: raw?.startPaused === undefined ? false : Boolean(raw.startPaused),
+    startPaused: false,
     keepMusicWhenPaused: raw?.keepMusicWhenPaused === undefined ? false : Boolean(raw.keepMusicWhenPaused),
     alertBeforeEndSec: mode === 'stopwatch' ? 0 : clampNum(raw?.alertBeforeEndSec, 0, 900, base.alertBeforeEndSec || 0),
   };
@@ -654,6 +654,26 @@ export function initFocusPomodoro({
     return PHASE_LABELS[phase];
   }
 
+  function getCycleStatus() {
+    const preset = currentPreset();
+    const total = Math.max(1, Number(preset?.cyclesBeforeLong) || 4);
+    const completedMod = completedFocusCycles % total;
+    const isBreak = phase === 'short' || phase === 'long';
+    const doneDots = isBreak
+      ? (completedFocusCycles > 0 && completedMod === 0 ? total : completedMod)
+      : completedMod;
+    const currentNum = isBreak
+      ? doneDots
+      : Math.min(total, completedMod + 1);
+    const label = isBreak
+      ? `${doneDots}/${total} feitos`
+      : `Ciclo ${currentNum}/${total}`;
+    const title = isBreakEnabled('long', preset)
+      ? 'Ciclos concluídos antes da pausa longa'
+      : 'Contagem de ciclos até concluir a sessão';
+    return { total, doneDots, currentNum, label, title };
+  }
+
   function updateFab() {
     const sw = isStopwatch();
     const manual = isManualBreak();
@@ -704,8 +724,12 @@ export function initFocusPomodoro({
     }
     const toggleBtn = body.querySelector('[data-fp-toggle]');
     if (toggleBtn && !manual) {
-      toggleBtn.innerHTML = `${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>`;
-      toggleBtn.setAttribute('aria-label', running ? 'Pausar cronômetro' : 'Iniciar cronômetro');
+      const nextState = running ? '1' : '0';
+      if (toggleBtn.dataset.fpRunning !== nextState) {
+        toggleBtn.dataset.fpRunning = nextState;
+        toggleBtn.innerHTML = `${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>`;
+        toggleBtn.setAttribute('aria-label', running ? 'Pausar cronômetro' : 'Iniciar cronômetro');
+      }
     }
     const studyStrip = body.querySelector('[data-fp-study-strip]');
     const studyLabel = body.querySelector('[data-fp-current-study-label]');
@@ -724,6 +748,17 @@ export function initFocusPomodoro({
     }
     const statusDot = body.querySelector('[data-fp-phase-label]');
     if (statusDot) statusDot.textContent = currentPhaseLabel();
+    const cycleCountEl = body.querySelector('[data-fp-cycle-count]');
+    if (cycleCountEl && !sw) {
+      const cs = getCycleStatus();
+      if (cycleCountEl.textContent !== cs.label) cycleCountEl.textContent = cs.label;
+      const dotsWrap = body.querySelector('[data-fp-cycle-dots]');
+      if (dotsWrap) {
+        dotsWrap.querySelectorAll('i').forEach((dot, idx) => {
+          dot.classList.toggle('is-done', idx < cs.doneDots);
+        });
+      }
+    }
   }
 
   function getDisplayedSermonTotal(entry) {
@@ -840,11 +875,14 @@ export function initFocusPomodoro({
     } catch {}
   }
 
-  function loadAndControlTrack(track, shouldPlay) {
+  function loadAndControlTrack(track, shouldPlay, { skipRender = false } = {}) {
     if (!track) return;
     ytPendingPlay = shouldPlay;
     ytStatusText = shouldPlay ? 'Carregando áudio…' : '';
-    if (isOpen) renderPanel();
+    if (isOpen) {
+      if (skipRender && activeTab === 'timer') updateMiniPlayerDom();
+      else renderPanel();
+    }
 
     const applyToPlayer = () => {
       try {
@@ -866,7 +904,10 @@ export function initFocusPomodoro({
       } catch {
         ytStatusText = 'Não foi possível controlar o player do YouTube.';
         ytPlaying = false;
-        if (isOpen) renderPanel();
+        if (isOpen) {
+          if (skipRender && activeTab === 'timer') updateMiniPlayerDom();
+          else renderPanel();
+        }
       }
     };
 
@@ -904,9 +945,13 @@ export function initFocusPomodoro({
               syncYouTubeVolume();
               if (ytPendingPlay) {
                 try { ytPlayer.playVideo(); } catch {}
+              } else {
+                ytStatusText = '';
               }
-              ytStatusText = '';
-              if (isOpen) renderPanel();
+              if (isOpen) {
+                if (activeTab === 'timer') updateMiniPlayerDom();
+                else renderPanel();
+              }
             },
             onStateChange: event => {
               if (!window.YT?.PlayerState) return;
@@ -942,8 +987,23 @@ export function initFocusPomodoro({
   }
 
   function pauseYouTubeIfNeeded() {
-    if (!currentPreset().keepMusicWhenPaused && ytPlayer && ytPlayerReady && ytPlaying) {
+    if (currentPreset().keepMusicWhenPaused) return;
+    ytPendingPlay = false;
+    if (ytPlayer && ytPlayerReady) {
       try { ytPlayer.pauseVideo(); } catch {}
+    }
+    if (ytPlaying) {
+      ytPlaying = false;
+    }
+    if (ytStatusText === 'Carregando áudio…') ytStatusText = '';
+    if (isOpen && activeTab === 'timer') updateMiniPlayerDom();
+  }
+
+  function startYouTubeIfConfigured() {
+    const track = activeTrack();
+    if (!track) return;
+    if (!ytPlaying) {
+      loadAndControlTrack(track, true, { skipRender: true });
     }
   }
 
@@ -954,10 +1014,11 @@ export function initFocusPomodoro({
       renderPanel();
       return;
     }
-    if (ytPlaying) {
+    if (ytPlaying || ytPendingPlay) {
       ytPendingPlay = false;
       try { ytPlayer?.pauseVideo(); } catch {}
       ytPlaying = false;
+      if (ytStatusText === 'Carregando áudio…') ytStatusText = '';
       updateMiniPlayerDom();
     } else {
       loadAndControlTrack(track, true);
@@ -967,8 +1028,12 @@ export function initFocusPomodoro({
   function updateMiniPlayerDom() {
     const btn = body.querySelector('[data-fp-yt-toggle]');
     if (btn) {
-      btn.innerHTML = ytPlaying ? ICONS.pause : ICONS.play;
-      btn.setAttribute('aria-label', ytPlaying ? 'Pausar áudio' : 'Tocar áudio');
+      const activePlay = ytPlaying ? '1' : '0';
+      if (btn.dataset.fpYtPlaying !== activePlay) {
+        btn.dataset.fpYtPlaying = activePlay;
+        btn.innerHTML = ytPlaying ? ICONS.pause : ICONS.play;
+        btn.setAttribute('aria-label', ytPlaying ? 'Pausar áudio' : 'Tocar áudio');
+      }
     }
     const status = body.querySelector('[data-fp-yt-status]');
     if (status) {
@@ -1018,11 +1083,12 @@ export function initFocusPomodoro({
     preAlertFired = false;
     const shouldStart = manual
       ? true
-      : (autoStart !== null ? autoStart : (fromCompletion ? !preset.startPaused : false));
+      : (autoStart !== null ? autoStart : Boolean(fromCompletion));
     running = shouldStart;
     if (running) {
       lastTickMs = Date.now();
       ensureInterval();
+      if (!manual && phase === 'focus') startYouTubeIfConfigured();
     } else {
       stopInterval();
       pauseYouTubeIfNeeded();
@@ -1034,15 +1100,27 @@ export function initFocusPomodoro({
   function advanceAfterComplete() {
     playGentleChime('done');
     const preset = currentPreset();
+    const longOn = isBreakEnabled('long', preset);
+    const targetCycles = Math.max(1, Number(preset.cyclesBeforeLong) || 4);
     if (phase === 'focus') {
       bumpStudySession();
       completedFocusCycles += 1;
+      if (!longOn && completedFocusCycles >= targetCycles) {
+        completedFocusCycles = 0;
+        const msg = targetCycles === 1
+          ? 'Ciclo concluído! Sessão finalizada.'
+          : `Todos os ${targetCycles} ciclos concluídos! Sessão finalizada.`;
+        setAlertNotice(msg, 'done');
+        notify(msg);
+        switchPhase('focus', { fromCompletion: true, autoStart: false });
+        return;
+      }
       const next = getNextBreakPhase(preset, completedFocusCycles);
       if (next === 'focus') {
         const msg = 'Foco concluído. Novo ciclo pronto.';
         setAlertNotice(msg, 'done');
         notify(msg);
-        switchPhase('focus', { fromCompletion: true });
+        switchPhase('focus', { fromCompletion: true, autoStart: true });
         return;
       }
       const isManual = isManualBreak(next, preset);
@@ -1051,16 +1129,16 @@ export function initFocusPomodoro({
         : (next === 'long' ? 'Foco concluído. Hora da pausa longa.' : 'Foco concluído. Hora de uma pausa curta.');
       setAlertNotice(msg, 'done');
       notify(msg);
-      switchPhase(next, { fromCompletion: true });
+      switchPhase(next, { fromCompletion: true, autoStart: true });
     } else {
-      const msg = 'Pausa finalizada. Pronto para retomar o foco.';
+      const msg = 'Pausa finalizada. Voltando ao foco.';
       setAlertNotice(msg, 'done');
       notify(msg);
-      switchPhase('focus', { fromCompletion: true });
+      switchPhase('focus', { fromCompletion: true, autoStart: true });
     }
   }
 
-  function tick() {
+  function tick({ allowComplete = true } = {}) {
     if (!running) return;
     const now = Date.now();
     const elapsed = (now - lastTickMs) / 1000;
@@ -1070,13 +1148,13 @@ export function initFocusPomodoro({
     if (isStopwatch()) {
       elapsedStopwatchSec += elapsed;
       recordActiveSermonTime(elapsed);
-      updateLiveTimerDom();
+      if (allowComplete) updateLiveTimerDom();
       return;
     }
 
     if (isManualBreak()) {
       elapsedManualBreakSec += elapsed;
-      updateLiveTimerDom();
+      if (allowComplete) updateLiveTimerDom();
       return;
     }
 
@@ -1084,6 +1162,8 @@ export function initFocusPomodoro({
     if (phase === 'focus') {
       recordActiveSermonTime(elapsed);
     }
+
+    if (!allowComplete) return;
 
     const alertSec = currentPreset().alertBeforeEndSec;
     if (alertSec > 0 && !preAlertFired && remainingSec > 0 && remainingSec <= alertSec && phaseTotalSec > alertSec) {
@@ -1108,17 +1188,17 @@ export function initFocusPomodoro({
 
   function ensureInterval() {
     if (tickTimer) return;
-    tickTimer = window.setInterval(tick, 250);
+    tickTimer = window.setInterval(() => tick(), 250);
   }
 
   function toggleTimer() {
     if (isManualBreak()) {
-      switchPhase('focus', { autoStart: !currentPreset().startPaused });
+      switchPhase('focus', { autoStart: true });
       return;
     }
     clearAlertNotice();
     if (running) {
-      tick();
+      tick({ allowComplete: false });
       running = false;
       stopInterval();
       flushStudyLog();
@@ -1132,6 +1212,7 @@ export function initFocusPomodoro({
       running = true;
       lastTickMs = Date.now();
       ensureInterval();
+      startYouTubeIfConfigured();
     }
     updateLiveTimerDom();
   }
@@ -1173,7 +1254,8 @@ export function initFocusPomodoro({
         ? (elapsedManualBreakSec % 60) / 60
         : (phaseTotalSec > 0 ? Math.max(0, Math.min(1, remainingSec / phaseTotalSec)) : 0);
     const dashOffset = circumference * (1 - ratio);
-    const cycleIndex = completedFocusCycles % Math.max(1, preset.cyclesBeforeLong);
+    const cycleStatus = getCycleStatus();
+    const showCycleDots = !sw && cycleStatus.total <= 8;
 
     body.innerHTML = `
       ${!hasBreaks ? '' : `
@@ -1193,17 +1275,20 @@ export function initFocusPomodoro({
         <div class="focus-ring-center">
           <strong class="focus-clock" data-fp-clock>${formatClock(currentClockSeconds())}</strong>
           <span class="focus-phase-sub" data-fp-phase-label>${currentPhaseLabel()}</span>
-          ${!longOn ? '' : `
-            <div class="focus-cycle-dots" title="Ciclos concluídos antes da pausa longa">
-              ${Array.from({ length: preset.cyclesBeforeLong }, (_, i) => `<i class="${i < cycleIndex ? 'is-done' : ''}"></i>`).join('')}
-            </div>
+          ${sw ? '' : `
+            <span class="focus-cycle-count" data-fp-cycle-count title="${cycleStatus.title}">${cycleStatus.label}</span>
+            ${showCycleDots ? `
+              <div class="focus-cycle-dots" data-fp-cycle-dots title="${cycleStatus.title}">
+                ${Array.from({ length: cycleStatus.total }, (_, i) => `<i class="${i < cycleStatus.doneDots ? 'is-done' : ''}"></i>`).join('')}
+              </div>
+            ` : ''}
           `}
         </div>
       </div>
       <p class="focus-alert-notice" data-fp-notice role="status" ${alertNoticeText ? '' : 'hidden'}>${escapeHtml(alertNoticeText)}</p>
       <div class="focus-controls">
         <button type="button" class="focus-control-btn" data-fp-reset title="Reiniciar" aria-label="Reiniciar">${ICONS.reset}</button>
-        <button type="button" class="focus-control-primary" data-fp-toggle aria-label="${manual ? 'Retomar foco' : (running ? 'Pausar cronômetro' : 'Iniciar cronômetro')}">
+        <button type="button" class="focus-control-primary" data-fp-toggle data-fp-running="${running ? '1' : '0'}" aria-label="${manual ? 'Retomar foco' : (running ? 'Pausar cronômetro' : 'Iniciar cronômetro')}">
           ${manual ? `${ICONS.play}<span>Retomar foco</span>` : `${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>`}
         </button>
         ${!hasBreaks ? '' : `<button type="button" class="focus-control-btn" data-fp-skip title="Avançar para próxima fase" aria-label="Avançar">${ICONS.skip}</button>`}
@@ -1218,7 +1303,7 @@ export function initFocusPomodoro({
         <span class="focus-mini-icon">${ICONS.music}</span>
         <span class="focus-mini-title">${track ? escapeHtml(track.title) : 'Nenhum áudio do YouTube'}</span>
         ${track ? `
-          <button type="button" class="focus-icon-btn" data-fp-yt-toggle aria-label="${ytPlaying ? 'Pausar áudio' : 'Tocar áudio'}">${ytPlaying ? ICONS.pause : ICONS.play}</button>
+          <button type="button" class="focus-icon-btn" data-fp-yt-toggle data-fp-yt-playing="${ytPlaying ? '1' : '0'}" aria-label="${ytPlaying ? 'Pausar áudio' : 'Tocar áudio'}">${ytPlaying ? ICONS.pause : ICONS.play}</button>
           <button type="button" class="focus-icon-btn" data-fp-yt-mute aria-label="${config.audioMuted ? 'Ativar som' : 'Silenciar'}">${config.audioMuted ? ICONS.muted : ICONS.volume}</button>
         ` : `<button type="button" class="focus-text-btn" data-fp-open-media>Adicionar</button>`}
       </div>
@@ -1233,7 +1318,7 @@ export function initFocusPomodoro({
       btn.addEventListener('click', () => {
         const next = btn.dataset.fpPhase;
         if (!next || next === phase) return;
-        switchPhase(next, { autoStart: !currentPreset().startPaused && running });
+        switchPhase(next, { autoStart: running });
       });
     });
     body.querySelector('[data-fp-toggle]')?.addEventListener('click', toggleTimer);
@@ -1242,9 +1327,9 @@ export function initFocusPomodoro({
       const p = currentPreset();
       if (phase === 'focus') {
         const next = getNextBreakPhase(p, completedFocusCycles + 1);
-        switchPhase(next, { autoStart: !p.startPaused });
+        switchPhase(next, { autoStart: true });
       } else {
-        switchPhase('focus', { autoStart: !p.startPaused });
+        switchPhase('focus', { autoStart: true });
       }
     });
     body.querySelector('[data-fp-preset-select]')?.addEventListener('change', event => {
@@ -1298,9 +1383,9 @@ export function initFocusPomodoro({
               <span>Foco (min)</span>
               <input name="focusMin" type="number" min="1" max="180" value="${preset.focusMin || 25}"${sw ? '' : ' required'}>
             </label>
-            <label class="focus-field" data-fp-cycles-field${longMode === 'disabled' ? ' hidden' : ''}>
-              <span>Ciclos p/ pausa longa</span>
-              <input name="cyclesBeforeLong" type="number" min="1" max="12" value="${preset.cyclesBeforeLong || 4}"${!sw && longMode !== 'disabled' ? ' required' : ''}>
+            <label class="focus-field" data-fp-cycles-field>
+              <span data-fp-cycles-label>${longMode === 'disabled' ? 'Total de ciclos' : 'Ciclos p/ pausa longa'}</span>
+              <input name="cyclesBeforeLong" type="number" min="1" max="12" value="${preset.cyclesBeforeLong || 4}"${sw ? '' : ' required'}>
             </label>
           </div>
           <div class="focus-break-config">
@@ -1331,11 +1416,7 @@ export function initFocusPomodoro({
           </div>
           <label class="focus-field">
             <span>Alerta antes do fim (segundos · 0 desativa)</span>
-            <input name="alertBeforeEndSec" type="number" min="0" max="900" step="10" value="${preset.alertBeforeEndSec || 0}">
-          </label>
-          <label class="focus-check">
-            <input name="startPaused" type="checkbox"${preset.startPaused ? ' checked' : ''}>
-            <span>Começar pausado ao trocar de fase</span>
+            <input name="alertBeforeEndSec" type="number" min="0" max="900" step="1" value="${preset.alertBeforeEndSec || 0}">
           </label>
         </div>
         <label class="focus-check">
@@ -1360,11 +1441,12 @@ export function initFocusPomodoro({
       const focusInput = body.querySelector('input[name="focusMin"]');
       if (focusInput) focusInput.required = !isSw;
       const longModeSel = body.querySelector('[data-fp-break-mode="long"]');
-      const cyclesField = body.querySelector('[data-fp-cycles-field]');
+      const cyclesLabel = body.querySelector('[data-fp-cycles-label]');
       const cyclesInput = body.querySelector('input[name="cyclesBeforeLong"]');
-      const showCycles = !isSw && longModeSel?.value !== 'disabled';
-      if (cyclesField) cyclesField.hidden = !showCycles;
-      if (cyclesInput) cyclesInput.required = showCycles;
+      if (cyclesLabel) {
+        cyclesLabel.textContent = longModeSel?.value === 'disabled' ? 'Total de ciclos' : 'Ciclos p/ pausa longa';
+      }
+      if (cyclesInput) cyclesInput.required = !isSw;
       for (const kind of ['short', 'long']) {
         const sel = body.querySelector(`[data-fp-break-mode="${kind}"]`);
         const minInp = body.querySelector(`[data-fp-break-min="${kind}"]`);
@@ -1432,7 +1514,7 @@ export function initFocusPomodoro({
         longBreakMin: fd.get('longBreakMin') || preset.longBreakMin || 15,
         cyclesBeforeLong: fd.get('cyclesBeforeLong') || preset.cyclesBeforeLong || 4,
         alertBeforeEndSec: fd.get('alertBeforeEndSec'),
-        startPaused: fd.get('startPaused') === 'on',
+        startPaused: false,
         keepMusicWhenPaused: fd.get('keepMusicWhenPaused') === 'on',
       });
       config.presets = config.presets.map(p => (p.id === preset.id ? updated : p));
