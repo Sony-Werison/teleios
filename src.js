@@ -10002,15 +10002,22 @@ function renderPassageTabs(){
 function openPassageReference(raw,requestedVersion=''){const parsed=parseReference(raw);if(!parsed){const match=String(raw||'').trim();const book=findApiBook(match);if(book){const row=bibleReferenceBooks.find(item=>normalizeRef(item.name)===normalizeRef(book.name));if(row){$('passage-picker-dialog').showModal();$('passage-picker-books').hidden=true;showPickerChapters(row);return;}}return report('Use uma refer\u00eancia como Jo 1:1-2.');}const {book,chapter,start,end,endChapter}=parsed;const bookId=book.abbrev?.pt||book.abbrev;const hasVersionOption=value=>Boolean(value)&&[...translationSelect.options].some(option=>option.value===value);const preferredVersion=resolvePreferredBibleVersion(translationSelect.value);const version=hasVersionOption(requestedVersion)?requestedVersion:(hasVersionOption(preferredVersion)?preferredVersion:translationSelect.value);if(hasVersionOption(version))translationSelect.value=version;const id=passageId(version,bookId,chapter);bookSelect.value=bookId;chapterInput.value=chapter;selectedRange=start?{book:bookId,chapter,start,end:end||start,endChapter:endChapter||chapter}:null;const label=`${book.name} ${chapter}`;const tab=passageTabs.find(item=>item.id===id);if(!tab)passageTabs.push({id,book:bookId,chapter,version,range:selectedRange,label});else Object.assign(tab,{book:bookId,chapter,version,range:selectedRange,label});currentPassageId=id;persistPassageData();renderPassageTabs();loadPassage()}
 function openNotebookChapter(bookId,chapter,version,name){
   if(!name)return report('Selecione um caderno antes de abrir um novo capítulo.');
-  $('passage-picker-dialog').close();closeStudyNotebookLibrary();hideHomeScreen();$('sermon-library-screen').hidden=true;document.body.classList.remove('sermon-library-open');window.openWorkspacePane?.('bible-main',true);
-  if([...translationSelect.options].some(option=>option.value===version)){translationSelect.value=version;translationSelect.dispatchEvent(new Event('change',{bubbles:true}))}
-  selectedRange=null;bookSelect.value=bookId;chapterInput.value=String(chapter);
-  const id=passageId(version,bookId,chapter);let data=passageCache[id];if(!data||typeof data!=='object')data=passageCache[id]={breaks:[],marks:{},notes:{},selected:[],chapterNote:'',studyNotebooks:[]};
+  $('passage-picker-dialog').close();
+  closeStudyNotebookLibrary();
+  openStandaloneBible(false);
+  const hasVersionOption=value=>Boolean(value)&&[...translationSelect.options].some(option=>option.value===value);
+  const preferred=resolvePreferredBibleVersion(version||translationSelect.value);
+  const resolvedVersion=hasVersionOption(version)?version:(hasVersionOption(preferred)?preferred:translationSelect.value);
+  if(hasVersionOption(resolvedVersion))translationSelect.value=resolvedVersion;
+  const targetBook=findBookOptionValue(bookSelect,bookId,canonicalBibleBookName(bookId));
+  const chapterNum=Math.max(1,Number(chapter)||1);
+  selectedRange=null;bookSelect.value=targetBook;chapterInput.value=String(chapterNum);
+  const id=passageId(resolvedVersion,targetBook,chapterNum);let data=passageCache[id];if(!data||typeof data!=='object')data=passageCache[id]={breaks:[],marks:{},notes:{},selected:[],chapterNote:'',studyNotebooks:[]};
   const hadNotebookProfiles=Array.isArray(data.studyNotebooks);if(!hadNotebookProfiles)data.studyNotebooks=[];
   syncStudyNotebookContent(data);
   let profile=data.studyNotebooks.find(item=>item.name?.trim().toLocaleLowerCase('pt-BR')===name.trim().toLocaleLowerCase('pt-BR'));
   if(!profile){const legacyContent=!hadNotebookProfiles&&name.trim().toLocaleLowerCase('pt-BR')==='caderno principal'?studyNotebookContent(data):{breaks:[],marks:{},notes:{},chapterNote:''};profile={id:`study-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`,name,content:legacyContent};data.studyNotebooks.push(profile)}
-  data.activeStudyNotebookId=profile.id;applyStudyNotebookContent(data,profile.content||{});currentPassageId=id;persistPassageData();openPassageReference(`${bookId} ${chapter}`,version);
+  data.activeStudyNotebookId=profile.id;data._notebookChosen=true;applyStudyNotebookContent(data,profile.content||{});rememberStudyNotebook(data,profile.id);currentPassageId=id;persistPassageData();openPassageReference(`${targetBook} ${chapterNum}`,resolvedVersion);
 }
 function renderStudyNotebookSidebar(sidebar,context){
   const profiles=context.profiles(),select=sidebar.querySelector('[data-study-notebook-select]'),active=profiles.find(profile=>profile.id===context.activeId());
@@ -10161,7 +10168,7 @@ function openStudyNotebookLibrary(){
       else{const state=JSON.parse(localStorage.getItem(entry.source)||'{}');data=state.cache?.[entry.id]}
       if(data){
         const profiles=entry.source==='sermon'?ensureStudyNotebooks(data):(data.studyNotebooks||[]),profile=profiles.find(item=>item.id===entry.profileId);
-        if(profile){syncStudyNotebookContent(data);data.activeStudyNotebookId=profile.id;applyStudyNotebookContent(data,profile.content||{})}
+        if(profile){syncStudyNotebookContent(data);data.activeStudyNotebookId=profile.id;data._notebookChosen=true;applyStudyNotebookContent(data,profile.content||{});rememberStudyNotebook(data,profile.id)}
         passageCache[entry.id]=data;
         try{localStorage.setItem('canvas-biblico-scripture-notes-v1',JSON.stringify(passageCache))}catch{}
       }
