@@ -19037,7 +19037,7 @@ button.pr-filter[aria-pressed="true"], button.pr-filter[aria-pressed="true"]:hov
 .pr-section-head h2::first-letter { text-transform: uppercase; }
 
 /* Respostas */
-.pr-grid > .pr-answer { padding: 6px 8px 12px 14px; border-left: 3px solid #3d8f61; }
+.pr-grid > .pr-answer { padding: 6px 8px 12px 14px; }
 .pr-answer > div { display: flex; align-items: flex-start; }
 .prayer-screen .pr-answer button.pr-reason-body { padding-left: 0; }
 .pr-answer .pr-reason-title { font-weight: 650; }
