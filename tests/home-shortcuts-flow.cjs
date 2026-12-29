@@ -60,15 +60,22 @@ const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',ver
   assert.equal(await passages.locator('.home-resume-title').textContent(),'Salmos 13');
 
   // Personalizar: itens específicos, limite de 8, ordem e remoção.
+  const slot=home.locator('[data-shortcut-new]'),closed=()=>editor.waitFor({state:'detached'});
+  await page.waitForTimeout(700);await shot('computador-espaco-vazio');
+  await slot.click();await page.waitForTimeout(200);await shot('computador-adicionar');
+  await editor.locator('[data-add-auto="prayer-today"]').click();await closed();
+  await slot.click();await editor.locator('[data-tab="pin"]').click();await page.waitForTimeout(100);await shot('computador-adicionar-item');
+  await editor.locator('[data-editor-search]').fill('familia');await editor.locator('[data-add-pin]',{hasText:'Salmos em família'}).click();await closed();
   await page.locator('[data-home-shortcuts-edit]').click();await page.waitForTimeout(200);await shot('computador-personalizar');
-  const pin=async(query,name)=>{await editor.locator('[data-editor-search]').fill(query);await editor.locator('[data-add-pin]',{hasText:name}).first().click()};
-  await pin('familia','Salmos em família');await pin('João 3:16','João 3:16');
-  await editor.locator('[data-add-auto="prayer-today"]').click();
+  assert.equal(await editor.locator('[data-editor-count]').textContent(),'7 de 8');
+  await editor.locator('[data-editor-add]').click();await editor.locator('[data-tab="pin"]').click();
+  await editor.locator('[data-editor-search]').fill('João 3:16');await editor.locator('[data-add-pin]',{hasText:'João 3:16'}).click();
   assert.equal(await editor.locator('[data-editor-count]').textContent(),'8 de 8');
-  assert.equal(await editor.locator('.shortcut-add:not(:disabled)').count(),0,'com 8 atalhos não dá para adicionar outro');
-  await editor.locator('[data-index="5"] [data-move="-1"]').click();
-  assert.equal(await editor.locator('[data-index="4"] strong').textContent(),'Salmos em família');
-  await editor.locator('.shortcut-editor-foot [data-editor-close]').click();
+  assert.equal(await editor.locator('[data-editor-add]').count(),0,'com 8 atalhos não dá para adicionar outro');
+  await editor.locator('[data-index="6"] [data-move="-1"]').click();
+  assert.equal(await editor.locator('[data-index="5"] strong').textContent(),'Salmos em família');
+  await editor.locator('[data-editor-close]').click();await closed();
+  assert.equal(await slot.count(),0,'com 8 atalhos o espaço vazio some');
   assert.equal(await cards.count(),8);
   await page.waitForTimeout(300);await shot('computador-8');
   await cards.filter({hasText:'João 3:16'}).locator('[data-shortcut-open]').click();
@@ -97,7 +104,9 @@ const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',ver
   }
   await page.setViewportSize({width:390,height:844});await page.locator('[data-home-shortcuts-edit]').click();await page.waitForTimeout(200);await shot('celular-personalizar');
   while(await editor.locator('[data-remove]').count())await editor.locator('[data-remove]').first().click();
-  await editor.locator('.rp-modal-head [data-editor-close]').click();await page.getByText('Nenhum atalho escolhido.').waitFor();
+  await editor.locator('[data-editor-close]').click();assert.equal(await cards.count(),0);await slot.click();await editor.locator('[data-add-auto="recent-book"]').click();await closed();
+  assert.equal(await cards.count(),1);await slot.click();await page.waitForTimeout(200);await shot('celular-adicionar');await editor.locator('[data-editor-close]').click();await closed();
+  await page.locator('[data-home-shortcuts-edit]').click();await editor.locator('[data-editor-reset]').click();await editor.locator('[data-editor-close]').click();await page.waitForTimeout(200);await shot('celular-espaco-vazio');
   assert.deepEqual(errors,[]);console.log('PASS: atalhos automáticos, manuais, agrupados e personalização');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close()});

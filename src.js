@@ -4785,19 +4785,19 @@ function getHomeShortcutCards(){
   });
 }
 function describeHomeShortcut(shortcut){
-  if(shortcut.kind==='auto'){const {type,label}=AUTO_SHORTCUTS.find(item=>item.id===shortcut.auto);return {type,title:label,hint:'Automático'}}
+  if(shortcut.kind==='auto'){const {type,label}=AUTO_SHORTCUTS.find(item=>item.id===shortcut.auto);return {type,title:label}}
   const item=homePinnedItem(shortcut);
-  return {type:shortcut.type,title:item?.title||shortcut.title||PIN_LABELS[shortcut.type],hint:item?PIN_LABELS[shortcut.type]:'Este item foi excluído e não aparece no início'};
+  return {type:shortcut.type,title:item?.title||shortcut.title||PIN_LABELS[shortcut.type],missing:!item};
 }
 function homeShortcutOptions(){
   const plans=getReadingPlansController().getPlanSummaries(),pin=(type,ref,title,detail='',suggested=false)=>({type,ref,title,detail,suggested});
   return {
     list:[
-      ...plans.map((plan,index)=>pin('plan',plan.id,plan.title,plan.range,index<4)),
-      ...homeSermonsByEdit().map((record,index)=>{const item=homeSermonItem(record);return pin('sermon',item.id,item.title,item.meta,index<3)}),
-      ...getBookshelfController().getBookSummaries().map((book,index)=>pin('book',book.id,book.title,book.author,index<3)),
-      ...allStudyNotebookNames().map((name,index)=>pin('notebook',name,name,'',index<3)),
-      ...Object.entries(HOME_ACTIONS).map(([id,item])=>pin('action',id,item.title,'',true)),
+      ...plans.map((plan,index)=>pin('plan',plan.id,plan.title,plan.range,index<2)),
+      ...homeSermonsByEdit().map((record,index)=>{const item=homeSermonItem(record);return pin('sermon',item.id,item.title,item.meta,index<2)}),
+      ...getBookshelfController().getBookSummaries().map((book,index)=>pin('book',book.id,book.title,book.author,index<2)),
+      ...allStudyNotebookNames().map(name=>pin('notebook',name,name)),
+      ...Object.entries(HOME_ACTIONS).map(([id,item])=>pin('action',id,item.title)),
       ...getPrayerController().searchEntries().map(entry=>pin('prayer',entry.id,entry.title,entry.detail)),
       ...studyNotebookLibraryEntries().map(entry=>pin('chapter',homeChapterRef(entry),`${entry.book} ${entry.chapter}`,entry.name)),
     ],
