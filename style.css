@@ -19417,6 +19417,8 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .sermon-library-main > .rp-head-row > div:not(.rp-head-actions) { min-width: 0; }
   .sermon-library-main > .rp-head-row h1 { overflow: hidden; margin: 0 !important; font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
   .sermon-library-main > .rp-head-row button { min-height: 32px !important; height: 32px; padding-inline: 9px; font-size: 12px; }
+  /* As abas já dizem onde a pessoa está; o título fica só para leitores de tela. */
+  .pr-head h1 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .rp-detail-nav .bs-save-status { display: none; }
   .bookshelf-screen .rp-detail-nav-actions { display: flex; }
   .library-header, .sermon-library-main > :is(.rp-head-row, .rp-detail-nav) { transition: transform .18s ease; }
