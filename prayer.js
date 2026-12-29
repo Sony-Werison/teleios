@@ -7,6 +7,7 @@ export const PRAYER_KEYS = {
   session: 'canvas-biblico-prayer-session-v1'
 };
 export const DEFAULT_SESSION_SIZE = 5;
+const CATEGORY_COLORS = 8;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isPlain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const byTitle = (a, b) => String(a.title).localeCompare(String(b.title), 'pt-BR') || String(a.id).localeCompare(String(b.id));
@@ -116,7 +117,8 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   const write = (key, value) => storage.setItem(key, JSON.stringify(value));
   const list = key => read(key, Array.isArray, []).filter(item => isPlain(item) && item.id);
   const items = () => list(PRAYER_KEYS.items);
-  const categories = () => list(PRAYER_KEYS.categories).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+  // A cor segue a ordem de criação: renomear ou criar outra categoria não muda as anteriores.
+  const categories = () => list(PRAYER_KEYS.categories).map((item, index) => ({ ...item, color: index % CATEGORY_COLORS })).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
   const history = () => read(PRAYER_KEYS.history, isPlain, {});
   const settings = () => read(PRAYER_KEYS.session, isPlain, {});
   const stamp = () => clock().toISOString();
@@ -136,7 +138,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     write(PRAYER_KEYS.history, { ...days, [month]: events });
   }
 
-  function apply(ids, action) {
+  function apply(ids, action, { answer = '' } = {}) {
     const wanted = new Set(ids), all = items(), at = stamp(), changed = [];
     const applies = {
       pray: item => !isResolved(item) && !item.cycleDone,
@@ -148,7 +150,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     const patch = {
       pray: () => ({ cycleDone: true, prayedAt: at }),
       unpray: () => ({ cycleDone: false, prayedAt: '' }),
-      resolve: () => ({ resolvedAt: at }),
+      resolve: () => ({ resolvedAt: at, answer: String(answer).trim().slice(0, 10000) }),
       reopen: () => ({ resolvedAt: '' }),
       star: item => ({ starred: !item.starred })
     }[action];
@@ -244,7 +246,8 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
         if (!existing) added++;
         else if (time(item) > time(existing)) updated++;
         else continue;
-        map.set(item.id, item);
+        // Campos que só existem aqui, como o relato da resposta, sobrevivem à importação.
+        map.set(item.id, { ...existing, ...item });
       }
       return { list: [...map.values()], added, updated };
     };
@@ -267,5 +270,23 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     return { added: nextItems.added, updated: nextItems.updated };
   }
 
-  return { items, categories, history, groups, today, sessionSize, apply, saveItem, removeItem, saveCategory, removeCategory, saveSession, reshuffle, swap, resetCycle, merge };
+  /** Resumo do histórico: vezes e último dia por motivo, e dias seguidos com oração. */
+  function insights() {
+    const byItem = new Map(), days = new Set();
+    for (const event of Object.values(history()).flat()) {
+      if (event?.a !== 'pray' || !event.d) continue;
+      days.add(event.d);
+      const entry = byItem.get(event.i) || { count: 0, last: '' };
+      byItem.set(event.i, { count: entry.count + 1, last: event.d > entry.last ? event.d : entry.last });
+    }
+    const day = clock();
+    day.setHours(12, 0, 0, 0);
+    // O dia de hoje ainda pode ser completado, então não quebra a sequência.
+    if (!days.has(dayKey(day))) day.setDate(day.getDate() - 1);
+    let streak = 0;
+    while (days.has(dayKey(day))) { streak++; day.setDate(day.getDate() - 1); }
+    return { byItem, streak };
+  }
+
+  return { insights, items, categories, history, groups, today, sessionSize, apply, saveItem, removeItem, saveCategory, removeCategory, saveSession, reshuffle, swap, resetCycle, merge };
 }
