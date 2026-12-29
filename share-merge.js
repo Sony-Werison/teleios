@@ -42,7 +42,7 @@ function mergeTokens(base, mine, theirs, onConflict) {
   return out.join('');
 }
 
-// Primeiro por linha ou parágrafo, depois por palavra. Na mesma palavra, vale a minha.
+// Primeiro por linha ou parágrafo, depois por palavra, por fim por letra. No mesmo trecho, vale a minha.
 const lines = text => text.split(/(?<=\n)|(?<=<\/(?:p|div|li|h[1-6]|blockquote|pre)>)|(?<=<hr>)/i);
 const words = text => text.split(/(?<=>)|(?=<)|(\s+)/).filter(Boolean);
 export function mergeText(base, mine, theirs) {
@@ -51,8 +51,27 @@ export function mergeText(base, mine, theirs) {
   return mergeTokens(lines(base), lines(mine), lines(theirs), (was, ours, other) => {
     if (!was) return ours.startsWith(other) ? ours : other.startsWith(ours) ? other : other + ours; // os dois escreveram algo novo no mesmo lugar
     if (!ours || !other) return ours || other; // apagar não vence uma edição
-    return mergeTokens(words(was), words(ours), words(other), (gone, a, c) => a.startsWith(c) || !gone && !c ? a : c.startsWith(a) && !gone ? c : a);
+    return mergeTokens(words(was), words(ours), words(other), mergeSplice);
   });
+}
+
+/** Junta duas mudanças dentro do mesmo trecho curto quando elas não se cruzam. */
+function mergeSplice(was, ours, other) {
+  if (ours.startsWith(other) && !was) return ours;
+  if (other.startsWith(ours) && !was) return other;
+  const edit = next => {
+    let head = 0, tail = 0;
+    const limit = Math.min(was.length, next.length);
+    while (head < limit && was[head] === next[head]) head++;
+    while (tail < limit - head && was[was.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
+    return { from: head, to: was.length - tail, text: next.slice(head, next.length - tail) };
+  };
+  const mine = edit(ours), theirs = edit(other), join = (first, second) => was.slice(0, first.from) + first.text + was.slice(first.to, second.from) + second.text + was.slice(second.to);
+  // Os dois acrescentaram no mesmo ponto: quem abriu uma linha nova fica depois.
+  if (mine.from === theirs.from && mine.to === theirs.to && mine.from === mine.to) return /^\n/.test(theirs.text) && !/^\n/.test(mine.text) ? join(mine, theirs) : join(theirs, mine);
+  if (theirs.to <= mine.from) return join(theirs, mine);
+  if (mine.to <= theirs.from) return join(mine, theirs);
+  return ours;
 }
 
 function mergeList(base, mine, theirs) {
@@ -145,4 +164,17 @@ export function setFieldKeepingCaret(input, value) {
   const before = input.value, start = shiftCaret(before, value, input.selectionStart), end = shiftCaret(before, value, input.selectionEnd);
   input.value = value;
   input.setSelectionRange(start, end);
+}
+/** Copia um valor por cima de outro sem trocar os objetos: uma janela aberta continua apontando para o dado certo. */
+export function assignDeep(target, source) {
+  if (Array.isArray(target) && Array.isArray(source)) {
+    const known = new Map(target.filter(item => isPlain(item) && item.id).map(item => [item.id, item]));
+    const next = source.map((item, index) => { const old = isPlain(item) && (item.id ? known.get(item.id) : isPlain(target[index]) && !target[index].id ? target[index] : null); return old ? assignDeep(old, item) : item; });
+    target.splice(0, target.length, ...next);
+    return target;
+  }
+  if (!isPlain(target) || !isPlain(source)) return source;
+  for (const name of Object.keys(target)) if (!(name in source)) delete target[name];
+  for (const [name, value] of Object.entries(source)) target[name] = assignDeep(target[name], value);
+  return target;
 }

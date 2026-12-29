@@ -250,7 +250,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
       onStatus('error',new Error(initialAuthError.message));
       return true;
     }
-    if(session){loadCache();const changed=await syncFromCloud();if(changed)reloadRestoredSnapshot();else startRealtime()}else onStatus('signed-out');
+    if(session){loadCache();const changed=await syncFromCloud();if(changed)reloadRestoredSnapshot();/* sem recarga (já feita nesta aba), segue em tempo real */startRealtime()}else onStatus('signed-out');
     return true;
   };
   const configure=async({url,publishableKey,anonKey})=>connect({url,publishableKey:publishableKey||anonKey});

@@ -221,9 +221,9 @@ export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, s
 
   document.addEventListener('click', event => {
     const trigger = event.target.closest?.('[data-share-kind]');
-    if (trigger) { event.preventDefault(); event.stopPropagation(); open({ kind: trigger.dataset.shareKind, id: trigger.dataset.shareId, title: trigger.dataset.shareTitle, parents: (trigger.dataset.shareParents || '').split(' ').filter(Boolean) }); return; }
+    if (trigger) { trigger.closest('[popover]')?.hidePopover?.(); open({ kind: trigger.dataset.shareKind, id: trigger.dataset.shareId, title: trigger.dataset.shareTitle, parents: (trigger.dataset.shareParents || '').split(' ').filter(Boolean) }); return; }
     if (event.target.closest?.('[data-share-center]')) openCenter();
-  }, true);
+  });
 
   return { badge, moduleButton, attributes, label, isReceived, open, openCenter, syncNotices, refresh: () => { syncNotices(); render(); }, canEdit: sharing.canEdit };
 }

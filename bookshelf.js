@@ -2995,7 +2995,7 @@ export function createBookshelfController({
     const place = screen.contains(active) && active.matches('input, textarea') && fieldValue(active, book) !== undefined ? selectorOf(active) : '', caret = active?.selectionStart;
     render();
     screen.scrollTop = top;
-    const next = search ? screen.querySelector('input[type="search"]') : place && screen.querySelector(place);
+    const next = search ? screen.querySelector('input[type="search"]') : place ? screen.querySelector(place) : null;
     next?.focus({ preventScroll: true });
     if (typeof next?.selectionStart === 'number') next.setSelectionRange(search ? search[1] : caret, search ? search[1] : caret);
   }

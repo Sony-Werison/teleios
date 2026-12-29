@@ -1,3 +1,5 @@
+import { merge3, same } from './share-merge.js';
+
 const PREFS_KEY = 'canvas-biblico-handwriting-prefs-v1';
 const PREFS_VERSION = 2;
 const MAX_HISTORY = 50;
@@ -545,6 +547,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   let undoStack = [];
   let redoStack = [];
   let dirty = false;
+  let known; // manuscrito que esta página abriu ou salvou por último
   let saveTimer = 0;
   let activePointerId = null;
   let activeStroke = null;
@@ -706,10 +709,18 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     if (!dirty || !context) return;
     dirty = false;
     window.clearTimeout(saveTimer);
-    const saved = cloneHandwritingData({
+    let saved = cloneHandwritingData({
       template: data.template,
       strokes: data.strokes,
     });
+    // Traços que outra pessoa fez no mesmo capítulo entram junto com os daqui.
+    const stored = context.read?.();
+    if (stored && !same(stored, known)) {
+      saved = merge3(known, saved, cloneHandwritingData(stored));
+      data = normalizeHandwritingData(saved, prefs.template);
+      requestAnimationFrame(render);
+    }
+    known = saved;
     context.save(saved);
     updateHandwritingTriggerBadge(context.trigger, hasChapterHandwriting());
     updateFooter();
@@ -1841,6 +1852,8 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     if (dirty && context) flushSave();
     const sameChapter = context?.handwritingKey === nextContext.handwritingKey;
     context = nextContext;
+    known = nextContext.read ? nextContext.read() : nextContext.value;
+    if (preserveState && sameChapter) nextContext.value = known;
     sidebar.dataset.handwritingKey = nextContext.handwritingKey;
     refEl.textContent = nextContext.notebookName
       ? `${nextContext.title} · ${nextContext.notebookName}`

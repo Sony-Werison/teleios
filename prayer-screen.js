@@ -142,7 +142,6 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       <div class="rp-head-row pr-head">
         <div><h1 id="prayer-title">Oração</h1><p class="pr-sub">${tab === 'today' ? esc(formatDay(dayKey(), { weekday: 'long', day: 'numeric', month: 'long' })) : `${plural(items.filter(item => item.kind === 'person').length, 'pessoa', 'pessoas')} · ${plural(open, 'motivo em oração', 'motivos em oração')}`}</p></div>
         <div class="rp-head-actions">
-          ${share?.moduleButton('prayer') || ''}
           ${menuButton('head', '', 'Mais opções de oração')}
           <button type="button" class="rp-primary-btn" data-pr="new-reason">${ICONS.plus} <span><span class="label-extra">Novo </span><span class="label-main">motivo</span></span></button>
         </div>
@@ -336,7 +335,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const last = [...(share ? [[kind === 'category' ? 'share-category' : 'share', share.label(id), ICONS.share]] : []), ...(received ? [] : [[kind === 'category' ? 'delete-category' : 'delete-item', 'Excluir', ICONS.trash, true]])];
     if (kind === 'head') return [
       ...(tab === 'today' && store.items().length ? [['size', `Quantidade por dia: ${store.sessionSize()}`, ICONS.list], ['shuffle', 'Sortear outros para hoje', ICONS.swap], ['reset', 'Começar novo ciclo', ICONS.reopen]] : []),
-      ['new-person', 'Nova pessoa', ICONS.person], ['new-category', 'Nova categoria', ICONS.tag], ['import', 'Importar do Elo', ICONS.download]
+      ['new-person', 'Nova pessoa', ICONS.person], ['new-category', 'Nova categoria', ICONS.tag], ['import', 'Importar do Elo', ICONS.download], ...(share ? [['share-all', 'Compartilhar tudo', ICONS.share]] : [])
     ];
     if (kind === 'category') return [...(canAdd({ id }) ? [['new-reason', 'Novo motivo aqui', ICONS.plus], ['edit-category', 'Renomear', ICONS.edit]] : []), ...last];
     if (kind.startsWith('person')) return [...(locked ? [] : [['add', 'Adicionar motivo', ICONS.plus]]), edit, ...(kind === 'person-today' ? [swap] : []), ...last];
@@ -406,6 +405,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       'delete-item': () => item && confirmDelete(item),
       share: () => item && share.open({ kind: 'prayer', id: shareId(id), title: item.title, parents: parentsOf(item) }),
       'share-category': () => share.open({ kind: 'prayer', id: shareId(id, 'category'), title: store.categories().find(entry => entry.id === id)?.name }),
+      'share-all': () => share.open({ kind: 'prayer' }),
       size: openSizeDialog,
       filter: () => { category = id; render(); },
       'guide-prev': () => moveGuide(-1),

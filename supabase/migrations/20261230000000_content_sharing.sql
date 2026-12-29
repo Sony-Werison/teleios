@@ -26,6 +26,8 @@ create index if not exists content_shares_invitee_idx on public.content_shares (
 create index if not exists content_shares_email_idx on public.content_shares (invitee_email);
 
 create table if not exists public.shared_records (
+  -- Os avisos de exclusão chegam a todos só com a chave primária, então ela não revela nada.
+  id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users (id) on delete cascade,
   kind text not null check (kind in ('sermon', 'notebook', 'plan', 'book', 'prayer')),
   record_id text not null check (length(record_id) between 1 and 400),
@@ -37,7 +39,7 @@ create table if not exists public.shared_records (
   updated_at timestamptz not null default now(),
   updated_by uuid,
   client text not null default '',
-  primary key (owner_id, kind, record_id)
+  unique (owner_id, kind, record_id)
 );
 
 alter table public.content_shares enable row level security;
@@ -159,13 +161,18 @@ declare
 begin
   if v_uid is null then return jsonb_build_object('status', 'denied'); end if;
   if octet_length(p_value::text) > 8000000 then return jsonb_build_object('status', 'too_large'); end if;
+  -- O registro de um caderno carrega o nome dele: assim um convite não alcança outro caderno.
+  if p_kind = 'notebook' and (cardinality(p_parents) is distinct from 1 or not starts_with(p_record, p_parents[1] || '|')) then
+    return jsonb_build_object('status', 'denied');
+  end if;
   select * into v_row from public.shared_records
     where owner_id = p_owner and kind = p_kind and record_id = p_record for update;
 
   if v_row.owner_id is null then
     v_role := public.sharing_role(p_owner, p_kind, p_record, p_parents);
     if v_role is null then return jsonb_build_object('status', 'denied'); end if;
-    if v_role <> 'owner' and (v_role <> 'edit' or p_kind not in ('prayer', 'notebook') or p_deleted) then
+    if v_role <> 'owner' and (v_role <> 'edit' or p_kind not in ('prayer', 'notebook') or p_deleted
+      or (p_kind = 'prayer' and not starts_with(p_record, 'i:'))) then
       return jsonb_build_object('status', 'denied');
     end if;
     if v_role = 'owner' then
