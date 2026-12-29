@@ -18919,6 +18919,7 @@ body.dark-theme .preaching-countdown.is-soon { background: rgba(74, 222, 128, .1
 @media (prefers-reduced-motion: reduce) {
   .quick-search-dialog[open] { animation: none; }
 }
-.library-row-open-sermon,
-.library-row-open-sermon > .library-row-title-text { white-space: normal; }
+@media (min-width: 681px) {
+  .library-table .library-row-open-sermon > .library-row-title-text { white-space: normal; overflow-wrap: anywhere; }
+}
 #cloud-profile-avatar-preview:is([src=""], :not([src])) { display: none; }
