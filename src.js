@@ -36,6 +36,7 @@ import {getOriginalChapter,getOriginalVerseWords,getStrongsOccurrences,searchOri
 import {initFocusPomodoro,formatStudyDuration} from './focus-pomodoro.js';
 import {createReadingPlansController,syncReadingPlanNotebookLinks} from './reading-plans.js';
 import {createBookshelfController} from './bookshelf.js';
+import {createPrayerController} from './prayer-screen.js';
 const $ = id => document.getElementById(id);
 const board = $('board'), status = $('status');
 const diagramStorageKey = 'canvas-biblico-web-v1';
@@ -4236,6 +4237,15 @@ const SECONDARY_NAV_ITEMS=[
     description:'Leituras e fluxos de resumo',
     ariaLabel:'Estante de livros',
     icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h3.5v15H5zM9.5 6h3.5v13.5H9.5z"/><path d="m14.3 5.2 3.3-.9 2.9 14.3-3.3.9z"/><path d="M3.5 19.5h17"/></svg>'
+  },
+  {
+    id:'prayer',
+    label:'Oração',
+    shortLabel:'Oração',
+    arcLabel:'Oração',
+    description:'Pessoas, motivos e respostas',
+    ariaLabel:'Oração',
+    icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20Z"/></svg>'
   }
 ];
 const ALL_NAV_ITEMS=[...UNIFIED_NAV_ITEMS,...SECONDARY_NAV_ITEMS];
@@ -4274,6 +4284,7 @@ function closeAllHeaderDrawers(){
 }
 let readingPlansController=null;
 let bookshelfController=null;
+let prayerController=null;
 function allStudyNotebookNames(){
   try{
     const entries=typeof studyNotebookLibraryEntries==='function'?studyNotebookLibraryEntries():[];
@@ -4333,11 +4344,26 @@ function getBookshelfController(){
   }
   return bookshelfController;
 }
+function getPrayerController(){
+  if(!prayerController){
+    prayerController=createPrayerController({
+      escapeHtml,
+      attachHeader:attachUnifiedHeaderToOverlay,
+      confirmDialog:openAppConfirmDialog,
+      promptDialog:openAppPromptDialog,
+      showToast:showAppToast,
+      syncNav:syncUnifiedHeaderActiveNav,
+      isReadOnly:isAppOfflineReadOnly
+    });
+  }
+  return prayerController;
+}
 function closeLibraryOverlays(){
   closeStudyNotebookLibrary();
   closeBibleSearchLibrary();
   readingPlansController?.close();
   bookshelfController?.close();
+  prayerController?.close();
 }
 const HOME_NAV_ITEM={
   id:'home',
@@ -4355,6 +4381,7 @@ const START_SCREEN_OPTIONS=[
   {id:'sermons',label:'Sermões'},
   {id:'plans',label:'Planos de leitura'},
   {id:'books',label:'Estante de livros'},
+  {id:'prayer',label:'Oração'},
 ];
 const HOME_EPIGRAPHS=[
   // Reflexão pessoal (15)
@@ -4896,6 +4923,7 @@ function renderHomeScreen(){
 
   const plansStats=getReadingPlansController().getSummaryStats();
   const booksStats=getBookshelfController().getSummaryStats();
+  const prayerStats=getPrayerController().getSummaryStats();
   const cardMeta={
     sermons:{
       subtitle:'Prepare esboços, fluxo e púlpito',
@@ -4920,6 +4948,10 @@ function renderHomeScreen(){
     books:{
       subtitle:'Leituras, resumos e anotações',
       meta:booksStats.meta,
+    },
+    prayer:{
+      subtitle:'Pessoas, motivos e respostas',
+      meta:prayerStats.meta,
     },
   };
 
@@ -5018,7 +5050,7 @@ function showHomeScreen(){
   saveSermon();
   const libScreen=document.querySelector('#sermon-library-screen');
   if(libScreen)libScreen.hidden=true;
-  document.body.classList.remove('sermon-library-open','standalone-bible-mode','notebook-library-open','bible-search-library-open','reading-plans-open','bookshelf-open');
+  document.body.classList.remove('sermon-library-open','standalone-bible-mode','notebook-library-open','bible-search-library-open','reading-plans-open','bookshelf-open','prayer-open');
   const screen=ensureHomeScreen();
   renderHomeScreen();
   applyHomeRandomArtwork(screen);
@@ -5052,7 +5084,7 @@ window.addEventListener('popstate',event=>{
   const here=currentAppLocation(),stay=()=>history.pushState({teleios:here},'');
   const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
   if(dialog){if(dialog.id==='structure-manager-dialog')void requestCloseStructureManager();else dialog.close();stay();return}
-  const back=[...document.querySelectorAll('[data-rp-back],[data-bs-back]')].find(button=>button.getClientRects().length);
+  const back=[...document.querySelectorAll('[data-rp-back],[data-bs-back],[data-pr-back]')].find(button=>button.getClientRects().length);
   if(back){back.click();stay();return}
   if(target.screen==='editor'){
     const record=sermonLibrary.find(item=>item.id===target.sermonId);
@@ -5064,6 +5096,7 @@ function getActiveAppScreen(){
   if(document.body.classList.contains('home-screen-open'))return 'home';
   if(document.body.classList.contains('reading-plans-open'))return 'plans';
   if(document.body.classList.contains('bookshelf-open'))return 'books';
+  if(document.body.classList.contains('prayer-open'))return 'prayer';
   if(document.body.classList.contains('notebook-library-open'))return 'notebooks';
   if(document.body.classList.contains('bible-search-library-open'))return 'search';
   if(document.body.classList.contains('sermon-library-open'))return 'sermons';
@@ -5078,6 +5111,7 @@ function syncUnifiedHeaderActiveNav(activeOverride){
     &&!document.body.classList.contains('bible-search-library-open')
     &&!document.body.classList.contains('reading-plans-open')
     &&!document.body.classList.contains('bookshelf-open')
+    &&!document.body.classList.contains('prayer-open')
     &&!document.body.classList.contains('standalone-bible-mode')
     &&!document.body.classList.contains('reader-view');
   document.body.classList.toggle('sermon-editor-mode',inSermonEditor);
@@ -5111,6 +5145,7 @@ function navigateToAppScreen(target){
     return;
   }
   hideHomeScreen();
+  if(target!=='prayer')prayerController?.close();
   if(target==='sermons'){
     closeLibraryOverlays();
     showSermonLibrary();
@@ -5147,6 +5182,14 @@ function navigateToAppScreen(target){
     closeBibleSearchLibrary();
     readingPlansController?.close();
     getBookshelfController().open();
+    return;
+  }
+  if(target==='prayer'){
+    closeStudyNotebookLibrary();
+    closeBibleSearchLibrary();
+    readingPlansController?.close();
+    bookshelfController?.close();
+    getPrayerController().open();
   }
 }
 function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
@@ -5209,7 +5252,7 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
     path.setAttribute('d','M 162.48 353.35 A 169 169 0 0 0 353.35 162.48');
     defs.append(path);
     arcLabels.append(track,defs);
-    const labelOffsets=['9.43%','25.66%','41.89%','58.11%','74.34%','90.57%'];
+    const labelOffsets=['7%','21.33%','35.67%','50%','64.33%','78.67%','93%'];
     ALL_NAV_ITEMS.forEach((item,index)=>{
       const text=document.createElementNS(svgNS,'text');
       text.setAttribute('class','brand-nav-arc-label');
@@ -10387,7 +10430,7 @@ function navigateMainBibleChapter(direction){
   return true;
 }
 function handleBibleShortcut(event){
-  if(!event.altKey||event.ctrlKey||event.metaKey||event.repeat||document.querySelector('dialog[open]')||document.body.classList.contains('home-screen-open')||document.body.classList.contains('sermon-library-open')||document.body.classList.contains('notebook-library-open')||document.body.classList.contains('bible-search-library-open')||document.body.classList.contains('reading-plans-open')||document.body.classList.contains('bookshelf-open'))return;
+  if(!event.altKey||event.ctrlKey||event.metaKey||event.repeat||document.querySelector('dialog[open]')||document.body.classList.contains('home-screen-open')||document.body.classList.contains('sermon-library-open')||document.body.classList.contains('notebook-library-open')||document.body.classList.contains('bible-search-library-open')||document.body.classList.contains('reading-plans-open')||document.body.classList.contains('bookshelf-open')||document.body.classList.contains('prayer-open'))return;
   if(event.target instanceof HTMLElement&&(event.target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)))return;
   const key=event.key.toLowerCase(),code=event.code||'';
   const isPicker=key==='b'||code==='KeyB';
@@ -11859,6 +11902,8 @@ function quickSearchItems(){
     ...studyNotebookLibraryEntries().map(entry=>({group:'Cadernos',title:`${entry.book} ${entry.chapter}`,detail:entry.name,icon:nav.notebooks.icon,run:()=>openNotebookChapter(findBookOptionValue(bookSelect,entry.bookId,entry.book)||entry.bookId,entry.chapter,entry.version,entry.name)})),
     ...read('canvas-biblico-reading-plans-v1').map(plan=>({group:'Planos de leitura',title:plan.name||'Plano de leitura',detail:plan.range,icon:nav.plans.icon,run:()=>{navigateToAppScreen('plans');getReadingPlansController().openPlanById(plan.id)}})),
     ...read('canvas-biblico-bookshelf-v1').map(book=>({group:'Estante',title:book.title||'Livro sem título',detail:book.author,keywords:(book.tags||[]).join(' '),icon:nav.books.icon,run:()=>{navigateToAppScreen('books');getBookshelfController().openBookById(book.id)}})),
+    ...getPrayerController().searchEntries().map(entry=>({group:'Oração',title:entry.title,detail:entry.detail,icon:nav.prayer.icon,run:()=>{navigateToAppScreen('prayer');getPrayerController().openItem(entry.id)}})),
+    {group:'Ações',title:'Novo motivo de oração',keywords:'criar adicionar orar pedido',icon:plus,run:()=>{navigateToAppScreen('prayer');getPrayerController().openNewReason()}},
   ];
 }
 function quickSearchDynamicItems(query){
@@ -12297,7 +12342,7 @@ function manageNotebook(action,dialog){
      if (cls.contains('auth-required') || cls.contains('auth-pending')) return false;
      const libScreen = document.querySelector('#sermon-library-screen');
      if (libScreen && !libScreen.hidden) return false;
-     if (cls.contains('home-screen-open') || cls.contains('sermon-library-open') || cls.contains('notebook-library-open') || cls.contains('bible-search-library-open') || cls.contains('reading-plans-open') || cls.contains('bookshelf-open')) return false;
+     if (cls.contains('home-screen-open') || cls.contains('sermon-library-open') || cls.contains('notebook-library-open') || cls.contains('bible-search-library-open') || cls.contains('reading-plans-open') || cls.contains('bookshelf-open') || cls.contains('prayer-open')) return false;
      if (cls.contains('standalone-bible-mode') || cls.contains('reader-view')) return true;
      if (cls.contains('sermon-editor-mode') && Boolean(activeSermonId)) return true;
      return Boolean(document.querySelector('#workflow-layout .stage-bible-pane, .independent-reader-pane'));
