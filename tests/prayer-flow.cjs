@@ -62,6 +62,20 @@ const elo={collections,items,settings:[{id:'s',prayer_session_size:5}],prayer_hi
   await screen.locator('[data-pr-search]').fill('cirurgia');assert.equal(await screen.locator('.pr-reason').count(),1);await screen.locator('[data-pr-search]').fill('');
   await screen.locator('[data-pr-key="filter-starred"]').click();assert.equal(await screen.locator('.pr-reason').count(),1);await screen.locator('[data-pr-key="filter-all"]').click();
 
+  // Na lista o círculo marca a resposta, com Desfazer; a oração fica no menu
+  const stored=id=>page.evaluate(id=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).find(item=>item.id===id),id);
+  await screen.locator('[data-pr-key="answer-r2"]').click();assert.ok((await stored('r2')).resolvedAt);assert.ok(!(await stored('r2')).cycleDone,'responder não marca como orado');assert.equal(await screen.locator('[data-pr-key="answer-r2"]').count(),0);
+  await page.locator('.app-toast-action').click();assert.equal((await stored('r2')).resolvedAt,'');
+  await screen.locator('[data-pr-key="menu-reason-list-r2"]').click();await screen.locator('.pr-menu [data-pr="pray"]').click();assert.ok((await stored('r2')).cycleDone);await screen.getByText('Orado hoje').waitFor();
+  await screen.locator('[data-pr-key="menu-reason-list-r2"]').click();await screen.locator('.pr-menu [data-pr="pray"]').click();assert.ok(!(await stored('r2')).cycleDone);
+
+  // Cartões da mesma linha com a mesma altura, e "ver mais" só na anotação cortada
+  assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.pr-grid')].every(grid=>{const rows={};for(const card of grid.children){const box=card.getBoundingClientRect();(rows[Math.round(box.top)]||=new Set()).add(Math.round(box.height))}return Object.values(rows).every(set=>set.size===1)})));
+  const more1=screen.locator('[data-pr-key="more-r1"]');assert.equal(await more1.isVisible(),false);
+  await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));items.find(item=>item.id==='r1').notes='Primeira linha\n\nSegunda linha\nTerceira linha\nÚltima linha';localStorage.setItem(key,JSON.stringify(items))});
+  await screen.locator('[data-pr-key="filter-all"]').click();await more1.click();assert.equal(await more1.innerText(),'Ver menos');assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'more-r1');
+  assert.ok(await page.evaluate(()=>{const notes=document.querySelector('.pr-notes[data-id="r1"]');return notes.scrollHeight<=notes.clientHeight+1&&notes.textContent.includes('Última linha')}));await more1.click();assert.equal(await more1.innerText(),'Ver mais');
+
   // Sessão do dia
   await screen.locator('[data-id="today"]').click();await shot('05-hoje');await fits();
   assert.equal(await screen.locator('.pr-card').count(),3);await screen.getByText('0 de 4 orados',{exact:true}).waitFor();

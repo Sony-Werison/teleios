@@ -4785,19 +4785,19 @@ function getHomeShortcutCards(){
   });
 }
 function describeHomeShortcut(shortcut){
-  if(shortcut.kind==='auto'){const {type,label}=AUTO_SHORTCUTS.find(item=>item.id===shortcut.auto);return {type,title:label,hint:'Automático'}}
+  if(shortcut.kind==='auto'){const {type,label}=AUTO_SHORTCUTS.find(item=>item.id===shortcut.auto);return {type,title:label}}
   const item=homePinnedItem(shortcut);
-  return {type:shortcut.type,title:item?.title||shortcut.title||PIN_LABELS[shortcut.type],hint:item?PIN_LABELS[shortcut.type]:'Este item foi excluído e não aparece no início'};
+  return {type:shortcut.type,title:item?.title||shortcut.title||PIN_LABELS[shortcut.type],missing:!item};
 }
 function homeShortcutOptions(){
   const plans=getReadingPlansController().getPlanSummaries(),pin=(type,ref,title,detail='',suggested=false)=>({type,ref,title,detail,suggested});
   return {
     list:[
-      ...plans.map((plan,index)=>pin('plan',plan.id,plan.title,plan.range,index<4)),
-      ...homeSermonsByEdit().map((record,index)=>{const item=homeSermonItem(record);return pin('sermon',item.id,item.title,item.meta,index<3)}),
-      ...getBookshelfController().getBookSummaries().map((book,index)=>pin('book',book.id,book.title,book.author,index<3)),
-      ...allStudyNotebookNames().map((name,index)=>pin('notebook',name,name,'',index<3)),
-      ...Object.entries(HOME_ACTIONS).map(([id,item])=>pin('action',id,item.title,'',true)),
+      ...plans.map((plan,index)=>pin('plan',plan.id,plan.title,plan.range,index<2)),
+      ...homeSermonsByEdit().map((record,index)=>{const item=homeSermonItem(record);return pin('sermon',item.id,item.title,item.meta,index<2)}),
+      ...getBookshelfController().getBookSummaries().map((book,index)=>pin('book',book.id,book.title,book.author,index<2)),
+      ...allStudyNotebookNames().map(name=>pin('notebook',name,name)),
+      ...Object.entries(HOME_ACTIONS).map(([id,item])=>pin('action',id,item.title)),
       ...getPrayerController().searchEntries().map(entry=>pin('prayer',entry.id,entry.title,entry.detail)),
       ...studyNotebookLibraryEntries().map(entry=>pin('chapter',homeChapterRef(entry),`${entry.book} ${entry.chapter}`,entry.name)),
     ],
@@ -4821,11 +4821,13 @@ function renderHomeEpigraph(screen=document.querySelector('#home-screen')){
   const textEl=screen.querySelector('[data-home-verse-text]');
   const metaEl=screen.querySelector('[data-home-verse-ref]');
   const noticeEl=screen.querySelector('[data-home-fav-notice]');
-  if(textEl)textEl.textContent=`“${verse.text}”`;
-  const baseMeta=[verse.ref,verse.category].filter(Boolean).join(' · ');
-  if(metaEl)metaEl.textContent=baseMeta;
-
   const preferred=typeof getPreferredBibleVersion==='function'?getPreferredBibleVersion():'';
+  // Ao redesenhar, o texto já resolvido na versão preferida continua na tela.
+  const verseKey=`${verse.ref}|${preferred}`;
+  if(textEl?.dataset.verseKey!==verseKey){
+    if(textEl){textEl.textContent=`“${verse.text}”`;delete textEl.dataset.verseKey}
+    if(metaEl)metaEl.textContent=[verse.ref,verse.category].filter(Boolean).join(' · ');
+  }
   const hasOffline=Array.isArray(offlineBibles)&&offlineBibles.length>0;
   if(noticeEl){
     noticeEl.hidden=!(hasOffline&&!preferred);
@@ -4836,7 +4838,7 @@ function renderHomeEpigraph(screen=document.querySelector('#home-screen')){
     resolveHomeEpigraphText(verse).then(resolved=>{
       if(reqId!==homeEpigraphRequestId)return;
       if(!resolved)return;
-      if(textEl)textEl.textContent=`“${resolved.text}”`;
+      if(textEl){textEl.textContent=`“${resolved.text}”`;textEl.dataset.verseKey=verseKey}
       if(metaEl)metaEl.textContent=[verse.ref,resolved.versionCode,verse.category].filter(Boolean).join(' · ');
     }).catch(()=>{});
   }
@@ -5147,19 +5149,24 @@ function renderHomeScreen(){
   const esc=escapeHtml;
   const dock=screen.querySelector('[data-home-dock]');
   if(dock){
-    dock.innerHTML=ALL_NAV_ITEMS.map((item,idx)=>{
-      const info=cardMeta[item.id]||{subtitle:item.description,meta:''};
+    // Os ícones são criados uma vez só: recriá-los recomeçaria a animação de entrada a cada dado que chega.
+    if(!dock.childElementCount)dock.innerHTML=ALL_NAV_ITEMS.map((item,idx)=>{
       const shortText=item.shortLabel||item.label;
-      const tipText=[item.label,info.meta||info.subtitle].filter(Boolean).join(' — ');
-      return `<button type="button" class="home-dock-item" data-home-target="${item.id}" style="--card-index:${idx}" title="${esc(tipText)}" aria-label="${esc(tipText)}">
+      return `<button type="button" class="home-dock-item" data-home-target="${item.id}" style="--card-index:${idx}">
         <span class="home-dock-orb" aria-hidden="true">
           <span class="home-dock-glow"></span>
           <span class="home-dock-glyph">${item.icon}</span>
         </span>
         <span class="home-dock-label">${esc(shortText)}</span>
-        <span class="home-dock-meta" aria-hidden="true">${esc(info.meta)}</span>
+        <span class="home-dock-meta" aria-hidden="true"></span>
       </button>`;
     }).join('');
+    for(const item of ALL_NAV_ITEMS){
+      const info=cardMeta[item.id]||{subtitle:item.description,meta:''},button=dock.querySelector(`[data-home-target="${item.id}"]`);
+      const tipText=[item.label,info.meta||info.subtitle].filter(Boolean).join(' — ');
+      button.title=tipText;button.setAttribute('aria-label',tipText);
+      button.querySelector('.home-dock-meta').textContent=info.meta;
+    }
   }
 
   homeShortcuts.render();

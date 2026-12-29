@@ -11,6 +11,7 @@ export const BOOKSHELF_STORAGE_KEY = 'canvas-biblico-bookshelf-v1';
 
 const STATUS_OPTIONS = [
   { id: 'reading', label: 'Lendo' },
+  { id: 'partial', label: 'Parcialmente lido' },
   { id: 'read', label: 'Lido' },
   { id: 'want', label: 'Quero ler' }
 ];
@@ -134,6 +135,33 @@ function normalizeTags(raw) {
     if (result.length >= 24) break;
   }
   return result;
+}
+
+/** Organiza os capítulos lidos: "3, 1 a 2, 7, Conclusão" vira "1–3, 7, Conclusão". */
+export function formatReadChapters(raw) {
+  const ranges = [], before = [], after = [];
+  for (const entry of String(raw ?? '').split(/[,;\n]/)) {
+    const text = entry.trim().replace(/\s+/g, ' ');
+    if (!text) continue;
+    // Só números, intervalos ("1-4", "1 a 4") e listas soltas ("1 2 3", "1 e 2"); o resto é nome de capítulo.
+    if (/^\d+(?: ?(?:[-–—]| a | e | ) ?\d+)*$/.test(text)) {
+      for (const [, from, to] of text.matchAll(/(\d+)(?: ?(?:[-–—]|a) ?(\d+))?/g)) {
+        const a = Number(from), b = Number(to ?? from);
+        ranges.push([Math.min(a, b), Math.max(a, b)]);
+      }
+    } else {
+      const names = ranges.length ? after : before;
+      if (![...before, ...after].some(name => name.toLowerCase() === text.toLowerCase())) names.push(text);
+    }
+  }
+  const merged = [];
+  for (const [from, to] of ranges.sort((a, b) => a[0] - b[0])) {
+    const last = merged[merged.length - 1];
+    if (last && from <= last[1] + 1) last[1] = Math.max(last[1], to);
+    else merged.push([from, to]);
+  }
+  const numbers = merged.map(([from, to]) => from === to ? `${from}` : to === from + 1 ? `${from}, ${to}` : `${from}–${to}`);
+  return [...before, ...numbers, ...after].join(', ');
 }
 
 function collectAllTags(books) {
@@ -826,6 +854,12 @@ export function createBookshelfController({
 
     if (!activeBookId) return;
 
+    const readChaptersInput = event.target.closest('[data-bs-read-chapters]');
+    if (readChaptersInput) {
+      saveReadChapters(readChaptersInput);
+      return;
+    }
+
     const themeInput = event.target.closest('[data-bs-flow-theme]');
     if (themeInput) {
       updateFieldModeDots('theme', Boolean(themeInput.value.trim()), null);
@@ -895,7 +929,7 @@ export function createBookshelfController({
     }
   }
 
-  const summaryInputs = () => screen ? [...screen.querySelectorAll('[data-bs-flow-theme], [data-bs-flow-thesis], [data-bs-ch-title], [data-bs-ch-arg], [data-bs-sec-name], [data-bs-sec-arg]')] : [];
+  const summaryInputs = () => screen ? [...screen.querySelectorAll('[data-bs-read-chapters], [data-bs-flow-theme], [data-bs-flow-thesis], [data-bs-ch-title], [data-bs-ch-arg], [data-bs-sec-name], [data-bs-sec-arg]')] : [];
 
   function flushPendingTextSave() {
     clearTimeout(saveTimer);
@@ -1035,6 +1069,15 @@ export function createBookshelfController({
     }
   }
 
+  function saveReadChapters(input) {
+    debouncedSummaryUpdate(book => ({ ...book, readChapters: input.value }));
+  }
+
+  function showReadChaptersField(status) {
+    const field = screen?.querySelector('[data-bs-read-chapters-field]');
+    if (field) field.hidden = status !== 'partial';
+  }
+
   function handleScreenChange(event) {
     const groupSelect = event.target.closest('[data-bs-group]');
     if (groupSelect) {
@@ -1063,6 +1106,16 @@ export function createBookshelfController({
       const ok = flushBookSave(activeBookId, book => ({ ...book, status: nextStatus }));
       scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
       if (ok) showToast(`Status alterado para ${STATUS_LABEL[nextStatus] || nextStatus}.`);
+      showReadChaptersField(nextStatus);
+      if (nextStatus === 'partial') screen.querySelector('[data-bs-read-chapters]')?.focus();
+      return;
+    }
+
+    const readChaptersInput = event.target.closest('[data-bs-read-chapters]');
+    if (readChaptersInput && activeBookId) {
+      readChaptersInput.value = formatReadChapters(readChaptersInput.value);
+      saveReadChapters(readChaptersInput);
+      flushPendingTextSave();
     }
   }
 
@@ -1485,7 +1538,7 @@ export function createBookshelfController({
     for (const book of booksList) {
       if (criterion === 'status') {
         const st = STATUS_LABEL[book.status] ? book.status : 'read';
-        const orderMap = { reading: 0, read: 1, want: 2 };
+        const orderMap = { reading: 0, partial: 1, read: 2, want: 3 };
         pushTo(`status:${st}`, { label: STATUS_LABEL[st], order: orderMap[st] ?? 9 }, book);
       } else if (criterion === 'rating') {
         const r = Math.min(5, Math.max(0, Number(book.rating) || 0));
@@ -1562,14 +1615,17 @@ export function createBookshelfController({
 
   function buildShelfMetaCaption(book) {
     const stats = countMappedItems(book.summary);
+    const readChapters = book.status === 'partial' ? formatReadChapters(book.readChapters) : '';
     const flowLabel = stats.chapterCount > 0
-      ? `${stats.chapterCount} ${stats.chapterCount === 1 ? 'capítulo' : 'capítulos'}`
+      ? `${stats.chapterCount} ${stats.chapterCount === 1 ? 'capítulo' : 'capítulos'}${readChapters ? ' no resumo' : ''}`
       : (stats.hasCore ? 'Em resumo' : 'Resumo pendente');
     const dateLabel = book.status === 'read' && book.finishedAt
       ? `Lido em ${formatDatePtBr(book.finishedAt, { compact: true })}`
       : book.status === 'reading' && book.startedAt
         ? `Iniciado em ${formatDatePtBr(book.startedAt, { compact: true })}`
-        : '';
+        : readChapters
+          ? `Capítulos lidos: ${readChapters}`
+          : '';
     return { stats, flowLabel, dateLabel };
   }
 
@@ -1960,6 +2016,7 @@ export function createBookshelfController({
     const counts = {
       all: all.length,
       reading: all.filter(b => b.status === 'reading').length,
+      partial: all.filter(b => b.status === 'partial').length,
       read: all.filter(b => b.status === 'read').length,
       want: all.filter(b => b.status === 'want').length
     };
@@ -1979,6 +2036,7 @@ export function createBookshelfController({
             ${[
               ['all', 'Todos'],
               ['reading', 'Lendo'],
+              ['partial', 'Parciais'],
               ['read', 'Lidos'],
               ['want', 'Quero ler']
             ].map(([id, label]) => `
@@ -2327,6 +2385,10 @@ export function createBookshelfController({
             </div>
             ${amazonUrl ? `<a href="${escapeHtml(amazonUrl)}" target="_blank" rel="noopener noreferrer" class="rp-secondary-btn rp-btn-sm">Ver na Amazon ↗</a>` : ''}
           </div>
+          <label class="bs-read-chapters" data-bs-read-chapters-field ${book.status === 'partial' && (canEdit(book) || book.readChapters) ? '' : 'hidden'}>
+            <span>Capítulos lidos</span>
+            <input type="text" data-bs-read-chapters maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="Ex.: 1-4, 7, Conclusão" value="${escapeHtml(formatReadChapters(book.readChapters))}">
+          </label>
           ${(() => {
             const bookTags = normalizeTags(book.tags);
             const allLibraryTags = collectAllTags(getBooks());
@@ -2545,6 +2607,10 @@ export function createBookshelfController({
               ${[5, 4, 3, 2, 1].map(n => `<option value="${n}" ${Number(existing?.rating) === n ? 'selected' : ''}>${n} ${n === 1 ? 'estrela' : 'estrelas'}</option>`).join('')}
             </select>
           </label>
+          <label class="rp-field bs-span-2" data-bs-modal-read-chapters ${defaultStatus === 'partial' ? '' : 'hidden'}>
+            <span>Capítulos lidos</span>
+            <input type="text" name="readChapters" maxlength="300" autocomplete="off" placeholder="Ex.: 1-4, 7, Conclusão" value="${escapeHtml(formatReadChapters(existing?.readChapters))}">
+          </label>
           <div class="bs-form-grid-3 bs-span-2">
             <label class="rp-field">
               <span>Ano</span>
@@ -2695,6 +2761,10 @@ export function createBookshelfController({
       addModalTagRaw(btn.dataset.bsModalTagPick);
     });
     renderModalTags();
+
+    form.elements.status.addEventListener('change', () => {
+      dialog.querySelector('[data-bs-modal-read-chapters]').hidden = form.elements.status.value !== 'partial';
+    });
 
     dialog.querySelectorAll('[data-bs-finished-mode]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2853,6 +2923,7 @@ export function createBookshelfController({
       const publisher = form.elements.publisher.value.trim();
       const isbn = form.elements.isbn.value.trim().replace(/[^0-9Xx-]/g, '').slice(0, 20);
       const status = STATUS_LABEL[form.elements.status.value] ? form.elements.status.value : 'reading';
+      const readChapters = formatReadChapters(form.elements.readChapters.value);
       const rating = Math.min(5, Math.max(0, Number(form.elements.rating.value) || 0));
       const startedAt = sanitizeBookDate(form.elements.startedAt.value, false);
       const finishedAt = sanitizeBookDate(form.elements.finishedAt.value, true);
@@ -2878,6 +2949,7 @@ export function createBookshelfController({
           coverUrl,
           amazonUrl,
           status,
+          readChapters,
           rating,
           tags,
           startedAt,
@@ -2899,6 +2971,7 @@ export function createBookshelfController({
           coverUrl,
           amazonUrl,
           status,
+          readChapters,
           rating,
           tags,
           startedAt,
@@ -2997,11 +3070,12 @@ export function createBookshelfController({
     next?.focus({ preventScroll: true });
     if (typeof next?.selectionStart === 'number') next.setSelectionRange(search ? search[1] : caret, search ? search[1] : caret);
   }
-  const FIELD_NAMES = ['bsFlowTheme', 'bsFlowThesis', 'bsChTitle', 'bsChArg', 'bsSecName', 'bsSecArg', 'chId', 'secId'];
+  const FIELD_NAMES = ['bsReadChapters', 'bsFlowTheme', 'bsFlowThesis', 'bsChTitle', 'bsChArg', 'bsSecName', 'bsSecArg', 'chId', 'secId'];
   const selectorOf = input => FIELD_NAMES.filter(name => name in input.dataset).map(name => `[data-${name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}="${CSS.escape(input.dataset[name])}"]`).join('');
   function fieldValue(input, book) {
     if (!book) return undefined;
     const s = normalizeSummary(book.summary), data = input.dataset, chapter = s.chapters.find(item => item.id === (data.bsChTitle || data.bsChArg || data.chId));
+    if ('bsReadChapters' in data) return String(book.readChapters || '');
     if ('bsFlowTheme' in data) return s.theme;
     if ('bsFlowThesis' in data) return s.thesis;
     if ('bsChTitle' in data) return chapter?.title;
@@ -3038,6 +3112,7 @@ export function createBookshelfController({
     if (title) title.textContent = book.title;
     const status = screen.querySelector('[data-bs-quick-status]');
     if (status) status.value = book.status;
+    showReadChaptersField(book.status);
     for (const star of screen.querySelectorAll('[data-bs-quick-rating]')) star.classList.toggle('is-filled', Number(book.rating) >= Number(star.dataset.bsQuickRating));
     return true;
   }
