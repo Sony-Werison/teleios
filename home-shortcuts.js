@@ -84,15 +84,19 @@ const ICONS = {
  */
 export function createHomeShortcuts({ escapeHtml: esc, section, getCards, describe, searchItems, isReadOnly, showToast, onChange }) {
   const list = section.querySelector('[data-home-resume-list]');
-  let cards = [], panel = null;
+  let cards = [], panel = null, drawn = '';
 
   const action = item => item.action ? `<button type="button" class="home-resume-action" data-shortcut-action aria-label="${esc(item.action.label)}">${esc(item.action.label)} →</button>` : '';
   const heading = (title, meta) => `<strong class="home-resume-title">${esc(title)}</strong>${meta ? `<span class="home-resume-meta">${esc(meta)}</span>` : ''}`;
 
   function render() {
-    closePanel();
     cards = getCards().filter(card => card.items.length);
     const room = readShortcuts().length < MAX_SHORTCUTS;
+    // Sem mudança visível, os cartões (e a lista aberta) ficam como estão.
+    const next = JSON.stringify([room, cards]);
+    if (next === drawn) return;
+    drawn = next;
+    closePanel();
     list.dataset.count = cards.length + (room ? 1 : 0);
     list.innerHTML = cards.map((card, index) => {
       const [lead, ...more] = card.items;

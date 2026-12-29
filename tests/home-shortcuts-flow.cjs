@@ -39,6 +39,16 @@ const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',ver
   await page.evaluate(bible=>new Promise((resolve,reject)=>{const open=indexedDB.open('teleios-offline-bibles-v1',1);open.onupgradeneeded=()=>open.result.createObjectStore('bibles',{keyPath:'id'});open.onerror=()=>reject(open.error);open.onsuccess=()=>{const tx=open.result.transaction('bibles','readwrite');tx.objectStore('bibles').put(bible);tx.oncomplete=()=>{open.result.close();resolve()}}}),bible);
   await page.reload();await home.waitFor({state:'visible'});await page.getByText('Próxima pregação · em 3 dias').waitFor();
 
+  // Dados que chegam depois da abertura não recriam os ícones, o que reiniciaria a animação de entrada.
+  await page.evaluate(()=>{window.dockAdded=0;new MutationObserver(list=>{for(const change of list)window.dockAdded+=[...change.addedNodes].filter(node=>node.nodeType===1).length}).observe(document.querySelector('[data-home-dock]'),{childList:true,subtree:true})});
+  await cards.first().locator('[data-shortcut-more]').click();
+  await page.evaluate(()=>{for(let i=0;i<3;i++)window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key:'canvas-biblico-sermon-library-v1'}}))});
+  assert.equal(await page.evaluate(()=>window.dockAdded),0,'os ícones não são recriados');assert.ok(await panel.isVisible(),'a lista aberta continua aberta');
+  await page.evaluate(()=>{const key='canvas-biblico-sermon-library-v1',list=JSON.parse(localStorage.getItem(key));localStorage.setItem(key,JSON.stringify(list.slice(0,4)));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}));window.before=list});
+  assert.match(await home.locator('[data-home-target="sermons"] .home-dock-meta').textContent(),/^4 /,'os números são atualizados');
+  await page.evaluate(()=>{const key='canvas-biblico-sermon-library-v1';localStorage.setItem(key,JSON.stringify(window.before));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}))});
+  await page.keyboard.press('Escape');await panel.waitFor({state:'detached'});
+
   // Padrão: várias pregações marcadas ficam no mesmo cartão, que expande.
   assert.deepEqual(await cards.locator('.home-resume-title').allTextContents(),['A esperança viva','O bom pastor','Leitura do seminário','O peregrino']);
   await cards.first().locator('[data-shortcut-more]').click();
