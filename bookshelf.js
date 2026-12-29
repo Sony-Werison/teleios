@@ -1951,7 +1951,7 @@ export function createBookshelfController({
           <h1 id="bookshelf-title">Estante de livros</h1>
           <p class="library-intro">Organize suas leituras, importe capa e metadados pela busca e construa resumos em texto ou manuscrito por capítulo.</p>
         </div>
-        <button type="button" class="rp-primary-btn" data-bs-add>+ Adicionar livro</button>
+        <button type="button" class="rp-primary-btn" data-bs-add><span>+ <span class="label-extra">Adicionar </span><span class="label-main">livro</span></span></button>
       </div>
 
       <div class="bs-toolbar">
@@ -2273,10 +2273,10 @@ export function createBookshelfController({
 
     main.innerHTML = `
       <div class="rp-detail-nav">
-        <button type="button" class="rp-link-btn" data-bs-back>← Voltar para a estante</button>
+        <button type="button" class="rp-link-btn" data-bs-back><span>← <span class="label-extra">Voltar para a </span><span class="label-main">estante</span></span></button>
         <div class="rp-detail-nav-actions">
           <span class="bs-save-status" data-bs-save-status>Salvo automaticamente</span>
-          <button type="button" class="rp-secondary-btn rp-btn-sm" data-bs-edit-book="${escapeHtml(book.id)}">Editar dados</button>
+          <button type="button" class="rp-secondary-btn rp-btn-sm" data-bs-edit-book="${escapeHtml(book.id)}"><span>Editar<span class="label-extra"> dados</span></span></button>
           <button type="button" class="rp-secondary-btn rp-btn-sm is-danger" data-bs-delete-book="${escapeHtml(book.id)}">Excluir</button>
         </div>
       </div>

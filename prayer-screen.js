@@ -99,7 +99,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         <div class="rp-head-actions">
           ${focusMode ? `<button type="button" class="rp-secondary-btn" data-pr="focus" data-pr-back>${ICONS.close} Sair do foco</button>` : `
           <button type="button" class="rp-secondary-btn" data-pr="import"><span>Importar<span class="label-extra"> do Elo</span></span></button>
-          <button type="button" class="rp-primary-btn" data-pr="new-reason">${ICONS.plus} Novo motivo</button>`}
+          <button type="button" class="rp-primary-btn" data-pr="new-reason">${ICONS.plus} <span><span class="label-extra">Novo </span><span class="label-main">motivo</span></span></button>`}
         </div>
       </div>
       <div class="rp-filter-tabs pr-tabs" role="group" aria-label="Visualização">

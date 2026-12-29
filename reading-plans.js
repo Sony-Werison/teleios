@@ -856,7 +856,7 @@ export function createReadingPlansController({
           <h1 id="reading-plans-title">Planos de leitura</h1>
           <p class="library-intro">Defina intervalos de passagens, acompanhe capítulos lidos e calcule o ritmo necessário para concluir no prazo.</p>
         </div>
-        <button type="button" class="rp-primary-btn" data-rp-new>+ Novo plano</button>
+        <button type="button" class="rp-primary-btn" data-rp-new><span>+ <span class="label-extra">Novo </span><span class="label-main">plano</span></span></button>
       </div>
 
       ${totalCount ? `
@@ -993,7 +993,7 @@ export function createReadingPlansController({
 
     main.innerHTML = `
       <div class="rp-detail-nav">
-        <button type="button" class="rp-link-btn rp-back-link" data-rp-back>${ICONS.back}<span>Todos os planos</span></button>
+        <button type="button" class="rp-link-btn rp-back-link" data-rp-back>${ICONS.back}<span><span class="label-extra">Todos os </span><span class="label-main">planos</span></span></button>
         <div class="rp-detail-nav-actions">
           <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-edit-plan="${escapeHtml(plan.id)}">${ICONS.edit}<span>Editar</span></button>
           <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-reset-plan="${escapeHtml(plan.id)}">${ICONS.reset}<span>Zerar</span></button>
