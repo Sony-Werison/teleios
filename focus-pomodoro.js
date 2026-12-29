@@ -380,8 +380,9 @@ function saveStudyLog(log, allowPersist = true) {
 }
 
 let audioCtx = null;
-function playGentleChime(kind = 'alert') {
+function playGentleChime(kind = 'alert', onRing = null) {
   try {
+    if (typeof onRing === 'function') onRing(kind);
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     if (!audioCtx) audioCtx = new Ctx();
@@ -389,25 +390,37 @@ function playGentleChime(kind = 'alert') {
     const now = audioCtx.currentTime;
     const notes = kind === 'done'
       ? [
-          { freq: 523.25, start: 0, dur: 0.45, gain: 0.08 },
-          { freq: 659.25, start: 0.18, dur: 0.58, gain: 0.09 },
-          { freq: 783.99, start: 0.36, dur: 0.72, gain: 0.06 },
+          { freq: 523.25, start: 0, dur: 0.55, gain: 0.085 },
+          { freq: 659.25, start: 0.16, dur: 0.65, gain: 0.09 },
+          { freq: 783.99, start: 0.34, dur: 0.9, gain: 0.07 },
         ]
       : [
-          { freq: 440, start: 0, dur: 0.35, gain: 0.055 },
+          { freq: 587.33, start: 0, dur: 0.36, gain: 0.065 },
+          { freq: 659.25, start: 0.18, dur: 0.52, gain: 0.055 },
         ];
     for (const note of notes) {
       const osc = audioCtx.createOscillator();
+      const overtone = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
+      const overGain = audioCtx.createGain();
       osc.type = 'sine';
+      overtone.type = 'triangle';
       osc.frequency.setValueAtTime(note.freq, now + note.start);
+      overtone.frequency.setValueAtTime(note.freq * 2, now + note.start);
       gain.gain.setValueAtTime(0.0001, now + note.start);
-      gain.gain.exponentialRampToValueAtTime(note.gain, now + note.start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(note.gain, now + note.start + 0.025);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.dur);
+      overGain.gain.setValueAtTime(0.0001, now + note.start);
+      overGain.gain.exponentialRampToValueAtTime(note.gain * 0.18, now + note.start + 0.02);
+      overGain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.dur * 0.6);
       osc.connect(gain);
+      overtone.connect(overGain);
+      overGain.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start(now + note.start);
-      osc.stop(now + note.start + note.dur + 0.04);
+      overtone.start(now + note.start);
+      osc.stop(now + note.start + note.dur + 0.05);
+      overtone.stop(now + note.start + note.dur + 0.05);
     }
   } catch {}
 }
@@ -609,7 +622,7 @@ export function initFocusPomodoro({
     screenFlash.classList.add(kind === 'done' ? 'is-done' : 'is-alert');
     screenFlashTimeout = window.setTimeout(() => {
       screenFlash.classList.remove('is-alert', 'is-done');
-    }, 3900);
+    }, kind === 'done' ? 2500 : 2300);
   }
 
   function clearAlertNotice() {
@@ -631,7 +644,7 @@ export function initFocusPomodoro({
       root.classList.remove('is-alerting');
       body.querySelector('.focus-ring-wrap')?.classList.remove('is-alerting');
       if (isOpen && activeTab === 'timer') renderTimerNotice();
-    }, 7500);
+    }, 4500);
     if (isOpen && activeTab === 'timer') renderTimerNotice();
   }
 
@@ -864,7 +877,53 @@ export function initFocusPomodoro({
     onStudyLogChange();
   }
 
+  let ytDuckTimer = null;
+  let ytDuckRampTimer = null;
+
+  function cancelYouTubeDuck() {
+    if (ytDuckTimer) { window.clearTimeout(ytDuckTimer); ytDuckTimer = null; }
+    if (ytDuckRampTimer) { window.clearInterval(ytDuckRampTimer); ytDuckRampTimer = null; }
+  }
+
+  function rampYouTubeVolume(fromVol, toVol, durationMs, onDone) {
+    if (ytDuckRampTimer) { window.clearInterval(ytDuckRampTimer); ytDuckRampTimer = null; }
+    const steps = 6;
+    const stepMs = Math.max(25, Math.round(durationMs / steps));
+    let current = 0;
+    ytDuckRampTimer = window.setInterval(() => {
+      current += 1;
+      if (!ytPlayer || !ytPlayerReady || config.audioMuted) {
+        cancelYouTubeDuck();
+        return;
+      }
+      const next = Math.round(fromVol + ((toVol - fromVol) * current) / steps);
+      try { ytPlayer.setVolume(Math.max(0, Math.min(100, next))); } catch {}
+      if (current >= steps) {
+        window.clearInterval(ytDuckRampTimer);
+        ytDuckRampTimer = null;
+        if (typeof onDone === 'function') onDone();
+      }
+    }, stepMs);
+  }
+
+  function duckYouTubeVolume(kind = 'alert') {
+    if (!ytPlayer || !ytPlayerReady || !ytPlaying || config.audioMuted) return;
+    const baseVol = Math.max(0, Math.min(100, Number(config.audioVolume) || 0));
+    if (baseVol <= 8) return;
+    const targetDuck = Math.max(4, Math.round(baseVol * 0.22));
+    const holdMs = kind === 'done' ? 1900 : 1400;
+    cancelYouTubeDuck();
+    rampYouTubeVolume(baseVol, targetDuck, 180);
+    ytDuckTimer = window.setTimeout(() => {
+      ytDuckTimer = null;
+      if (!ytPlayer || !ytPlayerReady || config.audioMuted) return;
+      const restoreVol = Math.max(0, Math.min(100, Number(config.audioVolume) || 0));
+      rampYouTubeVolume(targetDuck, restoreVol, 520);
+    }, holdMs);
+  }
+
   function syncYouTubeVolume() {
+    cancelYouTubeDuck();
     if (!ytPlayer || !ytPlayerReady) return;
     try {
       if (config.audioMuted) ytPlayer.mute();
@@ -1098,7 +1157,7 @@ export function initFocusPomodoro({
   }
 
   function advanceAfterComplete() {
-    playGentleChime('done');
+    playGentleChime('done', duckYouTubeVolume);
     const preset = currentPreset();
     const longOn = isBreakEnabled('long', preset);
     const targetCycles = Math.max(1, Number(preset.cyclesBeforeLong) || 4);
@@ -1168,7 +1227,7 @@ export function initFocusPomodoro({
     const alertSec = currentPreset().alertBeforeEndSec;
     if (alertSec > 0 && !preAlertFired && remainingSec > 0 && remainingSec <= alertSec && phaseTotalSec > alertSec) {
       preAlertFired = true;
-      playGentleChime('alert');
+      playGentleChime('alert', duckYouTubeVolume);
       const nextAfterFocus = getNextBreakPhase(currentPreset(), completedFocusCycles + 1);
       const label = phase === 'focus'
         ? (nextAfterFocus === 'focus' ? 'fim do ciclo' : 'pausa')

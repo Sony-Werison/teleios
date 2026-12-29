@@ -61,6 +61,162 @@ async function readJsonBody(req, maxBytes = 16384) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
 }
 
+function cleanBookText(value, maxLen = 200) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function safeCoverUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  try {
+    const parsed = new URL(raw.replace(/^http:/i, 'https:'));
+    if (parsed.protocol !== 'https:') return '';
+    if (parsed.hostname === 'covers.openlibrary.org' || parsed.hostname === 'books.google.com' || parsed.hostname === 'books.googleusercontent.com') {
+      return parsed.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+function buildAmazonSearchUrl({ title = '', author = '', isbn = '' }) {
+  const query = cleanBookText(isbn || [title, author].filter(Boolean).join(' '), 120);
+  if (!query) return '';
+  return `https://www.amazon.com.br/s?k=${encodeURIComponent(query)}&i=stripbooks`;
+}
+
+function cleanIsbn(list) {
+  const arr = Array.isArray(list) ? list : [list];
+  const valid = arr
+    .map(v => String(v || '').replace(/[^0-9Xx]/g, '').toUpperCase())
+    .filter(v => v.length === 13 || v.length === 10);
+  return valid.find(v => v.length === 13) || valid[0] || '';
+}
+
+function normalizeOpenLibraryDoc(doc) {
+  const title = cleanBookText(doc?.title, 180);
+  if (!title) return null;
+  const authors = Array.isArray(doc?.author_name)
+    ? doc.author_name.map(a => cleanBookText(a, 100)).filter(Boolean).slice(0, 4)
+    : [];
+  const rawYear = Number(doc?.first_publish_year);
+  const year = Number.isInteger(rawYear) && rawYear >= 1000 && rawYear <= 2100 ? rawYear : null;
+  const rawPages = Number(doc?.number_of_pages_median);
+  const pages = Number.isInteger(rawPages) && rawPages >= 1 && rawPages <= 20000 ? rawPages : null;
+  const publisher = Array.isArray(doc?.publisher) ? cleanBookText(doc.publisher[0], 120) : '';
+  const isbn = cleanIsbn(doc?.isbn);
+  const coverId = Number(doc?.cover_i);
+  const coverUrl = Number.isInteger(coverId) && coverId > 0
+    ? safeCoverUrl(`https://covers.openlibrary.org/b/id/${coverId}-M.jpg`)
+    : '';
+  const author = authors.join(', ');
+  const key = cleanBookText(doc?.key, 80) || `${title}-${author}-${year || ''}`;
+  return {
+    id: `ol:${key}`,
+    title,
+    author,
+    authors,
+    year,
+    publisher,
+    pages,
+    isbn,
+    coverUrl,
+    source: 'Open Library',
+    amazonUrl: buildAmazonSearchUrl({ title, author, isbn })
+  };
+}
+
+function normalizeGoogleBooksItem(item) {
+  const info = item?.volumeInfo;
+  const title = cleanBookText(info?.title, 180);
+  if (!title) return null;
+  const authors = Array.isArray(info?.authors)
+    ? info.authors.map(a => cleanBookText(a, 100)).filter(Boolean).slice(0, 4)
+    : [];
+  const yearMatch = String(info?.publishedDate || '').match(/^(\d{4})/);
+  const parsedYear = yearMatch ? Number(yearMatch[1]) : NaN;
+  const year = Number.isInteger(parsedYear) && parsedYear >= 1000 && parsedYear <= 2100 ? parsedYear : null;
+  const rawPages = Number(info?.pageCount);
+  const pages = Number.isInteger(rawPages) && rawPages >= 1 && rawPages <= 20000 ? rawPages : null;
+  const publisher = cleanBookText(info?.publisher, 120);
+  const ids = Array.isArray(info?.industryIdentifiers) ? info.industryIdentifiers.map(x => x?.identifier) : [];
+  const isbn = cleanIsbn(ids);
+  const coverUrl = safeCoverUrl(info?.imageLinks?.thumbnail || info?.imageLinks?.smallThumbnail || '');
+  const author = authors.join(', ');
+  const id = cleanBookText(item?.id, 80) || `${title}-${author}-${year || ''}`;
+  return {
+    id: `gb:${id}`,
+    title,
+    author,
+    authors,
+    year,
+    publisher,
+    pages,
+    isbn,
+    coverUrl,
+    source: 'Google Books',
+    amazonUrl: buildAmazonSearchUrl({ title, author, isbn })
+  };
+}
+
+async function searchBookMetadata(query) {
+  const fields = 'key,title,author_name,first_publish_year,cover_i,isbn,publisher,number_of_pages_median';
+  const olUrl = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=12&fields=${fields}`;
+  let results = [];
+  let source = 'Open Library';
+
+  const olRes = await fetch(olUrl, {
+    headers: {
+      'Accept': 'application/json',
+      'User-Agent': 'TeleiosApp/1.0 (https://teleios.local)'
+    },
+    signal: AbortSignal.timeout(6000)
+  });
+
+  if (olRes.ok) {
+    const data = await olRes.json();
+    const seen = new Set();
+    for (const doc of Array.isArray(data?.docs) ? data.docs : []) {
+      const normalized = normalizeOpenLibraryDoc(doc);
+      if (!normalized) continue;
+      const sig = `${normalized.title.toLowerCase()}|${normalized.author.toLowerCase()}`;
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      results.push(normalized);
+      if (results.length >= 10) break;
+    }
+  }
+
+  if (!results.length) {
+    try {
+      const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=8`;
+      const gbRes = await fetch(gbUrl, {
+        headers: { 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(5000)
+      });
+      if (gbRes.ok) {
+        const gbData = await gbRes.json();
+        const seen = new Set();
+        for (const item of Array.isArray(gbData?.items) ? gbData.items : []) {
+          const normalized = normalizeGoogleBooksItem(item);
+          if (!normalized) continue;
+          const sig = `${normalized.title.toLowerCase()}|${normalized.author.toLowerCase()}`;
+          if (seen.has(sig)) continue;
+          seen.add(sig);
+          results.push(normalized);
+          if (results.length >= 10) break;
+        }
+        if (results.length) source = 'Google Books';
+      }
+    } catch {
+      // Optional fallback only — return empty array cleanly.
+    }
+  }
+
+  return { query, source, results };
+}
+
 async function startWatchBuild() {
   if (!process.argv.includes('--watch')) return;
   try {
@@ -113,6 +269,23 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { found: true, search: entry.search, hash: entry.hash });
       }
       return sendJson(res, 405, { error: 'Method not allowed' });
+    }
+
+    if (url.pathname === '/api/book-search') {
+      if (req.method !== 'GET') {
+        return sendJson(res, 405, { error: 'Method not allowed' });
+      }
+      const rawQuery = (url.searchParams.get('q') || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+      if (rawQuery.length < 2 || rawQuery.length > 120) {
+        return sendJson(res, 400, { error: 'Informe entre 2 e 120 caracteres para pesquisar.' });
+      }
+      try {
+        const payload = await searchBookMetadata(rawQuery);
+        return sendJson(res, 200, payload);
+      } catch (error) {
+        console.error('book-search error:', error?.message || error);
+        return sendJson(res, 502, { error: 'Não foi possível consultar o catálogo de livros agora. Tente novamente ou preencha manualmente.' });
+      }
     }
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {

@@ -32,6 +32,8 @@ import {createMindMap,normalizeMindMap,mindMapThemes,mindMapTemplates,mindMapSvg
 import {ensureBibleArtToggle,updateBibleArtBackdrop,clearBibleArtBackdrop,refreshBibleArtPericope,getCachedRandomBibleArtwork,pickRandomBibleArtwork} from './bible-art.js';
 import {getOriginalChapter,getOriginalVerseWords,getStrongsOccurrences,searchOriginalLexicon,getOriginalLexiconEntry} from './bible-original.js';
 import {initFocusPomodoro,formatStudyDuration} from './focus-pomodoro.js';
+import {createReadingPlansController} from './reading-plans.js';
+import {createBookshelfController} from './bookshelf.js';
 const $ = id => document.getElementById(id);
 const board = $('board'), status = $('status');
 const diagramStorageKey = 'canvas-biblico-web-v1';
@@ -4156,6 +4158,25 @@ const UNIFIED_NAV_ITEMS=[
     icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19v15H6.5A2.5 2.5 0 0 0 4 21.5v-15Z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H19"/><path d="M9 8.5h6M9 12h4"/></svg>'
   }
 ];
+const SECONDARY_NAV_ITEMS=[
+  {
+    id:'plans',
+    label:'Planos de leitura',
+    shortLabel:'Planos',
+    description:'Intervalos, prazos e metas',
+    ariaLabel:'Planos de leitura',
+    icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 9.5h7M8.5 13h4.5"/><path d="m14.5 16 1.5 1.5 3-3"/></svg>'
+  },
+  {
+    id:'books',
+    label:'Estante de livros',
+    shortLabel:'Estante',
+    description:'Leituras e fluxos de resumo',
+    ariaLabel:'Estante de livros',
+    icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h3.5v15H5zM9.5 6h3.5v13.5H9.5z"/><path d="m14.3 5.2 3.3-.9 2.9 14.3-3.3.9z"/><path d="M3.5 19.5h17"/></svg>'
+  }
+];
+const ALL_NAV_ITEMS=[...UNIFIED_NAV_ITEMS,...SECONDARY_NAV_ITEMS];
 const BRAND_CHEVRON_SVG='<svg class="brand-nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>';
 const BRAND_CHECK_SVG='<svg class="brand-nav-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 function closeAllBrandNavMenus(exceptWrap=null){
@@ -4189,9 +4210,54 @@ function closeAllBrandNavMenus(exceptWrap=null){
 function closeAllHeaderDrawers(){
   closeAllBrandNavMenus();
 }
+let readingPlansController=null;
+let bookshelfController=null;
+async function openChapterFromReadingPlan(bookId,chapter){
+  hideHomeScreen();
+  openStandaloneBible(false);
+  if(!offlineBibles.length)offlineBibles=await readOfflineBibles();
+  if(translationSelect&&!translationSelect.value&&offlineBibles.length){
+    const preferred=getPreferredBibleVersion?.();
+    if(preferred&&[...translationSelect.options].some(opt=>opt.value===preferred))translationSelect.value=preferred;
+    else if(translationSelect.options.length)translationSelect.value=translationSelect.options[0].value;
+  }
+  const targetBook=findBookOptionValue(bookSelect,bookId,bookId);
+  if(targetBook)bookSelect.value=targetBook;
+  chapterInput.value=chapter;
+  selectedRange={book:targetBook||bookId,chapter,start:1,end:1,endChapter:chapter};
+  await loadPassage(true);
+}
+function getReadingPlansController(){
+  if(!readingPlansController){
+    readingPlansController=createReadingPlansController({
+      books:bibleReferenceBooks,
+      escapeHtml,
+      attachHeader:attachUnifiedHeaderToOverlay,
+      openChapterInReader:openChapterFromReadingPlan,
+      confirmDialog:openAppConfirmDialog,
+      showToast:showAppToast,
+      syncNav:syncUnifiedHeaderActiveNav
+    });
+  }
+  return readingPlansController;
+}
+function getBookshelfController(){
+  if(!bookshelfController){
+    bookshelfController=createBookshelfController({
+      escapeHtml,
+      attachHeader:attachUnifiedHeaderToOverlay,
+      confirmDialog:openAppConfirmDialog,
+      showToast:showAppToast,
+      syncNav:syncUnifiedHeaderActiveNav
+    });
+  }
+  return bookshelfController;
+}
 function closeLibraryOverlays(){
   closeStudyNotebookLibrary();
   closeBibleSearchLibrary();
+  readingPlansController?.close();
+  bookshelfController?.close();
 }
 const HOME_NAV_ITEM={
   id:'home',
@@ -4207,6 +4273,8 @@ const START_SCREEN_OPTIONS=[
   {id:'notebooks',label:'Cadernos'},
   {id:'search',label:'Pesquisar'},
   {id:'sermons',label:'Sermões'},
+  {id:'plans',label:'Planos de leitura'},
+  {id:'books',label:'Estante de livros'},
 ];
 const HOME_EPIGRAPHS=[
   // Reflexão pessoal (15)
@@ -4571,6 +4639,7 @@ function ensureHomeScreen(){
 
         <section class="home-menu-section" aria-label="Menu principal">
           <div class="home-grid" data-home-grid></div>
+          <div class="home-secondary-row" data-home-secondary aria-label="Ferramentas de leitura"></div>
         </section>
 
         <section class="home-resume-section" data-home-resume hidden aria-label="Continuar de onde parou">
@@ -4612,6 +4681,11 @@ function ensureHomeScreen(){
     const card=event.target.closest('[data-home-target]');
     if(!card)return;
     navigateToAppScreen(card.dataset.homeTarget);
+  });
+  screen.querySelector('[data-home-secondary]').addEventListener('click',event=>{
+    const btn=event.target.closest('[data-home-target]');
+    if(!btn)return;
+    navigateToAppScreen(btn.dataset.homeTarget);
   });
   screen.querySelector('[data-home-resume-list]').addEventListener('click',event=>{
     const btn=event.target.closest('[data-home-resume-sermon]');
@@ -4691,6 +4765,25 @@ function renderHomeScreen(){
     </button>`;
   }).join('');
 
+  const secondaryRow=screen.querySelector('[data-home-secondary]');
+  if(secondaryRow){
+    const plansStats=getReadingPlansController().getSummaryStats();
+    const booksStats=getBookshelfController().getSummaryStats();
+    const secondaryMeta={
+      plans:plansStats.meta,
+      books:booksStats.meta
+    };
+    secondaryRow.innerHTML=SECONDARY_NAV_ITEMS.map(item=>`
+      <button type="button" class="home-secondary-btn" data-home-target="${item.id}">
+        <span class="home-secondary-icon" aria-hidden="true">${item.icon}</span>
+        <span class="home-secondary-copy">
+          <span class="home-secondary-title">${esc(item.label)}</span>
+          <span class="home-secondary-meta">${esc(secondaryMeta[item.id]||item.description)}</span>
+        </span>
+      </button>
+    `).join('');
+  }
+
   const resumeSection=screen.querySelector('[data-home-resume]');
   const resumeList=screen.querySelector('[data-home-resume-list]');
   const resumeCards=[];
@@ -4743,7 +4836,7 @@ function showHomeScreen(){
   saveSermon();
   const libScreen=document.querySelector('#sermon-library-screen');
   if(libScreen)libScreen.hidden=true;
-  document.body.classList.remove('sermon-library-open','standalone-bible-mode','notebook-library-open','bible-search-library-open');
+  document.body.classList.remove('sermon-library-open','standalone-bible-mode','notebook-library-open','bible-search-library-open','reading-plans-open','bookshelf-open');
   const screen=ensureHomeScreen();
   renderHomeScreen();
   applyHomeRandomArtwork(screen);
@@ -4754,6 +4847,8 @@ function showHomeScreen(){
 }
 function getActiveAppScreen(){
   if(document.body.classList.contains('home-screen-open'))return 'home';
+  if(document.body.classList.contains('reading-plans-open'))return 'plans';
+  if(document.body.classList.contains('bookshelf-open'))return 'books';
   if(document.body.classList.contains('notebook-library-open'))return 'notebooks';
   if(document.body.classList.contains('bible-search-library-open'))return 'search';
   if(document.body.classList.contains('sermon-library-open'))return 'sermons';
@@ -4765,11 +4860,13 @@ function syncUnifiedHeaderActiveNav(activeOverride){
     &&!document.body.classList.contains('sermon-library-open')
     &&!document.body.classList.contains('notebook-library-open')
     &&!document.body.classList.contains('bible-search-library-open')
+    &&!document.body.classList.contains('reading-plans-open')
+    &&!document.body.classList.contains('bookshelf-open')
     &&!document.body.classList.contains('standalone-bible-mode')
     &&!document.body.classList.contains('reader-view');
   document.body.classList.toggle('sermon-editor-mode',inSermonEditor);
   const active=activeOverride||getActiveAppScreen();
-  const currentLabel=inSermonEditor?'Editor':active==='home'?'Início':(UNIFIED_NAV_ITEMS.find(item=>item.id===active)?.label||'Sermões');
+  const currentLabel=inSermonEditor?'Editor':active==='home'?'Início':(ALL_NAV_ITEMS.find(item=>item.id===active)?.label||'Sermões');
   document.querySelectorAll('.brand-nav-wrap').forEach(wrap=>{
     const currentEl=wrap.querySelector('.brand-nav-current');
     if(currentEl)currentEl.textContent=currentLabel;
@@ -4810,12 +4907,30 @@ function navigateToAppScreen(target){
   }
   if(target==='notebooks'){
     closeBibleSearchLibrary();
+    readingPlansController?.close();
+    bookshelfController?.close();
     openStudyNotebookLibrary();
     return;
   }
   if(target==='search'){
     closeStudyNotebookLibrary();
+    readingPlansController?.close();
+    bookshelfController?.close();
     openBibleSearchLibrary();
+    return;
+  }
+  if(target==='plans'){
+    closeStudyNotebookLibrary();
+    closeBibleSearchLibrary();
+    bookshelfController?.close();
+    getReadingPlansController().open();
+    return;
+  }
+  if(target==='books'){
+    closeStudyNotebookLibrary();
+    closeBibleSearchLibrary();
+    readingPlansController?.close();
+    getBookshelfController().open();
   }
 }
 function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
@@ -4912,6 +5027,24 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
     btn.onclick=()=>navigateToAppScreen(item.id);
     menu.append(btn);
   });
+
+  if(!isCornerArc){
+    const sep=document.createElement('div');
+    sep.className='brand-nav-menu-heading brand-nav-menu-sep';
+    sep.textContent='Leituras';
+    menu.append(sep);
+    SECONDARY_NAV_ITEMS.forEach(item=>{
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.setAttribute('role','menuitem');
+      btn.dataset.navTarget=item.id;
+      btn.setAttribute('aria-label',item.ariaLabel);
+      btn.title=item.description?`${item.label} — ${item.description}`:item.label;
+      btn.innerHTML=`<span class="brand-nav-item-icon" aria-hidden="true">${item.icon}</span><span class="brand-nav-item-copy"><span class="brand-nav-item-label">${item.label}</span><span class="brand-nav-item-desc">${item.description}</span></span>${BRAND_CHECK_SVG}`;
+      btn.onclick=()=>navigateToAppScreen(item.id);
+      menu.append(btn);
+    });
+  }
 
   const cancelCloseTimer=()=>{
     if(wrap._brandNavCloseTimer){
@@ -10007,15 +10140,20 @@ function navigateMainBibleChapter(direction){
   return true;
 }
 function handleBibleShortcut(event){
-  if(!event.altKey||event.ctrlKey||event.metaKey||event.repeat||document.querySelector('dialog[open]')||document.body.classList.contains('home-screen-open')||document.body.classList.contains('sermon-library-open'))return;
-  const activeReader=document.querySelector('.dock-pane.dock-pane-focused .stage-bible-pane');
-  if(!activeReader||!activeReader.getClientRects().length)return;
+  if(!event.altKey||event.ctrlKey||event.metaKey||event.repeat||document.querySelector('dialog[open]')||document.body.classList.contains('home-screen-open')||document.body.classList.contains('sermon-library-open')||document.body.classList.contains('notebook-library-open')||document.body.classList.contains('bible-search-library-open')||document.body.classList.contains('reading-plans-open')||document.body.classList.contains('bookshelf-open'))return;
   if(event.target instanceof HTMLElement&&(event.target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)))return;
-  const key=event.key.toLowerCase();
-  if(key!=='b'&&key!=='arrowleft'&&key!=='arrowright')return;
+  const key=event.key.toLowerCase(),code=event.code||'';
+  const isPicker=key==='b'||code==='KeyB';
+  const isPrev=key==='arrowleft'||code==='ArrowLeft';
+  const isNext=key==='arrowright'||code==='ArrowRight';
+  if(!isPicker&&!isPrev&&!isNext)return;
+  const isVisible=el=>Boolean(el&&el.isConnected&&el.getClientRects().length);
+  const focusedReader=document.querySelector('.dock-pane.dock-pane-focused .stage-bible-pane');
+  const activeReader=isVisible(focusedReader)?focusedReader:(isVisible(lastSelectedBibleReader)?lastSelectedBibleReader:[...document.querySelectorAll('.stage-bible-pane')].find(isVisible));
+  if(!activeReader)return;
   event.preventDefault();
-  if(key==='b')activeReader._openPassagePicker?.({openedByKeyboard:true});
-  else activeReader._navigateBibleChapter?.(key==='arrowleft'?-1:1);
+  if(isPicker)activeReader._openPassagePicker?.({openedByKeyboard:true});
+  else activeReader._navigateBibleChapter?.(isPrev?-1:1);
 }
 document.addEventListener('keydown',handleBibleShortcut,true);
 function renderParallelPassage(root,entry){
@@ -10802,26 +10940,28 @@ function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
     const dx=touch.clientX-startX;
     const dy=touch.clientY-startY;
     if(!axis){
-      if(Math.abs(dx)<18&&Math.abs(dy)<14)return;
-      if(Math.abs(dx)>Math.abs(dy)*1.45&&Math.abs(dy)<48)axis='x';
+      if(Math.abs(dx)<14&&Math.abs(dy)<14)return;
+      if(Math.abs(dx)>Math.abs(dy)*1.15&&Math.abs(dy)<60)axis='x';
       else{tracking=false;return}
     }
-    if(Math.abs(dy)>64){cancel();return}
+    if(Math.abs(dy)>84){cancel();return}
     lastDx=dx;
     const clamped=Math.max(-54,Math.min(54,dx*0.36));
     targetPassageRoot.style.transform=`translate3d(${clamped}px,0,0)`;
     targetPassageRoot.style.opacity=String(Math.max(0.76,1-Math.abs(clamped)/210));
   },{passive:true});
-  targetPassageRoot.addEventListener('touchend',()=>{
+  targetPassageRoot.addEventListener('touchend',event=>{
     if(!tracking)return;
-    const wasHorizontal=axis==='x';
-    const dx=lastDx;
+    const endTouch=event.changedTouches?.[0];
+    const dx=endTouch?endTouch.clientX-startX:lastDx;
+    const dy=endTouch?endTouch.clientY-startY:0;
+    const wasHorizontal=axis==='x'||(Math.abs(dx)>Math.abs(dy)*1.15&&Math.abs(dx)>=42&&Math.abs(dy)<70);
     const elapsed=Date.now()-startTime;
     tracking=false;
     axis='';
     lastDx=0;
     if(!wasHorizontal){resetTransform(false);return}
-    const passed=Math.abs(dx)>=72||(elapsed<260&&Math.abs(dx)>=48);
+    const passed=Math.abs(dx)>=56||(elapsed<320&&Math.abs(dx)>=38);
     if(!passed){resetTransform(true);return}
     const direction=dx<0?1:-1;
     const changed=onNavigate(direction);
@@ -11820,7 +11960,7 @@ function manageNotebook(action,dialog){
      if (cls.contains('auth-required') || cls.contains('auth-pending')) return false;
      const libScreen = document.querySelector('#sermon-library-screen');
      if (libScreen && !libScreen.hidden) return false;
-     if (cls.contains('home-screen-open') || cls.contains('sermon-library-open') || cls.contains('notebook-library-open') || cls.contains('bible-search-library-open')) return false;
+     if (cls.contains('home-screen-open') || cls.contains('sermon-library-open') || cls.contains('notebook-library-open') || cls.contains('bible-search-library-open') || cls.contains('reading-plans-open') || cls.contains('bookshelf-open')) return false;
      if (cls.contains('standalone-bible-mode') || cls.contains('reader-view')) return true;
      if (cls.contains('sermon-editor-mode') && Boolean(activeSermonId)) return true;
      return Boolean(document.querySelector('#workflow-layout .stage-bible-pane, .independent-reader-pane'));
