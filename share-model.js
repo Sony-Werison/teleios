@@ -3,7 +3,7 @@ import { isSharedId, openProfile } from './cloud-codec.js';
 import { same } from './share-merge.js';
 
 export const KINDS = ['sermon', 'notebook', 'plan', 'book', 'prayer'];
-export const KIND_LABELS = { sermon: 'Sermões', notebook: 'Cadernos', plan: 'Planos de leitura', book: 'Estante', prayer: 'Oração' };
+export const KIND_LABELS = { sermon: 'Sermões e aulas', notebook: 'Cadernos', plan: 'Planos de leitura', book: 'Estante', prayer: 'Oração' };
 export const LIST_KEYS = {
   sermon: 'canvas-biblico-sermon-library-v1',
   plan: 'canvas-biblico-reading-plans-v1',
@@ -12,6 +12,7 @@ export const LIST_KEYS = {
 export const ITEMS = 'canvas-biblico-prayer-items-v1';
 export const CATEGORIES = 'canvas-biblico-prayer-categories-v1';
 export const PERSONAL = 'canvas-biblico-shared-prayer-state-v1';
+export const SERIES_STATE = 'canvas-biblico-shared-series-v1';
 export const NOTES = 'canvas-biblico-scripture-notes-v1';
 export const READER = 'canvas-biblico-independent-reader-v1:';
 const DEFAULT_NOTEBOOK = 'Caderno principal';
@@ -183,11 +184,11 @@ export function apply(storage, kind, changes, nameFor = (owner, name) => name ||
   if (!changes.length) return [];
   if (kind === 'notebook') return applyNotebooks(storage, changes, nameFor);
   if (kind === 'prayer') return applyPrayer(storage, changes, nameFor);
-  const items = list(storage, LIST_KEYS[kind]);
+  const items = list(storage, LIST_KEYS[kind]), series = kind === 'sermon' ? read(storage, SERIES_STATE, {}) : {};
   for (const { owner, recordId, value } of changes) {
     const id = owner ? localId(owner, recordId) : recordId, at = items.findIndex(item => item.id === id);
     if (!value) { if (at >= 0) items.splice(at, 1); continue; }
-    const entry = { ...fromShared(kind, value, items[at]), id };
+    const entry = { ...fromShared(kind, value, items[at] || series[id]), id };
     if (at < 0) items.push(entry); else items[at] = entry;
   }
   return write(storage, LIST_KEYS[kind], items) ? [LIST_KEYS[kind]] : [];
@@ -216,6 +217,18 @@ export function settlePrayer(storage, canEdit) {
   }
   write(storage, ITEMS, items);
   if (!same(personal, nextPersonal)) write(storage, PERSONAL, nextPersonal);
+}
+
+/** Guarda em que série quem recebeu colocou cada sermão ou aula, para valer nos outros aparelhos. */
+export function settleSeries(storage) {
+  const items = list(storage, LIST_KEYS.sermon).filter(item => isSharedId(item.id)), saved = read(storage, SERIES_STATE, {}), present = new Set(items.map(item => item.id));
+  const next = Object.fromEntries(Object.entries(saved).filter(([id]) => !present.has(id)));
+  for (const { id, seriesId, seriesOrder } of items) if (seriesId) next[id] = { seriesId, seriesOrder };
+  if (!same(saved, next)) write(storage, SERIES_STATE, next);
+}
+export function applySeries(storage) {
+  const saved = read(storage, SERIES_STATE, {});
+  return write(storage, LIST_KEYS.sermon, list(storage, LIST_KEYS.sermon).map(item => isSharedId(item.id) ? { ...omit(item, SERIES), ...saved[item.id] } : item));
 }
 
 /** Traz para os itens as orações marcadas em outro aparelho da mesma pessoa. */

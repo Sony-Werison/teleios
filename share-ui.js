@@ -5,7 +5,7 @@ const icon = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" heig
 export const SHARE_ICON = icon('<circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M18 8v6m-3-3h6"/>');
 const PEOPLE_ICON = icon('<circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M17.5 13.6A6 6 0 0 1 21 19"/>', 13);
 const CLOSE_ICON = icon('<path d="M18 6 6 18M6 6l12 12"/>', 14);
-const ALL_TEXT = { sermon: 'todos os sermões', notebook: 'todos os cadernos', plan: 'todos os planos de leitura', book: 'toda a estante', prayer: 'toda a lista de oração' };
+const ALL_TEXT = { sermon: 'todos os sermões e aulas', notebook: 'todos os cadernos', plan: 'todos os planos de leitura', book: 'toda a estante', prayer: 'toda a lista de oração' };
 const ONE_TEXT = { sermon: 'Sermão', notebook: 'Caderno', plan: 'Plano de leitura', book: 'Livro', prayer: 'Oração' };
 const ROLE_TEXT = { view: 'Pode ver', edit: 'Pode editar' };
 const RECEIVED_TEXT = { view: 'você pode ver', edit: 'você pode editar' };

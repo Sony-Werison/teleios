@@ -114,6 +114,22 @@ const seed = {
     const merged = () => { const text = document.querySelector('.pulpit-reading').textContent; return text.includes('sem parar e continua') && text.includes('junto offline'); };
     await Promise.all([ana.waitForFunction(merged), beto.waitForFunction(merged)]);
 
+    // 3b. O sermão vira aula com o Beto dentro dele: as abas mudam e o plano da aula sincroniza
+    const convert = async name => { await go(ana, 'sermons'); await ana.locator('[data-sermon-row]', {hasText: 'A esperança viva'}).locator('.library-delete').click(); await ana.locator('.library-row-menu:popover-open').getByText(name, {exact: true}).click(); };
+    await convert('Converter em aula');
+    await beto.locator('[data-stage="plano-aula"]').first().waitFor(); assert.equal(await beto.locator('[data-workspace-tab="diagram"]:visible').count(), 0, 'aula não tem diagrama');
+    await ana.locator('[data-sermon-row] [data-open-sermon]', {hasText: 'A esperança viva'}).click();
+    for (const page of [ana, beto]) await page.locator('[data-stage="plano-aula"]').first().click();
+    const goal = page => page.locator('[data-sermon-field="form_aula_objetivo"]').first();
+    await goal(ana).fill('Conhecer a esperança'); await beto.waitForFunction(() => document.querySelector('[data-sermon-field="form_aula_objetivo"]')?.value === 'Conhecer a esperança');
+    await goal(beto).press('End'); await beto.keyboard.type(' viva'); await ana.waitForFunction(() => document.querySelector('[data-sermon-field="form_aula_objetivo"]')?.value === 'Conhecer a esperança viva'); await shot(beto, '05b-aula');
+    await ana.evaluate(() => document.querySelector('[data-share-sermon]').click());
+    await ana.locator('[data-share-role]').selectOption('view'); await ana.getByText('Permissão atualizada.').waitFor(); await ana.locator('.share-dialog [data-share-action=close]').click();
+    await beto.waitForFunction(() => { const field = document.querySelector('[data-sermon-field="form_aula_objetivo"]'); return field.readOnly || field.disabled; });
+    await go(beto, 'sermons'); await beto.locator('[data-sermon-row]', {hasText: 'A esperança viva'}).locator('.library-delete').click();
+    assert.deepEqual(await beto.locator('.library-row-menu:popover-open button').allTextContents().then(list => list.filter(text => /Converter|Renomear|série/.test(text))), ['Adicionar à série']); await beto.keyboard.press('Escape');
+    await convert('Converter em sermão');
+
     // 4. Estante inteira, para colaborar: inclui o que já existe e o que for criado depois
     await go(ana, 'books'); await ana.locator('#bookshelf-screen [data-share-module], .bookshelf-main [data-share-module]').first().click();
     assert.deepEqual(await ana.locator('.share-kinds :checked').evaluateAll(list => list.map(input => input.value)), ['book']);

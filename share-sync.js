@@ -2,7 +2,7 @@
 // o dono publica o que compartilhou; quem recebe vê os registros nas próprias telas.
 import { isSharedId, mayHoldShared } from './cloud-codec.js';
 import { same, merge3, cleanRecord } from './share-merge.js';
-import { KINDS, NOTES, ITEMS, LIST_KEYS, collect, apply, applyPersonal, settlePrayer, protect, covers, localId, parseLocalId, notebookKey, recordKey, kindOfKey } from './share-model.js';
+import { KINDS, NOTES, ITEMS, LIST_KEYS, collect, apply, applyPersonal, applySeries, settlePrayer, settleSeries, protect, covers, localId, parseLocalId, notebookKey, recordKey, kindOfKey } from './share-model.js';
 
 const SHARES_KEY = 'teleios-shares-v1';
 const DB_NAME = 'teleios-sharing-v1';
@@ -221,6 +221,7 @@ export function createSharing({ storage = localStorage, store = createStore(), o
   async function push() {
     if (!pulled || !user || !shares.length) return;
     if (incoming().some(share => share.kind === 'prayer')) write(() => settlePrayer(storage, (owner, parents) => roleOf(owner, 'prayer', '', parents) === 'edit'));
+    if (incoming().some(share => share.kind === 'sermon')) write(() => settleSeries(storage));
     const mine = outgoing(), kinds = new Set([...mine, ...incoming().filter(share => share.role === 'edit')].map(share => share.kind));
     for (const kind of kinds) {
       const local = localEntries(kind);
@@ -356,6 +357,7 @@ export function createSharing({ storage = localStorage, store = createStore(), o
       for (const share of outgoing().filter(item => item.kind === 'notebook' && item.item_id === notebookKey(oldName))) await call('update_share', { p_id: share.id, p_title: newName, p_item: notebookKey(newName) });
     },
     personalChanged() { announce(write(() => applyPersonal(storage) ? [ITEMS] : [])); },
+    seriesChanged() { announce(write(() => applySeries(storage) ? [LIST_KEYS.sermon] : [])); },
     ownerFirstName: owner => firstName(ownerName(owner)),
     isSharedId, localId, me, sync: () => enqueue(async () => { await pull(); await push(); })
   };

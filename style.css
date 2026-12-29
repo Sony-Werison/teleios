@@ -19600,3 +19600,72 @@ body.shared-readonly :is(.pulpit-editor-toolbar, .diagram-command-group:not([ari
   .notebook-library-screen .share-module { display: none; }
   .rp-head-row .share-module { flex: none; width: 34px; min-width: 34px !important; }
 }
+
+/* ===========================
+   Séries e aulas
+   =========================== */
+body.lesson-mode :is([data-workspace-tab="diagram"], [data-workspace-tab="flow"]),
+body.lesson-mode [data-scripture-context-diagram] { display: none !important; }
+
+.library-kind-badge { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); font-size: 10px; font-weight: 600; line-height: 1.5; }
+body.dark-theme .library-kind-badge { color: var(--foreground); }
+.library-table-toolbar .library-kind-filter { flex: none; width: auto; min-height: 32px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--foreground); font-size: 12px; }
+.library-table-toolbar .library-new-series { flex: none; min-height: 32px; padding: 5px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.library-row-menu button:disabled { opacity: .45; cursor: default !important; }
+
+.series-list { display: grid; grid-column: 1 / -1; gap: 10px; min-width: 0; }
+.series-block { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.series-block > header { display: flex; align-items: center; padding-right: 10px; }
+.sermon-library-screen .series-toggle { display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-start; gap: 8px; min-width: 0; min-height: 44px; padding: 6px 10px; border: 0; background: transparent; color: var(--foreground); text-align: left; }
+.series-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
+.series-toggle svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.series-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.series-toggle strong { overflow: hidden; font-size: 13.5px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.series-toggle small { flex: none; color: var(--muted-foreground); font-size: 11.5px; font-weight: 450; white-space: nowrap; }
+.series-block ol { margin: 0; padding: 0; list-style: none; }
+.series-item { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 10px; border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
+.series-item-number { flex: 0 0 16px; color: var(--muted-foreground); font-size: 11.5px; font-variant-numeric: tabular-nums; text-align: center; }
+.sermon-library-screen .series-item button.library-row-open.library-row-open-sermon { flex: 1 1 0; width: auto; }
+.series-item-date { flex: none; color: var(--muted-foreground); font-size: 11.5px; text-align: right; }
+.sermon-library-screen .series-block .library-delete { flex: none; width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 0; border-color: transparent; background: transparent; }
+@media (any-hover: hover) { .sermon-library-screen .series-block .library-delete:hover { background: var(--surface-muted); } }
+.series-empty { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent); color: var(--muted-foreground); font-size: 12px; }
+.series-empty button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+
+#app-prompt-extras { display: grid; gap: 10px; }
+#app-prompt-extras[hidden] { display: none; }
+.app-prompt-dialog .app-prompt-field[hidden] { display: none; }
+.app-prompt-dialog .app-prompt-field select { width: 100%; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px; background: var(--surface); color: var(--foreground); font: inherit; font-size: 14px; }
+.library-kind-choice { display: flex; gap: 2px; margin: 0; padding: 2px; border: 1px solid var(--border); border-radius: 9px; }
+.library-kind-choice legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.library-kind-choice label { position: relative; flex: 1; cursor: pointer; }
+.library-kind-choice input { position: absolute; opacity: 0; }
+.library-kind-choice span { display: block; padding: 7px 10px; border-radius: 7px; color: var(--muted-foreground); font-size: 13px; font-weight: 600; text-align: center; }
+.library-kind-choice input:checked + span { background: var(--primary); color: var(--primary-foreground); }
+.library-kind-choice input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.library-series-dialog { width: min(460px, calc(100vw - 32px)); }
+.library-series-filter { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--foreground); font-size: 14px; }
+.library-series-choices { max-height: min(46vh, 360px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 8px; }
+.library-series-choices label { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 5px 10px; cursor: pointer; }
+.library-series-choices label[hidden] { display: none; }
+.library-series-choices label + label { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.library-series-choices input { flex: none; width: 16px; height: 16px; accent-color: var(--primary); }
+.library-series-choices span { display: grid; min-width: 0; }
+.library-series-choices strong { overflow: hidden; color: var(--foreground); font-size: 13px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.library-series-choices small { overflow: hidden; color: var(--muted-foreground); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.library-series-dialog footer button:disabled { opacity: .5; cursor: default; }
+
+@media (max-width: 640px) {
+  .library-table-toolbar .library-search { flex: 1 1 0 !important; width: auto !important; }
+  .library-table-toolbar .library-kind-filter { height: 34px; }
+  .library-table-toolbar:has(.library-kind-filter)::after { content: ""; flex: 1 0 100%; order: 1; margin-top: -6px; }
+  .library-table-toolbar > :is(.library-sort-label, .library-sort-direction, .library-new-series, .library-month-nav, .library-view-switch) { order: 2; }
+  .library-table-toolbar .library-sort-label { flex: 1 1 0 !important; min-width: 0 !important; }
+  .library-table-toolbar .library-sort-label select { min-width: 0 !important; }
+  .library-view-switch button { padding: 0 6px !important; }
+  .series-list { gap: 8px; }
+  .sermon-library-screen .series-toggle { min-height: 40px; }
+  .series-item { min-height: 40px; gap: 6px; padding-block: 3px; }
+  .series-item-date .preaching-countdown { display: block; width: fit-content; margin: 1px 0 0 auto; }
+}

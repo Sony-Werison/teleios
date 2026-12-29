@@ -91,3 +91,19 @@ test('a conta guarda só o que é da pessoa, e o recebido volta na restauração
   assert.deepEqual(JSON.parse(codec.graftShared(key, '[{"id":"meu"},{"id":"outro"}]', mixed)).map(item => item.id).sort(), ['meu', 'outro', id('b1')].sort());
   assert.ok(![...codec.encodeCloudValue(key, mixed).values()].join('').includes('s~'));
 });
+
+test('aula compartilhada chega como aula, e a série é de cada pessoa', () => {
+  const owner = memory({[model.LIST_KEYS.sermon]: [{id: 'a1', title: 'Aula 1', kind: 'lesson', seriesId: 'dono', seriesOrder: 4, data: {form_aula_objetivo: 'Situar'}}]});
+  const [entry] = model.collect(owner, 'sermon', false);
+  assert.equal(entry.value.kind, 'lesson'); assert.equal('seriesId' in entry.value, false);
+  const change = [{owner: OWNER, recordId: 'a1', value: entry.value}], beto = memory();
+  model.apply(beto, 'sermon', change);
+  const [received] = beto.json(model.LIST_KEYS.sermon);
+  assert.equal(received.kind, 'lesson'); assert.equal(received.seriesId, undefined);
+  beto.setItem(model.LIST_KEYS.sermon, JSON.stringify([{...received, seriesId: 'beto', seriesOrder: 2}])); model.settleSeries(beto);
+  const device = memory({[model.SERIES_STATE]: beto.json(model.SERIES_STATE)});
+  model.settleSeries(device); model.apply(device, 'sermon', change);
+  assert.equal(device.json(model.LIST_KEYS.sermon)[0].seriesId, 'beto'); assert.equal(device.json(model.LIST_KEYS.sermon)[0].seriesOrder, 2);
+  device.setItem(model.SERIES_STATE, '{}'); model.applySeries(device);
+  assert.equal(device.json(model.LIST_KEYS.sermon)[0].seriesId, undefined);
+});

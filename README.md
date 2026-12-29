@@ -18,6 +18,12 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
+## Séries e aulas
+
+A biblioteca reúne **sermões** e **aulas**. A aula tem Bíblia, Plano, Esboço e Apresentação; o diagrama e o fluxo exegético ficam só nos sermões. O menu de cada item converte um tipo no outro sem apagar conteúdo.
+
+Em **Séries**, agrupe sermões e aulas, defina a ordem e acrescente itens que já existem. Excluir uma série não exclui o que está nela. Os dados ficam em `canvas-biblico-sermon-series-v1` (nome da série) e nos campos `kind`, `seriesId` e `seriesOrder` de cada registro da biblioteca.
+
 ## Oração
 
 A tela **Oração** reúne pessoas e motivos por categoria. Em **Hoje**, o app escolhe quem lembrar no dia: motivos marcados como "todos os dias" entram sempre, depois os prazos mais próximos e um sorteio equilibrado entre as categorias. Quem já foi lembrado só volta ao sorteio quando você começa um novo ciclo. Motivos respondidos e o histórico ficam guardados.
