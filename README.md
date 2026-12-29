@@ -20,7 +20,7 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 A tela **Oração** reúne pessoas e motivos por categoria. Em **Hoje**, o app escolhe quem lembrar no dia: motivos marcados como "todos os dias" entram sempre, depois os prazos mais próximos e um sorteio equilibrado entre as categorias. Quem já foi lembrado só volta ao sorteio quando você começa um novo ciclo. Motivos respondidos e o histórico ficam guardados.
 
-**Importar do Elo** copia categorias, pessoas, motivos e histórico do aplicativo Elo, com o login do Elo ou com o arquivo de Configurações > Exportar dados > JSON. Nada é alterado no Elo, a senha não é guardada e repetir a importação não duplica registros.
+**Sincronizar com o Elo** mantém categorias, pessoas, motivos, orações marcadas e a lista do dia iguais nos dois aplicativos, nos dois sentidos (`prayer-sync.js`). A ligação é feita com o login do Elo, vale por aparelho e não guarda a senha. O relato de como Deus respondeu fica só no Téleios. Também dá para copiar uma vez só, pelo arquivo de Configurações > Exportar dados > JSON do Elo; repetir a cópia não duplica registros.
 
 ## Desenvolvimento
 

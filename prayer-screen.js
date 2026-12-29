@@ -1,6 +1,7 @@
 // Tela de oração: sessão do dia, pessoas e motivos, respostas e histórico.
 import { createPrayerStore, progressOf, prayables, activeMotives, isInboxGroup, isMandatory, isResolved, daysUntil, dayKey } from './prayer.js';
-import { readEloFile, fetchFromElo } from './prayer-elo.js';
+import { readEloFile } from './prayer-elo.js';
+import { createEloSync } from './prayer-sync.js';
 
 const svg = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const ICONS = {
@@ -10,7 +11,7 @@ const ICONS = {
   list: svg('<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'),
   person: svg('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>'),
   tag: svg('<path d="M4 4h8l8 8-8 8-8-8Z"/><path d="M8.5 8.5h.01"/>'),
-  download: svg('<path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/>'),
+  sync: svg('<path d="M20 11a8 8 0 0 0-14.3-4.2L4 8.5M4 4v4.5h4.5M4 13a8 8 0 0 0 14.3 4.2l1.7-1.7M20 20v-4.5h-4.5"/>'),
   trash: svg('<path d="M5 7h14M9 7V4h6v3m-8 0 1 13h8l1-13"/>'),
   star: svg('<path d="m12 4 2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8Z"/>'),
   answered: svg('<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.6-5"/>'),
@@ -27,8 +28,10 @@ const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const fold = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const formatDay = (day, options = { dateStyle: 'medium' }) => new Intl.DateTimeFormat('pt-BR', options).format(new Date(`${day}T12:00:00`));
 
-export function createPrayerController({ escapeHtml, attachHeader, confirmDialog, promptDialog, showToast, syncNav, isReadOnly = () => false }) {
-  const store = createPrayerStore();
+export function createPrayerController({ escapeHtml, attachHeader, confirmDialog, promptDialog, showToast, syncNav, isReadOnly = () => false, accountId = () => '' }) {
+  const store = createPrayerStore(localStorage, () => new Date(), () => elo.schedule());
+  const elo = createEloSync({ accountId, isReady: () => Boolean(accountId()) && !isReadOnly() && !document.body.classList.contains('auth-pending'), onUpdate: showSync });
+  let eloAlert = '';
   let screen = null, tab = 'today', query = '', category = 'all';
   let month = dayKey().slice(0, 7), selectedDay = dayKey(), adding = null, focusMode = false, wakeLock = null, renderedDay = '';
   let guide = [], step = 0, menu = null, seen = { byItem: new Map(), streak: 0 };
@@ -73,13 +76,34 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     });
     screen.addEventListener('scroll', () => closeMenu(), { passive: true });
     window.addEventListener('resize', () => closeMenu());
+    setInterval(() => { if (!screen.hidden && document.visibilityState === 'visible') elo.refresh(60000); }, 20000);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || screen.hidden) return;
       if (focusMode) void keepAwake();
       // O app pode ter ficado aberto de um dia para o outro.
       if (renderedDay !== dayKey() && !adding) render();
+      elo.refresh();
     });
   }
+
+  // Chamada a cada mudança de estado da sincronização; só redesenha quando algo visível mudou.
+  function showSync({ changed }) {
+    const { status } = elo.state(), alert = ['expired', 'held'].includes(status) ? status : '';
+    const redraw = changed || alert !== eloAlert;
+    eloAlert = alert;
+    if (redraw && screen && !screen.hidden && !adding && !menu) render();
+    document.querySelector('.pr-elo-dialog')?.dispatchEvent(new Event('elo-status'));
+  }
+  const eloTime = at => at ? dayKey(at) === dayKey() ? `às ${new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : `em ${formatDay(dayKey(at))}` : '';
+  function eloStatusText() {
+    const { status, at, gone } = elo.state();
+    return {
+      syncing: 'Sincronizando…', expired: 'O acesso ao Elo expirou. Entre de novo para continuar.',
+      held: `${plural(gone, 'registro sumiu', 'registros sumiram')} do Elo de uma vez. Nada foi apagado aqui até você decidir.`,
+      error: `Não deu para falar com o Elo agora. Vamos tentar de novo.${at ? ` Última vez ${eloTime(at)}.` : ''}`
+    }[status] || (at ? `Sincronizado ${eloTime(at)}.` : 'Aguardando a primeira sincronização.');
+  }
+  const eloNotice = () => eloAlert ? `<div class="pr-notice"><span>${eloAlert === 'held' ? 'Muitas orações sumiram do Elo. Decida o que fazer com elas.' : 'O acesso ao Elo expirou e a sincronização parou.'}</span><button type="button" class="rp-link-btn" data-pr="elo">${eloAlert === 'held' ? 'Decidir' : 'Entrar'}</button></div>` : '';
 
   function mutate(action, message) {
     if (isReadOnly()) { showToast('Conecte-se à internet para alterar suas orações.'); return false; }
@@ -126,7 +150,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   }
 
   const emptyMarkup = (title, text, action = '') => `<div class="rp-empty-state"><span class="rp-empty-icon">${ICONS.heart}</span><h2>${title}</h2><p>${text}</p>${action}</div>`;
-  const firstUseMarkup = () => emptyMarkup('Comece sua lista de oração', 'Traga as pessoas e os motivos que você já tem no Elo ou escreva o primeiro motivo aqui.', `<div class="pr-empty-actions"><button type="button" class="rp-primary-btn" data-pr="import">Importar do Elo</button>${plainButton('new-reason', 'Escrever um motivo')}</div>`);
+  const firstUseMarkup = () => emptyMarkup('Comece sua lista de oração', 'Traga as pessoas e os motivos que você já tem no Elo ou escreva o primeiro motivo aqui.', `<div class="pr-empty-actions"><button type="button" class="rp-primary-btn" data-pr="elo">Trazer do Elo</button>${plainButton('new-reason', 'Escrever um motivo')}</div>`);
 
   function dueMarkup(item) {
     const days = daysUntil(item.dueDate);
@@ -170,7 +194,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     </article>`;
   }
 
-  const inboxNotice = () => {
+  const inboxNotice = () => eloNotice() + looseNotice();
+  const looseNotice = () => {
     const count = store.groups().filter(group => isInboxGroup(group) && activeMotives(group).length).length;
     return count ? `<div class="pr-notice"><span>${plural(count, 'motivo sem categoria ficou', 'motivos sem categoria ficaram')} fora do sorteio diário.</span><button type="button" class="rp-link-btn" data-pr="organize">Organizar</button></div>` : '';
   };
@@ -306,7 +331,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const edit = ['edit', 'Editar', ICONS.edit], swap = ['swap', 'Trocar por outro hoje', ICONS.swap], remove = ['delete-item', 'Excluir', ICONS.trash, true];
     if (kind === 'head') return [
       ...(tab === 'today' && store.items().length ? [['size', `Quantidade por dia: ${store.sessionSize()}`, ICONS.list], ['shuffle', 'Sortear outros para hoje', ICONS.swap], ['reset', 'Começar novo ciclo', ICONS.reopen]] : []),
-      ['new-person', 'Nova pessoa', ICONS.person], ['new-category', 'Nova categoria', ICONS.tag], ['import', 'Importar do Elo', ICONS.download]
+      ['new-person', 'Nova pessoa', ICONS.person], ['new-category', 'Nova categoria', ICONS.tag], ['elo', elo.state().linked ? { idle: 'Elo conectado', synced: 'Elo sincronizado', syncing: 'Elo: sincronizando…', error: 'Elo: sem resposta' }[elo.state().status] || 'Elo: precisa de você' : 'Sincronizar com o Elo', ICONS.sync]
     ];
     if (kind === 'category') return [['new-reason', 'Novo motivo aqui', ICONS.plus], ['edit-category', 'Renomear', ICONS.edit], ['delete-category', 'Excluir', ICONS.trash, true]];
     if (kind.startsWith('person')) return [['add', 'Adicionar motivo', ICONS.plus], edit, ...(kind === 'person-today' ? [swap] : []), remove];
@@ -394,7 +419,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       organize: () => { category = 'none'; query = ''; setTab('list'); },
       day: () => { selectedDay = id; render(); },
       month: () => { const [year, number] = month.split('-').map(Number); month = dayKey(new Date(year, number - 1 + Number(id), 1)).slice(0, 7); render(); },
-      import: openImportDialog,
+      elo: openEloDialog,
       'new-reason': () => openNewReason(id),
       'new-person': () => openItemDialog({ kind: 'person', categoryId: currentCategory() }),
       'new-category': () => promptDialog({ title: 'Nova categoria', label: 'Nome', placeholder: 'Ex.: Família, igreja, missões', maxLength: 100, confirmLabel: 'Criar', onConfirm: name => mutate(() => store.saveCategory({ name })) }),
@@ -525,47 +550,108 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     dialog.querySelector('[data-pr-delete]')?.addEventListener('click', () => confirmDelete(item, () => dialog.close()));
   }
 
-  function openImportDialog() {
-    if (isReadOnly()) { showToast('Conecte-se à internet para importar.'); return; }
+  function openEloDialog() {
+    if (isReadOnly()) { showToast('Conecte-se à internet para falar com o Elo.'); return; }
+    const { linked, status } = elo.state();
+    if (linked && status !== 'expired') openEloStatus(); else openEloLogin(linked);
+  }
+
+  function openEloStatus() {
+    const dialog = makeDialog(`
+      <div class="app-modal-card rp-modal-card">
+        <div class="rp-modal-head"><h2>Elo</h2><button type="button" class="rp-icon-btn" data-pr-cancel aria-label="Fechar">${ICONS.close}</button></div>
+        <p class="pr-sub">Conectado a ${esc(elo.state().email)}. O que você muda aqui aparece no Elo, e o que muda lá aparece aqui.</p>
+        <p class="pr-elo-status" role="status"></p>
+        <div class="pr-dialog-actions"></div>
+      </div>`);
+    dialog.classList.add('pr-elo-dialog');
+    const show = () => {
+      const { status, linked } = elo.state();
+      if (!linked || status === 'expired') { dialog.close(); return; }
+      dialog.querySelector('.pr-elo-status').textContent = eloStatusText();
+      dialog.querySelector('.pr-dialog-actions').innerHTML = status === 'held'
+        ? '<button type="button" class="rp-secondary-btn is-danger" data-elo="apply">Excluir aqui também</button><span></span><button type="button" class="rp-primary-btn" data-elo="keep">Manter e devolver ao Elo</button>'
+        : `<button type="button" class="rp-secondary-btn" data-elo="unlink">Desconectar</button><span></span><button type="button" class="rp-primary-btn" data-elo="now"${status === 'syncing' ? ' disabled' : ''}>Sincronizar agora</button>`;
+    };
+    dialog.addEventListener('elo-status', show);
+    dialog.addEventListener('click', event => {
+      const action = event.target.closest('[data-elo]')?.dataset.elo;
+      if (action === 'now') void elo.sync();
+      else if (action === 'apply' || action === 'keep') void elo.sync({ gone: action });
+      else if (action === 'unlink') confirmDialog({ title: 'Desconectar do Elo?', message: 'As orações continuam aqui e no Elo, mas as mudanças de um não passam mais para o outro neste aparelho.', confirmLabel: 'Desconectar', onConfirm: () => { dialog.close(); void elo.unlink().then(() => showToast('Elo desconectado deste aparelho.')); } });
+    });
+    show();
+  }
+
+  function openEloLogin(renewing) {
     const dialog = makeDialog(`
       <form class="app-modal-card rp-modal-card" novalidate>
-        <div class="rp-modal-head"><h2>Importar do Elo</h2><button type="button" class="rp-icon-btn" data-pr-cancel aria-label="Fechar">${ICONS.close}</button></div>
-        <p class="pr-sub">Copia suas categorias, pessoas, motivos e o histórico de oração. Nada muda no Elo, e importar de novo não duplica.</p>
-        <label class="rp-field"><span>E-mail do Elo</span><input type="email" name="email" autocomplete="off" required></label>
-        <label class="rp-field"><span>Senha do Elo</span><input type="password" name="password" autocomplete="off" required><small class="rp-field-hint">Usada só agora para ler as orações. O Téleios não guarda a senha.</small></label>
+        <div class="rp-modal-head"><h2>${renewing ? 'Entrar de novo no Elo' : 'Sincronizar com o Elo'}</h2><button type="button" class="rp-icon-btn" data-pr-cancel aria-label="Fechar">${ICONS.close}</button></div>
+        <p class="pr-sub">${renewing ? 'O acesso expirou. Entre para a sincronização continuar de onde parou.' : 'Suas orações ficam iguais nos dois aplicativos: o que você cria, muda ou marca em um aparece no outro.'}</p>
+        <label class="rp-field"><span>E-mail do Elo</span><input type="email" name="email" autocomplete="off" value="${esc(elo.state().email)}" required></label>
+        <label class="rp-field"><span>Senha do Elo</span><input type="password" name="password" autocomplete="off" required><small class="rp-field-hint">O Téleios não guarda a senha. O acesso vale só neste aparelho.</small></label>
         <p class="rp-modal-error" role="alert" hidden></p>
-        <button type="submit" class="rp-primary-btn">Buscar minhas orações</button>
-        <div class="pr-or"><span>ou</span></div>
+        <button type="submit" class="rp-primary-btn">Conectar</button>
+        ${renewing ? '<button type="button" class="rp-link-btn" data-elo-unlink>Desconectar o Elo</button>' : `<div class="pr-or"><span>ou só copiar</span></div>
         <label class="rp-secondary-btn pr-file">Escolher arquivo exportado do Elo<input type="file" accept=".json,application/json"></label>
-        <small class="rp-field-hint">No Elo, abra Configurações, Exportar dados, JSON. Só as orações são lidas do arquivo.</small>
+        <small class="rp-field-hint">No Elo, abra Configurações, Exportar dados, JSON. O arquivo traz uma cópia e não mantém os dois sincronizados.</small>`}
       </form>`);
     const form = dialog.querySelector('form'), submit = form.querySelector('[type="submit"]'), file = form.querySelector('[type="file"]');
     const load = async read => {
       dialog.showError('');
-      submit.disabled = file.disabled = true;
+      submit.disabled = true;
+      if (file) file.disabled = true;
       submit.textContent = 'Buscando…';
-      try {
-        const data = await read();
-        // A janela pode ter sido fechada durante a busca.
-        if (dialog.open) review(data);
-      } catch (error) { dialog.showError(error.message); } finally {
-        submit.disabled = file.disabled = false;
-        submit.textContent = 'Buscar minhas orações';
-        file.value = '';
+      try { await read(); } catch (error) { dialog.showError(error.message); } finally {
+        submit.disabled = false;
+        submit.textContent = 'Conectar';
+        if (file) { file.disabled = false; file.value = ''; }
       }
     };
+    dialog.querySelector('[data-elo-unlink]')?.addEventListener('click', () => { dialog.close(); void elo.unlink(); });
     form.addEventListener('submit', event => {
       event.preventDefault();
       const email = form.elements.email.value.trim(), password = form.elements.password.value;
       if (!email || !password) return dialog.showError('Preencha o e-mail e a senha do Elo.');
-      void load(() => fetchFromElo(email, password));
+      void load(async () => {
+        const found = await elo.connect(email, password);
+        form.elements.password.value = '';
+        if (found.renewed) { dialog.close(); await found.confirm(); render(); return; }
+        // A janela pode ter sido fechada durante a busca.
+        if (!dialog.open) { void found.cancel(); return; }
+        reviewLink(found);
+      });
     });
-    file.addEventListener('change', () => { const chosen = file.files[0]; if (chosen) void load(async () => readEloFile(await chosen.text())); });
+    file?.addEventListener('change', () => { const chosen = file.files[0]; if (chosen) void load(async () => reviewFile(readEloFile(await chosen.text()))); });
 
-    function review(data) {
+    // Desistir na confirmação e fechar a janela encerra o acesso ao Elo.
+    let giveUp = null;
+    dialog.addEventListener('close', () => { if (giveUp) void giveUp(); });
+
+    function reviewLink({ counts, confirm, cancel }) {
+      giveUp = cancel;
+      const lines = [
+        counts.newHere && `${plural(counts.newHere, 'registro vem', 'registros vêm')} do Elo para cá`,
+        counts.newThere && `${plural(counts.newThere, 'vai', 'vão')} daqui para o Elo`,
+        counts.changedHere + counts.changedThere && `${plural(counts.changedHere + counts.changedThere, 'fica igual', 'ficam iguais')}, na versão mais recente`,
+        counts.goneThere && `${plural(counts.goneThere, 'excluído aqui sai', 'excluídos aqui saem')} do Elo`
+      ].filter(Boolean);
+      confirmDialog({
+        title: 'Manter as orações sincronizadas?', destructive: false, confirmLabel: 'Sincronizar',
+        message: `${lines.length ? `${lines.join('. ')}. ` : 'Os dois lados já estão iguais. '}Depois disso, cada mudança passa de um para o outro, inclusive as exclusões.`,
+        onConfirm: async () => {
+          giveUp = null;
+          dialog.close();
+          const done = await confirm();
+          render();
+          showToast(done ? 'Orações sincronizadas com o Elo.' : 'Conectado. A sincronização será refeita em instantes.');
+        }
+      });
+    }
+
+    function reviewFile(data) {
       const reasons = data.items.filter(item => item.kind === 'reason'), events = Object.values(data.history).flat().length;
-      if (!data.items.length && !data.categories.length) throw new Error('Não há orações nessa conta do Elo.');
-      form.elements.password.value = '';
+      if (!data.items.length && !data.categories.length) throw new Error('Não há orações nesse arquivo do Elo.');
       confirmDialog({
         title: 'Trazer estas orações?', destructive: false, confirmLabel: 'Importar',
         message: `${plural(data.categories.length, 'categoria', 'categorias')}, ${plural(data.items.length - reasons.length, 'pessoa', 'pessoas')}, ${plural(reasons.length, 'motivo', 'motivos')} (${plural(reasons.filter(isResolved).length, 'respondido', 'respondidos')}) e ${plural(events, 'registro', 'registros')} de histórico.`,
@@ -588,6 +674,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     document.body.classList.add('prayer-open');
     render();
     syncNav('prayer');
+    elo.refresh();
   }
 
   function close() {

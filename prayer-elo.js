@@ -1,12 +1,6 @@
-// Traz categorias, pessoas, motivos e histórico de oração do aplicativo Elo.
-import { createClient } from '@supabase/supabase-js';
+// Converte categorias, pessoas, motivos e histórico de oração do aplicativo Elo.
 import { dayKey } from './prayer.js';
 
-// Endereço e chave pública do Elo, os mesmos que o site dele entrega ao navegador.
-// Sem o login do dono da conta, essa chave não lê nenhum dado.
-const ELO_URL = 'https://jzvzngexvgfxgrlbmdht.supabase.co';
-const ELO_PUBLIC_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp6dnpuZ2V4dmdmeGdybGJtZGh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyODE1NDMsImV4cCI6MjEwOTg1NzU0M30.g3YH46X1rWrBMLKlH4BcNzOfPdD-igOgnUOEsh0XDK8';
-const PAGE = 1000;
 const text = (value, limit) => String(value ?? '').trim().slice(0, limit);
 const iso = value => Number.isFinite(Date.parse(value || '')) ? new Date(value).toISOString() : '';
 
@@ -56,37 +50,4 @@ export function readEloFile(content) {
   let data;
   try { data = JSON.parse(content); } catch { throw new Error('Este arquivo não é uma exportação do Elo.'); }
   return convertEloData(data);
-}
-
-async function readAll(query) {
-  const rows = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await query().order('id').range(from, from + PAGE - 1);
-    if (error) throw error;
-    rows.push(...data);
-    if (data.length < PAGE) return rows;
-  }
-}
-
-/** Entra no Elo só para ler as orações; nem a senha nem a sessão ficam guardadas. */
-export async function fetchFromElo(email, password) {
-  const client = createClient(ELO_URL, ELO_PUBLIC_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'teleios-elo-import' } });
-  const login = await client.auth.signInWithPassword({ email, password });
-  if (login.error) {
-    if (login.error.code === 'invalid_credentials' || login.error.status === 400) throw new Error('E-mail ou senha do Elo incorretos.');
-    throw new Error('Não foi possível entrar no Elo. Verifique a conexão e tente de novo.');
-  }
-  try {
-    const [collections, items, prayer_history, settings] = await Promise.all([
-      readAll(() => client.from('collections').select('*').eq('kind', 'prayer')),
-      readAll(() => client.from('items').select('*').in('kind', ['person', 'reason'])),
-      readAll(() => client.from('prayer_history').select('*')),
-      readAll(() => client.from('settings').select('*'))
-    ]);
-    return convertEloData({ collections, items, prayer_history, settings });
-  } catch {
-    throw new Error('O Elo não respondeu como esperado. Tente de novo ou importe pelo arquivo.');
-  } finally {
-    await client.auth.signOut({ scope: 'local' }).catch(() => {});
-  }
 }

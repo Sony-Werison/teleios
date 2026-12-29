@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const http=require('node:http');
 const path=require('node:path');
+const createFakeElo=require('./fake-elo.cjs');
 const root=path.resolve(__dirname,'..'),shots=process.env.SHOTS;
 const mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.svg':'image/svg+xml'};
 const server=http.createServer(async(req,res)=>{try{const name=decodeURIComponent(new URL(req.url,'http://local.test').pathname),file=path.resolve(root,'.'+(name==='/'?'/index.html':name));if(!file.startsWith(root+path.sep))throw new Error();const body=await fs.readFile(file);res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');res.end(body)}catch{res.writeHead(404);res.end()}});
@@ -18,14 +19,15 @@ const elo={collections,items,settings:[{id:'s',prayer_session_size:5}],prayer_hi
  const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{});
  try{
   const context=await browser.newContext({serviceWorkers:'block',locale:'pt-BR',viewport:{width:1280,height:800},deviceScaleFactor:shots?2:1});
-  let rows=[],eloWrites=0;const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'};
+  let rows=[];const fake=createFakeElo(structuredClone(elo));let eloDown=false;const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'};
   await context.route('**/*',route=>{
    const request=route.request(),url=request.url();if(url.startsWith(base))return route.continue();
    if(url.includes('jzvzngexvgfxgrlbmdht')){
     if(request.method()==='OPTIONS')return route.fulfill({headers:cors,body:''});
-    if(url.includes('/token')){const ok=request.postDataJSON().password==='senha-de-teste';return route.fulfill(ok?{headers:cors,json:{access_token:'a.'+Buffer.from('{"sub":"elo","exp":4102444800}').toString('base64url')+'.c',refresh_token:'r',expires_in:3600,token_type:'bearer',user:{id:'elo'}}}:{status:400,headers:cors,json:{code:'invalid_credentials',msg:'Invalid login credentials'}})}
-    const table=url.match(/rest\/v1\/(\w+)/)?.[1];if(table&&request.method()!=='GET')eloWrites++;
-    return route.fulfill({headers:cors,json:table?elo[table]:{}});
+    if(url.includes('/token')){const ok=request.postDataJSON().password==='senha-de-teste';return route.fulfill(ok?{headers:cors,json:{access_token:'a.'+Buffer.from(JSON.stringify({sub:fake.UID,exp:4102444800})).toString('base64url')+'.c',refresh_token:'r',expires_in:3600,token_type:'bearer',user:{id:fake.UID,email:'test@example.invalid'}}}:{status:400,headers:cors,json:{code:'invalid_credentials',msg:'Invalid login credentials'}})}
+    if(eloDown)return route.fulfill({status:503,headers:cors,json:{message:'fora do ar'}});
+    if(!url.includes('/rest/v1/'))return route.fulfill({headers:cors,json:{}});
+    return fake.fetch(url,{method:request.method(),body:request.postData(),headers:request.headers()}).then(async result=>route.fulfill({status:result.status,headers:cors,body:await result.text(),contentType:'application/json'}));
    }
    if(url.includes('/rest/v1/')){if(request.method()==='GET')return route.fulfill({json:rows});for(const row of [].concat(request.postDataJSON()||[]))rows=[...rows.filter(item=>item.storage_key!==row.storage_key),row];return route.fulfill({json:[]})}
    if(url.includes('/auth/v1/user'))return route.fulfill({json:{id:'test-user',email:'test@example.invalid'}});
@@ -40,23 +42,30 @@ const elo={collections,items,settings:[{id:'s',prayer_session_size:5}],prayer_hi
   await home.waitFor({state:'visible'});await page.waitForFunction(()=>history.state?.teleios?.screen==='home');
   await page.locator('[data-home-target="prayer"]').click();await screen.waitFor({state:'visible'});await shot('01-vazio');
 
-  // Importação pelo login do Elo
+  // Ligação com o Elo: nada muda antes de confirmar, e desistir encerra o acesso
   const more=async(anchor,action)=>{await screen.locator(`[data-pr-key="${anchor}"]`).click();await screen.locator(`.pr-menu [data-pr="${action}"]`).click()};
-  await screen.locator('.rp-empty-state [data-pr="import"]').click();const dialog=page.locator('.pr-dialog');await shot('02-importar');
+  const dialog=page.locator('.pr-dialog'),login=async()=>{await dialog.locator('[name="email"]').fill('test@example.invalid');await dialog.locator('[name="password"]').fill('senha-de-teste');await dialog.locator('[type="submit"]').click()};
+  const eloKeys=()=>page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('teleios-elo')).sort());
+  await screen.locator('.rp-empty-state [data-pr="elo"]').click();await shot('02-conectar');
   await dialog.locator('[name="email"]').fill('test@example.invalid');await dialog.locator('[name="password"]').fill('errada');await dialog.locator('[type="submit"]').click();
   await dialog.getByText('E-mail ou senha do Elo incorretos.').waitFor();
-  await dialog.locator('[name="password"]').fill('senha-de-teste');await dialog.locator('[type="submit"]').click();
-  await page.getByText('2 categorias, 2 pessoas, 6 motivos (1 respondido) e 1 registro de histórico.').waitFor();await shot('03-confirmar');
-  await page.locator('#app-confirm-dialog button[value="confirm"]').click();await page.getByText('Importação concluída: 8 itens novos.').waitFor();
-  assert.equal(await page.locator('.pr-dialog').count(),0);
-  assert.ok(!await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}).includes('senha-de-teste')));assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(key=>key.includes('elo-import'))),false);
+  await login();await page.getByText('10 registros vêm do Elo para cá').waitFor();await shot('03-confirmar');assert.deepEqual(fake.writes,[]);
+  await page.locator('#app-confirm-dialog button[value="cancel"]').click();await dialog.locator('[data-pr-cancel]').click();await page.waitForFunction(()=>!Object.keys(localStorage).some(key=>key.startsWith('teleios-elo')));
+  await screen.locator('.rp-empty-state [data-pr="elo"]').click();await login();
+  await page.locator('#app-confirm-dialog button[value="confirm"]').click();await page.getByText('Orações sincronizadas com o Elo.').waitFor();
+  assert.equal(await dialog.count(),0);assert.deepEqual(await eloKeys(),['teleios-elo-auth','teleios-elo-sync-v1']);
+  assert.ok(!await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}).includes('senha-de-teste')));
+  await screen.locator('.pr-tabs [data-id="list"]').click();
   await fits();await shot('04-motivos');
 
   // O arquivo exportado leva aos mesmos registros
-  await more('menu-head-','import');
+  await more('menu-head-','elo');await dialog.getByText('Sincronizado às').waitFor();await shot('03b-conectado');await page.setViewportSize({width:375,height:740});await shot('03c-celular');await page.setViewportSize({width:1280,height:800});
+  await dialog.locator('[data-elo="unlink"]').click();await page.locator('#app-confirm-dialog button[value="confirm"]').click();await page.getByText('Elo desconectado deste aparelho.').waitFor();assert.deepEqual(await eloKeys(),[]);
+  await more('menu-head-','elo');
   await dialog.locator('[type="file"]').setInputFiles({name:'x.json',mimeType:'application/json',buffer:Buffer.from('{}')});await dialog.getByText('Este arquivo não é uma exportação do Elo.').waitFor();
   await dialog.locator('[type="file"]').setInputFiles({name:'elo-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(elo))});
   await page.locator('#app-confirm-dialog button[value="confirm"]').click();await page.getByText('Tudo já estava no Téleios.').waitFor();
+  await more('menu-head-','elo');await login();await page.locator('#app-confirm-dialog button[value="confirm"]').click();await page.getByText('Orações sincronizadas com o Elo.').waitFor();
 
   // Busca sem acento e filtro
   await screen.locator('[data-pr-search]').fill('cirurgia');assert.equal(await screen.locator('.pr-reason').count(),1);await screen.locator('[data-pr-search]').fill('');
@@ -102,11 +111,22 @@ const elo={collections,items,settings:[{id:'s',prayer_session_size:5}],prayer_hi
   await page.locator('.home-screen .brand-nav-trigger').click();await shot('10-menu');await page.locator('.home-screen [data-nav-target="prayer"]').click();await screen.waitFor({state:'visible'});
   await page.locator('#prayer-screen .brand-nav-trigger').click();await page.locator('#prayer-screen [data-nav-target="books"]').click();assert.equal(await screen.isVisible(),false);assert.ok(await page.locator('#bookshelf-screen').isVisible());
 
+  // O que muda aqui chega ao Elo sozinho, e o que muda lá aparece aqui
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('teleios-elo-sync-v1')).at);
+  const until=async(test,message)=>{for(let i=0;i<60;i++){if(await test())return;await page.waitForTimeout(150)}assert.fail(message)};
+  await until(()=>fake.data.items.some(item=>item.title==='Novo trabalho'),'o motivo novo vai para o Elo');assert.equal(fake.data.items.filter(item=>item.title==='Clara Exemplo').length,1);
+  assert.ok(fake.data.prayer_history.some(row=>row.item_id==='r2'&&row.action==='pray'&&row.prayed_on.startsWith(month)));
+  await page.goBack();await screen.waitFor({state:'visible'});await screen.locator('.pr-tabs [data-id="list"]').click();
+  Object.assign(fake.find('r1'),{title:'Recuperação completa',updated_at:fake.now()});await more('menu-head-','elo');await dialog.locator('[data-elo="now"]').click();
+  await until(()=>screen.getByText('Recuperação completa').count(),'a mudança do Elo aparece');eloDown=true;await dialog.locator('[data-elo="now"]').click();await dialog.getByText('Não deu para falar com o Elo agora.').waitFor();
+  eloDown=false;await dialog.locator('[data-elo="now"]').click();await dialog.getByText('Sincronizado às').waitFor();await dialog.locator('[data-pr-cancel]').click();
+  await page.locator('#prayer-screen .brand-nav-trigger').click();await page.locator('#prayer-screen [data-nav-target="books"]').click();
+
   // Celular e tema escuro
   await page.setViewportSize({width:375,height:740});await page.evaluate(()=>document.body.classList.add('dark-theme'));
   await page.goBack();await screen.waitFor({state:'visible'});
   for(const id of ['today','list','answered','history']){await screen.locator(`.pr-tabs [data-id="${id}"]`).click();await fits();await shot('12-celular-'+id)}
   await page.evaluate(()=>document.body.classList.remove('dark-theme'));await page.goBack();await home.waitFor({state:'visible'});await shot('13-celular-inicio');
-  assert.equal(eloWrites,0,'nada é gravado no Elo');assert.deepEqual(errors,[]);console.log('PASS: oração, importação do Elo, histórico e navegação');
+  assert.deepEqual(errors,[]);console.log('PASS: oração, importação do Elo, histórico e navegação');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close()});
