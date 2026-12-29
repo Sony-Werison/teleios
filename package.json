@@ -7,7 +7,7 @@
     "start": "node server.mjs",
     "build": "esbuild src.js --bundle --minify --format=esm --outfile=app.bundle.js",
     "test": "node test.cjs",
-    "test:app": "npm run build && node --test cloud-storage.test.cjs tests/geometry-feedback.cjs tests/search-backup.test.cjs tests/prayer.test.cjs && node tests/app-flow.cjs && node tests/prayer-flow.cjs",
+    "test:app": "npm run build && node --test cloud-storage.test.cjs tests/geometry-feedback.cjs tests/search-backup.test.cjs tests/prayer.test.cjs tests/home-shortcuts.test.cjs tests/sermon-series.test.cjs tests/sharing.test.cjs tests/sharing-db.test.cjs && node tests/app-flow.cjs && node tests/series-flow.cjs && node tests/prayer-flow.cjs && node tests/home-shortcuts-flow.cjs && node tests/sharing-flow.cjs",
     "test:genre": "npm run build && node tests/genre-selector.cjs",
     "test:feedback": "npm run build && node --test cloud-storage.test.cjs tests/geometry-feedback.cjs && node tests/browser-feedback.cjs",
     "test:interaction": "npm run build && node --test cloud-storage.test.cjs && node tests/interaction-feedback.cjs"

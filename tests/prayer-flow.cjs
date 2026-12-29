@@ -41,7 +41,8 @@ const elo={collections,items,settings:[{id:'s',prayer_session_size:5}],prayer_hi
   await page.locator('[data-home-target="prayer"]').click();await screen.waitFor({state:'visible'});await shot('01-vazio');
 
   // Importação pelo login do Elo
-  await screen.locator('.pr-head [data-pr="import"]').click();const dialog=page.locator('.pr-dialog');await shot('02-importar');
+  const more=async(anchor,action)=>{await screen.locator(`[data-pr-key="${anchor}"]`).click();await screen.locator(`.pr-menu [data-pr="${action}"]`).click()};
+  await screen.locator('.rp-empty-state [data-pr="import"]').click();const dialog=page.locator('.pr-dialog');await shot('02-importar');
   await dialog.locator('[name="email"]').fill('test@example.invalid');await dialog.locator('[name="password"]').fill('errada');await dialog.locator('[type="submit"]').click();
   await dialog.getByText('E-mail ou senha do Elo incorretos.').waitFor();
   await dialog.locator('[name="password"]').fill('senha-de-teste');await dialog.locator('[type="submit"]').click();
@@ -52,34 +53,46 @@ const elo={collections,items,settings:[{id:'s',prayer_session_size:5}],prayer_hi
   await fits();await shot('04-motivos');
 
   // O arquivo exportado leva aos mesmos registros
-  await screen.locator('.pr-head [data-pr="import"]').click();
+  await more('menu-head-','import');
   await dialog.locator('[type="file"]').setInputFiles({name:'x.json',mimeType:'application/json',buffer:Buffer.from('{}')});await dialog.getByText('Este arquivo não é uma exportação do Elo.').waitFor();
   await dialog.locator('[type="file"]').setInputFiles({name:'elo-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(elo))});
   await page.locator('#app-confirm-dialog button[value="confirm"]').click();await page.getByText('Tudo já estava no Téleios.').waitFor();
 
   // Busca sem acento e filtro
-  await screen.locator('[data-pr-search]').fill('cirurgia');assert.equal(await screen.locator('.pr-card').count(),1);await screen.locator('[data-pr-search]').fill('');
-  await screen.locator('[data-pr="starred"]').click();assert.equal(await screen.locator('.pr-reason').count(),1);await screen.locator('[data-pr="starred"]').click();
+  await screen.locator('[data-pr-search]').fill('cirurgia');assert.equal(await screen.locator('.pr-reason').count(),1);await screen.locator('[data-pr-search]').fill('');
+  await screen.locator('[data-pr-key="filter-starred"]').click();assert.equal(await screen.locator('.pr-reason').count(),1);await screen.locator('[data-pr-key="filter-all"]').click();
 
   // Sessão do dia
   await screen.locator('[data-id="today"]').click();await shot('05-hoje');await fits();
-  assert.equal(await screen.locator('.pr-card').count(),3);await screen.getByText('0 de 4',{exact:true}).waitFor();
+  assert.equal(await screen.locator('.pr-card').count(),3);await screen.getByText('0 de 4 orados',{exact:true}).waitFor();
   const check=screen.locator('[data-pr-key="pray-r2"]');await check.focus();await page.keyboard.press('Enter');
-  await screen.getByText('1 de 4',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'pray-r2','o foco continua no mesmo motivo');
+  await screen.getByText('1 de 4 orados',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'pray-r2','o foco continua no mesmo motivo');
   await screen.locator('[data-pr-key="focus"]').click();await shot('06-foco');assert.equal(await screen.locator('.library-header').isVisible(),false);
-  await page.goBack();assert.ok(await screen.locator('.library-header').isVisible(),'Voltar sai do foco');assert.ok(await screen.isVisible());
-  await screen.locator('[data-pr="finish"]').click();await screen.getByText('Você completou a oração de hoje.').waitFor();
+  const step=screen.locator('.pr-step-count');assert.equal(await step.innerText(),'1/3');
+  await page.keyboard.press('ArrowRight');assert.equal(await step.innerText(),'2/3');await screen.locator('[data-pr="guide-prev"]').click();
+  await screen.locator('[data-pr="guide-pray"]').click();assert.equal(await step.innerText(),'2/3');await screen.locator('[data-pr="guide-next"]').click();await screen.locator('[data-pr="guide-next"]').click();
+  await screen.getByText('Você chegou ao fim').waitFor();await screen.locator('[data-pr="guide-pending"]').click();assert.equal(await step.innerText(),'2/3','volta ao primeiro que faltou');
+  await page.goBack();assert.ok(await screen.locator('.library-header').isVisible(),'Voltar sai da oração guiada');assert.ok(await screen.isVisible());
+  await screen.locator('[data-pr="finish"]').click();await screen.getByText('Oração de hoje completa').waitFor();
 
   // Adicionar pela pessoa, responder, desfazer e editar
   await screen.locator('[data-pr-key="add-p2"]').click();await screen.locator('.pr-inline-add input').fill('Estudos <b>');await page.keyboard.press('Enter');await screen.getByText('Estudos <b>').waitFor();
   await page.keyboard.press('Escape');assert.equal(await screen.locator('.pr-inline-add').count(),0);
-  await screen.locator('[data-pr-key="resolve-r4"]').click();await page.locator('.app-toast-action').click();
+  const answers=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).find(item=>item.id==='r4'));
+  await screen.locator('[data-pr-key^="menu-reason"][data-id="r4"]').click();await page.keyboard.press('Escape');assert.equal(await screen.locator('.pr-menu').count(),0);
+  await screen.locator('[data-pr-key^="menu-reason"][data-id="r4"]').click();await screen.locator('.pr-menu [data-pr="resolve"]').click();await dialog.locator('textarea').fill('Portas abertas');await dialog.locator('[type="submit"]').click();
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).find(item=>item.id==='r4').resolvedAt);assert.equal((await answers()).answer,'Portas abertas');await page.locator('.app-toast-action').click();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).find(item=>item.id==='r4').resolvedAt),'');
   await screen.locator('[data-pr="organize"]').click();await screen.locator('.pr-reason-body').click();
   await dialog.locator('[name="categoryId"]').selectOption('+');await dialog.locator('[name="newCategory"]').fill('Vizinhos');await shot('07-editar');await dialog.locator('[type="submit"]').click();
-  await screen.locator('[data-pr-category]').selectOption('all');await screen.getByRole('heading',{name:'Vizinhos'}).waitFor();
+  await screen.locator('[data-pr-key="filter-all"]').click();await screen.getByRole('heading',{name:'Vizinhos'}).waitFor();
   await screen.locator('[data-id="answered"]').click();await screen.getByText('Viagem missionária').waitFor();
   await screen.locator('[data-id="history"]').click();assert.ok(await screen.locator('.pr-day-list li').count()>=3);await shot('08-historico');
+
+  // Pessoa nova junto com o motivo, e outro em seguida
+  await screen.locator('.pr-head [data-pr="new-reason"]').click();await dialog.locator('[name="title"]').fill('Mudança de casa');await dialog.locator('[name="personId"]').selectOption('+');await dialog.locator('[name="newPerson"]').fill('Clara Exemplo');
+  await dialog.locator('[name="categoryId"]').selectOption({label:'Igreja'});await dialog.locator('[data-pr-again]').click();await dialog.locator('[name="title"]').fill('Novo trabalho');await page.keyboard.press('Enter');await page.waitForFunction(()=>!document.querySelector('.pr-dialog'));
+  const clara=await page.evaluate(()=>{const items=JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')),person=items.find(item=>item.title==='Clara Exemplo');return items.filter(item=>item.personId===person.id).map(item=>item.title)});assert.deepEqual(clara,['Mudança de casa','Novo trabalho']);
 
   // Busca rápida, sincronização e recarga
   await page.keyboard.press('Control+k');await page.keyboard.type('otavio');await page.keyboard.press('Enter');await dialog.locator('[name="title"]').waitFor();assert.equal(await dialog.locator('[name="title"]').inputValue(),'Otávio Exemplo');await dialog.locator('[aria-label="Fechar"]').click();

@@ -4,6 +4,8 @@ import {
   cloneHandwritingData,
   countHandwritingStrokes
 } from './handwriting-notes.js';
+import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
+import { rememberRecent } from './home-shortcuts.js';
 
 export const BOOKSHELF_STORAGE_KEY = 'canvas-biblico-bookshelf-v1';
 
@@ -625,6 +627,7 @@ function writeLastOpenedBookId(id) {
     if (id) localStorage.setItem(LAST_OPENED_BOOK_KEY, String(id));
     else localStorage.removeItem(LAST_OPENED_BOOK_KEY);
   } catch {}
+  rememberRecent('book', id);
 }
 
 const SHELF_PLANT_SVG = `
@@ -652,7 +655,8 @@ export function createBookshelfController({
   attachHeader = () => {},
   confirmDialog = ({ onConfirm }) => onConfirm?.(),
   showToast = () => {},
-  syncNav = () => {}
+  syncNav = () => {},
+  share = null
 } = {}) {
   let screen = null;
   let activeBookId = null;
@@ -672,8 +676,15 @@ export function createBookshelfController({
   let floatingMenuEl = null;
   let shelfResizeObserver = null;
   let lastShelfWidth = 0;
+  const knownText = new WeakMap(); // campo -> último texto igual ao que está salvo
+  const knownStrokes = new Map(); // fieldKey -> manuscrito que o quadro aberto conhece
+  let drawing = false;
   let activeFieldPads = new Map(); // fieldKey -> embedded handwriting pad
 
+  const canEdit = book => !share || share.canEdit('book', book.id);
+  const isReceived = book => Boolean(share?.isReceived(book.id));
+  const badge = book => share?.badge('book', book.id) || '';
+  const shareButton = (book, attributes) => share ? `<button type="button" ${attributes} ${share.attributes('book', book.id, book.title)}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M18 8v6m-3-3h6"/></svg><span>${attributes.includes('rp-btn-sm') && isReceived(book) ? 'Compartilhado' : share.label(book.id)}</span></button>` : '';
   const getBooks = () => loadBooksFromStorage();
   const saveBooks = list => {
     try {
@@ -742,6 +753,8 @@ export function createBookshelfController({
       </div>
     `;
     document.body.append(screen);
+    screen.addEventListener('pointerdown', event => { drawing = Boolean(event.target.closest('[data-bs-inline-hw]')); });
+    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { drawing = false; });
     attachHeader(screen, 'bookshelf-header-nav');
     screen.addEventListener('click', handleScreenClick);
     screen.addEventListener('input', handleScreenInput);
@@ -882,12 +895,15 @@ export function createBookshelfController({
     }
   }
 
+  const summaryInputs = () => screen ? [...screen.querySelectorAll('[data-bs-flow-theme], [data-bs-flow-thesis], [data-bs-ch-title], [data-bs-ch-arg], [data-bs-sec-name], [data-bs-sec-arg]')] : [];
+
   function flushPendingTextSave() {
     clearTimeout(saveTimer);
     saveTimer = null;
     if (!pendingTextSave) return true;
     const { bookId, mutators } = pendingTextSave;
     pendingTextSave = null;
+    for (const input of summaryInputs()) knownText.set(input, input.value);
     const ok = flushBookSave(bookId, book => {
       let copy = { ...book, summary: normalizeSummary(book.summary) };
       for (const fn of mutators) copy = fn(copy);
@@ -949,14 +965,15 @@ export function createBookshelfController({
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
         <span>Abrir resumo</span>
       </button>
-      <button type="button" class="bs-card-menu-item" role="menuitem" data-bs-edit-book="${escapeHtml(book.id)}">
+      ${canEdit(book) ? `<button type="button" class="bs-card-menu-item" role="menuitem" data-bs-edit-book="${escapeHtml(book.id)}">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
         <span>Editar dados</span>
-      </button>
-      <button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
+      </button>` : ''}
+      ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}
+      ${isReceived(book) ? '' : `<button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>
         <span>Excluir livro</span>
-      </button>
+      </button>`}
     `;
     menu.style.left = `${x}px`;
     menu.style.top = `${y}px`;
@@ -1846,6 +1863,7 @@ export function createBookshelfController({
             </div>
             <h2 class="bs-card-title">${escapeHtml(book.title)}</h2>
             <p class="bs-card-author">${escapeHtml(book.author || 'Autor não informado')}${book.year ? ` · ${book.year}` : ''}</p>
+            ${badge(book)}
             ${dateLabel ? `<span class="bs-card-date">${escapeHtml(dateLabel)}</span>` : ''}
             ${renderTagsSummaryMarkup(book.tags, 3)}
           </div>
@@ -1869,14 +1887,15 @@ export function createBookshelfController({
               </svg>
             </button>
             <div class="bs-card-menu" role="menu" hidden data-bs-card-menu-panel="${escapeHtml(book.id)}">
-              <button type="button" class="bs-card-menu-item" role="menuitem" data-bs-edit-book="${escapeHtml(book.id)}">
+              ${canEdit(book) ? `<button type="button" class="bs-card-menu-item" role="menuitem" data-bs-edit-book="${escapeHtml(book.id)}">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                 <span>Editar dados</span>
-              </button>
-              <button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
+              </button>` : ''}
+              ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}
+              ${isReceived(book) ? '' : `<button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>
                 <span>Excluir livro</span>
-              </button>
+              </button>`}
             </div>
           </div>
         </div>
@@ -1951,7 +1970,7 @@ export function createBookshelfController({
           <h1 id="bookshelf-title">Estante de livros</h1>
           <p class="library-intro">Organize suas leituras, importe capa e metadados pela busca e construa resumos em texto ou manuscrito por capítulo.</p>
         </div>
-        <button type="button" class="rp-primary-btn" data-bs-add><span>+ <span class="label-extra">Adicionar </span><span class="label-main">livro</span></span></button>
+        <div class="rp-head-actions">${share?.moduleButton('book') || ''}<button type="button" class="rp-primary-btn" data-bs-add><span>+ <span class="label-extra">Adicionar </span><span class="label-main">livro</span></span></button></div>
       </div>
 
       <div class="bs-toolbar">
@@ -2118,21 +2137,25 @@ export function createBookshelfController({
     return `<textarea rows="${desc.rows}" ${desc.inputAttr} placeholder="${escapeHtml(desc.placeholder)}">${escapeHtml(desc.text)}</textarea>`;
   }
 
+  // Traços que outra pessoa fez enquanto o quadro estava aberto entram junto com os daqui.
   function saveFieldHandwriting(bookId, fieldKey, savedData) {
+    const known = knownStrokes.get(fieldKey);
+    knownStrokes.set(fieldKey, savedData);
     return flushBookSave(bookId, current => {
       const s = normalizeSummary(current.summary);
-      if (fieldKey === 'theme') s.themeHandwriting = savedData;
-      else if (fieldKey === 'thesis') s.thesisHandwriting = savedData;
+      const joined = stored => merge3(known, savedData, stored) || savedData;
+      if (fieldKey === 'theme') s.themeHandwriting = joined(s.themeHandwriting);
+      else if (fieldKey === 'thesis') s.thesisHandwriting = joined(s.thesisHandwriting);
       else if (fieldKey.startsWith('ch:')) {
         const ch = s.chapters.find(c => c.id === fieldKey.slice(3));
-        if (ch) ch.argumentHandwriting = savedData;
+        if (ch) ch.argumentHandwriting = joined(ch.argumentHandwriting);
       } else if (fieldKey.startsWith('sec:')) {
         const rest = fieldKey.slice(4);
         const splitIdx = rest.indexOf(':');
         if (splitIdx >= 0) {
           const ch = s.chapters.find(c => c.id === rest.slice(0, splitIdx));
           const sec = ch?.sections.find(item => item.id === rest.slice(splitIdx + 1));
-          if (sec) sec.argumentHandwriting = savedData;
+          if (sec) sec.argumentHandwriting = joined(sec.argumentHandwriting);
         }
       }
       return { ...current, summary: s };
@@ -2145,6 +2168,7 @@ export function createBookshelfController({
     const desc = getFieldDescriptor(book, fieldKey);
     if (!desc) return;
     destroyFieldPad(fieldKey);
+    knownStrokes.set(fieldKey, desc.handwriting);
     const bookId = book.id;
     const pad = createEmbeddedHandwritingPad({
       handwritingKey: `book:${bookId}:${fieldKey}`,
@@ -2275,9 +2299,10 @@ export function createBookshelfController({
       <div class="rp-detail-nav">
         <button type="button" class="rp-link-btn" data-bs-back><span>← <span class="label-extra">Voltar para a </span><span class="label-main">estante</span></span></button>
         <div class="rp-detail-nav-actions">
-          <span class="bs-save-status" data-bs-save-status>Salvo automaticamente</span>
-          <button type="button" class="rp-secondary-btn rp-btn-sm" data-bs-edit-book="${escapeHtml(book.id)}"><span>Editar<span class="label-extra"> dados</span></span></button>
-          <button type="button" class="rp-secondary-btn rp-btn-sm is-danger" data-bs-delete-book="${escapeHtml(book.id)}">Excluir</button>
+          <span class="bs-save-status" data-bs-save-status>${canEdit(book) ? 'Salvo automaticamente' : ''}</span>
+          ${shareButton(book, 'class="rp-secondary-btn rp-btn-sm"')}
+          ${canEdit(book) ? `<button type="button" class="rp-secondary-btn rp-btn-sm" data-bs-edit-book="${escapeHtml(book.id)}"><span>Editar<span class="label-extra"> dados</span></span></button>` : ''}
+          ${isReceived(book) ? '' : `<button type="button" class="rp-secondary-btn rp-btn-sm is-danger" data-bs-delete-book="${escapeHtml(book.id)}">Excluir</button>`}
         </div>
       </div>
 
@@ -2285,7 +2310,7 @@ export function createBookshelfController({
         ${renderCoverMarkup(book, escapeHtml, 'bs-cover bs-cover-lg')}
         <div class="bs-hero-info">
           <h1 id="bookshelf-title">${escapeHtml(book.title)}</h1>
-          <p class="bs-hero-author">${escapeHtml(book.author || 'Autor não informado')}</p>
+          ${badge(book)}<p class="bs-hero-author">${escapeHtml(book.author || 'Autor não informado')}</p>
           ${metaParts.length ? `<p class="bs-hero-meta">${escapeHtml(metaParts.join(' · '))}</p>` : ''}
           ${datesParts.length ? `<p class="bs-hero-dates">${escapeHtml(datesParts.join(' · '))}</p>` : ''}
           <div class="bs-hero-controls">
@@ -2442,6 +2467,15 @@ export function createBookshelfController({
     for (const key of padsToMount) {
       mountInlineFieldPad(book, key);
     }
+    if (!canEdit(book)) lockDetail(main);
+  }
+
+  // Livro recebido só para leitura: os textos podem ser lidos e copiados, mas não alterados.
+  function lockDetail(main) {
+    for (const field of main.querySelectorAll('textarea, input')) field.readOnly = true;
+    for (const control of main.querySelectorAll('select, [data-bs-quick-rating]')) control.disabled = true;
+    for (const control of main.querySelectorAll('[data-bs-add-chapter], [data-bs-add-section], [data-bs-del-chapter], [data-bs-del-section], [data-bs-move-chapter], [data-bs-hero-tag-toggle], [data-bs-hero-tag-remove]')) control.remove();
+    for (const pad of main.querySelectorAll('[data-bs-inline-hw]')) pad.inert = true;
   }
 
   function render() {
@@ -2922,22 +2956,18 @@ export function createBookshelfController({
     open();
   }
 
-  function getLastOpenedBookSummary() {
-    const list = getBooks();
-    if (!list.length) return null;
-    const lastId = readLastOpenedBookId();
-    let picked = lastId ? list.find(b => b.id === lastId) : null;
-    if (!picked) {
-      picked = [...list].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))[0];
-    }
-    if (!picked) return null;
-    return {
-      id: picked.id,
-      title: picked.title || 'Livro sem título',
-      author: picked.author || '',
-      status: picked.status || 'read',
-      statusLabel: STATUS_LABEL[picked.status] || 'Lido'
-    };
+  /** Todos os livros: o último aberto e depois os editados mais recentemente. */
+  function getBookSummaries() {
+    const lastId = readLastOpenedBookId(), changed = book => String(book.updatedAt || book.createdAt || '');
+    return [...getBooks()]
+      .sort((a, b) => (b.id === lastId) - (a.id === lastId) || changed(b).localeCompare(changed(a)))
+      .map(book => ({
+        id: book.id,
+        title: book.title || 'Livro sem título',
+        author: book.author || '',
+        status: book.status || 'read',
+        statusLabel: STATUS_LABEL[book.status] || 'Lido'
+      }));
   }
 
   function getSummaryStats() {
@@ -2952,5 +2982,65 @@ export function createBookshelfController({
     };
   }
 
-  return { open, close, render, getSummaryStats, openBookById, getLastOpenedBookSummary };
+  // Mudança vinda de outra pessoa: quem está escrevendo continua no mesmo lugar.
+  function refresh() {
+    if (!screen || screen.hidden || openCardMenuId || document.querySelector('.bs-modal-dialog[open]')) return;
+    if (drawing) { setTimeout(refresh, 500); return; }
+    const book = activeBookId && getBooks().find(item => item.id === activeBookId);
+    if (book && activeBookTab === 'flow' && refreshFields(book)) return;
+    const top = screen.scrollTop, active = document.activeElement, search = screen.contains(active) && active.matches('input[type="search"]') && [active.value, active.selectionStart];
+    if (screen.contains(active) && active.matches('[data-bs-hero-tag-input]')) return;
+    const place = screen.contains(active) && active.matches('input, textarea') && fieldValue(active, book) !== undefined ? selectorOf(active) : '', caret = active?.selectionStart;
+    render();
+    screen.scrollTop = top;
+    const next = search ? screen.querySelector('input[type="search"]') : place ? screen.querySelector(place) : null;
+    next?.focus({ preventScroll: true });
+    if (typeof next?.selectionStart === 'number') next.setSelectionRange(search ? search[1] : caret, search ? search[1] : caret);
+  }
+  const FIELD_NAMES = ['bsFlowTheme', 'bsFlowThesis', 'bsChTitle', 'bsChArg', 'bsSecName', 'bsSecArg', 'chId', 'secId'];
+  const selectorOf = input => FIELD_NAMES.filter(name => name in input.dataset).map(name => `[data-${name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}="${CSS.escape(input.dataset[name])}"]`).join('');
+  function fieldValue(input, book) {
+    if (!book) return undefined;
+    const s = normalizeSummary(book.summary), data = input.dataset, chapter = s.chapters.find(item => item.id === (data.bsChTitle || data.bsChArg || data.chId));
+    if ('bsFlowTheme' in data) return s.theme;
+    if ('bsFlowThesis' in data) return s.thesis;
+    if ('bsChTitle' in data) return chapter?.title;
+    if ('bsChArg' in data) return chapter?.argument;
+    const section = chapter?.sections.find(item => item.id === data.secId);
+    return 'bsSecName' in data ? section?.name : 'bsSecArg' in data ? section?.argument : undefined;
+  }
+  /** Atualiza a ficha aberta sem redesenhar. Devolve falso quando capítulos entraram, saíram ou mudaram de ordem. */
+  function refreshFields(book) {
+    const inputs = summaryInputs(), active = document.activeElement;
+    if (!screen.contains(active) && !activeFieldPads.size) return false;
+    const summary = normalizeSummary(book.summary);
+    const wanted = summary.chapters.flatMap(ch => [ch.id, ...ch.sections.map(sec => `${ch.id}:${sec.id}`)]).join('|');
+    const shown = [...screen.querySelectorAll('[data-bs-ch-title], [data-bs-sec-name]')].map(input => input.dataset.bsChTitle || `${input.dataset.chId}:${input.dataset.secId}`).join('|');
+    if (wanted !== shown) { flushPendingTextSave(); return false; }
+    for (const input of inputs) {
+      const stored = fieldValue(input, book) ?? '', known = knownText.get(input) ?? input.defaultValue, typed = input.value;
+      const next = mergeText(known, typed, stored);
+      knownText.set(input, stored);
+      if (next !== typed) setFieldKeepingCaret(input, next);
+      // O que já estava digitado e ainda não foi salvo segue junto.
+      if (next !== stored) input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    for (const key of [...activeFieldPads.keys()]) {
+      if (same(getFieldDescriptor(book, key)?.handwriting, knownStrokes.get(key))) continue;
+      activeFieldPads.get(key).flush();
+      activeFieldPads.get(key).destroy();
+      activeFieldPads.delete(key);
+      const host = screen.querySelector(`[data-bs-inline-hw="${CSS.escape(key)}"]`);
+      if (host) host.innerHTML = '';
+      mountInlineFieldPad(getBooks().find(item => item.id === book.id), key);
+    }
+    const title = screen.querySelector('#bookshelf-title');
+    if (title) title.textContent = book.title;
+    const status = screen.querySelector('[data-bs-quick-status]');
+    if (status) status.value = book.status;
+    for (const star of screen.querySelectorAll('[data-bs-quick-rating]')) star.classList.toggle('is-filled', Number(book.rating) >= Number(star.dataset.bsQuickRating));
+    return true;
+  }
+
+  return { open, close, render, refresh, getSummaryStats, openBookById, getBookSummaries };
 }

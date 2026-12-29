@@ -35,6 +35,14 @@ O Client Secret do GitHub fica somente no Supabase. Não o adicione ao repositó
 
 URL e chave publicável são guardadas neste navegador para iniciar o cliente Supabase. A sessão é mantida pelo Supabase Auth; os dados do app são sincronizados por usuário. Ao sair da conta, os dados locais desse usuário são removidos do dispositivo; a cópia remota permanece na conta.
 
+## 5. Ativar o compartilhamento
+
+Aplique `supabase/migrations/20261230000000_content_sharing.sql` no SQL Editor. Ela só acrescenta tabelas e funções, não altera `user_app_state` e pode ser executada de novo. Enquanto não for aplicada, o app funciona normalmente e a janela de compartilhar avisa que o recurso não foi ativado.
+
+- `content_shares` guarda os convites e `shared_records`, uma cópia apenas do que foi compartilhado. As contas continuam sem acesso às linhas de `user_app_state` umas das outras.
+- As tabelas só permitem leitura, limitada por RLS a quem participa. Toda escrita passa por funções que conferem o papel de quem chama.
+- O convite só aparece para uma conta com o e-mail confirmado. Ao revogar o último acesso, a cópia é apagada.
+
 ## Dados e segurança
 
 ### Sincronização econômica (formato v2)

@@ -45,6 +45,15 @@ test('desfazer limpa o histórico do dia; novo ciclo preserva respostas',()=>{
  assert.equal(store.items().find(item=>item.id===one.id).cycleDone,false);assert.ok(store.items().find(item=>item.id===two.id).resolvedAt);
  assert.deepEqual(store.history()['2026-03'].map(event=>event.a),['pray','resolve']);
 });
+test('sequência conta até ontem quando hoje ainda não foi orado; a resposta fica guardada',()=>{
+ const clock=at('2026-03-08'),store=seed(1,clock),[item]=store.items();
+ for(const day of ['2026-03-08','2026-03-10','2026-03-11','2026-03-12']){clock.day=day;store.apply([item.id],'pray');store.resetCycle()}
+ clock.day='2026-03-13';assert.equal(store.insights().streak,2+1);assert.deepEqual(store.insights().byItem.get(item.id),{count:4,last:'2026-03-12'});
+ clock.day='2026-03-14';assert.equal(store.insights().streak,0);
+ store.apply([item.id],'resolve',{answer:' Curado '});assert.equal(store.items()[0].answer,'Curado');
+ store.merge({items:[{id:item.id,kind:'reason',title:'Do Elo',updatedAt:'2027-01-01T00:00:00Z'}],categories:[],history:{}});
+ assert.equal(store.items()[0].title,'Do Elo');assert.equal(store.items()[0].answer,'Curado','importar não apaga o relato');
+});
 test('mover a pessoa leva os motivos; excluir a categoria não apaga nada',()=>{
  const store=seed(0),[a,b]=store.categories(),person=store.saveItem({kind:'person',title:'Fulano',categoryId:a.id}),reason=store.saveItem({title:'Saúde',personId:person.id});
  const find=id=>store.items().find(item=>item.id===id);

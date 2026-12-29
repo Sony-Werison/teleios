@@ -1,5 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
-import {isCloudKey,isShardKey,encodeCloudValue,decodeCloudRows,comparableCloudValue,ownedShardKeys} from './cloud-codec.js';
+import {isCloudKey,isShardKey,encodeCloudValue,decodeCloudRows,comparableCloudValue,ownedShardKeys,stripShared,graftShared} from './cloud-codec.js';
 
 const DATA_PREFIX='canvas-biblico-';
 const CONFIG_KEY='teleios-supabase-public-config-v1';
@@ -26,7 +26,7 @@ function readConfig(){
 // it small so it cannot crowd out the actual cloud cache in sessionStorage.
 function snapshotMarker(value){let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,2246822519)}return value.length+':'+(a>>>0).toString(16)+':'+(b>>>0).toString(16)}
 
-export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=(key,value)=>value}={}){
+export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=(key,value)=>value,sharing=null}={}){
   let client=null,session=null,syncing=false,hydrating=false,queued=new Map(),timer=0,channel=null,authSubscription=null;
   let restoredSnapshot=null,restoredUserId=null,awaitingReload=false,passwordRecoveryActive=false;
   const RECOVERY_KEY='teleios-password-recovery-pending-v1';
@@ -104,7 +104,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
 
   // Async startup tasks can finish between restoring storage and navigation.
   // Their stale in-memory defaults must not overwrite the restored snapshot.
-  Storage.prototype.setItem=function(key,value){key=String(key);value=String(value);if(this===localStorage&&awaitingReload&&isCloudKey(key))return;const previous=native.get.call(this,key);native.set.call(this,key,value);if(this===localStorage&&previous!==value)enqueue(key,value)};
+  Storage.prototype.setItem=function(key,value){key=String(key);value=String(value);if(this===localStorage&&awaitingReload&&isCloudKey(key))return;const previous=native.get.call(this,key);if(this===localStorage&&previous!==value&&sharing)value=sharing.guard(key,previous,value);native.set.call(this,key,value);if(this===localStorage&&previous!==value){enqueue(key,value);sharing?.changed(key)}};
   Storage.prototype.removeItem=function(key){key=String(key);if(this===localStorage&&awaitingReload&&isCloudKey(key))return;const previous=native.get.call(this,key);native.remove.call(this,key);if(this===localStorage&&previous!==null)enqueue(key,null)};
 
   const readCloud=async signal=>{
@@ -129,11 +129,11 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
       // Never upload stale browser snapshots as part of restoring the account.
       queued.clear();
       for(const [key,value] of local)if(!remote.has(key)){
-        applyStorage(key,null);
+        applyStorage(key,graftShared(key,null,value));
         // Startup recreates blank defaults; deleting them alone needs no reload.
-        if(!isEmptyLocalSnapshot(key,value))changed=true;
+        if(!isEmptyLocalSnapshot(key,stripShared(key,value)))changed=true;
       }
-      for(const [key,value] of remote)if(comparableCloudValue(key,local.get(key)??null)!==comparableCloudValue(key,value)){applyStorage(key,value);changed=true}
+      for(const [key,value] of remote)if(comparableCloudValue(key,local.get(key)??null)!==comparableCloudValue(key,value)){applyStorage(key,graftShared(key,value,local.get(key)));changed=true}
       restoredSnapshot=snapshotMarker(JSON.stringify([session.user.id,[...remote].sort(([a],[b])=>a.localeCompare(b))]));
       restoredUserId=session.user.id;
       writeLastSync();
@@ -151,13 +151,15 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
       else{if(payload.new?.value===undefined)return;wire.set(row.storage_key,payload.new.value);revisions.set(row.storage_key,revision(payload.new.updated_at))}
       try{
         const logical=decodeCloudRows(wire);
-        for(const [key,value] of logical){const dirty=[key,...ownedShardKeys(key,wire)].some(item=>queued.has(item)||inFlight.has(item));if(dirty||comparableCloudValue(key,native.get.call(localStorage,key))===comparableCloudValue(key,value))continue;applyStorage(key,value);window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}))}
-        if(payload.eventType==='DELETE'&&!isShardKey(row.storage_key)&&!queued.has(row.storage_key)&&!inFlight.has(row.storage_key)){applyStorage(row.storage_key,null);window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key:row.storage_key}}))}
+        for(const [key,value] of logical){const dirty=[key,...ownedShardKeys(key,wire)].some(item=>queued.has(item)||inFlight.has(item));if(dirty||comparableCloudValue(key,native.get.call(localStorage,key))===comparableCloudValue(key,value))continue;applyStorage(key,graftShared(key,value,native.get.call(localStorage,key)));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}))}
+        if(payload.eventType==='DELETE'&&!isShardKey(row.storage_key)&&!queued.has(row.storage_key)&&!inFlight.has(row.storage_key)){applyStorage(row.storage_key,graftShared(row.storage_key,null,native.get.call(localStorage,row.storage_key)));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key:row.storage_key}}))}
         saveCache();
       }catch{/* A multi-row collection update is applied after its last record arrives. */}
   };
   const startRealtime=()=>{
     if(awaitingReload)return;
+    // Só depois de a conta estar restaurada: antes disso, o que falta aqui não foi excluído.
+    if(session&&restoredUserId===session.user.id)sharing?.start(client,session.user);
     if((channel||broadcast)&&channelUserId===session?.user?.id)return;
     stopRealtime();if(!client||!session)return;
     channelUserId=session.user.id;const generation=realtimeGeneration;
@@ -225,7 +227,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
         if(session?.user?.id!==previousUser){wire=new Map();revisions=new Map();queued.clear();retryCount=0;retryBlocked=false;if(session)loadCache()}
         if(event==='TOKEN_REFRESHED'&&queued.size&&retryBlocked){retryBlocked=false;retryCount=0;retryAt=0;queueFlush()}
         if(session){if(event==='SIGNED_IN'&&restoredUserId!==session.user.id){const restored=await syncFromCloud();if(restored)reloadRestoredSnapshot()}startRealtime()}
-        else{restoredUserId=null;stopRealtime();onStatus('signed-out')}
+        else{restoredUserId=null;stopRealtime();sharing?.stop();onStatus('signed-out')}
       },0);
     }).data.subscription;
     let sessionTimeout;
@@ -248,7 +250,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
       onStatus('error',new Error(initialAuthError.message));
       return true;
     }
-    if(session){loadCache();const changed=await syncFromCloud();if(changed)reloadRestoredSnapshot();else startRealtime()}else onStatus('signed-out');
+    if(session){loadCache();const changed=await syncFromCloud();if(changed)reloadRestoredSnapshot();/* sem recarga (já feita nesta aba), segue em tempo real */startRealtime()}else onStatus('signed-out');
     return true;
   };
   const configure=async({url,publishableKey,anonKey})=>connect({url,publishableKey:publishableKey||anonKey});
@@ -432,7 +434,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     const {data,error}=await client.auth.updateUser({data:{first_name:first,last_name:last,full_name:`${first} ${last}`,profile_avatar_url:avatarUrl}});
     if(error)throw error;session=data.user?{...session,user:data.user}:session;return session.user;
   };
-  const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}stopRealtime();for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}window.location.reload()};
+  const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}stopRealtime();for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}await sharing?.clear();window.location.reload()};
   const state=()=>({configured:!!client,session,passwordRecovery:passwordRecoveryActive,offline:isBrowserOffline(),lastSyncedAt:readLastSync()});
   window.addEventListener?.('online',()=>{if(!session)return;if(queued.size){retryBlocked=false;retryCount=0;retryAt=0;queueFlush(0)}else{void syncFromCloud().then(changed=>{if(changed)reloadRestoredSnapshot();else startRealtime()})}});
   globalThis.document?.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden'&&queued.size&&session&&!retryBlocked&&!isBrowserOffline())void flush()});

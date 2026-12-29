@@ -12,9 +12,17 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Exportar PowerPoint** divide o texto longo em trechos, criando para cada trecho um slide com as posições originais e outro com o quadro organizado. Esta versão ainda não implementa todos os recursos do plugin original e não importa arquivos de desenhos do Excalidraw.
 
+**Atalhos da tela inicial:** até 8 cartões, escolhidos em **Personalizar**. Os automáticos seguem uma condição (próxima pregação, última passagem aberta, planos em andamento) e agrupam os itens quando há mais de um; os manuais abrem um item específico.
+
 **Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). A tecla `?` mostra os atalhos.
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
+
+## Séries e aulas
+
+A biblioteca reúne **sermões** e **aulas**. A aula tem Bíblia, Plano, Esboço e Apresentação; o diagrama e o fluxo exegético ficam só nos sermões. O menu de cada item converte um tipo no outro sem apagar conteúdo.
+
+Em **Séries**, agrupe sermões e aulas, defina a ordem e acrescente itens que já existem. Excluir uma série não exclui o que está nela. Os dados ficam em `canvas-biblico-sermon-series-v1` (nome da série) e nos campos `kind`, `seriesId` e `seriesOrder` de cada registro da biblioteca.
 
 ## Oração
 
@@ -22,9 +30,19 @@ A tela **Oração** reúne pessoas e motivos por categoria. Em **Hoje**, o app e
 
 **Importar do Elo** copia categorias, pessoas, motivos e histórico do aplicativo Elo, com o login do Elo ou com o arquivo de Configurações > Exportar dados > JSON. Nada é alterado no Elo, a senha não é guardada e repetir a importação não duplica registros.
 
+## Compartilhamento
+
+Sermões, cadernos, planos, livros e orações podem ser compartilhados com outra conta, um item por vez (menu **⋯ > Compartilhar**) ou por inteiro (botão de compartilhar no cabeçalho do módulo ou **Compartilhar tudo**, que inclui o que for criado depois). Em Oração, também dá para compartilhar uma categoria ou uma pessoa com os motivos dela.
+
+- **Pode ver** só permite ler; **Pode editar** permite alterar, e as mudanças aparecem em tempo real para todos. A permissão pode mudar a qualquer momento.
+- O convite vale para o e-mail informado e aparece na tela inicial da pessoa. O app não envia e-mails: use **Enviar link do convite**.
+- Edições simultâneas são juntadas por trecho. Se as duas pessoas mudarem a mesma palavra, vale a última que chegou.
+- Só o dono exclui. Quem recebeu pode sair do compartilhamento ou, em sermões, planos e livros, fazer uma cópia própria. Orações marcadas e destaques são de cada um.
+- Compartilhados comigo, compartilhados por mim e convites ficam em **Conta > Compartilhamentos**.
+
 ## Desenvolvimento
 
-`npm run test:app` valida navegação, busca rápida, biblioteca e backup em Chromium com serviços simulados.
+`npm run test:app` valida navegação, busca rápida, biblioteca, backup, oração e compartilhamento em Chromium com serviços simulados. Os testes de compartilhamento aplicam a migração em um PostgreSQL temporário e são pulados quando ele não está instalado.
 
 Use `npm ci` para instalar as dependências e `npm run dev` para desenvolver na porta 3000, com recompilação ao salvar. Para gerar o bundle de publicação, execute `npm run build`. A suíte `npm run test:feedback` valida os fluxos de biblioteca, cadernos, perfis, referências, cores, pregação e exportação em Chromium com dados e serviços simulados; ela não exige conta real. No Linux, o navegador padrão do teste é `/usr/bin/chromium`; use `CHROME_PATH` para indicar outro executável. Publique `index.html`, `style.css`, `app.bundle.js` e `diagram-paper.jpg` juntos; caminhos relativos permitem hospedar em um subdiretório no GitHub Pages. O pacote gerado inclui a biblioteca de PowerPoint e não requer servidor para processar os arquivos.
 
