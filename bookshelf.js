@@ -1560,7 +1560,7 @@ export function createBookshelfController({
 
   function packBooksIntoShelves(booksList, mode, availWidth, { includeAddSlot = false } = {}) {
     const items = includeAddSlot ? [...booksList, ADD_SLOT_ITEM] : booksList;
-    const usable = Math.max(240, availWidth - 64);
+    const usable = Math.max(240, availWidth - (availWidth < 460 ? 36 : 64));
     const rows = [];
     if (mode === 'spines') {
       const gap = 5;
@@ -1583,8 +1583,8 @@ export function createBookshelfController({
       }
       if (current.length) rows.push(current);
     } else {
-      const coverW = usable < 460 ? 104 : 122;
-      const gap = usable < 460 ? 14 : 22;
+      const coverW = usable < 460 ? 86 : 122;
+      const gap = usable < 460 ? 8 : 22;
       const perRow = Math.max(2, Math.floor((usable + gap) / (coverW + gap)));
       for (let i = 0; i < items.length; i += perRow) {
         rows.push(items.slice(i, i + perRow));
@@ -2338,7 +2338,7 @@ export function createBookshelfController({
           <button type="button" role="tab" aria-selected="${activeBookTab === 'flow' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'flow' ? 'is-active' : ''}" data-bs-tab="flow">Fluxo de resumo</button>
           <button type="button" role="tab" aria-selected="${activeBookTab === 'preview' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'preview' ? 'is-active' : ''}" data-bs-tab="preview">Visualizar / Markdown</button>
         </div>
-        <button type="button" class="rp-secondary-btn rp-btn-sm bs-copy-md-btn" data-bs-copy-md>Copiar Markdown</button>
+        <button type="button" class="rp-secondary-btn rp-btn-sm bs-copy-md-btn" data-bs-copy-md><span>Copiar<span class="label-extra"> Markdown</span></span></button>
       </div>
 
       ${activeBookTab === 'preview'

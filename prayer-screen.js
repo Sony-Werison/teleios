@@ -98,7 +98,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         <div><h1 id="prayer-title">Oração</h1><p class="pr-sub">${tab === 'today' ? esc(formatDay(dayKey(), { weekday: 'long', day: 'numeric', month: 'long' })) : `${plural(items.filter(item => item.kind === 'person').length, 'pessoa', 'pessoas')} · ${plural(open, 'motivo em oração', 'motivos em oração')}`}</p></div>
         <div class="rp-head-actions">
           ${focusMode ? `<button type="button" class="rp-secondary-btn" data-pr="focus" data-pr-back>${ICONS.close} Sair do foco</button>` : `
-          <button type="button" class="rp-secondary-btn" data-pr="import">Importar do Elo</button>
+          <button type="button" class="rp-secondary-btn" data-pr="import"><span>Importar<span class="label-extra"> do Elo</span></span></button>
           <button type="button" class="rp-primary-btn" data-pr="new-reason">${ICONS.plus} Novo motivo</button>`}
         </div>
       </div>
@@ -166,7 +166,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const size = store.sessionSize(), sizes = [...new Set([...SIZES, size])].sort((a, b) => a - b);
     return `
       <div class="pr-session-bar">
-        <div class="pr-progress"><strong>${done} de ${total}</strong> orados hoje<progress value="${done}" max="${total}" aria-label="Orações de hoje"></progress></div>
+        <div class="pr-progress"><strong>${done} de ${total}</strong><span>orados<span class="label-extra"> hoje</span></span><progress value="${done}" max="${total}" aria-label="Orações de hoje"></progress></div>
         <div class="pr-session-options">
           <label>Por dia <select data-pr-size data-pr-key="size">${sizes.map(value => `<option value="${value}"${value === size ? ' selected' : ''}>${value}</option>`).join('')}</select></label>
           <button type="button" class="rp-secondary-btn rp-btn-sm" data-pr="shuffle" data-pr-key="shuffle">Embaralhar</button>
@@ -190,7 +190,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         <input type="search" class="rp-search-input" data-pr-search aria-label="Buscar pessoa ou motivo" placeholder="Buscar pessoa ou motivo" value="${esc(query)}">
         <select class="pr-select" data-pr-category data-pr-key="category" aria-label="Categoria"><option value="all">Todas as categorias</option>${categories.map(item => `<option value="${esc(item.id)}"${category === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}<option value="none"${category === 'none' ? ' selected' : ''}>Sem categoria</option></select>
         <button type="button" class="rp-filter-tab${starredOnly ? ' is-active' : ''}" aria-pressed="${starredOnly}" data-pr="starred" data-pr-key="starred">Todos os dias</button>
-        <span class="pr-toolbar-end"><button type="button" class="rp-secondary-btn rp-btn-sm" data-pr="new-person">Nova pessoa</button><button type="button" class="rp-secondary-btn rp-btn-sm" data-pr="new-category">Nova categoria</button></span>
+        <span class="pr-toolbar-end"><button type="button" class="rp-secondary-btn rp-btn-sm" data-pr="new-person"><span><span class="label-extra">Nova </span><span class="label-plus" aria-hidden="true">+ </span><span class="label-main">pessoa</span></span></button><button type="button" class="rp-secondary-btn rp-btn-sm" data-pr="new-category"><span><span class="label-extra">Nova </span><span class="label-plus" aria-hidden="true">+ </span><span class="label-main">categoria</span></span></button></span>
       </div>
       <div data-pr-list class="pr-list">${listMarkup()}</div>`;
   }
