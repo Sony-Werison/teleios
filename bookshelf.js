@@ -1560,7 +1560,7 @@ export function createBookshelfController({
 
   function packBooksIntoShelves(booksList, mode, availWidth, { includeAddSlot = false } = {}) {
     const items = includeAddSlot ? [...booksList, ADD_SLOT_ITEM] : booksList;
-    const usable = Math.max(240, availWidth - 64);
+    const usable = Math.max(240, availWidth - (availWidth < 460 ? 36 : 64));
     const rows = [];
     if (mode === 'spines') {
       const gap = 5;
@@ -1583,8 +1583,8 @@ export function createBookshelfController({
       }
       if (current.length) rows.push(current);
     } else {
-      const coverW = usable < 460 ? 104 : 122;
-      const gap = usable < 460 ? 14 : 22;
+      const coverW = usable < 460 ? 86 : 122;
+      const gap = usable < 460 ? 8 : 22;
       const perRow = Math.max(2, Math.floor((usable + gap) / (coverW + gap)));
       for (let i = 0; i < items.length; i += perRow) {
         rows.push(items.slice(i, i + perRow));
@@ -1951,7 +1951,7 @@ export function createBookshelfController({
           <h1 id="bookshelf-title">Estante de livros</h1>
           <p class="library-intro">Organize suas leituras, importe capa e metadados pela busca e construa resumos em texto ou manuscrito por capítulo.</p>
         </div>
-        <button type="button" class="rp-primary-btn" data-bs-add>+ Adicionar livro</button>
+        <button type="button" class="rp-primary-btn" data-bs-add><span>+ <span class="label-extra">Adicionar </span><span class="label-main">livro</span></span></button>
       </div>
 
       <div class="bs-toolbar">
@@ -2273,10 +2273,10 @@ export function createBookshelfController({
 
     main.innerHTML = `
       <div class="rp-detail-nav">
-        <button type="button" class="rp-link-btn" data-bs-back>← Voltar para a estante</button>
+        <button type="button" class="rp-link-btn" data-bs-back><span>← <span class="label-extra">Voltar para a </span><span class="label-main">estante</span></span></button>
         <div class="rp-detail-nav-actions">
           <span class="bs-save-status" data-bs-save-status>Salvo automaticamente</span>
-          <button type="button" class="rp-secondary-btn rp-btn-sm" data-bs-edit-book="${escapeHtml(book.id)}">Editar dados</button>
+          <button type="button" class="rp-secondary-btn rp-btn-sm" data-bs-edit-book="${escapeHtml(book.id)}"><span>Editar<span class="label-extra"> dados</span></span></button>
           <button type="button" class="rp-secondary-btn rp-btn-sm is-danger" data-bs-delete-book="${escapeHtml(book.id)}">Excluir</button>
         </div>
       </div>
@@ -2338,7 +2338,7 @@ export function createBookshelfController({
           <button type="button" role="tab" aria-selected="${activeBookTab === 'flow' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'flow' ? 'is-active' : ''}" data-bs-tab="flow">Fluxo de resumo</button>
           <button type="button" role="tab" aria-selected="${activeBookTab === 'preview' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'preview' ? 'is-active' : ''}" data-bs-tab="preview">Visualizar / Markdown</button>
         </div>
-        <button type="button" class="rp-secondary-btn rp-btn-sm bs-copy-md-btn" data-bs-copy-md>Copiar Markdown</button>
+        <button type="button" class="rp-secondary-btn rp-btn-sm bs-copy-md-btn" data-bs-copy-md><span>Copiar<span class="label-extra"> Markdown</span></span></button>
       </div>
 
       ${activeBookTab === 'preview'

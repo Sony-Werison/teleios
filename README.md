@@ -16,6 +16,12 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
+## Oração
+
+A tela **Oração** reúne pessoas e motivos por categoria. Em **Hoje**, o app escolhe quem lembrar no dia: motivos marcados como "todos os dias" entram sempre, depois os prazos mais próximos e um sorteio equilibrado entre as categorias. Quem já foi lembrado só volta ao sorteio quando você começa um novo ciclo. Motivos respondidos e o histórico ficam guardados.
+
+**Importar do Elo** copia categorias, pessoas, motivos e histórico do aplicativo Elo, com o login do Elo ou com o arquivo de Configurações > Exportar dados > JSON. Nada é alterado no Elo, a senha não é guardada e repetir a importação não duplica registros.
+
 ## Desenvolvimento
 
 `npm run test:app` valida navegação, busca rápida, biblioteca e backup em Chromium com serviços simulados.
