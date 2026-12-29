@@ -12,7 +12,13 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Exportar PowerPoint** divide o texto longo em trechos, criando para cada trecho um slide com as posições originais e outro com o quadro organizado. Esta versão ainda não implementa todos os recursos do plugin original e não importa arquivos de desenhos do Excalidraw.
 
+**Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). A tecla `?` mostra os atalhos.
+
+**Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
+
 ## Desenvolvimento
+
+`npm run test:app` valida navegação, busca rápida, biblioteca e backup em Chromium com serviços simulados.
 
 Use `npm ci` para instalar as dependências e `npm run dev` para desenvolver na porta 3000, com recompilação ao salvar. Para gerar o bundle de publicação, execute `npm run build`. A suíte `npm run test:feedback` valida os fluxos de biblioteca, cadernos, perfis, referências, cores, pregação e exportação em Chromium com dados e serviços simulados; ela não exige conta real. No Linux, o navegador padrão do teste é `/usr/bin/chromium`; use `CHROME_PATH` para indicar outro executável. Publique `index.html`, `style.css`, `app.bundle.js` e `diagram-paper.jpg` juntos; caminhos relativos permitem hospedar em um subdiretório no GitHub Pages. O pacote gerado inclui a biblioteca de PowerPoint e não requer servidor para processar os arquivos.
 
