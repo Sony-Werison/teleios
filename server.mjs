@@ -204,6 +204,19 @@ function normalizeGoogleBooksItem(item) {
   };
 }
 
+function safeAppleBookUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return '';
+    if (parsed.hostname.toLowerCase() !== 'books.apple.com') return '';
+    if (!/\/book\//i.test(parsed.pathname)) return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
 function normalizeAppleBooksItem(item) {
   const title = cleanBookText(item?.trackName || item?.collectionName, 180);
   if (!title) return null;
@@ -231,8 +244,61 @@ function normalizeAppleBooksItem(item) {
     isbn,
     coverUrl,
     source: 'Apple Books',
-    amazonUrl: buildAmazonSearchUrl({ title, author, isbn })
+    amazonUrl: buildAmazonSearchUrl({ title, author, isbn }),
+    _infoUrl: safeAppleBookUrl(item?.trackViewUrl || '')
   };
+}
+
+async function enrichAppleBookItem(item) {
+  const infoUrl = safeAppleBookUrl(item?._infoUrl || '');
+  if (!infoUrl || (item.pages && item.publisher && item.isbn)) return;
+  try {
+    const res = await fetch(infoUrl, {
+      headers: {
+        'Accept': 'text/html',
+        'User-Agent': 'Mozilla/5.0 (compatible; TeleiosApp/1.0)'
+      },
+      signal: AbortSignal.timeout(3000)
+    });
+    if (!res.ok) return;
+    const html = await res.text();
+    const scripts = html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+    for (const match of scripts) {
+      let parsed;
+      try {
+        parsed = JSON.parse(match[1].trim());
+      } catch {
+        continue;
+      }
+      const candidates = Array.isArray(parsed) ? parsed : [parsed];
+      const bookLd = candidates.find(entry => entry && (entry['@type'] === 'Book' || (Array.isArray(entry['@type']) && entry['@type'].includes('Book'))));
+      if (!bookLd) continue;
+      if (!item.publisher && bookLd.publisher) {
+        const pub = typeof bookLd.publisher === 'string' ? bookLd.publisher : bookLd.publisher?.name;
+        const cleaned = cleanBookText(pub, 120);
+        if (cleaned) item.publisher = cleaned;
+      }
+      if (!item.pages && bookLd.numberOfPages != null) {
+        const p = Number(bookLd.numberOfPages);
+        if (Number.isInteger(p) && p >= 1 && p <= 20000) item.pages = p;
+      }
+      if (!item.isbn && bookLd.isbn) {
+        const cleanedIsbn = cleanIsbn(bookLd.isbn);
+        if (cleanedIsbn) item.isbn = cleanedIsbn;
+      }
+      if (!item.year && bookLd.datePublished) {
+        const ym = String(bookLd.datePublished).match(/^(\d{4})/);
+        if (ym) {
+          const y = Number(ym[1]);
+          if (Number.isInteger(y) && y >= 1000 && y <= 2100) item.year = y;
+        }
+      }
+      item.amazonUrl = buildAmazonSearchUrl(item);
+      break;
+    }
+  } catch {
+    // Non-fatal enrichment timeout or network error
+  }
 }
 
 function normalizeBrasilApiBook(data) {
@@ -347,6 +413,7 @@ function mergeBookEntries(target, incoming) {
     target.author = incoming.author;
     target.authors = incoming.authors;
   }
+  if (!target._infoUrl && incoming._infoUrl) target._infoUrl = incoming._infoUrl;
   target.amazonUrl = buildAmazonSearchUrl(target);
 }
 
@@ -392,6 +459,10 @@ async function searchBookMetadata(query) {
     }
   }
 
+  const STOP_WORDS = new Set([
+    'de', 'da', 'do', 'das', 'dos', 'em', 'na', 'no', 'nas', 'nos', 'por', 'para', 'com', 'um', 'uma',
+    'the', 'of', 'and', 'in', 'to', 'for', 'on', 'with', 'an'
+  ]);
   const normText = value => String(value || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -399,36 +470,80 @@ async function searchBookMetadata(query) {
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
   const normQuery = normText(query);
-  const queryTokens = normQuery.split(' ').filter(t => t.length >= 2);
-  const relevanceScore = item => {
+  const allTokens = normQuery.split(' ').filter(t => t.length >= 2);
+  const queryTokens = allTokens.filter(t => !STOP_WORDS.has(t));
+  const meaningfulTokens = queryTokens.length ? queryTokens : allTokens;
+
+  const getMatchInfo = item => {
     const t = normText(item.title);
     const a = normText(item.author);
     const combined = `${t} ${a}`.trim();
+    const matched = meaningfulTokens.length
+      ? meaningfulTokens.filter(tok => combined.includes(tok)).length
+      : 0;
+    const exactTitle = Boolean(normQuery && t === normQuery);
+    const containsQuery = Boolean(normQuery && t.includes(normQuery));
+    const exactIsbn = Boolean(isbnQuery && item.isbn === isbnQuery);
+    return { t, a, matched, exactTitle, containsQuery, exactIsbn };
+  };
+
+  let filtered = merged;
+  if (!isbnQuery && meaningfulTokens.length) {
+    const hasFullMatch = merged.some(item => {
+      const m = getMatchInfo(item);
+      return m.exactTitle || m.containsQuery || m.matched === meaningfulTokens.length;
+    });
+    if (hasFullMatch) {
+      const minRequired = meaningfulTokens.length <= 2
+        ? meaningfulTokens.length
+        : Math.ceil(meaningfulTokens.length * 0.75);
+      filtered = merged.filter(item => {
+        const m = getMatchInfo(item);
+        return m.exactTitle || m.containsQuery || m.matched >= minRequired;
+      });
+    } else {
+      filtered = merged.filter(item => getMatchInfo(item).matched >= 1);
+    }
+  }
+
+  const relevanceScore = item => {
+    const m = getMatchInfo(item);
     let score = 0;
-    if (isbnQuery && item.isbn === isbnQuery) score += 40;
-    if (normQuery && t === normQuery) score += 16;
-    else if (normQuery && t.startsWith(`${normQuery} `)) score += 9;
-    else if (normQuery && t.includes(normQuery)) score += 7;
-    if (queryTokens.length) {
-      const matched = queryTokens.filter(tok => combined.includes(tok)).length;
-      score += (matched / queryTokens.length) * 6;
-      if (matched === queryTokens.length) score += 3;
+    if (m.exactIsbn) score += 40;
+    if (m.exactTitle) score += 18;
+    else if (normQuery && m.t.startsWith(`${normQuery} `)) score += 10;
+    else if (m.containsQuery) score += 8;
+    if (meaningfulTokens.length) {
+      score += (m.matched / meaningfulTokens.length) * 8;
+      if (m.matched === meaningfulTokens.length) score += 4;
     }
     // Metadata completeness as tie-breaker only
     if (item.coverUrl) score += 2;
     if (item.isbn) score += 1;
-    if (item.pages) score += 0.5;
-    if (item.publisher) score += 0.5;
-    // Slight tie-breaker favoring Apple Books high-res covers when otherwise equal
+    if (item.pages) score += 0.6;
+    if (item.publisher) score += 0.6;
     if (item.coverUrl && /^https:\/\/is\d+-ssl\.mzstatic\.com\//.test(item.coverUrl)) score += 0.4;
     return score;
   };
-  merged.sort((a, b) => relevanceScore(b) - relevanceScore(a));
+  filtered.sort((a, b) => relevanceScore(b) - relevanceScore(a));
 
-  const results = merged.slice(0, 12);
-  const source = usedSources.size
-    ? [...usedSources].slice(0, 2).join(' + ')
-    : 'Catálogo de livros';
+  const topResults = filtered.slice(0, 8);
+  const toEnrich = topResults
+    .filter(item => item._infoUrl && (!item.pages || !item.publisher || !item.isbn))
+    .slice(0, 4);
+  if (toEnrich.length) {
+    await Promise.allSettled(toEnrich.map(item => enrichAppleBookItem(item)));
+  }
+
+  const finalSources = new Set();
+  const results = topResults.map(item => {
+    finalSources.add(item.source);
+    const { _infoUrl, ...publicItem } = item;
+    return publicItem;
+  });
+  const source = finalSources.size
+    ? [...finalSources].slice(0, 2).join(' + ')
+    : (usedSources.size ? [...usedSources].slice(0, 2).join(' + ') : 'Catálogo de livros');
 
   return { query, source, results };
 }

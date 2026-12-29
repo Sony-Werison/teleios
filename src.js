@@ -4697,9 +4697,12 @@ function ensureHomeScreen(){
     const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
     let dockRaf=0;
     let lastClientX=null;
+    let lastClientY=null;
+    const isMobileViewport=()=>window.innerWidth<=640;
     const resetDock=()=>{
       if(dockRaf){cancelAnimationFrame(dockRaf);dockRaf=0}
       lastClientX=null;
+      lastClientY=null;
       delete homeDock.dataset.dockHovering;
       homeDock.querySelectorAll('.home-dock-item').forEach(item=>{
         item.style.removeProperty('--dock-prox');
@@ -4711,12 +4714,17 @@ function ensureHomeScreen(){
     };
     const updateDock=()=>{
       dockRaf=0;
-      if(lastClientX===null||!finePointer.matches||reducedMotion.matches){resetDock();return}
+      if(lastClientX===null||lastClientY===null||!finePointer.matches||reducedMotion.matches||isMobileViewport()){resetDock();return}
       const items=[...homeDock.querySelectorAll('.home-dock-item')];
       if(!items.length)return;
+      const rects=items.map(el=>el.getBoundingClientRect());
+      // Never apply horizontal-only macOS dock magnification when wrapped into multiple rows (e.g., mobile 3x2 grid)
+      const uniqueRows=new Set(rects.map(r=>Math.round(r.top/16)));
+      if(uniqueRows.size>1){resetDock();return}
+      const rowRect=rects[0];
+      if(lastClientY<rowRect.top-28||lastClientY>rowRect.bottom+28){resetDock();return}
       const radius=245;
       homeDock.dataset.dockHovering='true';
-      const rects=items.map(el=>el.getBoundingClientRect());
       items.forEach((item,idx)=>{
         const r=rects[idx];
         const center=r.left+r.width/2;
@@ -4735,14 +4743,38 @@ function ensureHomeScreen(){
       });
     };
     homeDock.addEventListener('pointermove',event=>{
-      if(!finePointer.matches||reducedMotion.matches||event.pointerType==='touch')return;
+      if(!finePointer.matches||reducedMotion.matches||event.pointerType==='touch'||isMobileViewport()){resetDock();return}
       lastClientX=event.clientX;
+      lastClientY=event.clientY;
       if(!dockRaf)dockRaf=requestAnimationFrame(updateDock);
     },{passive:true});
     homeDock.addEventListener('pointerleave',resetDock,{passive:true});
     window.addEventListener('blur',resetDock,{passive:true});
+    window.addEventListener('resize',()=>{if(isMobileViewport())resetDock()},{passive:true});
   }
   screen.querySelector('[data-home-resume-list]').addEventListener('click',event=>{
+    const nextChapterBtn=event.target.closest('[data-home-resume-plan-chapter]');
+    if(nextChapterBtn){
+      const bookId=nextChapterBtn.dataset.bookId;
+      const chapter=Number(nextChapterBtn.dataset.chapter);
+      if(bookId&&Number.isInteger(chapter)&&chapter>0){
+        hideHomeScreen();
+        openChapterFromReadingPlan(bookId,chapter);
+      }
+      return;
+    }
+    const planBtn=event.target.closest('[data-home-resume-plan]');
+    if(planBtn){
+      hideHomeScreen();
+      getReadingPlansController().openPlanById(planBtn.dataset.homeResumePlan);
+      return;
+    }
+    const bookBtn=event.target.closest('[data-home-resume-book]');
+    if(bookBtn){
+      hideHomeScreen();
+      getBookshelfController().openBookById(bookBtn.dataset.homeResumeBook);
+      return;
+    }
     const btn=event.target.closest('[data-home-resume-sermon]');
     if(btn){
       const rec=sermonLibrary.find(item=>item.id===btn.dataset.homeResumeSermon);
@@ -4837,38 +4869,53 @@ function renderHomeScreen(){
   const resumeSection=screen.querySelector('[data-home-resume]');
   const resumeList=screen.querySelector('[data-home-resume-list]');
   const resumeCards=[];
-  if(nextSermon){
-    const rec=nextSermon.item;
-    const title=rec.title||'Sermão sem título';
-    const place=String(rec.data?.form_locais||'').trim();
-    const todayKey=getHomeEpigraphDateKey(new Date());
-    const formattedDate=new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(`${nextSermon.preachingIso}T12:00:00`));
-    const dateLabel=nextSermon.preachingIso===todayKey?`Hoje · ${formattedDate}`:formattedDate;
-    const meta=[place,dateLabel].filter(Boolean).join(' · ');
-    resumeCards.push(`<button type="button" class="home-resume-item" data-home-resume-sermon="${esc(rec.id)}">
-      <span class="home-resume-kicker">Próximo sermão</span>
-      <strong class="home-resume-title">${esc(title)}</strong>
-      ${meta?`<span class="home-resume-meta">${esc(meta)}</span>`:''}
+  // 1. Bíblia — última leitura recente
+  if(lastPassage){
+    const passageMeta=[lastPassage.versionLabel,lastPassage.notebookName].filter(Boolean).join(' · ');
+    resumeCards.push(`<button type="button" class="home-resume-item is-bible" data-home-resume-passage="${esc(lastPassage.id)}">
+      <span class="home-resume-kicker">Leitura recente</span>
+      <strong class="home-resume-title">${esc(lastPassage.label)}</strong>
+      ${passageMeta?`<span class="home-resume-meta">${esc(passageMeta)}</span>`:''}
     </button>`);
   }
-  if(latestSermon){
-    const title=latestSermon.title||'Sermão sem título';
-    const place=String(latestSermon.data?.form_locais||'').trim();
-    const preachingIso=typeof normalizePreachingDateIso==='function'?normalizePreachingDateIso(latestSermon.data?.form_dataPregacao):'';
+  // 2. Sermões — último sermão aberto (sem duplicar com próximo sermão)
+  const sermonRecord=latestSermon||(nextSermon?nextSermon.item:null);
+  if(sermonRecord){
+    const title=sermonRecord.title||'Sermão sem título';
+    const place=String(sermonRecord.data?.form_locais||'').trim();
+    const preachingIso=typeof normalizePreachingDateIso==='function'?normalizePreachingDateIso(sermonRecord.data?.form_dataPregacao):'';
     const preachingDate=preachingIso?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(`${preachingIso}T12:00:00`)):'';
     const meta=[place,preachingDate].filter(Boolean).join(' · ');
-    resumeCards.push(`<button type="button" class="home-resume-item" data-home-resume-sermon="${esc(latestSermon.id)}">
+    resumeCards.push(`<button type="button" class="home-resume-item is-sermon" data-home-resume-sermon="${esc(sermonRecord.id)}">
       <span class="home-resume-kicker">Último sermão aberto</span>
       <strong class="home-resume-title">${esc(title)}</strong>
       ${meta?`<span class="home-resume-meta">${esc(meta)}</span>`:''}
     </button>`);
   }
-  if(lastPassage){
-    const passageMeta=[lastPassage.versionLabel,lastPassage.notebookName].filter(Boolean).join(' · ');
-    resumeCards.push(`<button type="button" class="home-resume-item" data-home-resume-passage="${esc(lastPassage.id)}">
-      <span class="home-resume-kicker">Leitura recente</span>
-      <strong class="home-resume-title">${esc(lastPassage.label)}</strong>
-      ${passageMeta?`<span class="home-resume-meta">${esc(passageMeta)}</span>`:''}
+  // 3. Planos de leitura — último plano aberto com atalho para o próximo capítulo
+  const lastPlan=getReadingPlansController().getLastOpenedPlanSummary();
+  if(lastPlan){
+    const planMeta=`${lastPlan.completed}/${lastPlan.total} capítulos · ${lastPlan.pct}%`;
+    const nextBtn=lastPlan.nextChapter
+      ? `<button type="button" class="home-resume-action" data-home-resume-plan-chapter data-book-id="${esc(lastPlan.nextChapter.bookId)}" data-chapter="${lastPlan.nextChapter.chapter}" aria-label="Ler ${esc(lastPlan.nextChapter.bookName)} ${lastPlan.nextChapter.chapter}">Ler ${esc(lastPlan.nextChapter.bookName)} ${lastPlan.nextChapter.chapter} →</button>`
+      : '';
+    resumeCards.push(`<div class="home-resume-item is-plan${nextBtn?' has-action':''}">
+      <button type="button" class="home-resume-main" data-home-resume-plan="${esc(lastPlan.id)}">
+        <span class="home-resume-kicker">Último plano aberto</span>
+        <strong class="home-resume-title">${esc(lastPlan.title)}</strong>
+        <span class="home-resume-meta">${esc(planMeta)}</span>
+      </button>
+      ${nextBtn}
+    </div>`);
+  }
+  // 4. Estante de livros — último livro aberto
+  const lastBook=getBookshelfController().getLastOpenedBookSummary();
+  if(lastBook){
+    const bookMeta=[lastBook.author,lastBook.statusLabel].filter(Boolean).join(' · ');
+    resumeCards.push(`<button type="button" class="home-resume-item is-book" data-home-resume-book="${esc(lastBook.id)}">
+      <span class="home-resume-kicker">Último livro aberto</span>
+      <strong class="home-resume-title">${esc(lastBook.title)}</strong>
+      ${bookMeta?`<span class="home-resume-meta">${esc(bookMeta)}</span>`:''}
     </button>`);
   }
   resumeList.innerHTML=resumeCards.join('');

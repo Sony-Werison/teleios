@@ -535,7 +535,7 @@ export function createEmbeddedHandwritingPad({
 
 function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   const embedded = Boolean(options?.embedded);
-  const baseHeight = embedded ? Math.max(320, Number(options?.minHeight) || 480) : BASE_HEIGHT;
+  const baseHeight = embedded ? Math.max(160, Number(options?.minHeight) || 480) : BASE_HEIGHT;
   const customEmptyText = typeof options?.emptyText === 'string' && options.emptyText.trim()
     ? options.emptyText.trim()
     : 'Escreva com a S-Pen ou mouse. Segure o botão lateral da S-Pen para apagar traços.';

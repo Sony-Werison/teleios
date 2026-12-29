@@ -285,6 +285,19 @@ function makeId(prefix = 'plan') {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const LAST_OPENED_PLAN_KEY = 'canvas-biblico-last-reading-plan-v1';
+
+function readLastOpenedPlanId() {
+  try { return localStorage.getItem(LAST_OPENED_PLAN_KEY) || ''; } catch { return ''; }
+}
+
+function writeLastOpenedPlanId(id) {
+  try {
+    if (id) localStorage.setItem(LAST_OPENED_PLAN_KEY, String(id));
+    else localStorage.removeItem(LAST_OPENED_PLAN_KEY);
+  } catch {}
+}
+
 export function createReadingPlansController({
   books = [],
   escapeHtml = defaultEscapeHtml,
@@ -381,6 +394,7 @@ export function createReadingPlansController({
     const openPlanBtn = event.target.closest('[data-rp-open-plan]');
     if (openPlanBtn) {
       activePlanId = openPlanBtn.dataset.rpOpenPlan;
+      writeLastOpenedPlanId(activePlanId);
       bookFilterQuery = '';
       collapsedGroups = new Set();
       render();
@@ -918,6 +932,44 @@ export function createReadingPlansController({
     syncNav();
   }
 
+  function openPlanById(planId) {
+    const plans = getPlans();
+    const exists = planId && plans.some(p => p.id === planId);
+    activePlanId = exists ? planId : null;
+    if (exists) writeLastOpenedPlanId(planId);
+    bookFilterQuery = '';
+    collapsedGroups = new Set();
+    open();
+  }
+
+  function getLastOpenedPlanSummary() {
+    const plans = getPlans();
+    if (!plans.length) return null;
+    const lastId = readLastOpenedPlanId();
+    const picked = (lastId && plans.find(p => p.id === lastId))
+      || plans.find(p => !computePlanMetrics(p, books).done)
+      || plans[0];
+    if (!picked) return null;
+    const metrics = computePlanMetrics(picked, books);
+    const next = metrics.nextChapter
+      ? {
+          bookId: metrics.nextChapter.bookId,
+          bookName: metrics.nextChapter.bookName,
+          chapter: metrics.nextChapter.chapter,
+          key: metrics.nextChapter.key
+        }
+      : null;
+    return {
+      id: picked.id,
+      title: picked.name || picked.title || 'Plano de leitura',
+      completed: metrics.read,
+      total: metrics.total,
+      pct: metrics.percent,
+      done: metrics.done,
+      nextChapter: next
+    };
+  }
+
   function getSummaryStats() {
     const plans = getPlans();
     if (!plans.length) return { count: 0, meta: 'Crie seu primeiro plano' };
@@ -930,5 +982,5 @@ export function createReadingPlansController({
     };
   }
 
-  return { open, close, render, getSummaryStats };
+  return { open, close, render, getSummaryStats, openPlanById, getLastOpenedPlanSummary };
 }
