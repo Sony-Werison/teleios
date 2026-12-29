@@ -18,6 +18,7 @@ const ICONS = {
   download: svg('<path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/>'),
   trash: svg('<path d="M5 7h14M9 7V4h6v3m-8 0 1 13h8l1-13"/>'),
   star: svg('<path d="m12 4 2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8Z"/>'),
+  prayed: svg(PRAYER_ICON),
   answered: svg('<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.6-5"/>'),
   reopen: svg('<path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5"/><path d="M4 4v4.5h4.5"/>'),
   swap: svg('<path d="M4 8h14l-3-3M20 16H6l3 3"/>'),
@@ -37,7 +38,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   const store = createPrayerStore();
   let screen = null, tab = 'today', query = '', category = 'all';
   let month = dayKey().slice(0, 7), selectedDay = dayKey(), adding = null, focusMode = false, wakeLock = null, renderedDay = '';
-  let guide = [], step = 0, menu = null, stale = false, seen = { byItem: new Map(), streak: 0 };
+  let guide = [], step = 0, menu = null, stale = false, expanded = new Set(), seen = { byItem: new Map(), streak: 0 };
   const todayGroups = () => store.today({ peek: isReadOnly() });
   const esc = value => escapeHtml(String(value ?? ''));
 
@@ -74,6 +75,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       if (!event.target.matches('[data-pr-search]')) return;
       query = event.target.value;
       screen.querySelector('[data-pr-list]').innerHTML = listMarkup();
+      markLongNotes();
     });
     screen.addEventListener('keydown', event => {
       if (menu) {
@@ -88,7 +90,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       if (adding) { adding = null; render(); } else if (focusMode) setFocus(false);
     });
     screen.addEventListener('scroll', () => closeMenu(), { passive: true });
-    window.addEventListener('resize', () => closeMenu());
+    window.addEventListener('resize', () => { closeMenu(); if (!screen.hidden) markLongNotes(); });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || screen.hidden) return;
       if (focusMode) void keepAwake();
@@ -118,8 +120,15 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     seen = store.insights();
     main.innerHTML = focusMode ? guideMarkup() : `${headMarkup()}${{ today: todayMarkup, list: listTabMarkup, answered: answeredMarkup, history: historyMarkup }[tab]()}`;
     screen.classList.toggle('is-focus', focusMode);
+    markLongNotes();
     screen.scrollTop = top;
     if (focused) main.querySelector(`[data-pr-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  }
+
+  // "Ver mais" só aparece onde a anotação foi mesmo cortada, o que depende da largura do cartão.
+  function markLongNotes() {
+    const notes = [...screen.querySelectorAll('.pr-notes')], long = notes.map(note => expanded.has(note.dataset.id) || note.scrollHeight > note.clientHeight + 1);
+    notes.forEach((note, index) => { note.nextElementSibling.hidden = !long[index]; });
   }
 
   // Mudança vinda de outra pessoa: mantém o que está sendo digitado e não fecha um menu aberto.
@@ -168,25 +177,34 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const last = seen.byItem.get(item.id)?.last, days = last ? -daysUntil(last) : 0;
     return days > 0 ? `Orado ${days === 1 ? 'ontem' : `há ${days} dias`}` : '';
   }
+  // Na lista, o círculo é da resposta; a oração do ciclo aparece em texto.
+  const prayedText = item => seen.byItem.get(item.id)?.last === dayKey() ? 'Orado hoje' : lastPrayed(item) || (item.cycleDone ? 'Orado neste ciclo' : '');
 
   const checkMarkup = item => `<button type="button" class="pr-check${item.cycleDone ? ' is-done' : ''}" data-pr="pray" data-id="${esc(item.id)}" data-pr-key="pray-${esc(item.id)}" aria-pressed="${Boolean(item.cycleDone)}" aria-label="Orei por ${esc(item.title)}" title="${item.cycleDone ? 'Desmarcar oração' : 'Marcar como orado'}">${ICONS.check}</button>`;
+  const answerCheckMarkup = item => canEdit(item) ? `<button type="button" class="pr-check is-answer" data-pr="answered-now" data-id="${esc(item.id)}" data-pr-key="answer-${esc(item.id)}" aria-label="Marcar como respondida: ${esc(item.title)}" title="Marcar como respondida">${ICONS.check}</button>` : '<span class="pr-check-space"></span>';
+  function notesMarkup(item) {
+    if (!item.notes) return '';
+    // Fechada, as linhas em branco não ocupam o pouco espaço que há.
+    const open = expanded.has(item.id);
+    return `<p class="pr-notes${open ? ' is-open' : ''}" data-id="${esc(item.id)}">${esc(open ? item.notes : item.notes.trim().replace(/\n\s*\n/g, '\n'))}</p><button type="button" class="rp-link-btn pr-more" data-pr="more" data-id="${esc(item.id)}" data-pr-key="more-${esc(item.id)}" aria-expanded="${open}" aria-label="${open ? 'Ver menos' : 'Ver mais'} das anotações de ${esc(item.title)}" hidden>${open ? 'Ver menos' : 'Ver mais'}</button>`;
+  }
   const titleMarkup = item => `${item.emoji ? `<span aria-hidden="true">${esc(item.emoji)}</span> ` : ''}${esc(item.title)}`;
 
-  function reasonMarkup(item, { categoryId = '', swapId = '', last = false } = {}) {
-    const from = !item.personId && !listedUnderOwner(item) || !isSharedId(item.id) ? badge(item) : '';
-    const meta = `${categoryMarkup(categoryId)}${from}${dueMarkup(item)}${last && !item.cycleDone && lastPrayed(item) ? `<span class="pr-when">${lastPrayed(item)}</span>` : ''}`;
-    return `<div class="pr-reason${item.cycleDone ? ' is-prayed' : ''}">
-      ${checkMarkup(item)}
-      <button type="button" class="pr-reason-body" data-pr="edit" data-id="${esc(item.id)}" aria-label="${canEdit(item) ? 'Editar' : 'Ver'} motivo: ${esc(item.title)}">
-        <span class="pr-reason-title">${titleMarkup(item)}${item.starred ? `<span class="pr-daily" role="img" aria-label="Todos os dias" title="Todos os dias">${ICONS.star}</span>` : ''}</span>
-        ${item.notes ? `<span class="pr-notes">${esc(item.notes)}</span>` : ''}
-        ${meta ? `<span class="pr-meta">${meta}</span>` : ''}
-      </button>
-      ${menuButton(swapId ? 'reason-today' : 'reason', item.id, `Opções de ${item.title}`)}
+  function reasonMarkup(item, { categoryId = '', swapId = '', list = false } = {}) {
+    const from = !item.personId && !listedUnderOwner(item) || !isSharedId(item.id) ? badge(item) : '', when = list ? prayedText(item) : '';
+    const meta = `${categoryMarkup(categoryId)}${from}${dueMarkup(item)}${when ? `<span class="pr-when">${when}</span>` : ''}`;
+    return `<div class="pr-reason${!list && item.cycleDone ? ' is-prayed' : ''}">
+      ${list ? answerCheckMarkup(item) : checkMarkup(item)}
+      <div class="pr-reason-main">
+        <button type="button" class="pr-reason-body" data-pr="edit" data-id="${esc(item.id)}" aria-label="${canEdit(item) ? 'Editar' : 'Ver'} motivo: ${esc(item.title)}"><span class="pr-reason-title">${titleMarkup(item)}${item.starred ? `<span class="pr-daily" role="img" aria-label="Todos os dias" title="Todos os dias">${ICONS.star}</span>` : ''}</span></button>
+        ${notesMarkup(item)}
+        ${meta ? `<div class="pr-meta">${meta}</div>` : ''}
+      </div>
+      ${menuButton(swapId ? 'reason-today' : list ? 'reason-list' : 'reason', item.id, `Opções de ${item.title}`)}
     </div>`;
   }
 
-  function personMarkup(group, { daily = false, motives = activeMotives(group), last = false } = {}) {
+  function personMarkup(group, { daily = false, motives = activeMotives(group), list = false } = {}) {
     return `<article class="pr-card">
       <header class="pr-person">
         ${daily && !motives.length ? checkMarkup(group.person) : ''}
@@ -194,8 +212,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         ${canEdit(group.person) ? `<button type="button" class="pr-icon" data-pr="add" data-id="${esc(group.id)}" data-pr-key="add-${esc(group.id)}" aria-label="Adicionar motivo para: ${esc(group.title)}" title="Adicionar motivo">${ICONS.plus}</button>` : ''}
         ${menuButton(daily && !isMandatory(group) ? 'person-today' : 'person', group.id, `Opções de ${group.title}`)}
       </header>
-      ${group.person.notes ? `<p class="pr-notes pr-person-notes">${esc(group.person.notes)}</p>` : ''}
-      ${motives.map(item => reasonMarkup(item, { last })).join('')}
+      ${group.person.notes ? `<div class="pr-person-notes">${notesMarkup(group.person)}</div>` : ''}
+      ${motives.map(item => reasonMarkup(item, { list })).join('')}
       ${adding === group.id ? `<form class="pr-inline-add" data-pr-form="add" data-id="${esc(group.id)}"><input name="title" maxlength="300" autocomplete="off" aria-label="Novo motivo para ${esc(group.title)}" placeholder="Pelo que vamos orar?" required><button type="submit" class="rp-primary-btn rp-btn-sm">Adicionar</button><button type="button" class="pr-icon" data-pr="cancel-add" aria-label="Cancelar">${ICONS.close}</button></form>` : ''}
     </article>`;
   }
@@ -281,11 +299,11 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         const personHit = group.person && hit(group.title, group.person.notes, section.name);
         const motives = activeMotives(group).filter(item => (category !== 'starred' || item.starred) && (personHit || hit(group.title, item.title, item.notes, group.person ? '' : section.name)));
         if (!group.person) singles.push(...motives);
-        else if (motives.length || (personHit && category !== 'starred')) people.push(personMarkup(group, { motives, last: true }));
+        else if (motives.length || (personHit && category !== 'starred')) people.push(personMarkup(group, { motives, list: true }));
       }
       const total = people.length + singles.length;
       if (!total && (!section.id || term || category === 'starred')) return '';
-      const cards = `${people.join('')}${singles.length ? `<article class="pr-card">${people.length ? '<header class="pr-person pr-others"><strong>Outros motivos</strong></header>' : ''}${singles.map(item => reasonMarkup(item, { last: true })).join('')}</article>` : ''}`;
+      const cards = `${people.join('')}${singles.length ? `<article class="pr-card pr-loose">${people.length ? '<header class="pr-person pr-others"><strong>Outros motivos</strong></header>' : ''}<div class="pr-loose-list">${singles.map(item => reasonMarkup(item, { list: true })).join('')}</div></article>` : ''}`;
       return `<section class="pr-section"><div class="pr-section-head"${section.id ? ` data-color="${section.color}"` : ''}><h2>${esc(section.name)}</h2>${section.id ? badge(section, 'category') : ''}${section.id && !isOrphan(section.id) ? menuButton('category', section.id, `Opções da categoria ${section.name}`) : ''}</div>${total ? `<div class="pr-grid">${cards}</div>` : `<div class="rp-empty-inline"><p>Nenhum motivo nesta categoria. ${canAdd(section) ? `<button type="button" class="rp-link-btn" data-pr="new-reason" data-id="${esc(section.id)}">Adicionar</button>` : ''}</p></div>`}</section>`;
     }).join('');
     return sections || '<div class="rp-empty-inline"><p>Nada encontrado com esses filtros.</p></div>';
@@ -343,7 +361,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     if (kind === 'category') return [...(canAdd({ id }) ? [['new-reason', 'Novo motivo aqui', ICONS.plus], ['edit-category', 'Renomear', ICONS.edit]] : []), ...last];
     if (kind.startsWith('person')) return [...(locked ? [] : [['add', 'Adicionar motivo', ICONS.plus]]), edit, ...(kind === 'person-today' ? [swap] : []), ...last];
     if (kind === 'answered') return [...(locked ? [edit] : [['answer', item?.answer ? 'Editar a resposta' : 'Contar como foi', ICONS.edit], ['reopen', 'Voltar a orar', ICONS.reopen]]), ...last];
-    return [...(locked ? [] : [['resolve', 'Marcar como respondida', ICONS.answered]]), ['star', item?.starred ? 'Não orar todos os dias' : 'Orar todos os dias', ICONS.star], edit, ...(kind === 'reason-today' ? [swap] : []), ...last];
+    return [...(kind === 'reason-list' ? [['pray', item?.cycleDone ? 'Desmarcar oração' : 'Marcar como orado', ICONS.prayed]] : []), ...(locked ? [] : [['resolve', kind === 'reason-list' ? 'Responder e contar como foi' : 'Marcar como respondida', ICONS.answered]]), ['star', item?.starred ? 'Não orar todos os dias' : 'Orar todos os dias', ICONS.star], edit, ...(kind === 'reason-today' ? [swap] : []), ...last];
   }
   function closeMenu(restore = false) {
     if (!menu) return;
@@ -404,6 +422,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       pray: () => mutate(() => store.apply([id], item?.cycleDone ? 'unpray' : 'pray')),
       star: () => mutate(() => store.apply([id], 'star')),
       resolve: () => item && openAnswerDialog(item),
+      'answered-now': () => item && mutate(() => store.apply([id], 'resolve')) && answeredToast(id),
+      more: () => { if (!expanded.delete(id)) expanded.add(id); render(); },
       answer: () => item && openAnswerDialog(item),
       'delete-item': () => item && confirmDelete(item),
       share: () => item && share.open({ kind: 'prayer', id: shareId(id), title: item.title, parents: parentsOf(item) }),
@@ -477,6 +497,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     dialog.addEventListener('click', event => { const choice = event.target.closest('[data-size]'); if (choice) { dialog.close(); mutate(() => store.reshuffle(Number(choice.dataset.size))); } });
   }
 
+  const answeredToast = id => showToast('Oração respondida. Ela fica guardada em Respondidas.', { actionLabel: 'Desfazer', onAction: () => mutate(() => store.apply([id], 'reopen')) });
   function openAnswerDialog(item) {
     if (isReadOnly()) { showToast('Conecte-se à internet para alterar suas orações.'); return; }
     const resolved = isResolved(item);
@@ -492,7 +513,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       try { if (resolved) store.saveItem({ id: item.id, answer }); else store.apply([item.id], 'resolve', { answer }); } catch (error) { dialog.showError(saveError(error)); return; }
       dialog.close();
       render();
-      if (!resolved) showToast('Oração respondida. Ela fica guardada em Respondidas.', { actionLabel: 'Desfazer', onAction: () => mutate(() => store.apply([item.id], 'reopen')) });
+      if (!resolved) answeredToast(item.id);
     });
   }
 

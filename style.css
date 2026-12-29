@@ -9420,36 +9420,43 @@ body.dark-theme .brand-nav-arc-ring {
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="0"] {
   --btn-cos: 0.0698;
   --btn-sin: 0.9976;
+  --btn-turn: -4.0deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="1"] {
   --btn-cos: 0.3035;
   --btn-sin: 0.9528;
+  --btn-turn: -17.7deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="2"] {
   --btn-cos: 0.5200;
   --btn-sin: 0.8542;
+  --btn-turn: -31.3deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="3"] {
   --btn-cos: 0.7071;
   --btn-sin: 0.7071;
+  --btn-turn: -45.0deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="4"] {
   --btn-cos: 0.8542;
   --btn-sin: 0.5200;
+  --btn-turn: -58.7deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="5"] {
   --btn-cos: 0.9528;
   --btn-sin: 0.3035;
+  --btn-turn: -72.3deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="6"] {
   --btn-cos: 0.9976;
   --btn-sin: 0.0698;
+  --btn-turn: -86.0deg;
 }
 
 .brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-nav-target] {
@@ -9538,6 +9545,8 @@ body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-
 .brand-nav-wrap.is-corner-arc .brand-nav-item-icon svg {
   width: 20px;
   height: 20px;
+  /* O desenho acompanha a inclinação do nome no arco. */
+  transform: rotate(var(--btn-turn, 0deg));
 }
 
 @media (any-hover: hover) { .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:hover .brand-nav-item-icon {
@@ -19010,6 +19019,7 @@ body.dark-theme .prayer-screen [data-color] { --cat-text: color-mix(in srgb, var
   .prayer-screen button.pr-icon:hover { background: var(--surface-muted); color: var(--foreground); }
   .prayer-screen button.pr-check:hover { background: transparent; }
   .prayer-screen button.pr-check:hover::before { border-color: var(--pr-accent); }
+  .prayer-screen button.pr-check.is-answer:hover::before { border-color: #3d8f61; background: color-mix(in srgb, #3d8f61 14%, transparent); }
   .prayer-screen button.pr-person-name:hover, .prayer-screen button.pr-reason-body:hover { background: transparent; }
   .pr-person-name:hover strong, .pr-reason-body:hover .pr-reason-title { text-decoration: underline; text-underline-offset: 3px; }
 }
@@ -19028,26 +19038,41 @@ body.dark-theme .prayer-screen [data-color] { --cat-text: color-mix(in srgb, var
 .pr-session-end { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; }
 .pr-cycle, .pr-when { color: var(--muted-foreground); font-size: 12.5px; }
 
-/* Cartões: colunas de alturas livres, sem buracos entre um e outro */
-.pr-grid { columns: 3 290px; column-gap: 12px; }
+/* Cartões: os da mesma linha têm sempre a mesma altura; no máximo três por linha */
+.pr-grid, .pr-loose-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 290px), (100% - 24px) / 3), 1fr)); gap: 12px; }
+.pr-loose { grid-column: 1 / -1; overflow: hidden; }
+.pr-loose-list { gap: 0 12px; margin-top: -1px; }
+.pr-loose-list > .pr-reason { border-top: 1px solid var(--border); }
 .pr-card { min-width: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
-.pr-grid > .pr-card { margin-bottom: 12px; padding: 4px 6px 4px 8px; break-inside: avoid; }
+.pr-grid > .pr-card { padding: 4px 6px 4px 8px; }
 body.dark-theme .pr-card, body.dark-theme .pr-notice { background: #232322; border-color: rgba(255, 255, 255, .1); }
 .pr-person { display: flex; align-items: center; min-height: 42px; }
 .pr-others { padding-left: 8px; color: var(--muted-foreground); font-size: 13px; }
 .pr-reason { display: flex; align-items: flex-start; }
 .pr-reason + .pr-reason, .pr-person ~ .pr-reason { border-top: 1px solid var(--border); }
-body.dark-theme .pr-card :is(.pr-reason + .pr-reason, .pr-person ~ .pr-reason) { border-color: rgba(255, 255, 255, .08); }
+body.dark-theme .pr-card :is(.pr-loose-list > .pr-reason, .pr-reason + .pr-reason, .pr-person ~ .pr-reason) { border-color: rgba(255, 255, 255, .08); }
 .prayer-screen button.pr-person-name, .prayer-screen button.pr-reason-body { display: flex; flex: 1; min-width: 0; min-height: 38px; height: auto; padding: 6px 4px; border: 0; background: transparent; color: var(--foreground); text-align: left; white-space: normal; overflow-wrap: anywhere; }
-.prayer-screen button.pr-person-name { flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 2px 10px; padding-left: 8px; font-size: 15px; }
+.prayer-screen button.pr-person-name { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding-left: 8px; font-size: 15px; }
 .prayer-screen button.pr-reason-body { flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; font-size: 14px; font-weight: 450; line-height: 1.4; }
 .pr-reason > .pr-icon { margin-top: 2px; }
+.pr-reason-main { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; }
+.pr-reason-main > .pr-reason-body { width: 100%; }
+.pr-reason-main:has(> :nth-child(2)) { padding-bottom: 8px; }
+.prayer-screen .pr-reason-main > button.pr-reason-body:not(:last-child) { flex: none; min-height: 0; padding-block: 9px 2px; }
+.pr-reason-main > :is(.pr-notes, .pr-meta) { padding-inline: 4px; }
+.pr-reason-main > .pr-meta { margin-top: 1px; }
+.pr-check-space { flex: none; width: 8px; }
+.prayer-screen .pr-check + button.pr-person-name { padding-left: 4px; }
 .pr-reason.is-prayed :is(.pr-reason-title, .pr-notes) { color: var(--muted-foreground); opacity: .8; }
 .pr-daily { margin-left: 5px; color: #b7791f; white-space: nowrap; }
 body.dark-theme .pr-daily { color: #facc15; }
 .pr-daily svg { width: 13px; height: 13px; fill: currentColor; vertical-align: -1px; }
-.pr-notes { display: -webkit-box; overflow: hidden; color: var(--muted-foreground); font-size: 12.5px; line-height: 1.45; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: pre-line; }
+.pr-notes { display: -webkit-box; overflow: hidden; color: var(--muted-foreground); font-size: 12.5px; line-height: 1.45; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: pre-line; overflow-wrap: anywhere; margin: 0; }
+.pr-notes.is-open { display: block; }
+.prayer-screen button.pr-more { min-height: 26px; padding: 0 4px; color: var(--foreground); font-size: 12.5px; font-weight: 600; }
+.pr-more[hidden] { display: none; }
 .pr-person-notes { margin: 0 8px 8px; }
+.prayer-screen .pr-person-notes > button.pr-more { padding-inline: 0; }
 .pr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; margin: 0; }
 .pr-chip { flex: none; max-width: 100%; padding: 1px 7px; border-radius: 6px; background: var(--surface-muted); color: var(--muted-foreground); font-size: 11.5px; font-weight: 500; line-height: 1.5; }
 .pr-chip.is-soon { background: #fdf0e2; color: #96500f; }
@@ -19173,13 +19198,15 @@ body:has(.prayer-screen.is-focus) #app-toast { bottom: calc(92px + env(safe-area
   .pr-today-text strong { font-size: 15px; }
   .pr-today-text span { font-size: 12.5px; }
   .pr-notice { padding: 4px 12px; font-size: 12.5px; line-height: 1.3; }
-  .pr-grid > .pr-card { margin-bottom: 7px; padding: 1px 2px 1px 4px; border-radius: 12px; }
+  .pr-grid { gap: 7px; }
+  .pr-grid > .pr-card { padding: 1px 2px 1px 4px; border-radius: 12px; }
   .pr-grid > .pr-answer { padding: 4px 4px 10px 12px; }
   .pr-person { min-height: 38px; }
-  .prayer-screen button.pr-person-name { min-height: 36px; padding-block: 2px; }
+  .prayer-screen button.pr-person-name { min-height: 36px; padding-block: 5px 4px; }
   .prayer-screen button.pr-reason-body { gap: 1px; padding-block: 5px; }
+  .prayer-screen button.pr-more { min-height: 32px; }
   .prayer-screen button.pr-icon { width: 38px; min-width: 38px; }
-  .pr-notes { font-size: 12px; -webkit-line-clamp: 1; }
+  .pr-notes { font-size: 12px; }
   .pr-toolbar .rp-search-input { max-width: none; }
   .pr-toolbar-end { display: none; }
   .pr-chips { flex-wrap: nowrap; margin-inline: -10px; padding-inline: 10px; overflow-x: auto; scrollbar-width: none; }
