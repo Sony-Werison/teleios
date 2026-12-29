@@ -4353,8 +4353,7 @@ function getPrayerController(){
       promptDialog:openAppPromptDialog,
       showToast:showAppToast,
       syncNav:syncUnifiedHeaderActiveNav,
-      isReadOnly:isAppOfflineReadOnly,
-      accountId:()=>cloudSession?.user?.id||''
+      isReadOnly:isAppOfflineReadOnly
     });
   }
   return prayerController;

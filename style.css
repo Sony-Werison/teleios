@@ -19111,7 +19111,6 @@ body:has(.prayer-screen.is-focus) #app-toast { bottom: calc(92px + env(safe-area
 .pr-sizes button.pr-filter { justify-content: center; min-width: 48px; height: 40px; font-size: 14px; }
 .pr-or { display: flex; align-items: center; gap: 10px; color: var(--muted-foreground); font-size: 12px; }
 .pr-or::before, .pr-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-.pr-elo-status { margin: 0; font-size: 14px; line-height: 1.5; }
 .pr-file { position: relative; }
 .pr-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .pr-file:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }

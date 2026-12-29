@@ -4,13 +4,10 @@ export const PRAYER_KEYS = {
   items: 'canvas-biblico-prayer-items-v1',
   categories: 'canvas-biblico-prayer-categories-v1',
   history: 'canvas-biblico-prayer-history-v1',
-  session: 'canvas-biblico-prayer-session-v1',
-  // Exclusões de itens que também existem no Elo, para a sincronização repeti-las lá.
-  removed: 'canvas-biblico-prayer-removed-v1'
+  session: 'canvas-biblico-prayer-session-v1'
 };
 export const DEFAULT_SESSION_SIZE = 5;
 const CATEGORY_COLORS = 8;
-const MAX_REMOVED = 500;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isPlain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const byTitle = (a, b) => String(a.title).localeCompare(String(b.title), 'pt-BR') || String(a.id).localeCompare(String(b.id));
@@ -115,9 +112,9 @@ export function progressOf(groups) {
   return { total: targets.length, done: targets.filter(item => item.cycleDone).length };
 }
 
-export function createPrayerStore(storage = localStorage, clock = () => new Date(), onChange = () => {}) {
+export function createPrayerStore(storage = localStorage, clock = () => new Date()) {
   const read = (key, valid, fallback) => { try { const value = JSON.parse(storage.getItem(key)); return valid(value) ? value : fallback; } catch { return fallback; } };
-  const write = (key, value) => { storage.setItem(key, JSON.stringify(value)); onChange(key); };
+  const write = (key, value) => storage.setItem(key, JSON.stringify(value));
   const list = key => read(key, Array.isArray, []).filter(item => isPlain(item) && item.id);
   const items = () => list(PRAYER_KEYS.items);
   // A cor segue a ordem de criação: renomear ou criar outra categoria não muda as anteriores.
@@ -125,14 +122,6 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   const history = () => read(PRAYER_KEYS.history, isPlain, {});
   const settings = () => read(PRAYER_KEYS.session, isPlain, {});
   const stamp = () => clock().toISOString();
-  // Uma edição é sempre mais nova que a anterior, mesmo com o relógio deste aparelho atrasado.
-  const stampAfter = item => new Date(Math.max(+clock(), (Date.parse(item?.updatedAt || '') || 0) + 1)).toISOString();
-  function recordRemoved(list) {
-    const gone = list.filter(item => item?.elo);
-    if (!gone.length) return;
-    const all = { ...read(PRAYER_KEYS.removed, isPlain, {}), ...Object.fromEntries(gone.map(item => [item.id, stamp()])) };
-    write(PRAYER_KEYS.removed, Object.fromEntries(Object.entries(all).sort((a, b) => b[1].localeCompare(a[1])).slice(0, MAX_REMOVED)));
-  }
   const newId = () => globalThis.crypto?.randomUUID?.() || `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
   // Cada evento guarda uma cópia do título: o histórico continua legível se o motivo for excluído.
@@ -168,7 +157,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     const next = all.map(item => {
       if (!wanted.has(item.id) || !applies(item)) return item;
       changed.push(item);
-      return { ...item, ...patch(item), updatedAt: stampAfter(item) };
+      return { ...item, ...patch(item), updatedAt: at };
     });
     if (!changed.length) return 0;
     write(PRAYER_KEYS.items, next);
@@ -180,7 +169,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     const all = items(), existing = all.find(item => item.id === input.id), at = stamp();
     const item = {
       kind: 'reason', categoryId: '', personId: '', notes: '', dueDate: '', starred: false, cycleDone: false, prayedAt: '', resolvedAt: '',
-      position: Date.now(), createdAt: at, ...existing, ...input, id: existing?.id || newId(), title: String(input.title ?? existing?.title ?? '').trim().slice(0, 300), updatedAt: stampAfter(existing)
+      position: Date.now(), createdAt: at, ...existing, ...input, id: existing?.id || newId(), title: String(input.title ?? existing?.title ?? '').trim().slice(0, 300), updatedAt: at
     };
     if (!item.title) throw new Error('Escreva um título.');
     const person = item.kind === 'reason' && all.find(other => other.id === item.personId && other.kind === 'person');
@@ -188,31 +177,27 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     else item.personId = '';
     let next = existing ? all.map(other => other.id === item.id ? item : other) : [...all, item];
     // Os motivos acompanham a pessoa quando ela muda de categoria.
-    if (item.kind === 'person') next = next.map(other => other.personId === item.id && other.categoryId !== item.categoryId ? { ...other, categoryId: item.categoryId, updatedAt: stampAfter(other) } : other);
+    if (item.kind === 'person') next = next.map(other => other.personId === item.id && other.categoryId !== item.categoryId ? { ...other, categoryId: item.categoryId, updatedAt: at } : other);
     write(PRAYER_KEYS.items, next);
     return item;
   }
 
-  function removeItem(id) {
-    const all = items(), gone = item => item.id === id || item.personId === id;
-    recordRemoved(all.filter(gone));
-    write(PRAYER_KEYS.items, all.filter(item => !gone(item)));
-  }
+  function removeItem(id) { write(PRAYER_KEYS.items, items().filter(item => item.id !== id && item.personId !== id)); }
 
   function saveCategory({ id, name }) {
-    const all = list(PRAYER_KEYS.categories), clean = String(name || '').trim().slice(0, 100), existing = all.find(item => item.id === id);
+    const all = list(PRAYER_KEYS.categories), clean = String(name || '').trim().slice(0, 100), at = stamp();
     if (!clean) throw new Error('Escreva o nome da categoria.');
     const twin = all.find(item => item.id !== id && item.name.toLocaleLowerCase('pt-BR') === clean.toLocaleLowerCase('pt-BR'));
     if (twin) throw new Error('Já existe uma categoria com esse nome.');
-    const category = { ...existing, id: id || newId(), name: clean, updatedAt: stampAfter(existing) };
+    const category = { ...all.find(item => item.id === id), id: id || newId(), name: clean, updatedAt: at };
     write(PRAYER_KEYS.categories, id ? all.map(item => item.id === id ? category : item) : [...all, category]);
     return category;
   }
 
   // Excluir a categoria preserva pessoas e motivos, que ficam sem categoria.
   function removeCategory(id) {
-    recordRemoved(list(PRAYER_KEYS.categories).filter(item => item.id === id));
-    write(PRAYER_KEYS.items, items().map(item => item.categoryId === id ? { ...item, categoryId: '', updatedAt: stampAfter(item) } : item));
+    const at = stamp();
+    write(PRAYER_KEYS.items, items().map(item => item.categoryId === id ? { ...item, categoryId: '', updatedAt: at } : item));
     write(PRAYER_KEYS.categories, list(PRAYER_KEYS.categories).filter(item => item.id !== id));
   }
 
@@ -245,7 +230,8 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   }
 
   function resetCycle() {
-    write(PRAYER_KEYS.items, items().map(item => !isResolved(item) && item.cycleDone ? { ...item, cycleDone: false, prayedAt: '', updatedAt: stampAfter(item) } : item));
+    const at = stamp();
+    write(PRAYER_KEYS.items, items().map(item => !isResolved(item) && item.cycleDone ? { ...item, cycleDone: false, prayedAt: '', updatedAt: at } : item));
     reshuffle();
   }
 
