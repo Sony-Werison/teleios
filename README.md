@@ -12,6 +12,8 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Exportar PowerPoint** divide o texto longo em trechos, criando para cada trecho um slide com as posições originais e outro com o quadro organizado. Esta versão ainda não implementa todos os recursos do plugin original e não importa arquivos de desenhos do Excalidraw.
 
+**Atalhos da tela inicial:** até 8 cartões, escolhidos em **Personalizar**. Os automáticos seguem uma condição (próxima pregação, última passagem aberta, planos em andamento) e agrupam os itens quando há mais de um; os manuais abrem um item específico.
+
 **Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). A tecla `?` mostra os atalhos.
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.

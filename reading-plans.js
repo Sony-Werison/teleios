@@ -1,3 +1,5 @@
+import { rememberRecent } from './home-shortcuts.js';
+
 export const READING_PLANS_STORAGE_KEY = 'canvas-biblico-reading-plans-v1';
 
 const PLAN_PRESETS = [
@@ -347,6 +349,7 @@ function writeLastOpenedPlanId(id) {
     if (id) localStorage.setItem(LAST_OPENED_PLAN_KEY, String(id));
     else localStorage.removeItem(LAST_OPENED_PLAN_KEY);
   } catch {}
+  rememberRecent('plan', id);
 }
 
 export function createReadingPlansController({
@@ -1334,35 +1337,27 @@ export function createReadingPlansController({
     open();
   }
 
-  function getLastOpenedPlanSummary() {
-    const plans = getPlans();
-    if (!plans.length) return null;
-    const lastId = readLastOpenedPlanId();
-    const picked = (lastId && plans.find(p => p.id === lastId))
-      || plans.find(p => !computePlanMetrics(p, books).done)
-      || plans[0];
-    if (!picked) return null;
-    const metrics = computePlanMetrics(picked, books);
-    const next = metrics.nextChapter
-      ? {
-          bookId: metrics.nextChapter.bookId,
-          bookName: metrics.nextChapter.bookName,
-          chapter: metrics.nextChapter.chapter,
-          key: metrics.nextChapter.key
-        }
-      : null;
-    const nb = findNotebookStatus(picked.notebook);
+  function summarize(plan) {
+    const metrics = computePlanMetrics(plan, books);
+    const nb = findNotebookStatus(plan.notebook);
     return {
-      id: picked.id,
-      title: picked.name || picked.title || 'Plano de leitura',
+      id: plan.id,
+      title: plan.name || plan.title || 'Plano de leitura',
+      range: plan.range || '',
       notebook: nb.linked ? nb.name : '',
       notebookMissing: nb.linked && !nb.exists,
       completed: metrics.read,
       total: metrics.total,
       pct: metrics.percent,
       done: metrics.done,
-      nextChapter: next
+      nextChapter: metrics.nextChapter || null
     };
+  }
+
+  /** Todos os planos, começando pelo último aberto. */
+  function getPlanSummaries() {
+    const lastId = readLastOpenedPlanId(), plans = getPlans();
+    return [...plans.filter(plan => plan.id === lastId), ...plans.filter(plan => plan.id !== lastId)].map(summarize);
   }
 
   function getSummaryStats() {
@@ -1377,5 +1372,5 @@ export function createReadingPlansController({
     };
   }
 
-  return { open, close, render, getSummaryStats, openPlanById, getLastOpenedPlanSummary };
+  return { open, close, render, getSummaryStats, openPlanById, getPlanSummaries };
 }
