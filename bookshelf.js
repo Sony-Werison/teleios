@@ -1,3 +1,10 @@
+import {
+  createEmbeddedHandwritingPad,
+  normalizeHandwritingData,
+  cloneHandwritingData,
+  countHandwritingStrokes
+} from './handwriting-notes.js';
+
 export const BOOKSHELF_STORAGE_KEY = 'canvas-biblico-bookshelf-v1';
 
 const STATUS_OPTIONS = [
@@ -83,7 +90,9 @@ function loadBooksFromStorage() {
         ...item,
         coverUrl: safeHttpsUrl(item.coverUrl || ''),
         status: STATUS_LABEL[item.status] ? item.status : 'read',
-        summary: normalizeSummary(item.summary)
+        summary: normalizeSummary(item.summary),
+        typedNotes: String(item.typedNotes || ''),
+        handwriting: item.handwriting ? cloneHandwritingData(normalizeHandwritingData(item.handwriting)) : undefined
       }));
   } catch {
     return [];
@@ -92,6 +101,20 @@ function loadBooksFromStorage() {
 
 function saveBooksToStorage(books) {
   localStorage.setItem(BOOKSHELF_STORAGE_KEY, JSON.stringify(books));
+}
+
+function countBookWords(text) {
+  const cleaned = String(text || '').trim();
+  if (!cleaned) return 0;
+  return cleaned.split(/\s+/).length;
+}
+
+function hasBookTypedNotes(book) {
+  return Boolean(String(book?.typedNotes || '').trim());
+}
+
+function getBookHandwritingCount(book) {
+  return countHandwritingStrokes(book?.handwriting);
 }
 
 export function buildBookSummaryMarkdown(book) {
@@ -123,6 +146,13 @@ export function buildBookSummaryMarkdown(book) {
         lines.push(`- **${name}**: ${arg}`);
       }
     }
+  }
+  const typedNotes = String(book?.typedNotes || '').trim();
+  if (typedNotes) {
+    lines.push('');
+    lines.push('## Anotações');
+    lines.push('');
+    lines.push(typedNotes);
   }
   return lines.join('\n').trim() + '\n';
 }
@@ -160,21 +190,44 @@ export function createBookshelfController({
 } = {}) {
   let screen = null;
   let activeBookId = null;
-  let activeBookTab = 'flow'; // 'flow' | 'preview'
+  let activeBookTab = 'flow'; // 'flow' | 'notes' | 'preview'
+  let notesViewMode = typeof window !== 'undefined' && window.innerWidth >= 920 ? 'split' : 'typed'; // 'split' | 'typed' | 'handwriting'
   let statusFilter = 'all';
   let searchQuery = '';
   let saveTimer = null;
+  let activeHandwritingPad = null;
 
   const getBooks = () => loadBooksFromStorage();
-  const saveBooks = list => saveBooksToStorage(list);
+  const saveBooks = list => {
+    try {
+      saveBooksToStorage(list);
+      return true;
+    } catch (err) {
+      const isQuota = err?.name === 'QuotaExceededError' || /quota/i.test(String(err?.message || ''));
+      showToast(
+        isQuota
+          ? 'Armazenamento local cheio. Exporte ou reduza traços manuscritos para continuar salvando.'
+          : 'Não foi possível salvar as alterações localmente.'
+      );
+      return false;
+    }
+  };
+
+  function destroyHandwritingPad() {
+    if (!activeHandwritingPad) return;
+    const pad = activeHandwritingPad;
+    activeHandwritingPad = null;
+    try { pad.flush(); } catch {}
+    try { pad.destroy(); } catch {}
+  }
 
   function flushBookSave(bookId, updater) {
     const books = getBooks();
     const idx = books.findIndex(b => b.id === bookId);
-    if (idx < 0) return;
+    if (idx < 0) return false;
     const next = updater(books[idx]);
     books[idx] = { ...next, updatedAt: new Date().toISOString() };
-    saveBooks(books);
+    return saveBooks(books);
   }
 
   function scheduleSaveStatus(label = 'Salvo automaticamente') {
@@ -209,6 +262,7 @@ export function createBookshelfController({
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && screen && !screen.hidden && !document.querySelector('dialog[open]') && !screen.querySelector('.brand-nav-menu:not([hidden])')) {
         if (activeBookId) {
+          destroyHandwritingPad();
           activeBookId = null;
           activeBookTab = 'flow';
           render();
@@ -282,6 +336,20 @@ export function createBookshelfController({
       return;
     }
 
+    const typedNotesInput = event.target.closest('[data-bs-typed-notes]');
+    if (typedNotesInput) {
+      const countEl = screen?.querySelector('[data-bs-typed-count]');
+      if (countEl) {
+        const words = countBookWords(typedNotesInput.value);
+        countEl.textContent = words === 0 ? 'Vazio' : `${words} ${words === 1 ? 'palavra' : 'palavras'}`;
+      }
+      debouncedSummaryUpdate(book => {
+        book.typedNotes = typedNotesInput.value;
+        return book;
+      });
+      return;
+    }
+
     const secArgInput = event.target.closest('[data-bs-sec-arg]');
     if (secArgInput) {
       const { chId, secId } = secArgInput.dataset;
@@ -342,6 +410,7 @@ export function createBookshelfController({
 
     const openBookBtn = event.target.closest('[data-bs-open-book]');
     if (openBookBtn) {
+      destroyHandwritingPad();
       activeBookId = openBookBtn.dataset.bsOpenBook;
       activeBookTab = 'flow';
       render();
@@ -351,6 +420,7 @@ export function createBookshelfController({
     const backBtn = event.target.closest('[data-bs-back]');
     if (backBtn) {
       clearTimeout(saveTimer);
+      destroyHandwritingPad();
       activeBookId = null;
       activeBookTab = 'flow';
       render();
@@ -370,9 +440,10 @@ export function createBookshelfController({
       if (!book) return;
       confirmDialog({
         title: `Excluir “${book.title}”?`,
-        message: 'Os dados do livro e todo o fluxo de resumo serão removidos da estante.',
+        message: 'Os dados do livro, o fluxo de resumo e as anotações serão removidos da estante.',
         confirmLabel: 'Excluir livro',
         onConfirm: () => {
+          if (activeBookId === book.id) destroyHandwritingPad();
           saveBooks(getBooks().filter(b => b.id !== book.id));
           if (activeBookId === book.id) activeBookId = null;
           render();
@@ -384,8 +455,41 @@ export function createBookshelfController({
 
     const tabBtn = event.target.closest('[data-bs-tab]');
     if (tabBtn && activeBookId) {
-      activeBookTab = tabBtn.dataset.bsTab;
-      render();
+      const nextTab = tabBtn.dataset.bsTab;
+      if (nextTab !== activeBookTab) {
+        destroyHandwritingPad();
+        activeBookTab = nextTab;
+        if (tabBtn.dataset.bsNotesMode) {
+          notesViewMode = tabBtn.dataset.bsNotesMode;
+        }
+        render();
+      }
+      return;
+    }
+
+    const notesModeBtn = event.target.closest('[data-bs-notes-mode]');
+    if (notesModeBtn && activeBookId) {
+      const nextMode = notesModeBtn.dataset.bsNotesMode;
+      if (nextMode && nextMode !== notesViewMode) {
+        destroyHandwritingPad();
+        notesViewMode = nextMode;
+        render();
+      }
+      return;
+    }
+
+    const copyNotesBtn = event.target.closest('[data-bs-copy-notes]');
+    if (copyNotesBtn && activeBookId) {
+      const book = getBooks().find(b => b.id === activeBookId);
+      const text = String(book?.typedNotes || '').trim();
+      if (!text) {
+        showToast('Nenhuma anotação digitada para copiar.');
+        return;
+      }
+      navigator.clipboard?.writeText(text).then(
+        () => showToast('Anotações copiadas.'),
+        () => showToast('Não foi possível copiar automaticamente.')
+      );
       return;
     }
 
@@ -521,6 +625,16 @@ export function createBookshelfController({
           const flowLabel = stats.chapterCount > 0
             ? `${stats.chapterCount} ${stats.chapterCount === 1 ? 'capítulo' : 'capítulos'} no fluxo`
             : (stats.hasCore ? 'Tema e tese iniciados' : 'Resumo pendente');
+          const hasTyped = hasBookTypedNotes(book);
+          const strokeCount = getBookHandwritingCount(book);
+          const notesHint = hasTyped && strokeCount > 0
+            ? 'Texto e manuscrito'
+            : hasTyped
+              ? 'Texto'
+              : strokeCount > 0
+                ? 'Manuscrito'
+                : '';
+          const footMeta = [flowLabel, notesHint].filter(Boolean).join(' · ');
           return `
             <article class="bs-card">
               <button type="button" class="bs-card-main" data-bs-open-book="${escapeHtml(book.id)}">
@@ -533,8 +647,8 @@ export function createBookshelfController({
                   <h2 class="bs-card-title">${escapeHtml(book.title)}</h2>
                   <p class="bs-card-author">${escapeHtml(book.author || 'Autor não informado')}${book.year ? ` · ${book.year}` : ''}</p>
                   <div class="bs-card-foot">
-                    <span>${escapeHtml(dateLabel || flowLabel)}</span>
-                    ${dateLabel ? `<span class="bs-card-flow">${escapeHtml(flowLabel)}</span>` : ''}
+                    <span>${escapeHtml(dateLabel || footMeta)}</span>
+                    ${dateLabel ? `<span class="bs-card-flow">${escapeHtml(footMeta)}</span>` : ''}
                   </div>
                 </div>
               </button>
@@ -594,6 +708,8 @@ export function createBookshelfController({
 
   function buildFlowPreviewHtml(book) {
     const s = normalizeSummary(book.summary);
+    const typedNotes = String(book.typedNotes || '').trim();
+    const strokeCount = getBookHandwritingCount(book);
     return `
       <article class="bs-preview-doc">
         <p><strong>Tema do livro</strong> - ${s.theme.trim() ? escapeHtml(s.theme.trim()).replace(/\n/g, '<br>') : '<em>(preencher)</em>'}</p>
@@ -612,6 +728,18 @@ export function createBookshelfController({
             </section>
           `;
         }).join('') : '<p class="bs-preview-empty">Nenhum capítulo mapeado ainda.</p>'}
+        ${typedNotes ? `
+          <section class="bs-preview-chapter">
+            <h3>Anotações digitadas</h3>
+            <p class="bs-preview-notes">${escapeHtml(typedNotes).replace(/\n/g, '<br>')}</p>
+          </section>
+        ` : ''}
+        ${strokeCount > 0 ? `
+          <section class="bs-preview-chapter bs-preview-handwriting-note">
+            <span>Este livro possui <strong>${strokeCount} ${strokeCount === 1 ? 'traço manuscrito' : 'traços manuscritos'}</strong> salvos.</span>
+            <button type="button" class="rp-link-btn" data-bs-tab="notes" data-bs-notes-mode="handwriting">Abrir manuscrito →</button>
+          </section>
+        ` : ''}
       </article>
       <div class="bs-md-box">
         <div class="bs-md-head">
@@ -621,6 +749,84 @@ export function createBookshelfController({
         <pre class="bs-md-pre"><code>${escapeHtml(buildBookSummaryMarkdown(book))}</code></pre>
       </div>
     `;
+  }
+
+  function buildBookNotesHtml(book) {
+    const words = countBookWords(book.typedNotes);
+    const strokeCount = getBookHandwritingCount(book);
+    const showTyped = notesViewMode === 'typed' || notesViewMode === 'split';
+    const showHandwriting = notesViewMode === 'handwriting' || notesViewMode === 'split';
+    return `
+      <section class="bs-notes-workspace is-${escapeHtml(notesViewMode)}" aria-label="Anotações do livro">
+        <div class="bs-notes-toolbar">
+          <div class="bs-notes-mode-switch" role="tablist" aria-label="Formato das anotações">
+            <button type="button" role="tab" aria-selected="${notesViewMode === 'split' ? 'true' : 'false'}" class="${notesViewMode === 'split' ? 'is-active' : ''}" data-bs-notes-mode="split">Lado a lado</button>
+            <button type="button" role="tab" aria-selected="${notesViewMode === 'typed' ? 'true' : 'false'}" class="${notesViewMode === 'typed' ? 'is-active' : ''}" data-bs-notes-mode="typed">Texto digitado</button>
+            <button type="button" role="tab" aria-selected="${notesViewMode === 'handwriting' ? 'true' : 'false'}" class="${notesViewMode === 'handwriting' ? 'is-active' : ''}" data-bs-notes-mode="handwriting">Manuscrito</button>
+          </div>
+          <span class="bs-notes-summary">${words ? `${words} ${words === 1 ? 'palavra' : 'palavras'}` : 'Sem texto'}${strokeCount ? ` · ${strokeCount} ${strokeCount === 1 ? 'traço' : 'traços'}` : ''}</span>
+        </div>
+
+        <div class="bs-notes-grid">
+          ${showTyped ? `
+            <article class="bs-typed-notes-panel">
+              <header class="bs-notes-panel-head">
+                <div>
+                  <strong>Texto digitado</strong>
+                  <span data-bs-typed-count>${words === 0 ? 'Vazio' : `${words} ${words === 1 ? 'palavra' : 'palavras'}`}</span>
+                </div>
+                <button type="button" class="rp-secondary-btn rp-btn-sm" data-bs-copy-notes>Copiar texto</button>
+              </header>
+              <textarea
+                class="bs-typed-notes-textarea"
+                data-bs-typed-notes
+                placeholder="Registre citações, reflexões, aplicações, perguntas e conexões bíblicas sobre este livro..."
+                aria-label="Anotações digitadas do livro"
+              >${escapeHtml(book.typedNotes || '')}</textarea>
+            </article>
+          ` : ''}
+          ${showHandwriting ? `
+            <article class="bs-handwriting-panel" data-bs-handwriting-host aria-label="Anotações manuscritas do livro"></article>
+          ` : ''}
+        </div>
+      </section>
+    `;
+  }
+
+  function mountBookHandwritingPad(book) {
+    const host = screen?.querySelector('[data-bs-handwriting-host]');
+    if (!host || !book) return;
+    destroyHandwritingPad();
+    const bookId = book.id;
+    activeHandwritingPad = createEmbeddedHandwritingPad({
+      handwritingKey: `book:${bookId}`,
+      title: book.title || 'Livro',
+      value: book.handwriting,
+      minHeight: notesViewMode === 'handwriting' ? 560 : 500,
+      emptyText: 'Escreva com a S-Pen ou mouse. Segure parado no fim de um traço para linha reta.',
+      confirmClear: onConfirm => confirmDialog({
+        title: 'Limpar anotações manuscritas?',
+        message: 'Todos os traços desta página serão removidos.',
+        confirmLabel: 'Limpar',
+        onConfirm
+      }),
+      onSave: savedData => {
+        scheduleSaveStatus('Salvando...');
+        const ok = flushBookSave(bookId, current => ({
+          ...current,
+          handwriting: savedData
+        }));
+        scheduleSaveStatus(ok ? 'Salvo automaticamente' : 'Erro ao salvar');
+        const summaryEl = screen?.querySelector('.bs-notes-summary');
+        if (summaryEl) {
+          const freshBook = getBooks().find(b => b.id === bookId);
+          const w = countBookWords(freshBook?.typedNotes);
+          const sc = getBookHandwritingCount(freshBook);
+          summaryEl.textContent = `${w ? `${w} ${w === 1 ? 'palavra' : 'palavras'}` : 'Sem texto'}${sc ? ` · ${sc} ${sc === 1 ? 'traço' : 'traços'}` : ''}`;
+        }
+      }
+    });
+    host.append(activeHandwritingPad.element);
   }
 
   function renderBookDetail(main, book) {
@@ -666,12 +872,17 @@ export function createBookshelfController({
       <div class="bs-flow-tabs-row">
         <div class="bs-filter-tabs" role="tablist">
           <button type="button" role="tab" aria-selected="${activeBookTab === 'flow' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'flow' ? 'is-active' : ''}" data-bs-tab="flow">Fluxo de resumo</button>
+          <button type="button" role="tab" aria-selected="${activeBookTab === 'notes' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'notes' ? 'is-active' : ''}" data-bs-tab="notes">Anotações${(hasBookTypedNotes(book) || getBookHandwritingCount(book) > 0) ? ` <span>${getBookHandwritingCount(book) > 0 && hasBookTypedNotes(book) ? '2' : '1'}</span>` : ''}</button>
           <button type="button" role="tab" aria-selected="${activeBookTab === 'preview' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'preview' ? 'is-active' : ''}" data-bs-tab="preview">Visualizar / Markdown</button>
         </div>
         <button type="button" class="rp-secondary-btn rp-btn-sm" data-bs-copy-md>Copiar Markdown</button>
       </div>
 
-      ${activeBookTab === 'preview' ? buildFlowPreviewHtml(book) : `
+      ${activeBookTab === 'preview'
+        ? buildFlowPreviewHtml(book)
+        : activeBookTab === 'notes'
+          ? buildBookNotesHtml(book)
+          : `
         <section class="bs-flow-stage">
           <label class="bs-flow-field">
             <span class="bs-flow-label">Tema do livro</span>
@@ -739,10 +950,14 @@ export function createBookshelfController({
         </section>
       `}
     `;
+    if (activeBookTab === 'notes' && (notesViewMode === 'handwriting' || notesViewMode === 'split')) {
+      mountBookHandwritingPad(book);
+    }
   }
 
   function render() {
     if (!screen) return;
+    destroyHandwritingPad();
     const main = screen.querySelector('[data-bs-main]');
     if (!main) return;
     if (activeBookId) {
@@ -995,6 +1210,8 @@ export function createBookshelfController({
           startedAt,
           finishedAt,
           notes,
+          typedNotes: '',
+          handwriting: undefined,
           summary: { theme: '', thesis: '', chapters: [] },
           createdAt: nowIso,
           updatedAt: nowIso
@@ -1023,6 +1240,7 @@ export function createBookshelfController({
 
   function close() {
     clearTimeout(saveTimer);
+    destroyHandwritingPad();
     if (screen) screen.hidden = true;
     document.body.classList.remove('bookshelf-open');
     syncNav();

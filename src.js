@@ -4132,6 +4132,8 @@ const UNIFIED_NAV_ITEMS=[
   {
     id:'bible',
     label:'Bíblia',
+    shortLabel:'Bíblia',
+    arcLabel:'Bíblia',
     description:'Leitor bíblico',
     ariaLabel:'Leitor bíblico',
     icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6.5c3.2-1.2 6.5-.8 10 1.3v12c-3.5-2.1-6.8-2.5-10-1.3v-12Zm20 0c-3.2-1.2-6.5-.8-10 1.3v12c3.5-2.1 6.8-2.5 10-1.3v-12Z"/></svg>'
@@ -4139,6 +4141,8 @@ const UNIFIED_NAV_ITEMS=[
   {
     id:'notebooks',
     label:'Cadernos',
+    shortLabel:'Cadernos',
+    arcLabel:'Cadernos',
     description:'Notas e realces',
     ariaLabel:'Biblioteca de cadernos',
     icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M9 4v18M12.5 9H16M12.5 13H16"/></svg>'
@@ -4146,6 +4150,8 @@ const UNIFIED_NAV_ITEMS=[
   {
     id:'search',
     label:'Pesquisar',
+    shortLabel:'Pesquisar',
+    arcLabel:'Buscar',
     description:'Busca nas versões instaladas',
     ariaLabel:'Pesquisar na Bíblia',
     icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>'
@@ -4153,6 +4159,8 @@ const UNIFIED_NAV_ITEMS=[
   {
     id:'sermons',
     label:'Sermões',
+    shortLabel:'Sermões',
+    arcLabel:'Sermões',
     description:'Biblioteca de sermões',
     ariaLabel:'Biblioteca de sermões',
     icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19v15H6.5A2.5 2.5 0 0 0 4 21.5v-15Z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H19"/><path d="M9 8.5h6M9 12h4"/></svg>'
@@ -4163,6 +4171,7 @@ const SECONDARY_NAV_ITEMS=[
     id:'plans',
     label:'Planos de leitura',
     shortLabel:'Planos',
+    arcLabel:'Planos',
     description:'Intervalos, prazos e metas',
     ariaLabel:'Planos de leitura',
     icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 9.5h7M8.5 13h4.5"/><path d="m14.5 16 1.5 1.5 3-3"/></svg>'
@@ -4171,6 +4180,7 @@ const SECONDARY_NAV_ITEMS=[
     id:'books',
     label:'Estante de livros',
     shortLabel:'Estante',
+    arcLabel:'Estante',
     description:'Leituras e fluxos de resumo',
     ariaLabel:'Estante de livros',
     icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h3.5v15H5zM9.5 6h3.5v13.5H9.5z"/><path d="m14.3 5.2 3.3-.9 2.9 14.3-3.3.9z"/><path d="M3.5 19.5h17"/></svg>'
@@ -4638,8 +4648,7 @@ function ensureHomeScreen(){
         </div>
 
         <section class="home-menu-section" aria-label="Menu principal">
-          <div class="home-grid" data-home-grid></div>
-          <div class="home-secondary-row" data-home-secondary aria-label="Ferramentas de leitura"></div>
+          <div class="home-icon-dock" data-home-dock></div>
         </section>
 
         <section class="home-resume-section" data-home-resume hidden aria-label="Continuar de onde parou">
@@ -4677,16 +4686,62 @@ function ensureHomeScreen(){
       });
     }
   });
-  screen.querySelector('[data-home-grid]').addEventListener('click',event=>{
-    const card=event.target.closest('[data-home-target]');
-    if(!card)return;
-    navigateToAppScreen(card.dataset.homeTarget);
-  });
-  screen.querySelector('[data-home-secondary]').addEventListener('click',event=>{
+  const homeDock=screen.querySelector('[data-home-dock]');
+  homeDock?.addEventListener('click',event=>{
     const btn=event.target.closest('[data-home-target]');
     if(!btn)return;
     navigateToAppScreen(btn.dataset.homeTarget);
   });
+  if(homeDock){
+    const finePointer=window.matchMedia('(any-hover: hover) and (pointer: fine)');
+    const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+    let dockRaf=0;
+    let lastClientX=null;
+    const resetDock=()=>{
+      if(dockRaf){cancelAnimationFrame(dockRaf);dockRaf=0}
+      lastClientX=null;
+      delete homeDock.dataset.dockHovering;
+      homeDock.querySelectorAll('.home-dock-item').forEach(item=>{
+        item.style.removeProperty('--dock-prox');
+        item.style.removeProperty('--dock-scale');
+        item.style.removeProperty('--dock-lift');
+        item.style.removeProperty('--dock-shift');
+        item.style.removeProperty('z-index');
+      });
+    };
+    const updateDock=()=>{
+      dockRaf=0;
+      if(lastClientX===null||!finePointer.matches||reducedMotion.matches){resetDock();return}
+      const items=[...homeDock.querySelectorAll('.home-dock-item')];
+      if(!items.length)return;
+      const radius=245;
+      homeDock.dataset.dockHovering='true';
+      const rects=items.map(el=>el.getBoundingClientRect());
+      items.forEach((item,idx)=>{
+        const r=rects[idx];
+        const center=r.left+r.width/2;
+        const dx=center-lastClientX;
+        const absDx=Math.abs(dx);
+        const prox=absDx>=radius?0:0.5*(1+Math.cos((Math.PI*absDx)/radius));
+        const scale=1+prox*0.44;
+        const lift=-(prox*14);
+        const norm=Math.max(-1,Math.min(1,dx/radius));
+        const shift=absDx>=radius?0:Math.sign(dx)*Math.sin(Math.abs(norm)*Math.PI)*10;
+        item.style.setProperty('--dock-prox',prox.toFixed(4));
+        item.style.setProperty('--dock-scale',scale.toFixed(4));
+        item.style.setProperty('--dock-lift',`${lift.toFixed(2)}px`);
+        item.style.setProperty('--dock-shift',`${shift.toFixed(2)}px`);
+        item.style.zIndex=prox>0.01?String(Math.round(10+prox*20)):'';
+      });
+    };
+    homeDock.addEventListener('pointermove',event=>{
+      if(!finePointer.matches||reducedMotion.matches||event.pointerType==='touch')return;
+      lastClientX=event.clientX;
+      if(!dockRaf)dockRaf=requestAnimationFrame(updateDock);
+    },{passive:true});
+    homeDock.addEventListener('pointerleave',resetDock,{passive:true});
+    window.addEventListener('blur',resetDock,{passive:true});
+  }
   screen.querySelector('[data-home-resume-list]').addEventListener('click',event=>{
     const btn=event.target.closest('[data-home-resume-sermon]');
     if(btn){
@@ -4732,6 +4787,8 @@ function renderHomeScreen(){
   const offlineCount=Array.isArray(offlineBibles)?offlineBibles.length:0;
   const {latestSermon,nextSermon,lastPassage}=getHomeResumeData();
 
+  const plansStats=getReadingPlansController().getSummaryStats();
+  const booksStats=getBookshelfController().getSummaryStats();
   const cardMeta={
     sermons:{
       subtitle:'Prepare esboços, fluxo e púlpito',
@@ -4749,39 +4806,32 @@ function renderHomeScreen(){
       subtitle:'Busque termos em todas as versões',
       meta:offlineCount===0?'Instale uma versão para buscar':offlineCount===1?'1 versão instalada':`${offlineCount} versões instaladas`,
     },
+    plans:{
+      subtitle:'Intervalos, prazos e metas',
+      meta:plansStats.meta,
+    },
+    books:{
+      subtitle:'Leituras, resumos e anotações',
+      meta:booksStats.meta,
+    },
   };
 
   const esc=escapeHtml;
-  const grid=screen.querySelector('[data-home-grid]');
-  grid.innerHTML=UNIFIED_NAV_ITEMS.map((item,idx)=>{
-    const info=cardMeta[item.id]||{subtitle:item.description,meta:''};
-    return `<button type="button" class="home-card" data-home-target="${item.id}" style="--card-index:${idx}">
-      <span class="home-card-top">
-        <span class="home-card-icon" aria-hidden="true">${item.icon}</span>
-      </span>
-      <span class="home-card-title">${esc(item.label)}</span>
-      <span class="home-card-desc">${esc(info.subtitle)}</span>
-      <span class="home-card-meta">${esc(info.meta)}</span>
-    </button>`;
-  }).join('');
-
-  const secondaryRow=screen.querySelector('[data-home-secondary]');
-  if(secondaryRow){
-    const plansStats=getReadingPlansController().getSummaryStats();
-    const booksStats=getBookshelfController().getSummaryStats();
-    const secondaryMeta={
-      plans:plansStats.meta,
-      books:booksStats.meta
-    };
-    secondaryRow.innerHTML=SECONDARY_NAV_ITEMS.map(item=>`
-      <button type="button" class="home-secondary-btn" data-home-target="${item.id}">
-        <span class="home-secondary-icon" aria-hidden="true">${item.icon}</span>
-        <span class="home-secondary-copy">
-          <span class="home-secondary-title">${esc(item.label)}</span>
-          <span class="home-secondary-meta">${esc(secondaryMeta[item.id]||item.description)}</span>
+  const dock=screen.querySelector('[data-home-dock]');
+  if(dock){
+    dock.innerHTML=ALL_NAV_ITEMS.map((item,idx)=>{
+      const info=cardMeta[item.id]||{subtitle:item.description,meta:''};
+      const shortText=item.shortLabel||item.label;
+      const tipText=[item.label,info.meta||info.subtitle].filter(Boolean).join(' — ');
+      return `<button type="button" class="home-dock-item" data-home-target="${item.id}" style="--card-index:${idx}" title="${esc(tipText)}" aria-label="${esc(tipText)}">
+        <span class="home-dock-orb" aria-hidden="true">
+          <span class="home-dock-glow"></span>
+          <span class="home-dock-glyph">${item.icon}</span>
         </span>
-      </button>
-    `).join('');
+        <span class="home-dock-label">${esc(shortText)}</span>
+        <span class="home-dock-meta" aria-hidden="true">${esc(info.meta)}</span>
+      </button>`;
+    }).join('');
   }
 
   const resumeSection=screen.querySelector('[data-home-resume]');
@@ -4980,21 +5030,21 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
     const arcPathId=`${menuId||'brand-nav'}-arc-label-path`;
     const arcLabels=document.createElementNS(svgNS,'svg');
     arcLabels.setAttribute('class','brand-nav-arc-labels');
-    arcLabels.setAttribute('viewBox','0 0 324 324');
+    arcLabels.setAttribute('viewBox','0 0 372 372');
     arcLabels.setAttribute('aria-hidden','true');
     const track=document.createElementNS(svgNS,'circle');
     track.setAttribute('class','brand-nav-arc-track');
-    track.setAttribute('cx','162');
-    track.setAttribute('cy','162');
-    track.setAttribute('r','118');
+    track.setAttribute('cx','186');
+    track.setAttribute('cy','186');
+    track.setAttribute('r','142');
     const defs=document.createElementNS(svgNS,'defs');
     const path=document.createElementNS(svgNS,'path');
     path.setAttribute('id',arcPathId);
-    path.setAttribute('d','M 122.92 307.85 A 151 151 0 0 0 307.85 122.92');
+    path.setAttribute('d','M 162.48 353.35 A 169 169 0 0 0 353.35 162.48');
     defs.append(path);
     arcLabels.append(track,defs);
-    const labelOffsets=['15.833%','38.333%','60.833%','83.333%'];
-    UNIFIED_NAV_ITEMS.forEach((item,index)=>{
+    const labelOffsets=['9.43%','25.66%','41.89%','58.11%','74.34%','90.57%'];
+    ALL_NAV_ITEMS.forEach((item,index)=>{
       const text=document.createElementNS(svgNS,'text');
       text.setAttribute('class','brand-nav-arc-label');
       text.setAttribute('data-arc-label',String(index));
@@ -5002,7 +5052,7 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
       textPath.setAttribute('href',`#${arcPathId}`);
       textPath.setAttribute('startOffset',labelOffsets[index]||'50%');
       textPath.setAttribute('text-anchor','middle');
-      textPath.textContent=item.label.toLocaleUpperCase('pt-BR');
+      textPath.textContent=(item.arcLabel||item.shortLabel||item.label).toLocaleUpperCase('pt-BR');
       text.append(textPath);
       arcLabels.append(text);
     });
@@ -5014,7 +5064,8 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
     menu.append(heading);
   }
 
-  UNIFIED_NAV_ITEMS.forEach((item,index)=>{
+  const arcOrPrimaryItems=isCornerArc?ALL_NAV_ITEMS:UNIFIED_NAV_ITEMS;
+  arcOrPrimaryItems.forEach((item,index)=>{
     const btn=document.createElement('button');
     btn.type='button';
     btn.setAttribute('role','menuitem');

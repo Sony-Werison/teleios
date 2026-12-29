@@ -503,7 +503,42 @@ export function refreshOpenHandwritingSidebar(reader, context) {
   sidebar._hwLoadContext(context, { preserveState: true });
 }
 
-function createHandwritingSidebarElement(body, confirmClear) {
+export function createEmbeddedHandwritingPad({
+  handwritingKey = 'embedded',
+  title = 'Manuscrito',
+  value = undefined,
+  onSave = () => {},
+  confirmClear = onConfirm => onConfirm(),
+  minHeight = 480,
+  emptyText = 'Escreva com a S-Pen ou mouse. Segure parado no fim de um traço para linha reta.',
+} = {}) {
+  const el = createHandwritingSidebarElement(null, confirmClear, {
+    embedded: true,
+    minHeight,
+    emptyText,
+  });
+  el.hidden = false;
+  el._hwLoadContext({
+    handwritingKey,
+    title,
+    value,
+    save: onSave,
+  });
+  return {
+    element: el,
+    flush: () => el._hwFlush?.(),
+    destroy: () => el._hwDestroy?.(),
+    getStrokeCount: () => el._hwGetStrokeCount?.() || 0,
+    resize: () => el._hwResize?.(),
+  };
+}
+
+function createHandwritingSidebarElement(body, confirmClear, options = {}) {
+  const embedded = Boolean(options?.embedded);
+  const baseHeight = embedded ? Math.max(320, Number(options?.minHeight) || 480) : BASE_HEIGHT;
+  const customEmptyText = typeof options?.emptyText === 'string' && options.emptyText.trim()
+    ? options.emptyText.trim()
+    : 'Escreva com a S-Pen ou mouse. Segure o botão lateral da S-Pen para apagar traços.';
   let prefs = loadHandwritingPrefs();
   let context = null;
   let data = normalizeHandwritingData(null, prefs.template);
@@ -530,7 +565,7 @@ function createHandwritingSidebarElement(body, confirmClear) {
   let expanded = false;
   let popoverOpen = '';
   let canvasCssWidth = 0;
-  let canvasCssHeight = BASE_HEIGHT;
+  let canvasCssHeight = baseHeight;
   let lastNotice = '';
   let noticeTimer = 0;
 
@@ -538,24 +573,24 @@ function createHandwritingSidebarElement(body, confirmClear) {
   const isPortraitViewport = () => Boolean(portraitQuery?.matches || window.innerHeight > window.innerWidth);
   const effectiveDockSide = () => (isPortraitViewport() ? prefs.portraitSide : prefs.side);
 
-  const sidebar = document.createElement('aside');
-  sidebar.className = 'handwriting-sidebar';
-  sidebar.hidden = true;
+  const sidebar = document.createElement(embedded ? 'div' : 'aside');
+  sidebar.className = embedded ? 'handwriting-sidebar hw-embedded' : 'handwriting-sidebar';
+  sidebar.hidden = !embedded;
   sidebar.setAttribute('aria-label', 'Anotações à mão');
   sidebar.dataset.orientation = isPortraitViewport() ? 'portrait' : 'landscape';
-  sidebar.dataset.dockSide = effectiveDockSide();
+  sidebar.dataset.dockSide = embedded ? 'top' : effectiveDockSide();
   sidebar.tabIndex = -1;
   sidebar.innerHTML = `
     <header class="hw-header">
       <div class="hw-title-group">
-        <strong>Anotações à mão</strong>
+        <strong>Anotações manuscritas</strong>
         <span data-hw-ref></span>
       </div>
       <div class="hw-header-actions">
         <button type="button" class="hw-icon-btn" data-hw-pen-only title="Rejeição de palma ativada (ignora toques da mão; S-Pen e mouse funcionam)" aria-label="Rejeição de palma" aria-pressed="true">${ICONS.palm}</button>
-        <button type="button" class="hw-icon-btn" data-hw-side title="Alternar posição do painel" aria-label="Alternar posição do painel">${ICONS.dockRight}</button>
+        ${embedded ? '' : `<button type="button" class="hw-icon-btn" data-hw-side title="Alternar posição do painel" aria-label="Alternar posição do painel">${ICONS.dockRight}</button>
         <button type="button" class="hw-icon-btn" data-hw-expand title="Expandir área de escrita" aria-label="Expandir área de escrita" aria-pressed="false">${ICONS.expand}</button>
-        <button type="button" class="hw-icon-btn" data-hw-close title="Fechar" aria-label="Fechar anotações à mão">${ICONS.close}</button>
+        <button type="button" class="hw-icon-btn" data-hw-close title="Fechar" aria-label="Fechar anotações à mão">${ICONS.close}</button>`}
       </div>
     </header>
     <div class="hw-workspace" data-hw-workspace>
@@ -680,7 +715,7 @@ function createHandwritingSidebarElement(body, confirmClear) {
   }
 
   function computeNeededHeight() {
-    let maxY = BASE_HEIGHT;
+    let maxY = baseHeight;
     for (const s of data.strokes) {
       for (const pt of s.points) {
         if (pt[1] + GROW_MARGIN > maxY) maxY = pt[1] + GROW_MARGIN;
@@ -755,7 +790,7 @@ function createHandwritingSidebarElement(body, confirmClear) {
     }
 
     emptyHint.hidden = data.strokes.length > 0 || Boolean(activeStroke);
-    emptyHint.textContent = 'Escreva com a S-Pen ou mouse. Segure o botão lateral da S-Pen para apagar traços.';
+    emptyHint.textContent = customEmptyText;
     selBar.hidden = selectedIds.size === 0;
     if (selectedIds.size > 0) {
       selCount.textContent = `${selectedIds.size} ${selectedIds.size === 1 ? 'traço' : 'traços'}`;
@@ -820,18 +855,22 @@ function createHandwritingSidebarElement(body, confirmClear) {
     penOnlyBtn.title = prefs.penOnly
       ? 'Rejeição de palma ativada (ignora mão/dedo; S-Pen e mouse funcionam). Toque para permitir dedo.'
       : 'Rejeição de palma desativada (toque, dedo, S-Pen e mouse desenham). Toque para ativar.';
-    if (isPortrait) {
-      sideBtn.innerHTML = activeSide === 'top' ? ICONS.dockBottom : ICONS.dockTop;
-      sideBtn.title = activeSide === 'top' ? 'Mover painel para baixo do texto' : 'Mover painel para cima do texto';
-      sideBtn.setAttribute('aria-label', sideBtn.title);
-    } else {
-      sideBtn.innerHTML = activeSide === 'left' ? ICONS.dockRight : ICONS.dockLeft;
-      sideBtn.title = activeSide === 'left' ? 'Mover painel para a direita' : 'Mover painel para a esquerda';
-      sideBtn.setAttribute('aria-label', sideBtn.title);
+    if (sideBtn) {
+      if (isPortrait) {
+        sideBtn.innerHTML = activeSide === 'top' ? ICONS.dockBottom : ICONS.dockTop;
+        sideBtn.title = activeSide === 'top' ? 'Mover painel para baixo do texto' : 'Mover painel para cima do texto';
+        sideBtn.setAttribute('aria-label', sideBtn.title);
+      } else {
+        sideBtn.innerHTML = activeSide === 'left' ? ICONS.dockRight : ICONS.dockLeft;
+        sideBtn.title = activeSide === 'left' ? 'Mover painel para a direita' : 'Mover painel para a esquerda';
+        sideBtn.setAttribute('aria-label', sideBtn.title);
+      }
     }
-    expandBtn.innerHTML = expanded ? ICONS.shrink : ICONS.expand;
-    expandBtn.setAttribute('aria-pressed', String(expanded));
-    expandBtn.title = expanded ? 'Voltar ao tamanho normal' : 'Expandir área de escrita';
+    if (expandBtn) {
+      expandBtn.innerHTML = expanded ? ICONS.shrink : ICONS.expand;
+      expandBtn.setAttribute('aria-pressed', String(expanded));
+      expandBtn.title = expanded ? 'Voltar ao tamanho normal' : 'Expandir área de escrita';
+    }
     updateFooter();
   }
 
@@ -1455,12 +1494,12 @@ function createHandwritingSidebarElement(body, confirmClear) {
   }, { passive: true });
 
   // Global safeguards so S-Pen hover ring never stays stuck on screen or mid-stroke loses up event
-  window.addEventListener('pointerdown', event => {
+  const onWinPointerDown = event => {
     if (!sidebar.hidden && !cursorRing.hidden && event.target !== canvas) {
       hideCursorRing();
     }
-  }, { capture: true, passive: true });
-  window.addEventListener('pointermove', event => {
+  };
+  const onWinPointerMove = event => {
     if (activePointerId === event.pointerId && !activeCaptured) {
       handlePointerMove(event);
       return;
@@ -1468,22 +1507,27 @@ function createHandwritingSidebarElement(body, confirmClear) {
     if (!sidebar.hidden && !cursorRing.hidden && activePointerId === null && event.target !== canvas) {
       hideCursorRing();
     }
-  }, { passive: false });
-  window.addEventListener('pointerup', event => {
+  };
+  const onWinPointerUp = event => {
     if (activePointerId === event.pointerId || touchScrollPointerId === event.pointerId) {
       finishPointer(event);
     }
-  });
-  window.addEventListener('pointercancel', event => {
+  };
+  const onWinPointerCancel = event => {
     if (activePointerId === event.pointerId || touchScrollPointerId === event.pointerId) {
       finishPointer(event);
     }
     if (!cursorRing.hidden) hideCursorRing();
-  });
-  window.addEventListener('blur', hideCursorRing);
-  document.addEventListener('visibilitychange', () => {
+  };
+  const onVisibilityChange = () => {
     if (document.hidden) hideCursorRing();
-  });
+  };
+  window.addEventListener('pointerdown', onWinPointerDown, { capture: true, passive: true });
+  window.addEventListener('pointermove', onWinPointerMove, { passive: false });
+  window.addEventListener('pointerup', onWinPointerUp);
+  window.addEventListener('pointercancel', onWinPointerCancel);
+  window.addEventListener('blur', hideCursorRing);
+  document.addEventListener('visibilitychange', onVisibilityChange);
 
   // Toolbar bindings
   sidebar.querySelectorAll('[data-hw-tool]').forEach(btn => {
@@ -1623,7 +1667,7 @@ function createHandwritingSidebarElement(body, confirmClear) {
     showTransientNotice(prefs.penOnly ? 'Rejeição de palma ativada.' : 'Toque com o dedo liberado.');
   });
 
-  sideBtn.addEventListener('click', () => {
+  sideBtn?.addEventListener('click', () => {
     if (isPortraitViewport()) {
       prefs.portraitSide = prefs.portraitSide === 'top' ? 'bottom' : 'top';
     } else {
@@ -1635,13 +1679,13 @@ function createHandwritingSidebarElement(body, confirmClear) {
     requestAnimationFrame(resizeCanvas);
   });
 
-  expandBtn.addEventListener('click', () => {
+  expandBtn?.addEventListener('click', () => {
     expanded = !expanded;
     syncToolbarUI();
     requestAnimationFrame(resizeCanvas);
   });
 
-  sidebar.querySelector('[data-hw-close]').addEventListener('click', () => {
+  sidebar.querySelector('[data-hw-close]')?.addEventListener('click', () => {
     flushSave();
     closePopover();
     hideCursorRing();
@@ -1697,12 +1741,13 @@ function createHandwritingSidebarElement(body, confirmClear) {
       requestAnimationFrame(resizeCanvas);
     }
   };
-  if (portraitQuery?.addEventListener) portraitQuery.addEventListener('change', onOrientationChange);
-  else if (portraitQuery?.addListener) portraitQuery.addListener(onOrientationChange);
-  window.addEventListener('resize', () => {
+  const onWinResize = () => {
     const nextOrientation = isPortraitViewport() ? 'portrait' : 'landscape';
     if (sidebar.dataset.orientation !== nextOrientation) onOrientationChange();
-  });
+  };
+  if (portraitQuery?.addEventListener) portraitQuery.addEventListener('change', onOrientationChange);
+  else if (portraitQuery?.addListener) portraitQuery.addListener(onOrientationChange);
+  window.addEventListener('resize', onWinResize);
 
   const themeObserver = new MutationObserver(() => {
     syncToolbarUI();
@@ -1712,6 +1757,25 @@ function createHandwritingSidebarElement(body, confirmClear) {
 
   sidebar._hwFlush = flushSave;
   sidebar._hwHideCursor = hideCursorRing;
+  sidebar._hwResize = resizeCanvas;
+  sidebar._hwGetStrokeCount = () => data.strokes.length;
+  sidebar._hwDestroy = () => {
+    flushSave();
+    clearHoldSnap();
+    window.clearTimeout(saveTimer);
+    window.clearTimeout(noticeTimer);
+    resizeObserver.disconnect();
+    themeObserver.disconnect();
+    if (portraitQuery?.removeEventListener) portraitQuery.removeEventListener('change', onOrientationChange);
+    else if (portraitQuery?.removeListener) portraitQuery.removeListener(onOrientationChange);
+    window.removeEventListener('resize', onWinResize);
+    window.removeEventListener('pointerdown', onWinPointerDown, { capture: true });
+    window.removeEventListener('pointermove', onWinPointerMove);
+    window.removeEventListener('pointerup', onWinPointerUp);
+    window.removeEventListener('pointercancel', onWinPointerCancel);
+    window.removeEventListener('blur', hideCursorRing);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+  };
   sidebar._hwLoadContext = (nextContext, { preserveState = false } = {}) => {
     if (dirty && context) flushSave();
     const sameChapter = context?.handwritingKey === nextContext.handwritingKey;
@@ -1734,7 +1798,7 @@ function createHandwritingSidebarElement(body, confirmClear) {
       undoStack = [];
       redoStack = [];
       selectedIds.clear();
-      canvasCssHeight = BASE_HEIGHT;
+      canvasCssHeight = baseHeight;
       scrollEl.scrollTop = 0;
     }
     syncHistoryButtons();
