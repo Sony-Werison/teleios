@@ -9420,36 +9420,43 @@ body.dark-theme .brand-nav-arc-ring {
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="0"] {
   --btn-cos: 0.0698;
   --btn-sin: 0.9976;
+  --btn-turn: -4.0deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="1"] {
   --btn-cos: 0.3035;
   --btn-sin: 0.9528;
+  --btn-turn: -17.7deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="2"] {
   --btn-cos: 0.5200;
   --btn-sin: 0.8542;
+  --btn-turn: -31.3deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="3"] {
   --btn-cos: 0.7071;
   --btn-sin: 0.7071;
+  --btn-turn: -45.0deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="4"] {
   --btn-cos: 0.8542;
   --btn-sin: 0.5200;
+  --btn-turn: -58.7deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="5"] {
   --btn-cos: 0.9528;
   --btn-sin: 0.3035;
+  --btn-turn: -72.3deg;
 }
 
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-arc-index="6"] {
   --btn-cos: 0.9976;
   --btn-sin: 0.0698;
+  --btn-turn: -86.0deg;
 }
 
 .brand-nav-wrap.is-corner-arc.is-open .brand-nav-arc-menu > button[data-nav-target] {
@@ -9538,6 +9545,8 @@ body.dark-theme .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-
 .brand-nav-wrap.is-corner-arc .brand-nav-item-icon svg {
   width: 20px;
   height: 20px;
+  /* O desenho acompanha a inclinação do nome no arco. */
+  transform: rotate(var(--btn-turn, 0deg));
 }
 
 @media (any-hover: hover) { .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button:hover .brand-nav-item-icon {
