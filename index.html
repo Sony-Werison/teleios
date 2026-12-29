@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
+  <meta name="theme-color" content="#191919">
   <script>
     (() => {
       if (
@@ -39,11 +40,11 @@
       } catch {}
       document.documentElement.dataset.theme = theme;
       document.documentElement.style.colorScheme = theme;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#191919' : '#ffffff');
       document.documentElement.style.backgroundColor = theme === 'dark' ? '#191919' : '#f5f6f3';
     })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#191919">
   <meta name="color-scheme" content="light dark">
   <meta name="application-name" content="T&#233;leios">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -55,7 +56,7 @@
   <title>T&#233;leios</title>
   <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
-  <link rel="stylesheet" href="./style.css?v=20261229-20">
+  <link rel="stylesheet" href="./style.css?v=20261229-21">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -103,6 +104,7 @@
     <div class="header-actions">
       <button class="primary" id="ppt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg><span>Exportar quadro</span></button>
       <span class="header-util-divider" aria-hidden="true"></span>
+      <button type="button" class="icon-button quick-search-button" data-quick-search-open title="Busca rápida (Ctrl+K)" aria-label="Abrir busca rápida"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
       <a class="icon-button new-window-button" href="./" target="_blank" rel="noopener noreferrer" title="Abrir em nova janela" aria-label="Abrir app em nova janela"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></a>
       <button id="theme-toggle" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button>
       <div class="account-menu-wrap">
@@ -113,6 +115,7 @@
         <div class="account-context-menu" role="menu" hidden>
           <span class="account-email" data-account-email></span>
           <button type="button" role="menuitem" data-account-settings>Configurações</button>
+          <button type="button" role="menuitem" data-shortcuts-open>Atalhos do teclado</button>
           <button type="button" role="menuitem" data-account-sign-out hidden>Sair da conta</button>
         </div>
       </div>
@@ -183,6 +186,19 @@
           </div>
           <select id="setting-favorite-version" class="teleios-start-screen-select" aria-label="Versão bíblica favorita"></select>
         </div>
+      </section>
+      <section class="cloud-profile-editor teleios-backup-settings" aria-label="Backup">
+        <div class="teleios-focus-settings-row">
+          <div>
+            <h3>Backup</h3>
+            <p>Guarde em um arquivo seus sermões, cadernos, planos e livros. Restaurar só acrescenta ou atualiza, nunca apaga. As versões da Bíblia não entram no arquivo.</p>
+          </div>
+          <div class="teleios-backup-actions">
+            <button type="button" id="backup-export">Salvar backup</button>
+            <label class="teleios-backup-import">Restaurar<input id="backup-import" type="file" accept=".json,application/json"></label>
+          </div>
+        </div>
+        <p id="backup-status" class="cloud-account-status" role="status" aria-live="polite"></p>
       </section>
       <footer><button type="button" data-cloud-cancel>Fechar</button><button type="submit" class="primary" id="cloud-connect" hidden>Salvar projeto</button></footer>
     </form>
@@ -561,6 +577,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261229-7"></script>
+  <script type="module" src="./app.bundle.js?v=20261229-8"></script>
 </body>
 </html>
