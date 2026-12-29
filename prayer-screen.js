@@ -96,7 +96,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     return `
       <div class="rp-head-row pr-head">
         <div><h1 id="prayer-title">Oração</h1><p class="pr-sub">${tab === 'today' ? esc(formatDay(dayKey(), { weekday: 'long', day: 'numeric', month: 'long' })) : `${plural(items.filter(item => item.kind === 'person').length, 'pessoa', 'pessoas')} · ${plural(open, 'motivo em oração', 'motivos em oração')}`}</p></div>
-        <div class="pr-head-actions">
+        <div class="rp-head-actions">
           ${focusMode ? `<button type="button" class="rp-secondary-btn" data-pr="focus" data-pr-back>${ICONS.close} Sair do foco</button>` : `
           <button type="button" class="rp-secondary-btn" data-pr="import">Importar do Elo</button>
           <button type="button" class="rp-primary-btn" data-pr="new-reason">${ICONS.plus} Novo motivo</button>`}
@@ -206,7 +206,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         return visible ? groupMarkup(group, { motives, showCategory: false }) : '';
       }).join('');
       if (!cards && (words.length || starredOnly || !section.id)) return '';
-      return `<section class="pr-section"><div class="pr-section-head"><h2>${esc(section.name)}</h2>${section.id ? `<button type="button" class="pr-icon" data-pr="edit-category" data-id="${esc(section.id)}" aria-label="Renomear categoria: ${esc(section.name)}" title="Renomear">${ICONS.edit}</button><button type="button" class="rp-link-btn" data-pr="delete-category" data-id="${esc(section.id)}" aria-label="Excluir categoria: ${esc(section.name)}">Excluir</button>` : ''}</div>${cards ? `<div class="pr-grid">${cards}</div>` : '<div class="rp-empty-inline"><p>Nenhum motivo nesta categoria.</p></div>'}</section>`;
+      return `<section class="pr-section"><div class="pr-section-head"><h2>${esc(section.name)}</h2>${section.id ? `<button type="button" class="pr-icon" data-pr="edit-category" data-id="${esc(section.id)}" aria-label="Renomear categoria: ${esc(section.name)}" title="Renomear">${ICONS.edit}</button><button type="button" class="rp-link-btn" data-pr="delete-category" data-id="${esc(section.id)}" data-pr-delete-category aria-label="Excluir categoria: ${esc(section.name)}">Excluir</button>` : ''}</div>${cards ? `<div class="pr-grid">${cards}</div>` : '<div class="rp-empty-inline"><p>Nenhum motivo nesta categoria.</p></div>'}</section>`;
     }).join('');
     return sections || '<div class="rp-empty-inline"><p>Nada encontrado com esses filtros.</p></div>';
   }
