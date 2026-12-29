@@ -1,5 +1,7 @@
 // Regras e dados do módulo de oração, trazidos do Elo.
 // "Orado" vale para o ciclo atual; "respondido" encerra o motivo.
+import { isSharedId } from './cloud-codec.js';
+
 export const PRAYER_KEYS = {
   items: 'canvas-biblico-prayer-items-v1',
   categories: 'canvas-biblico-prayer-categories-v1',
@@ -118,7 +120,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   const list = key => read(key, Array.isArray, []).filter(item => isPlain(item) && item.id);
   const items = () => list(PRAYER_KEYS.items);
   // A cor segue a ordem de criação: renomear ou criar outra categoria não muda as anteriores.
-  const categories = () => list(PRAYER_KEYS.categories).map((item, index) => ({ ...item, color: index % CATEGORY_COLORS })).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+  const categories = () => [list(PRAYER_KEYS.categories)].flatMap(all => [...all.filter(item => !isSharedId(item.id)), ...all.filter(item => isSharedId(item.id))]).map((item, index) => ({ ...item, color: index % CATEGORY_COLORS })).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
   const history = () => read(PRAYER_KEYS.history, isPlain, {});
   const settings = () => read(PRAYER_KEYS.session, isPlain, {});
   const stamp = () => clock().toISOString();
@@ -167,9 +169,11 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
 
   function saveItem(input) {
     const all = items(), existing = all.find(item => item.id === input.id), at = stamp();
+    // Dentro de uma categoria ou pessoa recebida, o motivo novo já nasce de quem a compartilhou.
+    const owner = [input.personId, input.categoryId].find(isSharedId)?.split('~')[1], id = existing?.id || (owner ? `s~${owner}~i:${newId()}` : newId());
     const item = {
       kind: 'reason', categoryId: '', personId: '', notes: '', dueDate: '', starred: false, cycleDone: false, prayedAt: '', resolvedAt: '',
-      position: Date.now(), createdAt: at, ...existing, ...input, id: existing?.id || newId(), title: String(input.title ?? existing?.title ?? '').trim().slice(0, 300), updatedAt: at
+      position: Date.now(), createdAt: at, ...existing, ...input, id, title: String(input.title ?? existing?.title ?? '').trim().slice(0, 300), updatedAt: at
     };
     if (!item.title) throw new Error('Escreva um título.');
     const person = item.kind === 'reason' && all.find(other => other.id === item.personId && other.kind === 'person');
@@ -187,7 +191,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   function saveCategory({ id, name }) {
     const all = list(PRAYER_KEYS.categories), clean = String(name || '').trim().slice(0, 100), at = stamp();
     if (!clean) throw new Error('Escreva o nome da categoria.');
-    const twin = all.find(item => item.id !== id && item.name.toLocaleLowerCase('pt-BR') === clean.toLocaleLowerCase('pt-BR'));
+    const twin = all.find(item => item.id !== id && !isSharedId(item.id) && item.name.toLocaleLowerCase('pt-BR') === clean.toLocaleLowerCase('pt-BR'));
     if (twin) throw new Error('Já existe uma categoria com esse nome.');
     const category = { ...all.find(item => item.id === id), id: id || newId(), name: clean, updatedAt: at };
     write(PRAYER_KEYS.categories, id ? all.map(item => item.id === id ? category : item) : [...all, category]);

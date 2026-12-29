@@ -1,6 +1,6 @@
 // Backup dos dados do usuário. A restauração só acrescenta: nunca apaga nem
 // troca um item por uma versão mais antiga.
-import { isCloudKey, isShardKey } from './cloud-codec.js';
+import { isCloudKey, isShardKey, stripShared } from './cloud-codec.js';
 
 export const BACKUP_FORMAT = 'teleios-backup';
 const SERMONS = 'canvas-biblico-sermon-library-v1';
@@ -15,7 +15,7 @@ export function createBackup(storage, now = new Date()) {
   const data = {};
   for (let index = 0; index < storage.length; index++) {
     const key = storage.key(index);
-    if (backupKey(key)) data[key] = storage.getItem(key);
+    if (backupKey(key)) data[key] = stripShared(key, storage.getItem(key)); // o que é de outra pessoa não entra
   }
   return { format: BACKUP_FORMAT, version: 1, createdAt: now.toISOString(), data };
 }

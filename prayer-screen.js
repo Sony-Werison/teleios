@@ -1,5 +1,7 @@
 // Tela de oração: sessão do dia, pessoas e motivos, respostas e histórico.
 import { createPrayerStore, progressOf, prayables, activeMotives, isInboxGroup, isMandatory, isResolved, daysUntil, dayKey } from './prayer.js';
+import { isSharedId } from './cloud-codec.js';
+import { mergeText } from './share-merge.js';
 import { readEloFile, fetchFromElo } from './prayer-elo.js';
 
 const svg = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -19,6 +21,7 @@ const ICONS = {
   close: svg('<path d="M18 6 6 18M6 6l12 12"/>', 14),
   edit: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/>', 14),
   heart: svg('<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20Z"/>', 28),
+  share: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M18 8v6m-3-3h6"/>'),
   prev: svg('<path d="m15 18-6-6 6-6"/>'),
   next: svg('<path d="m9 18 6-6-6-6"/>')
 };
@@ -27,13 +30,23 @@ const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const fold = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const formatDay = (day, options = { dateStyle: 'medium' }) => new Intl.DateTimeFormat('pt-BR', options).format(new Date(`${day}T12:00:00`));
 
-export function createPrayerController({ escapeHtml, attachHeader, confirmDialog, promptDialog, showToast, syncNav, isReadOnly = () => false }) {
+export function createPrayerController({ escapeHtml, attachHeader, confirmDialog, promptDialog, showToast, syncNav, isReadOnly = () => false, share = null }) {
   const store = createPrayerStore();
   let screen = null, tab = 'today', query = '', category = 'all';
   let month = dayKey().slice(0, 7), selectedDay = dayKey(), adding = null, focusMode = false, wakeLock = null, renderedDay = '';
-  let guide = [], step = 0, menu = null, seen = { byItem: new Map(), streak: 0 };
+  let guide = [], step = 0, menu = null, stale = false, seen = { byItem: new Map(), streak: 0 };
   const todayGroups = () => store.today({ peek: isReadOnly() });
   const esc = value => escapeHtml(String(value ?? ''));
+
+  // O que veio de outra pessoa: quem só pode ver marca as próprias orações, mas não muda o motivo.
+  const parentsOf = item => isSharedId(item.id) ? [item.categoryId, item.personId].filter(Boolean) : [item.categoryId && `c:${item.categoryId}`, item.personId && `i:${item.personId}`].filter(Boolean);
+  const shareId = (id, kind) => isSharedId(id) ? id : `${kind === 'category' ? 'c' : 'i'}:${id}`;
+  const ownerOf = id => isSharedId(id) ? id.split('~')[1] : '';
+  const isOrphan = id => /^s~[^~]+~c:$/.test(id);
+  const canEdit = item => !item?.id || !share || share.canEdit('prayer', item.id, parentsOf(item));
+  const canAdd = category => !isOrphan(category.id) && canEdit(category);
+  const badge = (item, kind = 'item') => share && !isOrphan(item.id) ? share.badge('prayer', shareId(item.id, kind), isSharedId(item.id) ? parentsOf(item) : []) : '';
+  const listedUnderOwner = item => tab === 'list' && isSharedId(item.categoryId) && !isOrphan(item.categoryId);
 
   function ensureScreen() {
     if (screen) return;
@@ -97,12 +110,25 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     if (!screen) return;
     const main = screen.querySelector('[data-pr-main]'), top = screen.scrollTop, focused = main.contains(document.activeElement) ? document.activeElement.dataset.prKey : '';
     renderedDay = dayKey();
+    stale = false;
     closeMenu();
     seen = store.insights();
     main.innerHTML = focusMode ? guideMarkup() : `${headMarkup()}${{ today: todayMarkup, list: listTabMarkup, answered: answeredMarkup, history: historyMarkup }[tab]()}`;
     screen.classList.toggle('is-focus', focusMode);
     screen.scrollTop = top;
     if (focused) main.querySelector(`[data-pr-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  }
+
+  // Mudança vinda de outra pessoa: mantém o que está sendo digitado e não fecha um menu aberto.
+  function refresh() {
+    if (!screen || screen.hidden) return;
+    if (menu) { stale = true; return; }
+    const active = document.activeElement, selector = !screen.contains(active) ? '' : active.matches('[data-pr-search]') ? '[data-pr-search]' : active.matches('.pr-inline-add input') ? '.pr-inline-add input' : '';
+    const text = screen.querySelector('.pr-inline-add input')?.value, caret = active?.selectionStart;
+    render();
+    const input = screen.querySelector('.pr-inline-add input'), next = selector && screen.querySelector(selector);
+    if (input && text) input.value = text;
+    if (next) { next.focus({ preventScroll: true }); next.setSelectionRange(caret, caret); }
   }
 
   const allPrayed = () => store.groups().filter(group => !isInboxGroup(group));
@@ -116,6 +142,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       <div class="rp-head-row pr-head">
         <div><h1 id="prayer-title">Oração</h1><p class="pr-sub">${tab === 'today' ? esc(formatDay(dayKey(), { weekday: 'long', day: 'numeric', month: 'long' })) : `${plural(items.filter(item => item.kind === 'person').length, 'pessoa', 'pessoas')} · ${plural(open, 'motivo em oração', 'motivos em oração')}`}</p></div>
         <div class="rp-head-actions">
+          ${share?.moduleButton('prayer') || ''}
           ${menuButton('head', '', 'Mais opções de oração')}
           <button type="button" class="rp-primary-btn" data-pr="new-reason">${ICONS.plus} <span><span class="label-extra">Novo </span><span class="label-main">motivo</span></span></button>
         </div>
@@ -144,10 +171,11 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   const titleMarkup = item => `${item.emoji ? `<span aria-hidden="true">${esc(item.emoji)}</span> ` : ''}${esc(item.title)}`;
 
   function reasonMarkup(item, { categoryId = '', swapId = '', last = false } = {}) {
-    const meta = `${categoryMarkup(categoryId)}${dueMarkup(item)}${last && !item.cycleDone && lastPrayed(item) ? `<span class="pr-when">${lastPrayed(item)}</span>` : ''}`;
+    const from = !item.personId && !listedUnderOwner(item) || !isSharedId(item.id) ? badge(item) : '';
+    const meta = `${categoryMarkup(categoryId)}${from}${dueMarkup(item)}${last && !item.cycleDone && lastPrayed(item) ? `<span class="pr-when">${lastPrayed(item)}</span>` : ''}`;
     return `<div class="pr-reason${item.cycleDone ? ' is-prayed' : ''}">
       ${checkMarkup(item)}
-      <button type="button" class="pr-reason-body" data-pr="edit" data-id="${esc(item.id)}" aria-label="Editar motivo: ${esc(item.title)}">
+      <button type="button" class="pr-reason-body" data-pr="edit" data-id="${esc(item.id)}" aria-label="${canEdit(item) ? 'Editar' : 'Ver'} motivo: ${esc(item.title)}">
         <span class="pr-reason-title">${titleMarkup(item)}${item.starred ? `<span class="pr-daily" role="img" aria-label="Todos os dias" title="Todos os dias">${ICONS.star}</span>` : ''}</span>
         ${item.notes ? `<span class="pr-notes">${esc(item.notes)}</span>` : ''}
         ${meta ? `<span class="pr-meta">${meta}</span>` : ''}
@@ -160,8 +188,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     return `<article class="pr-card">
       <header class="pr-person">
         ${daily && !motives.length ? checkMarkup(group.person) : ''}
-        <button type="button" class="pr-person-name" data-pr="edit" data-id="${esc(group.id)}" aria-label="Editar pessoa: ${esc(group.title)}"><strong>${esc(group.title)}</strong>${daily ? categoryMarkup(group.categoryId) : ''}</button>
-        <button type="button" class="pr-icon" data-pr="add" data-id="${esc(group.id)}" data-pr-key="add-${esc(group.id)}" aria-label="Adicionar motivo para: ${esc(group.title)}" title="Adicionar motivo">${ICONS.plus}</button>
+        <button type="button" class="pr-person-name" data-pr="edit" data-id="${esc(group.id)}" aria-label="${canEdit(group.person) ? 'Editar' : 'Ver'} pessoa: ${esc(group.title)}"><strong>${esc(group.title)}</strong>${daily ? categoryMarkup(group.categoryId) : ''}${listedUnderOwner(group) ? '' : badge(group.person)}</button>
+        ${canEdit(group.person) ? `<button type="button" class="pr-icon" data-pr="add" data-id="${esc(group.id)}" data-pr-key="add-${esc(group.id)}" aria-label="Adicionar motivo para: ${esc(group.title)}" title="Adicionar motivo">${ICONS.plus}</button>` : ''}
         ${menuButton(daily && !isMandatory(group) ? 'person-today' : 'person', group.id, `Opções de ${group.title}`)}
       </header>
       ${group.person.notes ? `<p class="pr-notes pr-person-notes">${esc(group.person.notes)}</p>` : ''}
@@ -256,7 +284,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       const total = people.length + singles.length;
       if (!total && (!section.id || term || category === 'starred')) return '';
       const cards = `${people.join('')}${singles.length ? `<article class="pr-card">${people.length ? '<header class="pr-person pr-others"><strong>Outros motivos</strong></header>' : ''}${singles.map(item => reasonMarkup(item, { last: true })).join('')}</article>` : ''}`;
-      return `<section class="pr-section"><div class="pr-section-head"${section.id ? ` data-color="${section.color}"` : ''}><h2>${esc(section.name)}</h2>${section.id ? menuButton('category', section.id, `Opções da categoria ${section.name}`) : ''}</div>${total ? `<div class="pr-grid">${cards}</div>` : `<div class="rp-empty-inline"><p>Nenhum motivo nesta categoria. <button type="button" class="rp-link-btn" data-pr="new-reason" data-id="${esc(section.id)}">Adicionar</button></p></div>`}</section>`;
+      return `<section class="pr-section"><div class="pr-section-head"${section.id ? ` data-color="${section.color}"` : ''}><h2>${esc(section.name)}</h2>${section.id ? badge(section, 'category') : ''}${section.id && !isOrphan(section.id) ? menuButton('category', section.id, `Opções da categoria ${section.name}`) : ''}</div>${total ? `<div class="pr-grid">${cards}</div>` : `<div class="rp-empty-inline"><p>Nenhum motivo nesta categoria. ${canAdd(section) ? `<button type="button" class="rp-link-btn" data-pr="new-reason" data-id="${esc(section.id)}">Adicionar</button>` : ''}</p></div>`}</section>`;
     }).join('');
     return sections || '<div class="rp-empty-inline"><p>Nada encontrado com esses filtros.</p></div>';
   }
@@ -268,8 +296,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     for (const item of answered) { const key = dayKey(item.resolvedAt).slice(0, 7); months.set(key, [...(months.get(key) || []), item]); }
     const card = item => {
       const count = seen.byItem.get(item.id)?.count || 0;
-      return `<article class="pr-card pr-answer"><div><button type="button" class="pr-reason-body" data-pr="edit" data-id="${esc(item.id)}" aria-label="Editar motivo: ${esc(item.title)}"><span class="pr-reason-title">${titleMarkup(item)}</span>${people.has(item.personId) ? `<span class="pr-when">${esc(people.get(item.personId))}</span>` : ''}</button>${menuButton('answered', item.id, `Opções de ${item.title}`)}</div>
-        ${item.answer ? `<p class="pr-answer-text">${esc(item.answer)}</p>` : `<button type="button" class="rp-link-btn" data-pr="answer" data-id="${esc(item.id)}">Contar como foi</button>`}
+      return `<article class="pr-card pr-answer"><div><button type="button" class="pr-reason-body" data-pr="edit" data-id="${esc(item.id)}" aria-label="${canEdit(item) ? 'Editar' : 'Ver'} motivo: ${esc(item.title)}"><span class="pr-reason-title">${titleMarkup(item)}</span>${badge(item)}${people.has(item.personId) ? `<span class="pr-when">${esc(people.get(item.personId))}</span>` : ''}</button>${menuButton('answered', item.id, `Opções de ${item.title}`)}</div>
+        ${item.answer ? `<p class="pr-answer-text">${esc(item.answer)}</p>` : canEdit(item) ? `<button type="button" class="rp-link-btn" data-pr="answer" data-id="${esc(item.id)}">Contar como foi</button>` : ''}
         <p class="pr-when">Respondida em ${esc(formatDay(dayKey(item.resolvedAt)))}${count ? ` · orado ${plural(count, 'vez', 'vezes')}` : ''}</p></article>`;
     };
     return `<div class="pr-list">${[...months].map(([key, list]) => `<section class="pr-section"><div class="pr-section-head"><h2>${esc(formatDay(`${key}-01`, { month: 'long', year: 'numeric' }))}</h2></div><div class="pr-grid">${list.map(card).join('')}</div></section>`).join('')}</div>`;
@@ -302,16 +330,18 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
 
   // Menus: as ações menos usadas saem da linha e ganham nome.
   function menuItems(kind, id) {
-    const item = store.items().find(entry => entry.id === id);
-    const edit = ['edit', 'Editar', ICONS.edit], swap = ['swap', 'Trocar por outro hoje', ICONS.swap], remove = ['delete-item', 'Excluir', ICONS.trash, true];
+    const item = store.items().find(entry => entry.id === id), received = isSharedId(id), locked = Boolean(item) && !canEdit(item);
+    const edit = locked ? ['edit', 'Ver detalhes', ICONS.list] : ['edit', 'Editar', ICONS.edit], swap = ['swap', 'Trocar por outro hoje', ICONS.swap];
+    // Só o dono exclui; quem recebeu pode sair do compartilhamento.
+    const last = [...(share ? [[kind === 'category' ? 'share-category' : 'share', share.label(id), ICONS.share]] : []), ...(received ? [] : [[kind === 'category' ? 'delete-category' : 'delete-item', 'Excluir', ICONS.trash, true]])];
     if (kind === 'head') return [
       ...(tab === 'today' && store.items().length ? [['size', `Quantidade por dia: ${store.sessionSize()}`, ICONS.list], ['shuffle', 'Sortear outros para hoje', ICONS.swap], ['reset', 'Começar novo ciclo', ICONS.reopen]] : []),
       ['new-person', 'Nova pessoa', ICONS.person], ['new-category', 'Nova categoria', ICONS.tag], ['import', 'Importar do Elo', ICONS.download]
     ];
-    if (kind === 'category') return [['new-reason', 'Novo motivo aqui', ICONS.plus], ['edit-category', 'Renomear', ICONS.edit], ['delete-category', 'Excluir', ICONS.trash, true]];
-    if (kind.startsWith('person')) return [['add', 'Adicionar motivo', ICONS.plus], edit, ...(kind === 'person-today' ? [swap] : []), remove];
-    if (kind === 'answered') return [['answer', item?.answer ? 'Editar a resposta' : 'Contar como foi', ICONS.edit], ['reopen', 'Voltar a orar', ICONS.reopen], remove];
-    return [['resolve', 'Marcar como respondida', ICONS.answered], ['star', item?.starred ? 'Não orar todos os dias' : 'Orar todos os dias', ICONS.star], edit, ...(kind === 'reason-today' ? [swap] : []), remove];
+    if (kind === 'category') return [...(canAdd({ id }) ? [['new-reason', 'Novo motivo aqui', ICONS.plus], ['edit-category', 'Renomear', ICONS.edit]] : []), ...last];
+    if (kind.startsWith('person')) return [...(locked ? [] : [['add', 'Adicionar motivo', ICONS.plus]]), edit, ...(kind === 'person-today' ? [swap] : []), ...last];
+    if (kind === 'answered') return [...(locked ? [edit] : [['answer', item?.answer ? 'Editar a resposta' : 'Contar como foi', ICONS.edit], ['reopen', 'Voltar a orar', ICONS.reopen]]), ...last];
+    return [...(locked ? [] : [['resolve', 'Marcar como respondida', ICONS.answered]]), ['star', item?.starred ? 'Não orar todos os dias' : 'Orar todos os dias', ICONS.star], edit, ...(kind === 'reason-today' ? [swap] : []), ...last];
   }
   function closeMenu(restore = false) {
     if (!menu) return;
@@ -319,6 +349,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     menu.element.remove();
     if (restore) menu.anchor.focus({ preventScroll: true });
     menu = null;
+    if (stale) { stale = false; queueMicrotask(render); }
   }
   function openMenu(anchor) {
     const same = menu?.anchor === anchor;
@@ -373,6 +404,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       resolve: () => item && openAnswerDialog(item),
       answer: () => item && openAnswerDialog(item),
       'delete-item': () => item && confirmDelete(item),
+      share: () => item && share.open({ kind: 'prayer', id: shareId(id), title: item.title, parents: parentsOf(item) }),
+      'share-category': () => share.open({ kind: 'prayer', id: shareId(id, 'category'), title: store.categories().find(entry => entry.id === id)?.name }),
       size: openSizeDialog,
       filter: () => { category = id; render(); },
       'guide-prev': () => moveGuide(-1),
@@ -411,7 +444,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     if (mutate(() => store.saveItem({ title, personId }))) screen.querySelector('.pr-inline-add input')?.focus();
   }
 
-  const currentCategory = () => tab === 'list' && !['all', 'none', 'starred'].includes(category) ? category : '';
+  const currentCategory = () => tab === 'list' && !['all', 'none', 'starred'].includes(category) && canAdd({ id: category }) ? category : '';
   function openNewReason(categoryId = '') { openItemDialog({ kind: 'reason', categoryId: categoryId || currentCategory() }); }
 
   function makeDialog(markup) {
@@ -462,26 +495,30 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
 
   function openItemDialog(item) {
     if (isReadOnly()) { showToast('Conecte-se à internet para alterar suas orações.'); return; }
-    const isPerson = item.kind === 'person', existing = Boolean(item.id), categories = store.categories(), stats = seen.byItem.get(item.id);
-    const people = store.items().filter(entry => entry.kind === 'person').sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
-    const title = `${existing ? 'Editar' : isPerson ? 'Nova' : 'Novo'} ${isPerson ? 'pessoa' : 'motivo'}`;
+    const isPerson = item.kind === 'person', existing = Boolean(item.id), stats = seen.byItem.get(item.id), locked = !canEdit(item), received = isSharedId(item.id);
+    // Um item guardado fica com o seu dono; só um novo pode nascer na lista de outra pessoa.
+    const fits = entry => existing ? ownerOf(entry.id) === ownerOf(item.id) : canEdit(entry);
+    const categories = store.categories().filter(entry => entry.id === item.categoryId || fits(entry) && !isOrphan(entry.id));
+    const people = store.items().filter(entry => entry.kind === 'person' && (entry.id === item.personId || fits(entry))).sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+    const title = locked ? isPerson ? 'Pessoa' : 'Motivo' : `${existing ? 'Editar' : isPerson ? 'Nova' : 'Novo'} ${isPerson ? 'pessoa' : 'motivo'}`;
     const dialog = makeDialog(`
       <form class="app-modal-card rp-modal-card" novalidate>
         <div class="rp-modal-head"><h2>${title}</h2><button type="button" class="rp-icon-btn" data-pr-cancel aria-label="Fechar">${ICONS.close}</button></div>
         <label class="rp-field"><span>${isPerson ? 'Nome' : 'Motivo'}</span><input name="title" maxlength="300" autocomplete="off" placeholder="${isPerson ? 'Nome da pessoa' : 'Pelo que vamos orar?'}" value="${esc(item.title)}"></label>
         <div class="pr-fields">
-        ${isPerson ? '' : `<label class="rp-field"><span>Pessoa</span><select name="personId"><option value="">Nenhuma</option>${people.map(person => `<option value="${esc(person.id)}"${person.id === item.personId ? ' selected' : ''}>${esc(person.title)}</option>`).join('')}<option value="+">Nova pessoa…</option></select></label>`}
-        <label class="rp-field" data-pr-category-field><span>Categoria</span><select name="categoryId"><option value="">Sem categoria</option>${categories.map(entry => `<option value="${esc(entry.id)}"${entry.id === item.categoryId ? ' selected' : ''}>${esc(entry.name)}</option>`).join('')}<option value="+">Criar categoria…</option></select></label>
+        ${isPerson ? '' : `<label class="rp-field"><span>Pessoa</span><select name="personId">${received && item.personId ? '' : '<option value="">Nenhuma</option>'}${people.map(person => `<option value="${esc(person.id)}"${person.id === item.personId ? ' selected' : ''}>${esc(person.title)}</option>`).join('')}${received ? '' : '<option value="+">Nova pessoa…</option>'}</select></label>`}
+        <label class="rp-field" data-pr-category-field><span>Categoria</span><select name="categoryId">${received ? '' : '<option value="">Sem categoria</option>'}${categories.map(entry => `<option value="${esc(entry.id)}"${entry.id === item.categoryId ? ' selected' : ''}>${esc(entry.name)}</option>`).join('')}${received ? '' : '<option value="+">Criar categoria…</option>'}</select></label>
         <label class="rp-field" data-pr-new-person hidden><span>Nome da pessoa</span><input name="newPerson" maxlength="300" autocomplete="off" placeholder="Ex.: Ana"></label>
         <label class="rp-field" data-pr-new-category hidden><span>Nome da categoria</span><input name="newCategory" maxlength="100" autocomplete="off" placeholder="Ex.: Família, igreja, missões"></label>
         ${isPerson ? '' : `<label class="rp-field"><span>Prazo (opcional)</span><input type="date" name="dueDate" value="${esc(item.dueDate)}"></label>
         <label class="rp-checkbox-label pr-daily-field"><input type="checkbox" name="starred"${item.starred ? ' checked' : ''}> Orar todos os dias</label>`}
         </div>
-        <div class="rp-field"><span class="pr-notes-head"><label for="pr-notes-field">Anotações</label>${existing ? '<button type="button" class="rp-link-btn" data-pr-update>+ Novidade de hoje</button>' : ''}</span><textarea id="pr-notes-field" name="notes" rows="${existing ? 4 : 2}" maxlength="10000" placeholder="Detalhes e novidades">${esc(item.notes)}</textarea></div>
+        <div class="rp-field"><span class="pr-notes-head"><label for="pr-notes-field">Anotações</label>${existing && !locked ? '<button type="button" class="rp-link-btn" data-pr-update>+ Novidade de hoje</button>' : ''}</span><textarea id="pr-notes-field" name="notes" rows="${existing ? 4 : 2}" maxlength="10000" placeholder="Detalhes e novidades">${esc(item.notes)}</textarea></div>
         ${isResolved(item) ? `<label class="rp-field"><span>Como Deus respondeu</span><textarea name="answer" rows="3" maxlength="10000">${esc(item.answer)}</textarea></label>` : ''}
         ${stats ? `<p class="pr-when">Orado ${plural(stats.count, 'vez', 'vezes')}, a última em ${esc(formatDay(stats.last))}.</p>` : ''}
         <p class="rp-modal-error" role="alert" hidden></p>
-        <div class="pr-dialog-actions">${existing ? '<button type="button" class="rp-secondary-btn is-danger" data-pr-delete>Excluir</button>' : ''}<span></span>${existing ? '' : '<button type="submit" class="rp-secondary-btn" data-pr-again>Salvar e criar outro</button>'}<button type="submit" class="rp-primary-btn">Salvar</button></div>
+        ${locked ? '<p class="share-help">Você pode ver este item, mas só quem compartilhou pode mudar.</p>' : ''}
+        <div class="pr-dialog-actions"${locked ? ' hidden' : ''}>${existing && !received ? '<button type="button" class="rp-secondary-btn is-danger" data-pr-delete>Excluir</button>' : ''}<span></span>${existing ? '' : '<button type="submit" class="rp-secondary-btn" data-pr-again>Salvar e criar outro</button>'}<button type="submit" class="rp-primary-btn">Salvar</button></div>
       </form>`);
     const form = dialog.querySelector('form'), fields = form.elements;
     // O motivo de uma pessoa usa sempre a categoria dela; uma pessoa nova escolhe a sua aqui.
@@ -496,6 +533,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       if (event.target.value === '+') ({ personId: fields.newPerson, categoryId: fields.newCategory })[event.target.name]?.focus();
     });
     sync();
+    if (locked) { for (const field of form.querySelectorAll('input, textarea, select')) if (field.matches('select, [type=checkbox], [type=date]')) field.disabled = true; else field.readOnly = true; }
     if (!existing) fields.title.focus();
     // Enter salva e fecha; "criar outro" só pelo próprio botão.
     form.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches('input:not([type="checkbox"])')) { event.preventDefault(); form.requestSubmit(form.querySelector('.rp-primary-btn')); } });
@@ -508,6 +546,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     });
     form.addEventListener('submit', event => {
       event.preventDefault();
+      if (locked) return;
       dialog.showError('');
       try {
         if (!fields.title.value.trim()) { fields.title.focus(); throw new Error(isPerson ? 'Escreva o nome da pessoa.' : 'Escreva o motivo.'); }
@@ -515,7 +554,16 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         if (personId === '+' && !fields.newPerson.value.trim()) { fields.newPerson.focus(); throw new Error('Escreva o nome da pessoa.'); }
         const categoryId = personId && personId !== '+' ? '' : fields.categoryId.value === '+' ? store.saveCategory({ name: fields.newCategory.value }).id : fields.categoryId.value;
         if (personId === '+') personId = store.saveItem({ kind: 'person', title: fields.newPerson.value, categoryId }).id;
-        store.saveItem({ ...(existing ? { id: item.id } : {}), kind: item.kind, title: fields.title.value, notes: fields.notes.value.trim(), categoryId, personId, ...(isPerson ? {} : { dueDate: fields.dueDate.value, starred: fields.starred.checked }), ...(fields.answer ? { answer: fields.answer.value.trim() } : {}) });
+        const input = { kind: item.kind, title: fields.title.value.trim(), notes: fields.notes.value.trim(), categoryId, personId, ...(isPerson ? {} : { dueDate: fields.dueDate.value, starred: fields.starred.checked }), ...(fields.answer ? { answer: fields.answer.value.trim() } : {}) };
+        const now = existing && store.items().find(entry => entry.id === item.id);
+        if (existing && !now) throw new Error('Este item não está mais na sua lista.');
+        // Com a janela aberta, outra pessoa pode ter mudado o item: só vai o que foi alterado aqui.
+        if (existing) for (const [name, value] of Object.entries(input)) {
+          const was = item[name] ?? (typeof value === 'string' ? '' : value);
+          if (value === was) delete input[name];
+          else if (['title', 'notes', 'answer'].includes(name)) input[name] = mergeText(was, value, String(now[name] || ''));
+        }
+        store.saveItem({ ...(existing ? { id: item.id } : {}), ...input });
         dialog.close();
         render();
         if (!existing) showToast(isPerson ? 'Pessoa adicionada.' : 'Motivo adicionado.');
@@ -620,5 +668,5 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     return { meta: total ? `${done} de ${total} orados hoje` : 'Ciclo completo' };
   }
 
-  return { open, close, render, openItem, openNewReason, searchEntries, getSummaryStats };
+  return { open, close, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats };
 }

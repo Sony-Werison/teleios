@@ -10,6 +10,7 @@ const PLAN_PRESETS = [
 ];
 
 const ICONS = {
+  share: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M18 8v6m-3-3h6"/></svg>',
   back: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
   edit: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>',
   trash: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>',
@@ -358,7 +359,8 @@ export function createReadingPlansController({
   openNotebook = () => {},
   confirmDialog = ({ onConfirm }) => onConfirm?.(),
   showToast = () => {},
-  syncNav = () => {}
+  syncNav = () => {},
+  share = null
 } = {}) {
   let screen = null;
   let activePlanId = null;
@@ -380,6 +382,10 @@ export function createReadingPlansController({
     }
   }
 
+  const canEdit = plan => !share || share.canEdit('plan', plan.id);
+  const isReceived = plan => Boolean(share?.isReceived(plan.id));
+  const badge = plan => share?.badge('plan', plan.id) || '';
+  const shareAttributes = plan => share?.attributes('plan', plan.id, plan.name) || '';
   const getPlans = () => loadPlansFromStorage();
   const savePlans = plans => savePlansToStorage(plans);
   const listAvailableNotebooks = () => {
@@ -856,7 +862,7 @@ export function createReadingPlansController({
           <h1 id="reading-plans-title">Planos de leitura</h1>
           <p class="library-intro">Defina intervalos de passagens, acompanhe capítulos lidos e calcule o ritmo necessário para concluir no prazo.</p>
         </div>
-        <button type="button" class="rp-primary-btn" data-rp-new><span>+ <span class="label-extra">Novo </span><span class="label-main">plano</span></span></button>
+        <div class="rp-head-actions">${share?.moduleButton('plan') || ''}<button type="button" class="rp-primary-btn" data-rp-new><span>+ <span class="label-extra">Novo </span><span class="label-main">plano</span></span></button></div>
       </div>
 
       ${totalCount ? `
@@ -906,6 +912,7 @@ export function createReadingPlansController({
                   </div>
 
                   <div class="rp-plan-meta-sub">
+                    ${badge(plan)}
                     ${m.deadline ? `<span>Prazo: ${escapeHtml(deadlineText)}</span>` : '<span>Ritmo livre</span>'}
                     ${m.nextChapter ? `<span>Próximo: <strong>${escapeHtml(m.nextChapter.bookName)} ${m.nextChapter.chapter}</strong></span>` : ''}
                   </div>
@@ -913,7 +920,7 @@ export function createReadingPlansController({
                   <div class="rp-plan-card-actions">
                     <div class="rp-plan-actions-main">
                       <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-open-plan="${escapeHtml(plan.id)}">Abrir plano</button>
-                      ${m.nextChapter ? `<button type="button" class="rp-primary-btn rp-btn-sm" data-rp-mark-next="${escapeHtml(plan.id)}">Marcar ${escapeHtml(m.nextChapter.bookId)} ${m.nextChapter.chapter}</button>` : ''}
+                      ${m.nextChapter && canEdit(plan) ? `<button type="button" class="rp-primary-btn rp-btn-sm" data-rp-mark-next="${escapeHtml(plan.id)}">Marcar ${escapeHtml(m.nextChapter.bookId)} ${m.nextChapter.chapter}</button>` : ''}
                     </div>
                     <div class="rp-plan-actions-icons">
                       <button
@@ -926,9 +933,13 @@ export function createReadingPlansController({
                         title="Mais opções"
                       >${ICONS.more}</button>
                       <div class="rp-card-menu" role="menu" hidden data-rp-card-menu-panel="${escapeHtml(plan.id)}">
-                        <button type="button" class="rp-card-menu-item" role="menuitem" data-rp-edit-plan="${escapeHtml(plan.id)}">
+                        ${canEdit(plan) ? `<button type="button" class="rp-card-menu-item" role="menuitem" data-rp-edit-plan="${escapeHtml(plan.id)}">
                           ${ICONS.edit}
                           <span>Editar plano</span>
+                        </button>` : ''}
+                        <button type="button" class="rp-card-menu-item" role="menuitem" ${shareAttributes(plan)}>
+                          ${ICONS.share}
+                          <span>${share?.label(plan.id) || 'Compartilhar'}</span>
                         </button>
                         ${nb.linked && nb.exists ? `
                           <button type="button" class="rp-card-menu-item" role="menuitem" data-rp-open-notebook="${escapeHtml(nb.name)}">
@@ -936,16 +947,16 @@ export function createReadingPlansController({
                             <span>Abrir caderno</span>
                           </button>
                         ` : ''}
-                        ${m.read > 0 ? `
+                        ${m.read > 0 && canEdit(plan) ? `
                           <button type="button" class="rp-card-menu-item" role="menuitem" data-rp-reset-plan="${escapeHtml(plan.id)}">
                             ${ICONS.reset}
                             <span>Zerar progresso</span>
                           </button>
                         ` : ''}
-                        <button type="button" class="rp-card-menu-item is-danger" role="menuitem" data-rp-delete-plan="${escapeHtml(plan.id)}">
+                        ${isReceived(plan) ? '' : `<button type="button" class="rp-card-menu-item is-danger" role="menuitem" data-rp-delete-plan="${escapeHtml(plan.id)}">
                           ${ICONS.trash}
                           <span>Excluir plano</span>
-                        </button>
+                        </button>`}
                       </div>
                     </div>
                   </div>
@@ -995,9 +1006,10 @@ export function createReadingPlansController({
       <div class="rp-detail-nav">
         <button type="button" class="rp-link-btn rp-back-link" data-rp-back>${ICONS.back}<span><span class="label-extra">Todos os </span><span class="label-main">planos</span></span></button>
         <div class="rp-detail-nav-actions">
-          <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-edit-plan="${escapeHtml(plan.id)}">${ICONS.edit}<span>Editar</span></button>
-          <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-reset-plan="${escapeHtml(plan.id)}">${ICONS.reset}<span>Zerar</span></button>
-          <button type="button" class="rp-secondary-btn rp-btn-sm is-danger" data-rp-delete-plan="${escapeHtml(plan.id)}">${ICONS.trash}<span>Excluir</span></button>
+          <button type="button" class="rp-secondary-btn rp-btn-sm" ${shareAttributes(plan)} aria-label="${share?.label(plan.id) || 'Compartilhar'}">${ICONS.share}<span class="label-extra">${isReceived(plan) ? 'Compartilhado' : 'Compartilhar'}</span></button>
+          ${canEdit(plan) ? `<button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-edit-plan="${escapeHtml(plan.id)}">${ICONS.edit}<span>Editar</span></button>
+          <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-reset-plan="${escapeHtml(plan.id)}">${ICONS.reset}<span>Zerar</span></button>` : ''}
+          ${isReceived(plan) ? '' : `<button type="button" class="rp-secondary-btn rp-btn-sm is-danger" data-rp-delete-plan="${escapeHtml(plan.id)}">${ICONS.trash}<span>Excluir</span></button>`}
         </div>
       </div>
 
@@ -1005,7 +1017,7 @@ export function createReadingPlansController({
         <div>
           <h1 id="reading-plans-title">${escapeHtml(plan.name)}</h1>
           <div class="rp-detail-meta-row">
-            <p class="rp-detail-range">${escapeHtml(plan.range)} · ${groups.length} ${groups.length === 1 ? 'livro' : 'livros'}</p>
+            ${badge(plan)}<p class="rp-detail-range">${escapeHtml(plan.range)} · ${groups.length} ${groups.length === 1 ? 'livro' : 'livros'}</p>
             ${nb.linked ? (
               nb.exists
                 ? `<button type="button" class="rp-detail-notebook-btn" data-rp-open-notebook="${escapeHtml(nb.name)}" title="Abrir caderno ${escapeHtml(nb.name)}">${ICONS.notebook}<span>Caderno: <strong>${escapeHtml(nb.name)}</strong></span></button>`
@@ -1377,5 +1389,14 @@ export function createReadingPlansController({
     };
   }
 
-  return { open, close, render, getSummaryStats, openPlanById, getLastOpenedPlanSummary };
+  // Mudança vinda de outra pessoa: redesenha no lugar, sem fechar um menu aberto.
+  function refresh() {
+    if (!screen || screen.hidden || openCardMenuId) return;
+    const active = document.activeElement;
+    if (screen.contains(active) && active.matches('input, textarea')) { if (activePlanId) renderDetailChaptersOnly(); return; }
+    const key = active?.dataset?.rpToggleCh;
+    renderPreservingScroll(key ? `[data-rp-toggle-ch="${CSS.escape(key)}"]` : '');
+  }
+
+  return { open, close, render, refresh, getSummaryStats, openPlanById, getLastOpenedPlanSummary };
 }

@@ -10258,7 +10258,7 @@ body.dark-theme .viewer-offline-badge {
 }
 
 /* Subtle read-only cues when offline (text remains fully readable & selectable) */
-body.offline-readonly [data-offline-locked="true"] {
+body:is(.offline-readonly, .shared-readonly) [data-offline-locked="true"] {
   opacity: 0.5;
   cursor: not-allowed !important;
 }
@@ -19509,4 +19509,70 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   #stage-bible-pane .passage-reader > .scripture-quick-tools > * { padding-inline: 0 !important; }
   #stage-bible-pane .passage-reader > .scripture-quick-tools .mobile-cat-trigger { padding-inline: 3px !important; }
   #stage-bible-pane .bible-zoom-statusbar { gap: 1px; padding-inline: 3px !important; }
+}
+
+/* ===========================
+   Compartilhamento
+   =========================== */
+.share-badge { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; max-width: 100%; width: fit-content; padding: 2px 8px 2px 6px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 11%, transparent); color: var(--primary); font-size: 11.5px; font-weight: 600; line-height: 1.4; white-space: nowrap; vertical-align: middle; }
+.share-badge > span { overflow: hidden; text-overflow: ellipsis; }
+.share-badge svg { flex: none; }
+body.dark-theme .share-badge { background: rgba(255, 255, 255, .1); color: #cfe3d7; }
+.library-row-title-text + .share-badge { margin-left: 8px; }
+.pr-person-name .share-badge { font-weight: 550; }
+
+.share-module { position: relative; width: 40px; min-width: 40px !important; padding: 0 !important; }
+.share-module:not([data-count=""])::after, .account-context-menu [data-share-center][data-count]:not([data-count=""])::after { content: attr(data-count); display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); font-size: 10.5px; font-weight: 700; line-height: 1; }
+.share-module:not([data-count=""])::after { position: absolute; top: -6px; right: -6px; }
+.account-context-menu [data-share-center][data-count]:not([data-count=""])::after { margin-left: auto; }
+body:not(.sermon-editor-mode) [data-share-sermon] { display: none; }
+
+.share-dialog { width: min(560px, calc(100vw - 24px)); max-width: none; max-height: min(760px, calc(100dvh - 24px)); padding: 0; border: 0; border-radius: 16px; background: transparent; overflow: visible; }
+.share-card { display: grid; gap: 14px; width: 100%; max-width: none; max-height: min(760px, calc(100dvh - 24px)); padding: 20px; overflow-y: auto; }
+.share-card .rp-modal-head { align-items: flex-start; }
+.share-card .rp-modal-head p { margin: 3px 0 0; color: var(--muted-foreground); font-size: 13.5px; overflow-wrap: anywhere; }
+.share-card h3 { margin: 6px 0 -6px; font-size: 13px; font-weight: 650; }
+.share-card > .rp-secondary-btn { justify-self: start; }
+.share-help, .share-status { margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; }
+.share-status:empty { display: none; }
+.share-status { padding: 9px 12px; border-radius: 9px; background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--foreground); }
+.share-status[data-error="true"] { background: rgba(181, 69, 61, .12); color: #a33a32; }
+body.dark-theme .share-status { background: rgba(255, 255, 255, .08); }
+body.dark-theme .share-status[data-error="true"] { background: rgba(235, 110, 100, .18); color: #f4a49d; }
+.share-invite { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 10px; }
+.share-invite > label { display: grid; gap: 5px; min-width: 0; font-size: 12.5px; font-weight: 600; }
+.share-card :is(input[type="email"], select) { width: 100%; min-height: 40px; padding: 0 11px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--surface); color: var(--foreground); font-size: 14px; font-weight: 400; }
+.share-card select { padding-right: 6px; }
+.share-card :is(input, select, button):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+body.dark-theme .share-card :is(input[type="email"], select) { border-color: rgba(255, 255, 255, .16); background: #1b1b1a; }
+.share-kinds { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.share-kinds legend { padding: 0 0 6px; font-size: 12.5px; font-weight: 600; }
+.share-kinds label { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 999px; font-size: 13px; cursor: pointer; }
+.share-kinds label:has(:checked) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); }
+body.dark-theme .share-kinds label { border-color: rgba(255, 255, 255, .16); }
+.share-kinds input { width: 15px; height: 15px; margin: 0; accent-color: var(--primary); }
+.share-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.share-row { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 0; border-top: 1px solid var(--border); }
+.share-row:first-child { border-top: 0; }
+.share-row select { flex: none; width: auto; min-height: 36px; font-size: 13px; }
+.share-row > button:not(.share-open) { flex: none; }
+.share-who { display: grid; flex: 1 1 0; gap: 2px; min-width: 0; text-align: left; }
+.share-who strong { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.share-who span { color: var(--muted-foreground); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.share-open { justify-content: stretch; justify-items: start; padding: 4px 6px; margin-left: -6px; border: 0; border-radius: 8px; background: transparent; white-space: normal; }
+.share-open strong { max-width: 100%; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding: 10px 12px 10px 14px; border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--primary) 9%, var(--surface)); font-size: 13.5px; line-height: 1.45; }
+.share-banner > span { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.share-banner svg { flex: none; }
+.share-banner button { flex: none; }
+body.dark-theme .share-banner { border-color: rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .06); }
+.shared-editor-chip { min-height: 22px; padding: 0; border: 0; background: transparent; }
+@media (max-width: 560px) {
+  .share-card { padding: 16px; }
+  .share-invite { grid-template-columns: minmax(0, 1fr) auto; }
+  .share-email { grid-column: 1 / -1; }
+  .share-row:has(select) { flex-wrap: wrap; }
+  .share-row:has(select) .share-who { flex-basis: calc(100% - 180px); }
+  .rp-head-row .share-module { flex: none; width: 34px; min-width: 34px !important; }
 }
