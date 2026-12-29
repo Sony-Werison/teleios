@@ -12898,10 +12898,6 @@ body.dark-theme .home-epigraph {
   font-style: italic;
   font-size: clamp(14px, 1.3vw, 16.5px);
   line-height: 1.52;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   color: color-mix(in srgb, var(--foreground) 88%, var(--muted-foreground));
   text-shadow: 0 1px 10px rgba(248, 246, 240, 0.35);
 }
@@ -13940,7 +13936,6 @@ body.dark-theme .home-art-credit a:focus-visible {
   .home-epigraph p {
     font-size: 13.5px;
     line-height: 1.38;
-    -webkit-line-clamp: 2;
   }
   .home-card {
     min-height: 104px;
@@ -14065,10 +14060,6 @@ body.dark-theme .home-art-credit a:focus-visible {
   .home-epigraph p {
     font-size: clamp(12.5px, 3.5vw, 14px);
     line-height: 1.38;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
     text-shadow: 0 1px 12px rgba(248, 246, 240, 0.78);
   }
   body.dark-theme .home-epigraph p {
@@ -14361,7 +14352,6 @@ body.dark-theme .home-art-credit a:focus-visible {
   .home-epigraph p {
     font-size: 12px;
     line-height: 1.32;
-    -webkit-line-clamp: 2;
   }
   .home-grid {
     gap: 10px;

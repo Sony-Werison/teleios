@@ -82,9 +82,13 @@ const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',ver
   await page.waitForTimeout(1600);assert.ok(rows.some(row=>row.storage_key==='canvas-biblico-home-shortcuts-v1'));
   await page.reload();await home.waitFor({state:'visible'});await cards.nth(7).waitFor();
 
+  // Versículos longos aparecem inteiros em qualquer tela.
+  const verse=home.locator('[data-home-verse-text]');
+  await verse.evaluate(node=>{node.textContent='“'+'Texto longo de teste para o versículo da tela inicial. '.repeat(7).trim()+'”'});
   for(const [name,width,height] of [['celular',390,844],['celular-pequeno',360,640],['notebook-baixo',1100,620],['tablet',768,1024]]){
    await page.setViewportSize({width,height});await page.waitForTimeout(250);
    assert.ok(await page.evaluate(()=>{const screen=document.querySelector('#home-screen');return screen.scrollWidth<=screen.clientWidth}),name+': sem rolagem lateral');
+   assert.ok(await verse.evaluate(node=>node.scrollHeight<=node.clientHeight+1&&getComputedStyle(node).webkitLineClamp==='none'&&node.getBoundingClientRect().bottom<=document.querySelector('.home-epigraph-footer').getBoundingClientRect().top),name+': versículo inteiro');
    await cards.last().scrollIntoViewIfNeeded();await cards.last().click({trial:true});await page.evaluate(()=>{document.querySelector('#home-screen').scrollTop=0});await shot(name+'-8');
    const more=page.locator('#home-screen [data-shortcut-more]').last();await more.click();
    const box=await panel.boundingBox();assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=height,name+': lista dentro da tela');
