@@ -18,7 +18,9 @@ const ICONS = {
   check: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
   close: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
-  emptyBook: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>'
+  emptyBook: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
+  notebook: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h6"/><path d="M8 11h8"/></svg>',
+  more: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="18.5" r="1.75"/></svg>'
 };
 
 function normalizeKey(str) {
@@ -303,6 +305,32 @@ function savePlansToStorage(plans) {
   localStorage.setItem(READING_PLANS_STORAGE_KEY, JSON.stringify(plans));
 }
 
+export function syncReadingPlanNotebookLinks({ action, oldName, newName } = {}) {
+  const target = String(oldName || '').trim();
+  if (!target) return 0;
+  const plans = loadPlansFromStorage();
+  if (!plans.length) return 0;
+  const targetNorm = normalizeKey(target);
+  let changed = 0;
+  const nextPlans = plans.map(plan => {
+    const linked = String(plan.notebook || '').trim();
+    if (!linked || normalizeKey(linked) !== targetNorm) return plan;
+    if (action === 'rename') {
+      const replacement = String(newName || '').trim();
+      if (!replacement || replacement === linked) return plan;
+      changed += 1;
+      return { ...plan, notebook: replacement, updatedAt: new Date().toISOString() };
+    }
+    if (action === 'delete') {
+      changed += 1;
+      return { ...plan, notebook: '', updatedAt: new Date().toISOString() };
+    }
+    return plan;
+  });
+  if (changed > 0) savePlansToStorage(nextPlans);
+  return changed;
+}
+
 function makeId(prefix = 'plan') {
   if (globalThis.crypto?.randomUUID) return `${prefix}-${globalThis.crypto.randomUUID()}`;
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -326,6 +354,8 @@ export function createReadingPlansController({
   escapeHtml = defaultEscapeHtml,
   attachHeader = () => {},
   openChapterInReader = () => {},
+  getNotebooks = () => [],
+  openNotebook = () => {},
   confirmDialog = ({ onConfirm }) => onConfirm?.(),
   showToast = () => {},
   syncNav = () => {}
@@ -336,9 +366,48 @@ export function createReadingPlansController({
   let collapsedGroups = new Set();
   let hideCompletedBooks = false;
   let bookFilterQuery = '';
+  let openCardMenuId = null;
+
+  function closeCardMenus(restoreFocus = false) {
+    const prevId = openCardMenuId;
+    openCardMenuId = null;
+    if (!screen) return;
+    screen.querySelectorAll('[data-rp-card-menu]').forEach(btn => btn.setAttribute('aria-expanded', 'false'));
+    screen.querySelectorAll('[data-rp-card-menu-panel]').forEach(panel => { panel.hidden = true; });
+    screen.querySelectorAll('.rp-plan-card.has-menu-open').forEach(card => card.classList.remove('has-menu-open'));
+    if (restoreFocus && prevId) {
+      screen.querySelector(`[data-rp-card-menu="${CSS.escape(prevId)}"]`)?.focus();
+    }
+  }
 
   const getPlans = () => loadPlansFromStorage();
   const savePlans = plans => savePlansToStorage(plans);
+  const listAvailableNotebooks = () => {
+    try {
+      const raw = getNotebooks();
+      if (!Array.isArray(raw)) return [];
+      const seen = new Set();
+      return raw
+        .map(name => String(name || '').trim())
+        .filter(name => {
+          if (!name) return false;
+          const k = normalizeKey(name);
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        })
+        .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    } catch {
+      return [];
+    }
+  };
+  const findNotebookStatus = (notebookName, available = listAvailableNotebooks()) => {
+    const clean = String(notebookName || '').trim();
+    if (!clean) return { linked: false, name: '', exists: false };
+    const norm = normalizeKey(clean);
+    const matched = available.find(item => normalizeKey(item) === norm);
+    return { linked: true, name: matched || clean, exists: Boolean(matched) };
+  };
 
   function ensureScreen() {
     if (screen) return screen;
@@ -364,8 +433,33 @@ export function createReadingPlansController({
     screen.addEventListener('click', handleScreenClick);
     screen.addEventListener('input', handleScreenInput);
     screen.addEventListener('change', handleScreenChange);
+    document.addEventListener('click', event => {
+      if (!openCardMenuId || !screen || screen.hidden) return;
+      if (event.target.closest('[data-rp-card-menu]') || event.target.closest('[data-rp-card-menu-panel]')) return;
+      closeCardMenus(false);
+    });
     document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && screen && !screen.hidden && !document.querySelector('dialog[open]') && !screen.querySelector('.brand-nav-menu:not([hidden])')) {
+      if (!screen || screen.hidden) return;
+      if (openCardMenuId && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        const panel = screen.querySelector(`[data-rp-card-menu-panel="${CSS.escape(openCardMenuId)}"]`);
+        if (panel && !panel.hidden) {
+          const items = [...panel.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+          if (items.length) {
+            event.preventDefault();
+            const cur = items.indexOf(document.activeElement);
+            const next = event.key === 'ArrowDown'
+              ? (cur + 1) % items.length
+              : (cur <= 0 ? items.length - 1 : cur - 1);
+            items[next].focus();
+          }
+          return;
+        }
+      }
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]') && !screen.querySelector('.brand-nav-menu:not([hidden])')) {
+        if (openCardMenuId) {
+          closeCardMenus(true);
+          return;
+        }
         if (activePlanId) {
           activePlanId = null;
           render();
@@ -403,6 +497,30 @@ export function createReadingPlansController({
   }
 
   function handleScreenClick(event) {
+    const menuBtn = event.target.closest('[data-rp-card-menu]');
+    if (menuBtn) {
+      event.stopPropagation();
+      const targetId = menuBtn.dataset.rpCardMenu;
+      const wasOpen = openCardMenuId === targetId;
+      closeCardMenus(false);
+      if (!wasOpen) {
+        const card = menuBtn.closest('.rp-plan-card');
+        const panel = card?.querySelector(`[data-rp-card-menu-panel="${CSS.escape(targetId)}"]`);
+        if (panel) {
+          openCardMenuId = targetId;
+          menuBtn.setAttribute('aria-expanded', 'true');
+          panel.hidden = false;
+          card.classList.add('has-menu-open');
+        }
+      }
+      return;
+    }
+
+    const menuItem = event.target.closest('.rp-card-menu-item');
+    if (menuItem && openCardMenuId) {
+      closeCardMenus(false);
+    }
+
     const closeLink = event.target.closest('[data-rp-close]');
     if (closeLink) {
       event.preventDefault();
@@ -530,14 +648,27 @@ export function createReadingPlansController({
       return;
     }
 
+    const openNotebookBtn = event.target.closest('[data-rp-open-notebook]');
+    if (openNotebookBtn) {
+      event.stopPropagation();
+      const notebookName = openNotebookBtn.dataset.rpOpenNotebook;
+      if (notebookName) {
+        close();
+        openNotebook(notebookName);
+      }
+      return;
+    }
+
     const openChapterBtn = event.target.closest('[data-rp-read-chapter]');
     if (openChapterBtn) {
       event.stopPropagation();
       const bookId = openChapterBtn.dataset.bookId;
       const ch = Number(openChapterBtn.dataset.chapter);
       if (bookId && ch > 0) {
+        const plan = activePlanId ? getPlans().find(p => p.id === activePlanId) : null;
+        const linkedNb = String(openChapterBtn.dataset.notebook || plan?.notebook || '').trim();
         close();
-        openChapterInReader(bookId, ch);
+        openChapterInReader(bookId, ch, linkedNb);
       }
       return;
     }
@@ -706,6 +837,7 @@ export function createReadingPlansController({
 
   function renderList(main) {
     const rawPlans = getPlans().sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    const availableNotebooks = listAvailableNotebooks();
     const entries = rawPlans.map(plan => ({ plan, metrics: computePlanMetrics(plan, books) }));
     const totalCount = entries.length;
     const doneCount = entries.filter(e => e.metrics.done).length;
@@ -751,6 +883,7 @@ export function createReadingPlansController({
               const deadlineText = m.deadline ? formatDatePtBr(m.deadline) : 'Sem prazo';
               const statusText = m.done ? 'Concluído' : m.overdue ? 'Atrasado' : 'Em andamento';
               const statusClass = m.done ? 'is-done' : m.overdue ? 'is-overdue' : 'is-active';
+              const nb = findNotebookStatus(plan.notebook, availableNotebooks);
               return `
                 <article class="rp-plan-card ${m.done ? 'is-complete' : ''} ${m.overdue ? 'is-overdue' : ''}">
                   <div class="rp-plan-card-top">
@@ -758,6 +891,7 @@ export function createReadingPlansController({
                       <span class="rp-plan-status-text ${statusClass}">${statusText}</span>
                       <h2>${escapeHtml(plan.name)}</h2>
                       <span class="rp-plan-range">${escapeHtml(plan.range)}</span>
+                      ${nb.linked ? `<span class="rp-plan-notebook ${nb.exists ? '' : 'is-missing'}" title="${escapeHtml(nb.exists ? `Vinculado ao caderno ${nb.name}` : `Caderno ${nb.name} não encontrado`)}">${ICONS.notebook}<span class="rp-plan-notebook-name">${escapeHtml(nb.name)}${nb.exists ? '' : ' (removido)'}</span></span>` : ''}
                     </button>
                     <span class="rp-plan-pct">${m.percent}%</span>
                   </div>
@@ -782,8 +916,37 @@ export function createReadingPlansController({
                       ${m.nextChapter ? `<button type="button" class="rp-primary-btn rp-btn-sm" data-rp-mark-next="${escapeHtml(plan.id)}">Marcar ${escapeHtml(m.nextChapter.bookId)} ${m.nextChapter.chapter}</button>` : ''}
                     </div>
                     <div class="rp-plan-actions-icons">
-                      <button type="button" class="rp-icon-btn" data-rp-edit-plan="${escapeHtml(plan.id)}" aria-label="Editar plano" title="Editar plano">${ICONS.edit}</button>
-                      <button type="button" class="rp-icon-btn is-danger" data-rp-delete-plan="${escapeHtml(plan.id)}" aria-label="Excluir plano" title="Excluir plano">${ICONS.trash}</button>
+                      <button
+                        type="button"
+                        class="rp-icon-btn rp-card-menu-btn"
+                        data-rp-card-menu="${escapeHtml(plan.id)}"
+                        aria-haspopup="menu"
+                        aria-expanded="false"
+                        aria-label="Mais opções para ${escapeHtml(plan.name)}"
+                        title="Mais opções"
+                      >${ICONS.more}</button>
+                      <div class="rp-card-menu" role="menu" hidden data-rp-card-menu-panel="${escapeHtml(plan.id)}">
+                        <button type="button" class="rp-card-menu-item" role="menuitem" data-rp-edit-plan="${escapeHtml(plan.id)}">
+                          ${ICONS.edit}
+                          <span>Editar plano</span>
+                        </button>
+                        ${nb.linked && nb.exists ? `
+                          <button type="button" class="rp-card-menu-item" role="menuitem" data-rp-open-notebook="${escapeHtml(nb.name)}">
+                            ${ICONS.notebook}
+                            <span>Abrir caderno</span>
+                          </button>
+                        ` : ''}
+                        ${m.read > 0 ? `
+                          <button type="button" class="rp-card-menu-item" role="menuitem" data-rp-reset-plan="${escapeHtml(plan.id)}">
+                            ${ICONS.reset}
+                            <span>Zerar progresso</span>
+                          </button>
+                        ` : ''}
+                        <button type="button" class="rp-card-menu-item is-danger" role="menuitem" data-rp-delete-plan="${escapeHtml(plan.id)}">
+                          ${ICONS.trash}
+                          <span>Excluir plano</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -826,6 +989,7 @@ export function createReadingPlansController({
           ? `−${Math.abs(m.daysLeft)} ${Math.abs(m.daysLeft) === 1 ? 'dia' : 'dias'}`
           : `${m.daysLeft} ${m.daysLeft === 1 ? 'dia' : 'dias'}`;
     const allCollapsed = groups.length > 0 && groups.every(g => collapsedGroups.has(g.bookId));
+    const nb = findNotebookStatus(plan.notebook);
 
     main.innerHTML = `
       <div class="rp-detail-nav">
@@ -840,7 +1004,14 @@ export function createReadingPlansController({
       <div class="rp-detail-head">
         <div>
           <h1 id="reading-plans-title">${escapeHtml(plan.name)}</h1>
-          <p class="rp-detail-range">${escapeHtml(plan.range)} · ${groups.length} ${groups.length === 1 ? 'livro' : 'livros'}</p>
+          <div class="rp-detail-meta-row">
+            <p class="rp-detail-range">${escapeHtml(plan.range)} · ${groups.length} ${groups.length === 1 ? 'livro' : 'livros'}</p>
+            ${nb.linked ? (
+              nb.exists
+                ? `<button type="button" class="rp-detail-notebook-btn" data-rp-open-notebook="${escapeHtml(nb.name)}" title="Abrir caderno ${escapeHtml(nb.name)}">${ICONS.notebook}<span>Caderno: <strong>${escapeHtml(nb.name)}</strong></span></button>`
+                : `<span class="rp-detail-notebook-btn is-missing" title="Edite o plano para escolher outro caderno ou desvincular">${ICONS.notebook}<span>Caderno: ${escapeHtml(nb.name)} (não encontrado)</span></span>`
+            ) : ''}
+          </div>
         </div>
         ${m.nextChapter ? `
           <div class="rp-next-box">
@@ -904,6 +1075,7 @@ export function createReadingPlansController({
   }
 
   function render() {
+    openCardMenuId = null;
     if (!screen) return;
     const main = screen.querySelector('[data-rp-main]');
     if (!main) return;
@@ -919,6 +1091,18 @@ export function createReadingPlansController({
   }
 
   function openPlanDialog(existing = null) {
+    const availableNotebooks = listAvailableNotebooks();
+    const existingNb = findNotebookStatus(existing?.notebook, availableNotebooks);
+    const notebookOptionsMarkup = [
+      ...(existingNb.linked && !existingNb.exists
+        ? [`<option value="${escapeHtml(existingNb.name)}" selected>${escapeHtml(existingNb.name)} (não encontrado)</option>`]
+        : []),
+      ...availableNotebooks.map(nbName => {
+        const selected = existingNb.exists && normalizeKey(existingNb.name) === normalizeKey(nbName);
+        return `<option value="${escapeHtml(nbName)}"${selected ? ' selected' : ''}>${escapeHtml(nbName)}</option>`;
+      })
+    ].join('');
+
     const dialog = document.createElement('dialog');
     dialog.className = 'app-modal-dialog rp-modal-dialog';
     dialog.innerHTML = `
@@ -960,6 +1144,17 @@ export function createReadingPlansController({
           </div>
         </div>
 
+        <label class="rp-field" for="rp-notebook-select">
+          <span>Caderno vinculado (opcional)</span>
+          <select id="rp-notebook-select" name="notebook">
+            <option value="">Nenhum caderno (plano independente)</option>
+            ${notebookOptionsMarkup}
+          </select>
+          <small class="rp-field-hint">${availableNotebooks.length
+            ? 'Quando vinculado, os capítulos abertos por este plano serão carregados nesse caderno.'
+            : 'Você ainda não tem cadernos criados. Pode manter o plano independente e vincular depois.'}</small>
+        </label>
+
         <div class="rp-modal-error" data-rp-error hidden></div>
 
         <div class="app-modal-actions">
@@ -974,6 +1169,7 @@ export function createReadingPlansController({
     const nameInput = form.elements.name;
     const rangeInput = form.elements.range;
     const deadlineInput = form.elements.deadline;
+    const notebookSelect = form.elements.notebook;
     const previewEl = dialog.querySelector('[data-rp-preview]');
     const errorEl = dialog.querySelector('[data-rp-error]');
 
@@ -1055,6 +1251,7 @@ export function createReadingPlansController({
       const name = nameInput.value.trim();
       const range = rangeInput.value.trim();
       const deadline = deadlineInput.value.trim();
+      const notebook = String(notebookSelect?.value || '').trim();
       if (!name) {
         errorEl.textContent = 'Informe um nome para o plano.';
         errorEl.hidden = false;
@@ -1079,6 +1276,7 @@ export function createReadingPlansController({
           name,
           range,
           deadline,
+          notebook,
           completed: keptCompleted,
           updatedAt: nowIso
         } : p);
@@ -1090,6 +1288,7 @@ export function createReadingPlansController({
           name,
           range,
           deadline,
+          notebook,
           completed: [],
           createdAt: nowIso,
           updatedAt: nowIso
@@ -1105,8 +1304,10 @@ export function createReadingPlansController({
     });
 
     updatePreview();
+    if (existing) dialog.setAttribute('tabindex', '-1');
     dialog.showModal();
-    nameInput.focus();
+    if (existing) dialog.focus({ preventScroll: true });
+    else nameInput.focus();
   }
 
   function open() {
@@ -1150,9 +1351,12 @@ export function createReadingPlansController({
           key: metrics.nextChapter.key
         }
       : null;
+    const nb = findNotebookStatus(picked.notebook);
     return {
       id: picked.id,
       title: picked.name || picked.title || 'Plano de leitura',
+      notebook: nb.linked ? nb.name : '',
+      notebookMissing: nb.linked && !nb.exists,
       completed: metrics.read,
       total: metrics.total,
       pct: metrics.percent,
