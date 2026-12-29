@@ -3,6 +3,9 @@ import { createPrayerStore, progressOf, prayables, activeMotives, isInboxGroup, 
 import { readEloFile, fetchFromElo } from './prayer-elo.js';
 
 const svg = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+// Mãos em oração: uma metade desenhada e a outra espelhada.
+const PRAYER_HALF = '<path d="M12 4c-.4-1.6-2.5-1.5-2.8.2L8 11l-2 3.7M12 18c-.5 1-1.4 1.5-2.6 1.6"/><path d="M2.8 15.2 6 14.7l3.4 4.9-2.3 1.9c-2.2-1.4-3.6-3.5-4.3-6.3ZM6 5.6 4.4 4.7M5.3 8.9l-1.8-.3"/>';
+export const PRAYER_ICON = `<path d="M12 4v14"/>${PRAYER_HALF}<g transform="matrix(-1 0 0 1 24 0)">${PRAYER_HALF}</g>`;
 const ICONS = {
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 13),
@@ -18,7 +21,7 @@ const ICONS = {
   swap: svg('<path d="M4 8h14l-3-3M20 16H6l3 3"/>'),
   close: svg('<path d="M18 6 6 18M6 6l12 12"/>', 14),
   edit: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/>', 14),
-  heart: svg('<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20Z"/>', 28),
+  prayer: svg(PRAYER_ICON, 28),
   prev: svg('<path d="m15 18-6-6 6-6"/>'),
   next: svg('<path d="m9 18 6-6-6-6"/>')
 };
@@ -125,7 +128,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       </div>`;
   }
 
-  const emptyMarkup = (title, text, action = '') => `<div class="rp-empty-state"><span class="rp-empty-icon">${ICONS.heart}</span><h2>${title}</h2><p>${text}</p>${action}</div>`;
+  const emptyMarkup = (title, text, action = '') => `<div class="rp-empty-state"><span class="rp-empty-icon">${ICONS.prayer}</span><h2>${title}</h2><p>${text}</p>${action}</div>`;
   const firstUseMarkup = () => emptyMarkup('Comece sua lista de oração', 'Traga as pessoas e os motivos que você já tem no Elo ou escreva o primeiro motivo aqui.', `<div class="pr-empty-actions"><button type="button" class="rp-primary-btn" data-pr="import">Importar do Elo</button>${plainButton('new-reason', 'Escrever um motivo')}</div>`);
 
   function dueMarkup(item) {
@@ -208,7 +211,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const bar = `<div class="pr-guide-top"><button type="button" class="pr-icon" data-pr="focus" data-pr-back aria-label="Sair da oração guiada" title="Sair">${ICONS.close}</button>
       <div class="pr-steps" role="img" aria-label="${group ? `Passo ${step + 1} de ${groups.length}` : 'Fim'}">${groups.map((entry, index) => `<i class="${index === step ? 'is-current' : ''}${prayables(entry).every(item => item.cycleDone) ? ' is-done' : ''}"></i>`).join('')}</div>
       <span class="pr-step-count">${group ? `${step + 1}/${groups.length}` : ''}</span></div>`;
-    if (!group) return `<div class="pr-guide">${bar}<div class="pr-guide-body is-end"><span class="rp-empty-icon">${ICONS.heart}</span><h1 id="prayer-title" tabindex="-1">${pending.length ? 'Você chegou ao fim' : 'Oração de hoje completa'}</h1><p>${pending.length ? `${pending.length === 1 ? 'Ficou 1 sem marcar' : `Ficaram ${pending.length} sem marcar`}.` : streakText() || 'Que Deus responda conforme a vontade dele.'}</p></div>
+    if (!group) return `<div class="pr-guide">${bar}<div class="pr-guide-body is-end"><span class="rp-empty-icon">${ICONS.prayer}</span><h1 id="prayer-title" tabindex="-1">${pending.length ? 'Você chegou ao fim' : 'Oração de hoje completa'}</h1><p>${pending.length ? `${pending.length === 1 ? 'Ficou 1 sem marcar' : `Ficaram ${pending.length} sem marcar`}.` : streakText() || 'Que Deus responda conforme a vontade dele.'}</p></div>
       <div class="pr-guide-actions">${pending.length ? plainButton('guide-pending', 'Ver os que faltam') : ''}<button type="button" class="rp-primary-btn" data-pr="focus" data-pr-key="guide-main">Concluir</button></div></div>`;
     const motives = activeMotives(group), single = !group.person, main = single ? motives[0] : group.person, targets = prayables(group), done = targets.every(item => item.cycleDone);
     return `<div class="pr-guide">${bar}

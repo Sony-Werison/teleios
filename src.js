@@ -36,7 +36,7 @@ import {getOriginalChapter,getOriginalVerseWords,getStrongsOccurrences,searchOri
 import {initFocusPomodoro,formatStudyDuration} from './focus-pomodoro.js';
 import {createReadingPlansController,syncReadingPlanNotebookLinks} from './reading-plans.js';
 import {createBookshelfController} from './bookshelf.js';
-import {createPrayerController} from './prayer-screen.js';
+import {createPrayerController,PRAYER_ICON} from './prayer-screen.js';
 const $ = id => document.getElementById(id);
 const board = $('board'), status = $('status');
 const diagramStorageKey = 'canvas-biblico-web-v1';
@@ -4245,7 +4245,7 @@ const SECONDARY_NAV_ITEMS=[
     arcLabel:'Oração',
     description:'Pessoas, motivos e respostas',
     ariaLabel:'Oração',
-    icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20Z"/></svg>'
+    icon:`<svg viewBox="0 0 24 24" aria-hidden="true">${PRAYER_ICON}</svg>`
   }
 ];
 const ALL_NAV_ITEMS=[...UNIFIED_NAV_ITEMS,...SECONDARY_NAV_ITEMS];
@@ -5207,10 +5207,11 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
   const brandIcon=trigger.querySelector('.library-brand-icon');
   const syncArcOrigin=()=>{
     if(!isCornerArc||!brandIcon)return;
-    const rect=brandIcon.getBoundingClientRect();
-    if(rect.width>0&&rect.height>0){
-      wrap.style.setProperty('--arc-cx',`${(rect.left+rect.width/2).toFixed(1)}px`);
-      wrap.style.setProperty('--arc-cy',`${(rect.top+rect.height/2).toFixed(1)}px`);
+    // Mede a posição de repouso: com o menu aberto, o ícone está ampliado e deslocado.
+    const rect=trigger.getBoundingClientRect(),size=brandIcon.offsetWidth;
+    if(rect.width>0&&size>0){
+      wrap.style.setProperty('--arc-cx',`${(rect.left+trigger.clientLeft+brandIcon.offsetLeft+size/2).toFixed(1)}px`);
+      wrap.style.setProperty('--arc-cy',`${(rect.top+trigger.clientTop+brandIcon.offsetTop+brandIcon.offsetHeight/2).toFixed(1)}px`);
     }
   };
 
@@ -5249,10 +5250,11 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
     const defs=document.createElementNS(svgNS,'defs');
     const path=document.createElementNS(svgNS,'path');
     path.setAttribute('id',arcPathId);
-    path.setAttribute('d','M 162.48 353.35 A 169 169 0 0 0 353.35 162.48');
+    path.setAttribute('d','M 162.13 355.83 A 171.5 171.5 0 0 0 355.83 162.13');
     defs.append(path);
     arcLabels.append(track,defs);
-    const labelOffsets=['7%','21.33%','35.67%','50%','64.33%','78.67%','93%'];
+    // Os nomes das pontas ficam afastados das bordas da tela para não serem cortados.
+    const labelOffsets=['11.32%','24.21%','37.11%','50.0%','62.89%','75.79%','88.68%'];
     ALL_NAV_ITEMS.forEach((item,index)=>{
       const text=document.createElementNS(svgNS,'text');
       text.setAttribute('class','brand-nav-arc-label');
@@ -5376,7 +5378,11 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
           setMenuOpen(true,{mode:'hover',focus:false});
         }
       });
-      brandIcon.addEventListener('pointerleave',event=>{
+      // O ícone sai de baixo do ponteiro ao abrir, então quem segura o menu é o botão inteiro.
+      trigger.addEventListener('pointerenter',event=>{
+        if(event.pointerType==='mouse')cancelCloseTimer();
+      });
+      trigger.addEventListener('pointerleave',event=>{
         if(event.pointerType!=='mouse')return;
         if(wrap.dataset.openMode==='hover')scheduleHoverClose();
       });
@@ -5398,7 +5404,7 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
     });
     trigger.addEventListener('click',event=>{
       event.stopPropagation();
-      const clickedIcon=event.detail!==0&&Boolean(event.target?.closest?.('.library-brand-icon'));
+      const clickedIcon=event.detail!==0&&(Boolean(event.target?.closest?.('.library-brand-icon'))||wrap.dataset.openMode==='hover');
       if(clickedIcon&&!document.body.classList.contains('home-screen-open')){
         navigateToAppScreen('home');
         return;
