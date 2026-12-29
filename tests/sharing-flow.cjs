@@ -164,7 +164,7 @@ const seed = {
     await beto.locator('[aria-label="Adicionar motivo para: Mãe"]').click(); await beto.locator('.pr-inline-add input').fill('Consulta de março'); await beto.keyboard.press('Enter');
     await ana.locator('.pr-section', {hasText: 'Família'}).getByText('Consulta de março').waitFor(); await shot(ana, '09-oracao'); await shot(beto, '10-oracao-de-quem-recebeu');
     // Marcar como orado é de cada um
-    await beto.locator('[aria-label="Orei por Saúde"]').click(); await beto.waitForTimeout(1200);
+    await beto.locator('.pr-reason', {hasText: 'Saúde'}).locator('[data-pr="menu"]').click(); await beto.locator('.pr-menu [data-pr="pray"]').click(); await beto.waitForTimeout(1200);
     assert.equal(Boolean((await stored(ana, K.items)).find(item => item.id === 'saude').cycleDone), false);
     assert.equal((await stored(beto, K.items)).find(item => item.id === shared('i:saude')).cycleDone, true);
     // Respondida aparece para os dois
