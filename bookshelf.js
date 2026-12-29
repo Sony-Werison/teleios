@@ -5,6 +5,7 @@ import {
   countHandwritingStrokes
 } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
+import { rememberRecent } from './home-shortcuts.js';
 
 export const BOOKSHELF_STORAGE_KEY = 'canvas-biblico-bookshelf-v1';
 
@@ -626,6 +627,7 @@ function writeLastOpenedBookId(id) {
     if (id) localStorage.setItem(LAST_OPENED_BOOK_KEY, String(id));
     else localStorage.removeItem(LAST_OPENED_BOOK_KEY);
   } catch {}
+  rememberRecent('book', id);
 }
 
 const SHELF_PLANT_SVG = `
@@ -2954,22 +2956,18 @@ export function createBookshelfController({
     open();
   }
 
-  function getLastOpenedBookSummary() {
-    const list = getBooks();
-    if (!list.length) return null;
-    const lastId = readLastOpenedBookId();
-    let picked = lastId ? list.find(b => b.id === lastId) : null;
-    if (!picked) {
-      picked = [...list].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))[0];
-    }
-    if (!picked) return null;
-    return {
-      id: picked.id,
-      title: picked.title || 'Livro sem título',
-      author: picked.author || '',
-      status: picked.status || 'read',
-      statusLabel: STATUS_LABEL[picked.status] || 'Lido'
-    };
+  /** Todos os livros: o último aberto e depois os editados mais recentemente. */
+  function getBookSummaries() {
+    const lastId = readLastOpenedBookId(), changed = book => String(book.updatedAt || book.createdAt || '');
+    return [...getBooks()]
+      .sort((a, b) => (b.id === lastId) - (a.id === lastId) || changed(b).localeCompare(changed(a)))
+      .map(book => ({
+        id: book.id,
+        title: book.title || 'Livro sem título',
+        author: book.author || '',
+        status: book.status || 'read',
+        statusLabel: STATUS_LABEL[book.status] || 'Lido'
+      }));
   }
 
   function getSummaryStats() {
@@ -3044,5 +3042,5 @@ export function createBookshelfController({
     return true;
   }
 
-  return { open, close, render, refresh, getSummaryStats, openBookById, getLastOpenedBookSummary };
+  return { open, close, render, refresh, getSummaryStats, openBookById, getBookSummaries };
 }
