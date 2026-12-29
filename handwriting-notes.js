@@ -550,7 +550,12 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   let activeStroke = null;
   let activeCaptured = false;
   let tempEraserActive = false;
+  let tempEraserFromDown = false;
   let tempEraserEndedMidDrag = false;
+  let hoverEraserArmed = false;
+  let hoverEraserArmedAt = 0;
+  let strokeStartTime = 0;
+  let strokeStartPos = null;
   let touchScrollPointerId = null;
   let touchScrollLastY = 0;
   let pendingResize = false;
@@ -804,12 +809,14 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       countEl.textContent = n === 0 ? 'Vazio' : `${n} ${n === 1 ? 'traço' : 'traços'}`;
       return;
     }
-    const toolLabel = prefs.tool === 'pen'
-      ? `Caneta (${PEN_NIBS.find(n => n.id === prefs.penNib)?.label || 'Tinteiro'})`
-      : prefs.tool === 'pencil' ? 'Lápis'
-        : prefs.tool === 'highlighter' ? 'Marca-texto'
-          : prefs.tool === 'eraser' ? (prefs.eraserMode === 'stroke' ? 'Borracha (traço)' : 'Borracha (área)')
-            : 'Laço';
+    const toolLabel = tempEraserActive
+      ? 'Borracha (botão S-Pen)'
+      : prefs.tool === 'pen'
+        ? `Caneta (${PEN_NIBS.find(n => n.id === prefs.penNib)?.label || 'Tinteiro'})`
+        : prefs.tool === 'pencil' ? 'Lápis'
+          : prefs.tool === 'highlighter' ? 'Marca-texto'
+            : prefs.tool === 'eraser' ? (prefs.eraserMode === 'stroke' ? 'Borracha (traço)' : 'Borracha (área)')
+              : 'Laço';
     modeStatus.textContent = `${toolLabel}${prefs.penOnly ? ' · Palma bloqueada' : ''}`;
     const n = data.strokes.length;
     countEl.textContent = n === 0 ? 'Vazio' : `${n} ${n === 1 ? 'traço' : 'traços'}`;
@@ -1155,11 +1162,20 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   }
 
   function isPenEraserButtons(event) {
-    return event.pointerType === 'pen' && (((event.buttons & 32) !== 0) || ((event.buttons & 2) !== 0));
+    if (event.pointerType !== 'pen') return false;
+    const buttons = Number(event.buttons) || 0;
+    return ((buttons & 32) !== 0) || ((buttons & 2) !== 0);
   }
 
   function isPenEraserEvent(event) {
-    return event.pointerType === 'pen' && (isPenEraserButtons(event) || event.button === 5 || event.button === 2);
+    if (event.pointerType !== 'pen') return false;
+    const isHoverArmed = hoverEraserArmed && (performance.now() - hoverEraserArmedAt < 900);
+    return isPenEraserButtons(event) || event.button === 5 || event.button === 2 || isHoverArmed;
+  }
+
+  function clearHoverEraserArm() {
+    hoverEraserArmed = false;
+    hoverEraserArmedAt = 0;
   }
 
   function hideCursorRing() {
@@ -1185,7 +1201,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     const y = round1(event.clientY - rect.top);
     const isEraser = forceEraser || tempEraserActive || prefs.tool === 'eraser' || isPenEraserButtons(event);
     const size = isEraser
-      ? (tempEraserActive || isPenEraserButtons(event) || prefs.eraserMode === 'stroke' ? 24 : 26)
+      ? 26
       : Math.max(6, Math.min(44, currentStrokeWidth() * (prefs.tool === 'highlighter' ? 1 : 1.4)));
     cursorRing.hidden = false;
     cursorRing.style.width = `${size}px`;
@@ -1198,7 +1214,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
 
   function applyEraseAt(x, y, forceStrokeMode = false) {
     const strokeMode = forceStrokeMode || prefs.eraserMode === 'stroke';
-    const radius = forceStrokeMode ? 12 : (strokeMode ? 10 : 13);
+    const radius = forceStrokeMode ? 14 : (strokeMode ? 11 : 13);
     let changed = false;
     if (strokeMode) {
       const kept = data.strokes.filter(s => !strokeHitTest(s, x, y, radius));
@@ -1247,7 +1263,8 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     }
 
     const isPenEraser = isPenEraserEvent(event);
-    const isPrimary = event.button === 0 || (event.pointerType === 'pen' && (event.buttons & 1) !== 0);
+    clearHoverEraserArm();
+    const isPrimary = event.button === 0 || (event.pointerType === 'pen' && ((event.buttons & 1) !== 0 || (event.pressure || 0) > 0));
     if (!isPrimary && !isPenEraser) return;
 
     // Never let a secondary touch/pointer overwrite or cut off an active stroke
@@ -1269,7 +1286,11 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     clearHoldSnap();
 
     tempEraserActive = isPenEraser;
+    tempEraserFromDown = isPenEraser;
+    strokeStartTime = performance.now();
+    strokeStartPos = { x, y };
     updateCursorRing(event, tempEraserActive);
+    if (tempEraserActive) updateFooter();
 
     if (tempEraserActive || prefs.tool === 'eraser') {
       pushUndo();
@@ -1317,6 +1338,14 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     }
 
     if (activePointerId !== event.pointerId) {
+      if (event.pointerType === 'pen') {
+        if (isPenEraserButtons(event)) {
+          hoverEraserArmed = true;
+          hoverEraserArmedAt = performance.now();
+        } else {
+          clearHoverEraserArm();
+        }
+      }
       if (event.target === canvas) updateCursorRing(event);
       return;
     }
@@ -1325,26 +1354,35 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     const events = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [event];
     const samples = events.length ? events : [event];
 
-    // Samsung Notes behavior: pressing or releasing the S-Pen side button mid-stroke toggles stroke eraser
+    // Samsung Notes behavior: pressing the S-Pen side button activates stroke eraser cleanly.
+    // IMPORTANT: Many Android/Samsung Chromium builds report the barrel button on pointerdown/hover
+    // and then drop bit 32/2 from event.buttons during contact moves. Keeping tempEraserFromDown
+    // active until pointerup avoids cutting off erasing mid-drag.
     if (event.pointerType === 'pen') {
-      const sideBtnHeld = isPenEraserButtons(event);
+      const sideBtnHeld = isPenEraserButtons(event) || samples.some(s => isPenEraserButtons(s));
       if (sideBtnHeld && !tempEraserActive) {
         clearHoldSnap();
         snappedCurrentStroke = false;
         if (activeStroke) {
-          if (activeStroke.points.length > 0) data.strokes.push(activeStroke);
+          const elapsed = performance.now() - strokeStartTime;
+          const lastPt = activeStroke.points[activeStroke.points.length - 1];
+          const moved = strokeStartPos && lastPt ? Math.hypot(lastPt[0] - strokeStartPos.x, lastPt[1] - strokeStartPos.y) : 999;
+          const isAccidentalStartDot = elapsed < 180 && moved < 14 && activeStroke.points.length <= 5;
+          if (!isAccidentalStartDot && activeStroke.points.length > 0) {
+            data.strokes.push(activeStroke);
+            pushUndo();
+          }
           activeStroke = null;
+          render();
+        } else {
+          pushUndo();
         }
         draggingSelection = false;
         dragLast = null;
         lassoPoints = [];
         tempEraserActive = true;
         tempEraserEndedMidDrag = false;
-        pushUndo();
-      } else if (!sideBtnHeld && tempEraserActive && (event.buttons & 1) !== 0) {
-        tempEraserActive = false;
-        tempEraserEndedMidDrag = true;
-        scheduleSave();
+        updateFooter();
       }
     }
 
@@ -1418,15 +1456,19 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     activeCaptured = false;
     activePointerId = null;
     snappedCurrentStroke = false;
-    const wasTempEraser = tempEraserActive || tempEraserEndedMidDrag;
+    const wasTempEraser = tempEraserActive || tempEraserFromDown || tempEraserEndedMidDrag;
     tempEraserActive = false;
+    tempEraserFromDown = false;
     tempEraserEndedMidDrag = false;
+    strokeStartPos = null;
+    clearHoverEraserArm();
 
     if (event.type === 'pointercancel' || event.pointerType === 'touch') {
       hideCursorRing();
     }
 
     if (wasTempEraser) {
+      updateFooter();
       scheduleSave();
       if (pendingResize) resizeCanvas();
       return;
@@ -1481,11 +1523,23 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     if (activePointerId === event.pointerId) finishPointer(event);
   });
   canvas.addEventListener('pointerleave', () => {
-    if (activePointerId === null) hideCursorRing();
+    if (activePointerId === null) {
+      clearHoverEraserArm();
+      hideCursorRing();
+    }
   });
   canvas.addEventListener('pointerout', () => {
-    if (activePointerId === null) hideCursorRing();
+    if (activePointerId === null) {
+      clearHoverEraserArm();
+      hideCursorRing();
+    }
   });
+  canvas.addEventListener('auxclick', event => {
+    if (event.button === 2 || event.button === 5) event.preventDefault();
+  });
+  canvas.addEventListener('contextmenu', event => {
+    event.preventDefault();
+  }, { capture: true });
   sidebar.addEventListener('contextmenu', event => {
     if (event.target === canvas || sheetEl.contains(event.target)) event.preventDefault();
   });
@@ -1520,13 +1574,20 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     if (!cursorRing.hidden) hideCursorRing();
   };
   const onVisibilityChange = () => {
-    if (document.hidden) hideCursorRing();
+    if (document.hidden) {
+      clearHoverEraserArm();
+      hideCursorRing();
+    }
+  };
+  const onWinBlur = () => {
+    clearHoverEraserArm();
+    hideCursorRing();
   };
   window.addEventListener('pointerdown', onWinPointerDown, { capture: true, passive: true });
   window.addEventListener('pointermove', onWinPointerMove, { passive: false });
   window.addEventListener('pointerup', onWinPointerUp);
   window.addEventListener('pointercancel', onWinPointerCancel);
-  window.addEventListener('blur', hideCursorRing);
+  window.addEventListener('blur', onWinBlur);
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   // Toolbar bindings
@@ -1773,7 +1834,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     window.removeEventListener('pointermove', onWinPointerMove);
     window.removeEventListener('pointerup', onWinPointerUp);
     window.removeEventListener('pointercancel', onWinPointerCancel);
-    window.removeEventListener('blur', hideCursorRing);
+    window.removeEventListener('blur', onWinBlur);
     document.removeEventListener('visibilitychange', onVisibilityChange);
   };
   sidebar._hwLoadContext = (nextContext, { preserveState = false } = {}) => {

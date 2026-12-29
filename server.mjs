@@ -619,6 +619,47 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    if (url.pathname === '/api/book-cover') {
+      if (req.method !== 'GET') {
+        return sendJson(res, 405, { error: 'Method not allowed' });
+      }
+      const coverUrl = safeCoverUrl(url.searchParams.get('url') || '');
+      if (!coverUrl) {
+        return sendJson(res, 400, { error: 'URL de capa inválida ou não permitida.' });
+      }
+      try {
+        const upstream = await fetch(coverUrl, {
+          signal: AbortSignal.timeout(8000),
+          headers: { Accept: 'image/*' }
+        });
+        if (!upstream.ok) {
+          return sendJson(res, upstream.status === 404 ? 404 : 502, { error: 'Capa indisponível.' });
+        }
+        const contentType = String(upstream.headers.get('content-type') || '').toLowerCase();
+        if (!contentType.startsWith('image/')) {
+          return sendJson(res, 415, { error: 'Conteúdo retornado não é uma imagem.' });
+        }
+        const declaredLen = Number(upstream.headers.get('content-length') || 0);
+        const maxBytes = 3 * 1024 * 1024;
+        if (declaredLen > maxBytes) {
+          return sendJson(res, 413, { error: 'Imagem muito grande.' });
+        }
+        const buffer = Buffer.from(await upstream.arrayBuffer());
+        if (buffer.length > maxBytes) {
+          return sendJson(res, 413, { error: 'Imagem muito grande.' });
+        }
+        res.writeHead(200, {
+          'Content-Type': contentType.split(';')[0],
+          'Cache-Control': 'public, max-age=86400',
+          'Access-Control-Allow-Origin': '*'
+        });
+        res.end(buffer);
+        return;
+      } catch (error) {
+        return sendJson(res, 502, { error: 'Não foi possível carregar a capa.' });
+      }
+    }
+
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Method Not Allowed');

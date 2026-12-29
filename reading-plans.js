@@ -9,6 +9,18 @@ const PLAN_PRESETS = [
   { id: 'paul', label: 'Cartas de Paulo', range: 'Rm 1-Fm 1', defaultName: 'Cartas de Paulo' }
 ];
 
+const ICONS = {
+  back: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>',
+  reset: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  openReader: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>',
+  check: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  close: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+  emptyBook: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>'
+};
+
 function normalizeKey(str) {
   return String(str || '')
     .normalize('NFD')
@@ -34,6 +46,19 @@ function localTodayIso() {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function addDaysToTodayIso(days) {
+  const now = new Date();
+  now.setDate(now.getDate() + days);
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function endOfYearIso() {
+  return `${new Date().getFullYear()}-12-31`;
 }
 
 function parseIsoLocal(iso) {
@@ -92,7 +117,6 @@ function findBook(token, lookup, books) {
 function parseBookAndChapter(raw, lookup, books) {
   const cleaned = String(raw || '').trim().replace(/\s+/g, ' ');
   if (!cleaned) return null;
-  // Support "Gn 1", "1Sm 12", "1 Co 3", "Salmos 119", "Gn 1:1", "Jo"
   const match = cleaned.match(/^((?:[1-3]\s*)?[A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)*)\s*(\d+)?(?:\s*[:.,]\s*\d+)?$/);
   if (!match) return null;
   const book = findBook(match[1], lookup, books);
@@ -151,7 +175,6 @@ export function parseReadingPlanRange(rangeText, books) {
       if (!start) {
         return { ok: false, error: `Não reconheci o início de “${part}”.`, chapters: [], groups: [] };
       }
-      // Same-book shorthand: "Sl 1-50" or "Rm 1-8"
       if (/^\d+(?:\s*[:.,]\s*\d+)?$/.test(segments[1])) {
         const startCh = start.chapter || 1;
         const endCh = Number(segments[1].match(/^\d+/)[0]);
@@ -236,18 +259,18 @@ export function computePlanMetrics(plan, books) {
       daysLeft = diff;
       if (diff < 0) {
         overdue = true;
-        paceLabel = `Prazo vencido há ${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'dia' : 'dias'}`;
+        paceLabel = `Vencido há ${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'dia' : 'dias'}`;
       } else if (diff === 0) {
         chaptersPerDay = remaining;
         paceLabel = remaining === 1 ? 'Último dia · 1 cap. hoje' : `Último dia · ${remaining} caps. hoje`;
       } else {
         const inclusiveDays = diff + 1;
         chaptersPerDay = Math.ceil(remaining / inclusiveDays);
-        paceLabel = `${chaptersPerDay} ${chaptersPerDay === 1 ? 'cap./dia' : 'caps./dia'} (${diff} ${diff === 1 ? 'dia restante' : 'dias restantes'})`;
+        paceLabel = `${chaptersPerDay} ${chaptersPerDay === 1 ? 'cap./dia' : 'caps./dia'} (${diff} ${diff === 1 ? 'dia' : 'dias'})`;
       }
     }
   } else if (done) {
-    paceLabel = 'Plano concluído';
+    paceLabel = 'Concluído';
   }
 
   return {
@@ -309,6 +332,7 @@ export function createReadingPlansController({
 } = {}) {
   let screen = null;
   let activePlanId = null;
+  let listFilter = 'all'; // 'all' | 'active' | 'done'
   let collapsedGroups = new Set();
   let hideCompletedBooks = false;
   let bookFilterQuery = '';
@@ -369,6 +393,15 @@ export function createReadingPlansController({
     }
   }
 
+  function renderPreservingScroll(focusSelector = '') {
+    const prevScroll = screen ? screen.scrollTop : 0;
+    render();
+    if (screen) screen.scrollTop = prevScroll;
+    if (focusSelector) {
+      requestAnimationFrame(() => screen?.querySelector(focusSelector)?.focus({ preventScroll: true }));
+    }
+  }
+
   function handleScreenClick(event) {
     const closeLink = event.target.closest('[data-rp-close]');
     if (closeLink) {
@@ -380,6 +413,44 @@ export function createReadingPlansController({
     const newBtn = event.target.closest('[data-rp-new]');
     if (newBtn) {
       openPlanDialog();
+      return;
+    }
+
+    const listFilterBtn = event.target.closest('[data-rp-list-filter]');
+    if (listFilterBtn) {
+      const nextFilter = listFilterBtn.dataset.rpListFilter;
+      if (['all', 'active', 'done'].includes(nextFilter) && nextFilter !== listFilter) {
+        listFilter = nextFilter;
+        render();
+      }
+      return;
+    }
+
+    const clearFilterBtn = event.target.closest('[data-rp-clear-book-filter]');
+    if (clearFilterBtn) {
+      bookFilterQuery = '';
+      hideCompletedBooks = false;
+      const input = screen?.querySelector('[data-rp-book-filter]');
+      const cb = screen?.querySelector('[data-rp-hide-done]');
+      if (input) input.value = '';
+      if (cb) cb.checked = false;
+      renderDetailChaptersOnly();
+      input?.focus();
+      return;
+    }
+
+    const toggleAllGroupsBtn = event.target.closest('[data-rp-toggle-all-groups]');
+    if (toggleAllGroupsBtn && activePlanId) {
+      const plan = getPlans().find(p => p.id === activePlanId);
+      if (!plan) return;
+      const parsed = parseReadingPlanRange(plan.range || '', books);
+      if (!parsed.ok) return;
+      const allIds = parsed.groups.map(g => g.bookId);
+      const allCollapsed = allIds.length > 0 && allIds.every(id => collapsedGroups.has(id));
+      if (allCollapsed) collapsedGroups = new Set();
+      else collapsedGroups = new Set(allIds);
+      renderDetailChaptersOnly();
+      updateToggleAllButtonLabel(parsed.groups);
       return;
     }
 
@@ -398,6 +469,7 @@ export function createReadingPlansController({
       bookFilterQuery = '';
       collapsedGroups = new Set();
       render();
+      if (screen) screen.scrollTop = 0;
       return;
     }
 
@@ -419,6 +491,7 @@ export function createReadingPlansController({
         onConfirm: () => {
           const next = getPlans().filter(p => p.id !== plan.id);
           savePlans(next);
+          if (readLastOpenedPlanId() === plan.id) writeLastOpenedPlanId('');
           if (activePlanId === plan.id) activePlanId = null;
           render();
           showToast(`Plano “${plan.name}” excluído.`);
@@ -438,7 +511,7 @@ export function createReadingPlansController({
         onConfirm: () => {
           const next = getPlans().map(p => p.id === plan.id ? { ...p, completed: [], updatedAt: new Date().toISOString() } : p);
           savePlans(next);
-          render();
+          renderPreservingScroll();
           showToast('Progresso zerado.');
         }
       });
@@ -448,8 +521,7 @@ export function createReadingPlansController({
     const readNextBtn = event.target.closest('[data-rp-mark-next]');
     if (readNextBtn) {
       const id = readNextBtn.dataset.rpMarkNext;
-      const plans = getPlans();
-      const plan = plans.find(p => p.id === id);
+      const plan = getPlans().find(p => p.id === id);
       if (!plan) return;
       const metrics = computePlanMetrics(plan, books);
       if (!metrics.nextChapter) return;
@@ -472,7 +544,8 @@ export function createReadingPlansController({
 
     const toggleChBtn = event.target.closest('[data-rp-toggle-ch]');
     if (toggleChBtn && activePlanId) {
-      toggleChapter(activePlanId, toggleChBtn.dataset.rpToggleCh);
+      const chKey = toggleChBtn.dataset.rpToggleCh;
+      toggleChapter(activePlanId, chKey, null, `[data-rp-toggle-ch="${CSS.escape(chKey)}"]`);
       return;
     }
 
@@ -481,7 +554,12 @@ export function createReadingPlansController({
       const groupId = toggleGroupBtn.dataset.rpToggleGroup;
       if (collapsedGroups.has(groupId)) collapsedGroups.delete(groupId);
       else collapsedGroups.add(groupId);
-      renderDetailChaptersOnly();
+      const plan = getPlans().find(p => p.id === activePlanId);
+      if (plan) {
+        const parsed = parseReadingPlanRange(plan.range || '', books);
+        renderDetailChaptersOnly();
+        if (parsed.ok) updateToggleAllButtonLabel(parsed.groups);
+      }
       return;
     }
 
@@ -494,7 +572,14 @@ export function createReadingPlansController({
     }
   }
 
-  function toggleChapter(planId, key, forceRead = null) {
+  function updateToggleAllButtonLabel(groups) {
+    const btn = screen?.querySelector('[data-rp-toggle-all-groups]');
+    if (!btn || !Array.isArray(groups)) return;
+    const allCollapsed = groups.length > 0 && groups.every(g => collapsedGroups.has(g.bookId));
+    btn.textContent = allCollapsed ? 'Expandir todos' : 'Recolher todos';
+  }
+
+  function toggleChapter(planId, key, forceRead = null, focusSelector = '') {
     const plans = getPlans();
     const idx = plans.findIndex(p => p.id === planId);
     if (idx < 0) return;
@@ -505,7 +590,7 @@ export function createReadingPlansController({
     else set.delete(key);
     plans[idx] = { ...plan, completed: [...set], updatedAt: new Date().toISOString() };
     savePlans(plans);
-    render();
+    renderPreservingScroll(focusSelector);
   }
 
   function toggleWholeBook(planId, bookId, markRead) {
@@ -524,13 +609,14 @@ export function createReadingPlansController({
     }
     plans[idx] = { ...plan, completed: [...set], updatedAt: new Date().toISOString() };
     savePlans(plans);
-    render();
+    renderPreservingScroll();
     showToast(markRead ? `${group.bookName} marcado como lido.` : `${group.bookName} desmarcado.`);
   }
 
   function buildChaptersMarkup(plan, metrics) {
     const normFilter = normalizeKey(bookFilterQuery);
     const groups = metrics.parsed.ok ? metrics.parsed.groups : [];
+    const nextKey = metrics.nextChapter?.key || '';
     const filtered = groups.filter(group => {
       const doneInGroup = group.chapters.filter(ch => metrics.completedSet.has(ch.key)).length;
       if (hideCompletedBooks && doneInGroup === group.chapters.length) return false;
@@ -539,7 +625,12 @@ export function createReadingPlansController({
     });
 
     if (!filtered.length) {
-      return `<div class="rp-empty-inline">Nenhum livro encontrado para este filtro.</div>`;
+      return `
+        <div class="rp-empty-inline">
+          <p>Nenhum livro encontrado para este filtro.</p>
+          <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-clear-book-filter>Limpar filtros</button>
+        </div>
+      `;
     }
 
     return filtered.map(group => {
@@ -550,12 +641,13 @@ export function createReadingPlansController({
       const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
 
       return `
-        <section class="rp-book-group ${allDone ? 'is-complete' : ''}">
+        <section class="rp-book-group ${allDone ? 'is-complete' : ''} ${collapsed ? 'is-collapsed' : ''}">
           <div class="rp-book-group-head">
             <button type="button" class="rp-book-group-toggle" data-rp-toggle-group="${escapeHtml(group.bookId)}" aria-expanded="${collapsed ? 'false' : 'true'}">
-              <span class="rp-chevron ${collapsed ? 'is-collapsed' : ''}" aria-hidden="true">▾</span>
+              <span class="rp-chevron ${collapsed ? 'is-collapsed' : ''}" aria-hidden="true">${ICONS.chevron}</span>
               <strong>${escapeHtml(group.bookName)}</strong>
               <span class="rp-book-count">${doneCount}/${totalCount}</span>
+              ${allDone ? '<span class="rp-book-done-label">Concluído</span>' : ''}
             </button>
             <div class="rp-book-group-actions">
               <span class="rp-book-mini-bar" aria-hidden="true"><span style="width:${pct}%"></span></span>
@@ -568,13 +660,30 @@ export function createReadingPlansController({
             <div class="rp-chapter-grid">
               ${group.chapters.map(ch => {
                 const isRead = metrics.completedSet.has(ch.key);
+                const isNext = !isRead && ch.key === nextKey;
                 return `
-                  <div class="rp-chapter-cell ${isRead ? 'is-read' : ''}">
-                    <button type="button" class="rp-chapter-btn" data-rp-toggle-ch="${escapeHtml(ch.key)}" aria-pressed="${isRead ? 'true' : 'false'}" title="${isRead ? 'Desmarcar capítulo' : 'Marcar como lido'}">
+                  <div class="rp-chapter-cell ${isRead ? 'is-read' : ''} ${isNext ? 'is-next' : ''}">
+                    <button
+                      type="button"
+                      class="rp-chapter-btn"
+                      data-rp-toggle-ch="${escapeHtml(ch.key)}"
+                      aria-pressed="${isRead ? 'true' : 'false'}"
+                      aria-label="${escapeHtml(ch.bookName)} ${ch.chapter}${isRead ? ' (lido)' : isNext ? ' (próximo capítulo)' : ''}"
+                      title="${isRead ? 'Desmarcar capítulo' : isNext ? 'Próximo capítulo · clicar para marcar' : 'Marcar como lido'}"
+                    >
                       <span class="rp-chapter-num">${ch.chapter}</span>
-                      ${isRead ? '<span class="rp-chapter-check" aria-hidden="true">✓</span>' : ''}
+                      ${isRead ? `<span class="rp-chapter-check" aria-hidden="true">${ICONS.check}</span>` : ''}
+                      ${isNext ? '<span class="rp-chapter-next-dot" aria-hidden="true"></span>' : ''}
                     </button>
-                    <button type="button" class="rp-chapter-open" data-rp-read-chapter data-book-id="${escapeHtml(ch.bookId)}" data-chapter="${ch.chapter}" aria-label="Abrir ${escapeHtml(ch.bookName)} ${ch.chapter} no leitor" title="Abrir no leitor">↗</button>
+                    <button
+                      type="button"
+                      class="rp-chapter-open"
+                      data-rp-read-chapter
+                      data-book-id="${escapeHtml(ch.bookId)}"
+                      data-chapter="${ch.chapter}"
+                      aria-label="Abrir ${escapeHtml(ch.bookName)} ${ch.chapter} no leitor"
+                      title="Abrir no leitor"
+                    >${ICONS.openReader}</button>
                   </div>
                 `;
               }).join('')}
@@ -596,9 +705,18 @@ export function createReadingPlansController({
   }
 
   function renderList(main) {
-    const plans = getPlans().sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
-    const totalActive = plans.length;
-    const totalChaptersRead = plans.reduce((sum, p) => sum + computePlanMetrics(p, books).read, 0);
+    const rawPlans = getPlans().sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    const entries = rawPlans.map(plan => ({ plan, metrics: computePlanMetrics(plan, books) }));
+    const totalCount = entries.length;
+    const doneCount = entries.filter(e => e.metrics.done).length;
+    const activeCount = totalCount - doneCount;
+    const totalChaptersRead = entries.reduce((sum, e) => sum + e.metrics.read, 0);
+
+    const visibleEntries = entries.filter(e => {
+      if (listFilter === 'active') return !e.metrics.done;
+      if (listFilter === 'done') return e.metrics.done;
+      return true;
+    });
 
     main.innerHTML = `
       <div class="rp-head-row">
@@ -609,54 +727,80 @@ export function createReadingPlansController({
         <button type="button" class="rp-primary-btn" data-rp-new>+ Novo plano</button>
       </div>
 
-      ${plans.length ? `
-        <div class="rp-overview-line">
-          <span>${totalActive} ${totalActive === 1 ? 'plano cadastrado' : 'planos cadastrados'}</span>
-          <span>·</span>
-          <span>${totalChaptersRead} ${totalChaptersRead === 1 ? 'capítulo lido no total' : 'capítulos lidos no total'}</span>
+      ${totalCount ? `
+        <div class="rp-list-toolbar">
+          <div class="rp-filter-tabs" role="tablist" aria-label="Filtrar planos">
+            ${[
+              ['all', 'Todos', totalCount],
+              ['active', 'Ativos', activeCount],
+              ['done', 'Concluídos', doneCount]
+            ].map(([id, label, count]) => `
+              <button type="button" role="tab" aria-selected="${listFilter === id ? 'true' : 'false'}" class="rp-filter-tab ${listFilter === id ? 'is-active' : ''}" data-rp-list-filter="${id}">
+                ${label} <span>${count}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="rp-overview-line">
+            <span><strong>${totalChaptersRead}</strong> ${totalChaptersRead === 1 ? 'capítulo lido' : 'capítulos lidos'} no total</span>
+          </div>
         </div>
-        <div class="rp-plan-grid">
-          ${plans.map(plan => {
-            const m = computePlanMetrics(plan, books);
-            const deadlineText = m.deadline ? formatDatePtBr(m.deadline) : 'Sem prazo definido';
-            return `
-              <article class="rp-plan-card ${m.done ? 'is-complete' : ''} ${m.overdue ? 'is-overdue' : ''}">
-                <div class="rp-plan-card-top">
-                  <button type="button" class="rp-plan-card-title" data-rp-open-plan="${escapeHtml(plan.id)}">
-                    <h2>${escapeHtml(plan.name)}</h2>
-                    <span class="rp-plan-range">${escapeHtml(plan.range)}</span>
-                  </button>
-                  <span class="rp-plan-pct">${m.percent}%</span>
-                </div>
 
-                <div class="rp-progress-track" role="progressbar" aria-valuenow="${m.percent}" aria-valuemin="0" aria-valuemax="100">
-                  <span class="rp-progress-fill" style="width:${m.percent}%"></span>
-                </div>
+        ${visibleEntries.length ? `
+          <div class="rp-plan-grid">
+            ${visibleEntries.map(({ plan, metrics: m }) => {
+              const deadlineText = m.deadline ? formatDatePtBr(m.deadline) : 'Sem prazo';
+              const statusText = m.done ? 'Concluído' : m.overdue ? 'Atrasado' : 'Em andamento';
+              const statusClass = m.done ? 'is-done' : m.overdue ? 'is-overdue' : 'is-active';
+              return `
+                <article class="rp-plan-card ${m.done ? 'is-complete' : ''} ${m.overdue ? 'is-overdue' : ''}">
+                  <div class="rp-plan-card-top">
+                    <button type="button" class="rp-plan-card-title" data-rp-open-plan="${escapeHtml(plan.id)}">
+                      <span class="rp-plan-status-text ${statusClass}">${statusText}</span>
+                      <h2>${escapeHtml(plan.name)}</h2>
+                      <span class="rp-plan-range">${escapeHtml(plan.range)}</span>
+                    </button>
+                    <span class="rp-plan-pct">${m.percent}%</span>
+                  </div>
 
-                <div class="rp-plan-stats">
-                  <span><strong>${m.read}</strong>/${m.total} capítulos</span>
-                  <span class="${m.overdue ? 'is-warning' : ''}">${escapeHtml(m.paceLabel || deadlineText)}</span>
-                </div>
+                  <div class="rp-progress-track" role="progressbar" aria-valuenow="${m.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="Progresso de ${escapeHtml(plan.name)}">
+                    <span class="rp-progress-fill" style="width:${m.percent}%"></span>
+                  </div>
 
-                <div class="rp-plan-meta-sub">
-                  ${m.deadline ? `<span>Prazo: ${escapeHtml(deadlineText)}</span>` : '<span>Ritmo livre</span>'}
-                  ${m.nextChapter ? `<span>Próximo: ${escapeHtml(m.nextChapter.bookName)} ${m.nextChapter.chapter}</span>` : ''}
-                </div>
+                  <div class="rp-plan-stats">
+                    <span><strong>${m.read}</strong>/${m.total} capítulos${!m.done ? ` · faltam ${m.remaining}` : ''}</span>
+                    <span class="${m.overdue ? 'is-warning' : ''}">${escapeHtml(m.paceLabel || deadlineText)}</span>
+                  </div>
 
-                <div class="rp-plan-card-actions">
-                  <button type="button" class="rp-secondary-btn" data-rp-open-plan="${escapeHtml(plan.id)}">Abrir plano</button>
-                  ${m.nextChapter ? `<button type="button" class="rp-primary-btn rp-btn-sm" data-rp-mark-next="${escapeHtml(plan.id)}">Marcar ${escapeHtml(m.nextChapter.bookId)} ${m.nextChapter.chapter}</button>` : ''}
-                  <button type="button" class="rp-icon-btn" data-rp-edit-plan="${escapeHtml(plan.id)}" aria-label="Editar plano" title="Editar plano">✎</button>
-                  <button type="button" class="rp-icon-btn is-danger" data-rp-delete-plan="${escapeHtml(plan.id)}" aria-label="Excluir plano" title="Excluir plano">✕</button>
-                </div>
-              </article>
-            `;
-          }).join('')}
-        </div>
+                  <div class="rp-plan-meta-sub">
+                    ${m.deadline ? `<span>Prazo: ${escapeHtml(deadlineText)}</span>` : '<span>Ritmo livre</span>'}
+                    ${m.nextChapter ? `<span>Próximo: <strong>${escapeHtml(m.nextChapter.bookName)} ${m.nextChapter.chapter}</strong></span>` : ''}
+                  </div>
+
+                  <div class="rp-plan-card-actions">
+                    <div class="rp-plan-actions-main">
+                      <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-open-plan="${escapeHtml(plan.id)}">Abrir plano</button>
+                      ${m.nextChapter ? `<button type="button" class="rp-primary-btn rp-btn-sm" data-rp-mark-next="${escapeHtml(plan.id)}">Marcar ${escapeHtml(m.nextChapter.bookId)} ${m.nextChapter.chapter}</button>` : ''}
+                    </div>
+                    <div class="rp-plan-actions-icons">
+                      <button type="button" class="rp-icon-btn" data-rp-edit-plan="${escapeHtml(plan.id)}" aria-label="Editar plano" title="Editar plano">${ICONS.edit}</button>
+                      <button type="button" class="rp-icon-btn is-danger" data-rp-delete-plan="${escapeHtml(plan.id)}" aria-label="Excluir plano" title="Excluir plano">${ICONS.trash}</button>
+                    </div>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        ` : `
+          <div class="rp-empty-inline">
+            <p>${listFilter === 'done' ? 'Nenhum plano concluído ainda.' : 'Nenhum plano ativo no momento.'}</p>
+            <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-list-filter="all">Ver todos os planos</button>
+          </div>
+        `}
       ` : `
         <div class="rp-empty-state">
+          <div class="rp-empty-icon" aria-hidden="true">${ICONS.emptyBook}</div>
           <h2>Nenhum plano de leitura ainda</h2>
-          <p>Crie um plano com um intervalo livre (como <strong>Gn 1-Êx 40</strong> ou <strong>Sl 1-50, Pv 1-31</strong>) ou use um dos roteiros prontos.</p>
+          <p>Crie um plano com um intervalo livre (como <strong>Gn 1-Êx 40</strong> ou <strong>Sl 1-50, Pv 1-31</strong>) ou escolha um dos modelos prontos.</p>
           <button type="button" class="rp-primary-btn" data-rp-new>Criar primeiro plano</button>
         </div>
       `}
@@ -665,6 +809,7 @@ export function createReadingPlansController({
 
   function renderDetail(main, plan) {
     const m = computePlanMetrics(plan, books);
+    const groups = m.parsed.ok ? m.parsed.groups : [];
     const deadlineText = m.deadline ? formatDatePtBr(m.deadline) : 'Sem prazo';
     const paceValue = m.done
       ? 'Concluído'
@@ -678,23 +823,24 @@ export function createReadingPlansController({
       : m.done
         ? '0 dias'
         : m.overdue
-          ? `−${Math.abs(m.daysLeft)} d`
+          ? `−${Math.abs(m.daysLeft)} ${Math.abs(m.daysLeft) === 1 ? 'dia' : 'dias'}`
           : `${m.daysLeft} ${m.daysLeft === 1 ? 'dia' : 'dias'}`;
+    const allCollapsed = groups.length > 0 && groups.every(g => collapsedGroups.has(g.bookId));
 
     main.innerHTML = `
       <div class="rp-detail-nav">
-        <button type="button" class="rp-link-btn" data-rp-back>← Todos os planos</button>
+        <button type="button" class="rp-link-btn rp-back-link" data-rp-back>${ICONS.back}<span>Todos os planos</span></button>
         <div class="rp-detail-nav-actions">
-          <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-edit-plan="${escapeHtml(plan.id)}">Editar plano</button>
-          <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-reset-plan="${escapeHtml(plan.id)}">Zerar</button>
-          <button type="button" class="rp-secondary-btn rp-btn-sm is-danger" data-rp-delete-plan="${escapeHtml(plan.id)}">Excluir</button>
+          <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-edit-plan="${escapeHtml(plan.id)}">${ICONS.edit}<span>Editar</span></button>
+          <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-reset-plan="${escapeHtml(plan.id)}">${ICONS.reset}<span>Zerar</span></button>
+          <button type="button" class="rp-secondary-btn rp-btn-sm is-danger" data-rp-delete-plan="${escapeHtml(plan.id)}">${ICONS.trash}<span>Excluir</span></button>
         </div>
       </div>
 
       <div class="rp-detail-head">
         <div>
           <h1 id="reading-plans-title">${escapeHtml(plan.name)}</h1>
-          <p class="rp-detail-range">${escapeHtml(plan.range)} · ${m.parsed.ok ? m.parsed.groups.length : 0} ${(m.parsed.ok && m.parsed.groups.length === 1) ? 'livro' : 'livros'}</p>
+          <p class="rp-detail-range">${escapeHtml(plan.range)} · ${groups.length} ${groups.length === 1 ? 'livro' : 'livros'}</p>
         </div>
         ${m.nextChapter ? `
           <div class="rp-next-box">
@@ -707,15 +853,16 @@ export function createReadingPlansController({
               <button type="button" class="rp-primary-btn rp-btn-sm" data-rp-mark-next="${escapeHtml(plan.id)}">Marcar lido</button>
             </div>
           </div>
-        ` : `<div class="rp-done-banner">Todos os capítulos deste plano foram concluídos.</div>`}
+        ` : `<div class="rp-done-banner">${ICONS.check}<span>Todos os capítulos deste plano foram concluídos.</span></div>`}
       </div>
 
       <div class="rp-metrics-strip">
         <div class="rp-metric">
           <span>Capítulos lidos</span>
           <strong>${m.read} / ${m.total}</strong>
+          <small>${m.done ? 'Meta atingida' : `Faltam ${m.remaining}`}</small>
         </div>
-        <div class="rp-metric">
+        <div class="rp-metric ${m.done ? 'is-complete' : ''}">
           <span>Progresso</span>
           <strong>${m.percent}%</strong>
         </div>
@@ -727,22 +874,29 @@ export function createReadingPlansController({
           <span>Tempo restante</span>
           <strong>${escapeHtml(daysValue)}</strong>
         </div>
-        <div class="rp-metric">
+        <div class="rp-metric ${m.overdue ? 'is-warning' : ''}">
           <span>Ritmo necessário</span>
           <strong>${escapeHtml(paceValue)}</strong>
         </div>
       </div>
 
-      <div class="rp-progress-track rp-progress-lg" role="progressbar" aria-valuenow="${m.percent}" aria-valuemin="0" aria-valuemax="100">
+      <div class="rp-progress-track rp-progress-lg" role="progressbar" aria-valuenow="${m.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="Progresso total do plano">
         <span class="rp-progress-fill" style="width:${m.percent}%"></span>
       </div>
 
       <div class="rp-detail-toolbar">
         <input type="search" class="rp-search-input" data-rp-book-filter placeholder="Filtrar livro..." value="${escapeHtml(bookFilterQuery)}" aria-label="Filtrar livro no plano">
-        <label class="rp-checkbox-label">
-          <input type="checkbox" data-rp-hide-done ${hideCompletedBooks ? 'checked' : ''}>
-          <span>Ocultar livros concluídos</span>
-        </label>
+        <div class="rp-detail-toolbar-right">
+          <label class="rp-checkbox-label">
+            <input type="checkbox" data-rp-hide-done ${hideCompletedBooks ? 'checked' : ''}>
+            <span>Ocultar concluídos</span>
+          </label>
+          ${groups.length > 1 ? `
+            <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-toggle-all-groups>
+              ${allCollapsed ? 'Expandir todos' : 'Recolher todos'}
+            </button>
+          ` : ''}
+        </div>
       </div>
 
       <div class="rp-groups" data-rp-groups>${buildChaptersMarkup(plan, m)}</div>
@@ -771,11 +925,14 @@ export function createReadingPlansController({
       <form class="app-modal-card rp-modal-card" novalidate>
         <div class="rp-modal-head">
           <h2>${existing ? 'Editar plano de leitura' : 'Novo plano de leitura'}</h2>
-          <button type="button" class="rp-icon-btn" data-rp-modal-cancel aria-label="Fechar">✕</button>
+          <button type="button" class="rp-icon-btn" data-rp-modal-cancel aria-label="Fechar">${ICONS.close}</button>
         </div>
 
-        <div class="rp-presets">
-          ${PLAN_PRESETS.map(p => `<button type="button" class="rp-preset-btn" data-rp-preset="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`).join('')}
+        <div class="rp-presets-block">
+          <span class="rp-presets-label">Modelos rápidos</span>
+          <div class="rp-presets">
+            ${PLAN_PRESETS.map(p => `<button type="button" class="rp-preset-btn" data-rp-preset="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`).join('')}
+          </div>
         </div>
 
         <label class="rp-field">
@@ -791,10 +948,17 @@ export function createReadingPlansController({
 
         <div class="rp-range-preview" data-rp-preview></div>
 
-        <label class="rp-field">
-          <span>Prazo (opcional)</span>
-          <input type="date" name="deadline" value="${escapeHtml(existing?.deadline || '')}">
-        </label>
+        <div class="rp-field">
+          <label for="rp-deadline-input">Prazo (opcional)</label>
+          <input id="rp-deadline-input" type="date" name="deadline" value="${escapeHtml(existing?.deadline || '')}">
+          <div class="rp-deadline-shortcuts">
+            <button type="button" class="rp-preset-btn is-sm" data-rp-deadline-quick="7">+7 dias</button>
+            <button type="button" class="rp-preset-btn is-sm" data-rp-deadline-quick="30">+30 dias</button>
+            <button type="button" class="rp-preset-btn is-sm" data-rp-deadline-quick="90">+90 dias</button>
+            <button type="button" class="rp-preset-btn is-sm" data-rp-deadline-quick="year-end">Fim do ano</button>
+            <button type="button" class="rp-preset-btn is-sm" data-rp-deadline-quick="clear">Sem prazo</button>
+          </div>
+        </div>
 
         <div class="rp-modal-error" data-rp-error hidden></div>
 
@@ -813,7 +977,18 @@ export function createReadingPlansController({
     const previewEl = dialog.querySelector('[data-rp-preview]');
     const errorEl = dialog.querySelector('[data-rp-error]');
 
+    const syncPresetActiveState = () => {
+      const normRange = normalizeKey(rangeInput.value);
+      dialog.querySelectorAll('[data-rp-preset]').forEach(btn => {
+        const preset = PLAN_PRESETS.find(p => p.id === btn.dataset.rpPreset);
+        const active = Boolean(preset && normRange && normalizeKey(preset.range) === normRange);
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    };
+
     const updatePreview = () => {
+      syncPresetActiveState();
       const val = rangeInput.value.trim();
       if (!val) {
         previewEl.textContent = '';
@@ -828,15 +1003,21 @@ export function createReadingPlansController({
       }
       const deadline = deadlineInput.value;
       let extra = '';
+      let isWarning = false;
       if (deadline) {
         const diff = diffDaysLocal(localTodayIso(), deadline);
-        if (diff !== null && diff >= 0) {
-          const perDay = Math.ceil(parsed.chapters.length / (diff + 1));
-          extra = ` · cerca de ${perDay} ${perDay === 1 ? 'cap./dia' : 'caps./dia'}`;
+        if (diff !== null) {
+          if (diff < 0) {
+            isWarning = true;
+            extra = ' · prazo já vencido';
+          } else {
+            const perDay = Math.ceil(parsed.chapters.length / (diff + 1));
+            extra = ` · cerca de ${perDay} ${perDay === 1 ? 'cap./dia' : 'caps./dia'}`;
+          }
         }
       }
       previewEl.textContent = `${parsed.chapters.length} ${parsed.chapters.length === 1 ? 'capítulo' : 'capítulos'} em ${parsed.groups.length} ${parsed.groups.length === 1 ? 'livro' : 'livros'}${extra}`;
-      previewEl.className = 'rp-range-preview is-ok';
+      previewEl.className = `rp-range-preview ${isWarning ? 'is-warning' : 'is-ok'}`;
     };
 
     rangeInput.addEventListener('input', updatePreview);
@@ -847,6 +1028,15 @@ export function createReadingPlansController({
         if (!preset) return;
         rangeInput.value = preset.range;
         if (!nameInput.value.trim()) nameInput.value = preset.defaultName;
+        updatePreview();
+      });
+    });
+    dialog.querySelectorAll('[data-rp-deadline-quick]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.rpDeadlineQuick;
+        if (action === 'clear') deadlineInput.value = '';
+        else if (action === 'year-end') deadlineInput.value = endOfYearIso();
+        else deadlineInput.value = addDaysToTodayIso(Number(action) || 30);
         updatePreview();
       });
     });
@@ -907,6 +1097,7 @@ export function createReadingPlansController({
         plans.unshift(newPlan);
         savePlans(plans);
         activePlanId = newPlan.id;
+        writeLastOpenedPlanId(newPlan.id);
         showToast(`Plano “${name}” criado.`);
       }
       closeModal();
