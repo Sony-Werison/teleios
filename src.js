@@ -4017,9 +4017,10 @@ function openAppConfirmDialog({title,message='',confirmLabel='Confirmar',cancelL
   msgEl.hidden=!message;
   dlg.querySelector('button[value="cancel"]').textContent=cancelLabel;
   dlg.querySelector('button[value="confirm"]').textContent=confirmLabel;
-  dlg.onclose=()=>{if(dlg.returnValue==='confirm'&&typeof onConfirm==='function')onConfirm()};
+  dlg.onclose=null;
   dlg.returnValue='cancel';
   if(dlg.open)dlg.close();
+  dlg.onclose=()=>{if(dlg.returnValue==='confirm'&&typeof onConfirm==='function')onConfirm()};
   dlg.showModal();
 }
 function openAppPromptDialog({title,message='',label='',initialValue='',placeholder='',confirmLabel='Salvar',cancelLabel='Cancelar',maxLength=60,onConfirm}){
@@ -4038,9 +4039,10 @@ function openAppPromptDialog({title,message='',label='',initialValue='',placehol
   const inputEl=dlg.querySelector('#app-prompt-input');inputEl.value=initialValue;inputEl.placeholder=placeholder;inputEl.maxLength=maxLength;
   dlg.querySelector('button[value="cancel"]').textContent=cancelLabel;
   dlg.querySelector('button[value="confirm"]').textContent=confirmLabel;
-  dlg.onclose=()=>{if(dlg.returnValue==='confirm'&&typeof onConfirm==='function'){const val=inputEl.value.trim();if(val)onConfirm(val)}};
+  dlg.onclose=null;
   dlg.returnValue='cancel';
   if(dlg.open)dlg.close();
+  dlg.onclose=()=>{if(dlg.returnValue==='confirm'&&typeof onConfirm==='function'){const val=inputEl.value.trim();if(val)onConfirm(val)}};
   dlg.showModal();
   requestAnimationFrame(()=>{inputEl.focus();inputEl.select()});
 }
@@ -8990,7 +8992,17 @@ function closeMainPassageTab(id){
   const snapshot={tab:JSON.parse(JSON.stringify(entry)),index,sermonId:activePassageSermonId,standalone:standaloneBibleWorkspace,wasActive:currentPassageId===id};
   const restoreClosedTab=()=>{
     if(snapshot.standalone!==standaloneBibleWorkspace||(!snapshot.standalone&&snapshot.sermonId!==activePassageSermonId)){
-      if(!snapshot.standalone&&snapshot.sermonId){
+      if(snapshot.standalone){
+        try{
+          const raw=JSON.parse(localStorage.getItem(standalonePassageStateKey)||'[]');
+          const list=Array.isArray(raw)?raw:[];
+          if(!list.some(item=>item.id===snapshot.tab.id)){
+            list.splice(Math.min(snapshot.index,list.length),0,snapshot.tab);
+            localStorage.setItem(standalonePassageStateKey,JSON.stringify(list));
+            if(snapshot.wasActive||!localStorage.getItem(standaloneActivePassageIdKey))localStorage.setItem(standaloneActivePassageIdKey,snapshot.tab.id);
+          }
+        }catch{}
+      }else if(snapshot.sermonId){
         const owner=sermonLibrary.find(item=>item.id===snapshot.sermonId);
         if(owner){
           const prev=normalizeSermonPassages(owner.data?.passages)||{version:1,tabs:[],activeId:''};
