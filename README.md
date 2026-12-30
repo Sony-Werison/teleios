@@ -24,6 +24,12 @@ A biblioteca reúne **sermões** e **aulas**. Cada tipo tem sua aba. A aula tem 
 
 Em **Séries**, cada série é uma pasta e pode ter subpastas. Arraste para mudar a ordem ou para guardar em outra pasta, ou use **Sequência**. O que você cria com uma pasta aberta nasce dentro dela. Excluir uma pasta não exclui o que está nela. Os dados ficam em `canvas-biblico-sermon-series-v1` (nome e `parentId`, a pasta de fora; a ordem da lista é a ordem das pastas) e nos campos `kind`, `seriesId` e `seriesOrder` de cada registro da biblioteca.
 
+## Ilustrações e citações
+
+Na biblioteca, a aba **Ilustrações** guarda histórias e citações com autor, fonte e temas. No esboço, o botão da lâmpada abre o banco: um toque insere o item depois do parágrafo do cursor, e um trecho selecionado pode ser guardado. Cada cartão mostra em quais sermões e aulas o item já foi usado.
+
+Os dados ficam em `canvas-biblico-illustrations-v1`, um registro por item na nuvem. O uso não é gravado: é lido dos esboços, pelo atributo `data-illustration` do bloco inserido ou pelo mesmo texto (a partir de 40 caracteres), e por isso acompanha o que é apagado ou colado. A lixeira não conta.
+
 ## Busca de livros
 
 **Estante > Adicionar livro** consulta Google Books, Apple Books e Open Library (e BrasilAPI para ISBN). Na Vercel, a consulta passa pelas funções em `api/`, que usam o mesmo código do `server.mjs`; no GitHub Pages, que não tem servidor, o navegador consulta os catálogos direto. O Google Books recusa consultas sem chave: para incluí-lo, crie a variável `GOOGLE_BOOKS_API_KEY` no projeto da Vercel. Sem ela, os outros catálogos respondem.
