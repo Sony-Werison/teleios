@@ -6732,11 +6732,6 @@ function syncGreekPronunciation(root=document){
   const select=$('setting-greek-pronunciation');
   if(select)select.value=mode;
   root.querySelectorAll('[data-greek-word]').forEach(el=>{el.textContent=wordTranslit({text:el.dataset.greekWord,translit:el.dataset.greekErasmian})});
-  root.querySelectorAll('[data-greek-pronunciation]').forEach(btn=>{
-    const active=btn.dataset.greekPronunciation===mode;
-    btn.classList.toggle('is-active',active);
-    btn.setAttribute('aria-pressed',String(active));
-  });
 }
 function setGreekPronunciation(mode){
   try{localStorage.setItem(greekPronunciationKey,mode==='iotacist'?'iotacist':'erasmian')}catch{}
@@ -6769,10 +6764,6 @@ function createOriginalPanel(){
           '<div class="original-view-switch" data-original-view-switch role="group" aria-label="Modo de visualização" hidden>'+
             '<button type="button" data-original-view="interlinear" class="is-active" aria-pressed="true">Original</button>'+
             '<button type="button" data-original-view="reverse" aria-pressed="false">Reverso</button>'+
-          '</div>'+
-          '<div class="original-view-switch" data-original-pronunciation role="group" aria-label="Pronúncia do grego" hidden>'+
-            '<button type="button" data-greek-pronunciation="erasmian" title="Pronúncia erasmiana">Erasmiana</button>'+
-            '<button type="button" data-greek-pronunciation="iotacist" title="Pronúncia iotacista (moderna)">Iotacista</button>'+
           '</div>'+
         '</div>'+
       '</div>'+
@@ -7144,8 +7135,6 @@ function createOriginalPanel(){
         btn.setAttribute('aria-pressed',String(active));
       });
     }
-    const pronunciationEl=q('[data-original-pronunciation]');
-    if(pronunciationEl)pronunciationEl.hidden=!currentWords.length||currentMeta?.language!=='el';
     if(wordsEl)wordsEl.hidden=!currentWords.length||viewMode!=='interlinear';
     if(revEl)revEl.hidden=!currentWords.length||viewMode!=='reverse';
     if(viewMode==='reverse'&&currentWords.length)renderReverseInterlinear();
@@ -7161,7 +7150,6 @@ function createOriginalPanel(){
     });
   });
 
-  panel.querySelectorAll('[data-greek-pronunciation]').forEach(btn=>btn.addEventListener('click',()=>setGreekPronunciation(btn.dataset.greekPronunciation)));
   window.addEventListener('teleios:greek-pronunciation',()=>{
     syncGreekPronunciation(panel);
     if(viewMode==='reverse'&&currentWords.length)renderReverseInterlinear();
@@ -7896,7 +7884,6 @@ function createOriginalPanel(){
     if(revEl){revEl.replaceChildren();revEl.hidden=true}
     const switchEl=q('[data-original-view-switch]');
     if(switchEl)switchEl.hidden=true;
-    q('[data-original-pronunciation]').hidden=true;
     detailEl.hidden=true;
     detailEl.replaceChildren();
     hintEl.hidden=true;

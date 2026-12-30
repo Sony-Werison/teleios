@@ -57,21 +57,22 @@ const bible = {id: 'nvi', abbreviation: 'NVI', name: 'Teste', format: 'teleios-b
       await page.waitForTimeout(500);
       const openOriginal = (book, verse) => page.evaluate(([book, text]) => window.openOriginalForSelection({version: 'offline:nvi', book, chapter: 1, verses: [{number: 1, text}], onlyVerseNumbers: [1]}), [book, verse]);
       const panel = page.locator('#original-panel'), cards = panel.locator('.original-word-translit'), cells = panel.locator('button .original-rev-cell.is-tr');
-      const choice = panel.locator('[data-original-pronunciation]'), iota = choice.getByText('Iotacista'), erasmian = choice.getByText('Erasmiana');
+      // A escolha fica só nas configurações; o painel acompanha a mudança mesmo aberto.
+      const select = page.locator('#setting-greek-pronunciation'), choose = mode => page.evaluate(mode => { const el = document.querySelector('#setting-greek-pronunciation'); el.value = mode; el.dispatchEvent(new Event('change', {bubbles: true})); }, mode);
+      assert.deepEqual(await page.locator('#teleios-favorite-version-settings').evaluate(el => el.nextElementSibling.id), 'teleios-greek-pronunciation-settings');
 
       // O padrão continua sendo a erasmiana, na forma do léxico.
       await openOriginal('mt', text); await cards.first().waitFor();
       const lexical = ['bíblos', 'génesis', 'Iēsoûs', 'Christós', 'huiós', 'Dauíd', 'huiós', 'Abraám'], spoken = ['Vívlos', 'yenéseos', 'Iisú', 'christú', 'iú', 'Davíd', 'iú', 'Avraám'];
       assert.deepEqual(await cards.allTextContents(), lexical);
-      assert.equal(await erasmian.getAttribute('aria-pressed'), 'true');
+      assert.equal(await panel.getByText('Iotacista').count(), 0);
       await panel.locator('.original-word-card').nth(2).click();
       assert.equal(await panel.locator('.original-detail-translit').textContent(), 'Iēsoûs');
 
       // A troca atualiza os cartões e o verbete já abertos.
-      await iota.click();
+      await choose('iotacist');
       assert.deepEqual(await cards.allTextContents(), spoken);
       assert.equal(await panel.locator('.original-detail-translit').textContent(), 'Iisú');
-      assert.equal(await iota.getAttribute('aria-pressed'), 'true');
       assert.equal(await page.evaluate(key => localStorage.getItem(key), KEY), 'iotacist');
       await shot('original');
 
@@ -80,18 +81,16 @@ const bible = {id: 'nvi', abbreviation: 'NVI', name: 'Teste', format: 'teleios-b
       const pairs = () => panel.locator('[data-rev-orig-idx][data-rev-pt-idx]').evaluateAll(items => items.map(item => item.dataset.revPtIdx + '>' + item.dataset.revOrigIdx));
       const before = await pairs();
       assert.ok((await cells.allTextContents()).includes('Iisú')); await shot('reverso');
-      await erasmian.click();
+      await choose('erasmian');
       assert.ok((await cells.allTextContents()).includes('Iēsoûs')); assert.deepEqual(await pairs(), before);
-      await iota.click();
+      await choose('iotacist');
 
-      // O hebraico não muda nem mostra a opção.
+      // O hebraico não muda.
       await panel.locator('[data-original-view="interlinear"]').click();
       await openOriginal('gn', 'No princípio.'); await page.waitForFunction(() => document.querySelector('#original-panel .original-word-translit')?.textContent.startsWith('rê'));
-      assert.equal(await choice.isVisible(), false);
 
       // As configurações mostram a mesma escolha, que continua depois de recarregar.
       await page.waitForTimeout(1500); await page.reload(); await page.waitForTimeout(500);
-      const select = page.locator('#setting-greek-pronunciation');
       assert.equal(await select.inputValue(), 'iotacist');
       await page.evaluate(() => document.querySelector('#setting-greek-pronunciation').closest('dialog').showModal());
       await select.scrollIntoViewIfNeeded(); await shot('configuracoes');
