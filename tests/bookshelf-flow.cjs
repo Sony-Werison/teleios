@@ -1,4 +1,4 @@
-// Livro parcialmente lido: marcar na ficha, enumerar os capítulos, filtrar, agrupar e editar.
+// Estante: registrar o que foi lido, filtrar, agrupar, editar, adicionar sem sair da estante e reordenar arrastando.
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
@@ -13,28 +13,33 @@ const server = http.createServer(async (req, res) => {
   } catch { res.writeHead(404); res.end(); }
 });
 const KEY = 'canvas-biblico-bookshelf-v1', at = '2026-01-02T00:00:00.000Z';
-const chapter = (id, title) => ({id, title, argument: '', sections: []});
+const chapter = (id, title, ...sections) => ({id, title, argument: `Argumento de ${title}`, sections: sections.map(name => ({id: name, name, argument: `Sobre ${name}`}))});
 const books = [
-  {id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: 'reading', summary: {theme: '', thesis: '', chapters: [chapter('c1', 'A cidade'), chapter('c2', 'A porta estreita')]}, createdAt: at, updatedAt: at},
+  {id: 'b1', title: 'O peregrino', author: 'John Bunyan', pages: 400, isbn: '9788573256789', year: 1678, publisher: 'Mundo Cristão', status: 'reading', summary: {theme: '', thesis: '', chapters: [chapter('c1', 'A cidade', 's1', 's2'), chapter('c2', 'A porta estreita', 's3'), chapter('c3', 'O vale')]}, createdAt: at, updatedAt: at},
   {id: 'b2', title: 'Confissões', author: 'Agostinho', status: 'read', finishedAt: '2025-08', rating: 5, createdAt: at, updatedAt: at},
   {id: 'b3', title: 'As institutas', author: 'João Calvino', status: 'want', createdAt: at, updatedAt: at}
 ];
+books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined', strokes: [{id: 'st-1', tool: 'pen', nib: 'fountain', color: 'ink-auto', width: 2.5, opacity: 1, points: [[10, 20, 0.5], [600.5, 60, 0.5]]}]};
 (async () => {
   // Organização da lista de capítulos
-  const esbuild = require('esbuild'), built = await esbuild.build({entryPoints: [path.join(root, 'bookshelf.js')], bundle: true, format: 'cjs', write: false, logLevel: 'error'});
+  const esbuild = require('esbuild'), built = await esbuild.build({stdin: {contents: "export * from './bookshelf.js'; export * from './reading-ranges.js';", resolveDir: root}, bundle: true, format: 'cjs', write: false, logLevel: 'error'});
   const module_ = {exports: {}}; new Function('module', 'exports', built.outputFiles[0].text)(module_, module_.exports);
-  const {formatReadChapters} = module_.exports;
+  const {formatReadRanges, applyOutlineOrder} = module_.exports;
   for (const [typed, wanted] of [
     ['3, 1 a 2, 7, Conclusão', '1–3, 7, Conclusão'], ['1-4,7', '1–4, 7'], ['1 2 3 9', '1–3, 9'], ['5 e 6', '5, 6'], ['10; 2', '2, 10'], ['4-1, 2', '1–4'],
     ['Introdução, 1, 1, introdução, Apêndice 2', 'Introdução, 1, Apêndice 2'], ['1–4, 7', '1–4, 7'], ['12', '12'], [' , ', ''], [undefined, '']
-  ]) assert.equal(formatReadChapters(typed), wanted, String(typed));
+  ]) assert.equal(formatReadRanges(typed), wanted, String(typed));
+
+  // Ordem dos capítulos: seção que chegou por outro lado durante o arraste não some.
+  const outline = {theme: 't', chapters: [{id: 'a', sections: [{id: 'a1'}, {id: 'novo'}]}, {id: 'b', sections: []}, {id: 'c', sections: []}]};
+  assert.deepEqual(applyOutlineOrder(outline, [{id: 'b', sections: ['a1']}, {id: 'a', sections: []}]), {theme: 't', chapters: [{id: 'b', sections: [{id: 'a1'}]}, {id: 'a', sections: [{id: 'novo'}]}, {id: 'c', sections: []}]});
 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {});
   try {
-    for (const [device, viewport, theme] of [['computador', {width: 1280, height: 800}, 'light'], ['celular', {width: 390, height: 844}, 'dark']]) {
-      const context = await browser.newContext({serviceWorkers: 'block', locale: 'pt-BR', viewport, deviceScaleFactor: shots ? 2 : 1, hasTouch: device === 'celular', isMobile: device === 'celular'});
+    for (const [device, viewport, theme] of [['computador', {width: 1280, height: 800}, 'light'], ['celular', {width: 390, height: 844}, 'dark'], ['tablet', {width: 800, height: 1280}, 'dark']]) {
+      const context = await browser.newContext({serviceWorkers: 'block', locale: 'pt-BR', viewport, deviceScaleFactor: shots ? 2 : 1, hasTouch: device !== 'computador', isMobile: device !== 'computador'});
       let rows = [{storage_key: KEY, value: JSON.stringify(books)}, {storage_key: 'canvas-biblico-theme', value: theme}];
       let api = ''; // '' = hospedagem sem servidor (404)
       await context.route('**/*', route => {
@@ -54,32 +59,97 @@ const books = [
       const stored = id => page.evaluate(([key, id]) => JSON.parse(localStorage.getItem(key)).find(book => book.id === id), [KEY, id]);
       const openShelf = async () => { await page.goto(base + '/'); await page.locator('#home-screen').waitFor({state: 'visible'}); await page.locator('#home-screen [data-home-card="books"], #home-screen .home-dock-item', {hasText: /Estante|Livros/}).first().click(); await page.locator('#bookshelf-title').waitFor(); };
       await openShelf();
-      const field = page.locator('[data-bs-read-chapters]');
+      const panel = page.locator('[data-bs-reading-host]'), tile = number => panel.locator(`[data-reading-tile="${number}"]`), summary = panel.locator('.bs-reading-summary');
+      const touch = device === 'computador' ? null : await context.newCDPSession(page);
+      // Arraste de verdade: mouse no computador, dedo ou caneta (toque) no celular e no tablet.
+      const drag = async (from, points, during) => {
+        const box = await from.boundingBox(), start = [box.x + box.width / 2, box.y + box.height / 2];
+        const send = (type, at) => touch ? touch.send('Input.dispatchTouchEvent', {type, touchPoints: at ? [{x: at[0], y: at[1]}] : []}) : type === 'touchStart' ? page.mouse.move(...at).then(() => page.mouse.down()) : at ? page.mouse.move(...at) : page.mouse.up();
+        await send('touchStart', start);
+        let last = [start[0] + 6, start[1]]; // o primeiro movimento encolhe os blocos; os destinos são medidos depois
+        await send('touchMove', last); await page.waitForTimeout(60);
+        for (const point of points) { const to = typeof point === 'function' ? await point() : point; for (let step = 1; step <= 6; step++) { await send('touchMove', [last[0] + (to[0] - last[0]) * step / 6, last[1] + (to[1] - last[1]) * step / 6]); await page.waitForTimeout(16); } last = to; }
+        await during?.(); await send('touchEnd');
+      };
+      const center = async locator => { const box = await locator.boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
 
       // As capas de frente têm proporção de livro em qualquer tela.
       const covers = await page.locator('.bs-front-cover').evaluateAll(items => items.map(item => item.offsetWidth / item.offsetHeight));
       assert.equal(covers.length, 3); for (const ratio of covers) assert.ok(ratio > 0.64 && ratio < 0.76, `capa com proporção ${ratio}`);
       await shot('capas');
 
-      // Na ficha, o campo de capítulos só existe para o livro parcialmente lido.
+      // Na ficha, marca capítulos tocando, arrastando e por "De … até …".
       await page.locator('[data-bs-open-book="b1"]').first().click();
-      assert.equal(await field.isVisible(), false);
-      await page.locator('[data-bs-quick-status]').selectOption('partial');
-      assert.ok(await field.evaluate(input => input === document.activeElement));
-      await field.fill('3, 1-2, 7, Conclusão');
-      await page.waitForTimeout(400);
-      assert.equal((await stored('b1')).readChapters, '3, 1-2, 7, Conclusão');
-      await field.press('Enter');
-      assert.equal(await field.inputValue(), '1–3, 7, Conclusão');
-      const saved = await stored('b1');
-      assert.equal(saved.status, 'partial'); assert.equal(saved.readChapters, '1–3, 7, Conclusão'); assert.equal(saved.summary.chapters.length, 2);
-      await page.waitForTimeout(3500); await shot('ficha');
-
-      // Outro status esconde o campo sem perder os capítulos.
-      await page.locator('[data-bs-quick-status]').selectOption('reading');
-      assert.equal(await field.isVisible(), false);
+      await page.locator('[data-bs-quick-status]').selectOption('want'); assert.equal(await panel.isVisible(), false);
+      await page.locator('[data-bs-quick-status]').selectOption('partial'); assert.equal(await panel.isVisible(), true);
+      await panel.scrollIntoViewIfNeeded();
+      await drag(tile(1), [await center(tile(3))]);
+      assert.equal((await stored('b1')).readChapters, '1–3');
+      await tile(7).click(); await tile(9).click(); await tile(9).click(); await panel.locator('[data-reading-name="Conclusão"]').click();
       assert.equal((await stored('b1')).readChapters, '1–3, 7, Conclusão');
-      await page.locator('[data-bs-quick-status]').selectOption('partial');
+      await panel.locator('[data-reading-total]').fill('16'); await panel.locator('[data-reading-total]').press('Enter');
+      assert.equal(await panel.locator('[data-reading-tile]').count(), 16); assert.equal(await summary.textContent(), '4 de 16 capítulos · 25%');
+      await page.waitForTimeout(3000); await page.mouse.move(2, 2); await shot('ficha');
+
+      // Páginas: régua escolhe o intervalo, os números ajustam e o botão marca.
+      await panel.locator('[data-reading-unit="pages"]').click();
+      const track = await panel.locator('.bs-reading-track').boundingBox(), y = track.y + track.height / 2;
+      await drag(panel.locator('.bs-reading-track'), [[track.x + track.width * 0.75, y]]);
+      const from = Number(await panel.locator('[data-reading-from]').inputValue()), to = Number(await panel.locator('[data-reading-to]').inputValue());
+      assert.ok(Math.abs(from - 200) <= 2 && Math.abs(to - 300) <= 2, `${from} a ${to}`); assert.equal((await stored('b1')).readPages, undefined);
+      await panel.locator('[data-reading-from]').fill('1'); await panel.locator('[data-reading-to]').fill('119'); await panel.locator('[data-reading-step="to"][data-by="1"]').click(); await panel.locator('[data-reading-add]').click();
+      await panel.locator('[data-reading-from]').fill('260'); await panel.locator('[data-reading-to]').fill('200'); await panel.locator('[data-reading-to]').press('Enter');
+      assert.equal((await stored('b1')).readPages, '1–120, 200–260'); assert.equal(await summary.textContent(), '181 de 400 páginas · 45%');
+      await shot('paginas');
+      await panel.locator('[data-reading-remove="200-260"]').click(); assert.equal((await stored('b1')).readPages, '1–120');
+
+      // Reordenar capítulos: o fantasma segue o ponteiro e o lugar da queda aparece antes de soltar.
+      const order = async () => (await stored('b1')).summary.chapters.map(item => `${item.id}:${item.sections.map(section => section.id)}`).join(' ');
+      const card = id => page.locator(`.bs-chapters-list [data-ch-card="${id}"]`), grip = id => card(id).locator('[data-bs-grip="chapter"]'), secGrip = id => page.locator(`.bs-chapters-list [data-sec-row="${id}"] [data-bs-grip]`);
+      const below = locator => async () => { const box = await locator.boundingBox(); return [box.x + 40, box.y + box.height + 4]; };
+      await page.locator('[data-sec-row="s2"] [data-bs-field-mode="handwriting"]').click(); // quadro de manuscrito aberto durante o arraste
+      const argument = card('c1').locator('[data-bs-ch-arg]');
+      const edges = await card('c1').evaluate(node => [...node.querySelectorAll('textarea')].map(field => Math.round(field.getBoundingClientRect().right)));
+      assert.ok(Math.max(...edges) - Math.min(...edges) <= 1, `campos terminam em ${edges}`);
+      await argument.scrollIntoViewIfNeeded(); await page.mouse.move(2, 2); await shot('capitulos');
+      await argument.fill('Texto ainda não salvo');
+      await grip('c1').evaluate(node => node.scrollIntoView({block: 'center'}));
+      await drag(grip('c1'), [below(card('c2'))], async () => {
+        assert.equal(await page.locator('.bs-drag-ghost').count(), 1);
+        assert.deepEqual(await page.locator('.bs-chapters-list > [data-ch-card]').evaluateAll(items => items.map(item => item.dataset.chCard)), ['c2', 'c1', 'c3']);
+        assert.equal(await order(), 'c1:s1,s2 c2:s3 c3:');
+        await page.waitForTimeout(250); await shot('arrastando-capitulo');
+      });
+      await page.waitForFunction(() => !document.querySelector('.bs-drag-ghost'));
+      assert.equal(await order(), 'c2:s3 c1:s1,s2 c3:'); assert.equal((await stored('b1')).summary.chapters[1].argument, 'Texto ainda não salvo');
+      assert.deepEqual(await page.locator('.bs-chapter-index').allTextContents(), ['01', '02', '03']);
+
+      assert.deepEqual((await stored('b1')).summary.chapters[1].sections[1].argumentHandwriting, books[0].summary.chapters[0].sections[1].argumentHandwriting);
+      assert.ok(await page.locator('[data-sec-row="s2"] canvas').first().isVisible());
+
+      // Seção muda de capítulo, inclusive para um que está vazio.
+      await secGrip('s1').evaluate(node => node.scrollIntoView({block: 'center'}));
+      await drag(secGrip('s1'), [below(card('c3'))], async () => { await page.waitForTimeout(250); await shot('arrastando-secao'); });
+      await page.waitForFunction(() => !document.querySelector('.bs-drag-ghost'));
+      assert.equal(await order(), 'c2:s3 c1:s2 c3:s1'); assert.equal((await stored('b1')).summary.chapters[2].sections[0].argument, 'Sobre s1');
+
+      // Segurar no rodapé não rola para além da lista.
+      const before = await order();
+      await grip('c1').evaluate(node => node.scrollIntoView({block: 'center'}));
+      await drag(grip('c1'), [async () => [(await center(grip('c1')))[0], viewport.height - 10]], async () => { await page.waitForTimeout(700); assert.ok(await page.locator('.is-drop-preview').evaluate(node => { const box = node.getBoundingClientRect(); return box.top > 0 && box.bottom < innerHeight; }), 'o lugar da queda continua à vista'); });
+      await page.waitForFunction(() => !document.querySelector('.bs-drag-ghost'));
+      assert.equal(await order(), 'c2:s3 c3:s1 c1:s2'); await grip('c1').press('ArrowUp'); assert.equal(await order(), before);
+
+      // Esc desiste; as setas do teclado também movem.
+      if (!touch) {
+        await grip('c2').scrollIntoViewIfNeeded();
+        await drag(grip('c2'), [below(card('c1'))], () => page.keyboard.press('Escape'));
+        await page.waitForFunction(() => !document.querySelector('.bs-drag-ghost'));
+        assert.equal(await order(), 'c2:s3 c1:s2 c3:s1'); assert.ok(await card('c2').isVisible());
+      }
+      await grip('c2').press('ArrowDown'); assert.equal(await order(), 'c1:s2 c2:s3 c3:s1');
+      assert.equal(await page.evaluate(() => document.activeElement.closest('[data-ch-card]')?.dataset.chCard), 'c2');
+      await secGrip('s1').press('ArrowUp'); assert.equal(await order(), 'c1:s2 c2:s3,s1 c3:');
 
       // Na estante: nem em Lendo, nem em Lidos.
       await page.locator('[data-bs-back]').click();
@@ -89,18 +159,21 @@ const books = [
       await page.locator('[data-bs-filter="reading"]').click(); assert.deepEqual(await titles(), []);
       await page.locator('[data-bs-filter="read"]').click(); assert.deepEqual(await titles(), ['Confissões']);
       await page.locator('[data-bs-filter="partial"]').click(); assert.deepEqual(await titles(), ['O peregrino']);
-      assert.equal(await page.locator('.bs-card-date').textContent(), 'Capítulos lidos: 1–3, 7, Conclusão');
+      assert.equal(await page.locator('.bs-card-date').textContent(), 'Capítulos lidos: 1–3, 7, Conclusão · Páginas lidas: 1–120');
       await page.locator('[data-bs-filter="all"]').click();
       await page.locator('[data-bs-group]').selectOption('status');
       assert.deepEqual(await page.locator('[data-bs-group-section]').evaluateAll(items => items.map(item => item.dataset.bsGroupSection)), ['status:partial', 'status:read', 'status:want']);
 
       // Pela janela de edição, em outro livro.
       await page.locator('[data-bs-card-menu="b3"]').click(); await page.locator('[data-bs-card-menu-panel="b3"] [data-bs-edit-book]').click();
-      const dialog = page.locator('.bs-modal-dialog'), input = dialog.locator('[name="readChapters"]');
-      assert.equal(await input.isVisible(), false);
-      await dialog.locator('[name="status"]').selectOption('partial'); await input.fill('1 a 5'); await shot('edicao');
+      const dialog = page.locator('.bs-modal-dialog'), reading = dialog.locator('[data-bs-modal-reading]');
+      assert.equal(await reading.isVisible(), false);
+      await dialog.locator('[name="status"]').selectOption('partial'); await reading.locator('[data-reading-to]').fill('5'); await shot('edicao');
+      // O intervalo preenchido vale mesmo sem tocar em "Marcar como lido".
       await dialog.locator('[type="submit"]').click(); await dialog.waitFor({state: 'detached'});
       assert.equal((await stored('b3')).readChapters, '1–5'); assert.equal((await stored('b3')).status, 'partial');
+
+      await page.locator('[data-bs-group]').selectOption('none'); await page.locator('[data-bs-view="covers"]').click();
 
       // Busca: sem servidor consulta os catálogos direto; com servidor usa a função; sem nenhum, explica.
       await page.locator('[data-bs-add]').first().click();
@@ -116,16 +189,28 @@ const books = [
       const gap = await dialog.locator('.app-modal-actions').evaluate(row => row.getBoundingClientRect().right - row.lastElementChild.getBoundingClientRect().right);
       assert.ok(Math.abs(gap) < 1, `botões a ${gap}px da direita`);
       await dialog.locator('.app-modal-actions').scrollIntoViewIfNeeded(); await shot('botoes');
-      await dialog.locator('.app-modal-actions [data-bs-modal-cancel]').click(); await dialog.waitFor({state: 'detached'});
+      
+      // Livro novo: continua na estante, com o livro à vista e animado, mesmo com filtro e busca ativos.
+      for (const [view, title] of [['covers', 'Livro nas capas'], ['spines', 'Livro nas lombadas'], ['cards', 'Livro na lista']]) {
+        if (!await dialog.count()) { await page.locator(`[data-bs-view="${view}"]`).click(); await page.locator('[data-bs-filter="read"]').click(); await page.locator('[data-bs-shelf-search]').fill('nada'); await page.locator('.rp-head-actions [data-bs-add]').click(); }
+        await dialog.locator('[name="title"]').fill(title);
+        await dialog.locator('[type="submit"]').click(); await dialog.waitFor({state: 'detached'});
+        const added = page.locator('.is-just-added');
+        assert.equal(await added.count(), 1); assert.match(await added.textContent(), new RegExp(title)); assert.ok(await added.evaluate(node => node.getAnimations().length > 0));
+        assert.equal(await page.locator('.bs-hero').count(), 0); assert.equal(await page.locator('#bookshelf-title').textContent(), 'Estante de livros');
+        await page.waitForTimeout(1500); await shot(`novo-${view}`);
+        const box = await added.boundingBox(); assert.ok(box.y >= 0 && box.y + box.height <= viewport.height, 'o livro novo aparece na tela');
+        await page.waitForFunction(() => !document.querySelector('.is-just-added'));
+      }
 
       // Continua depois de recarregar.
       await page.waitForTimeout(1500); await openShelf();
       await page.locator('[data-bs-open-book="b1"]').first().click();
-      assert.equal(await field.inputValue(), '1–3, 7, Conclusão');
+      assert.equal(await summary.textContent(), '4 de 16 capítulos · 25%');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.deepEqual(errors, []);
       await context.close();
     }
-    console.log('Estante: livro parcialmente lido, tudo certo.');
+    console.log('Estante: leitura, livro novo e reordenação, tudo certo.');
   } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); process.exit(1); });
