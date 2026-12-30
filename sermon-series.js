@@ -1,6 +1,7 @@
 // Séries e aulas da biblioteca. Aulas e sermões ficam na mesma lista: a aula
-// tem kind 'lesson'; sem esse campo o registro é um sermão. A série guarda só
-// o nome, e cada registro guarda a própria posição nela (seriesOrder).
+// tem kind 'lesson'; sem esse campo o registro é um sermão. A série é uma pasta:
+// guarda o nome e a pasta onde está (parentId), e a ordem entre pastas é a da
+// lista. Cada registro guarda a própria posição na pasta (seriesOrder).
 export const LESSON_KIND = 'lesson';
 export const LESSON_PROFILE_ID = 'aula';
 
@@ -25,11 +26,44 @@ export function countLabel(records) {
 
 export function normalizeSeries(value) {
   const seen = new Set();
-  return (Array.isArray(value) ? value : []).filter(item => {
+  const list = (Array.isArray(value) ? value : []).filter(item => {
     if (!item || typeof item.id !== 'string' || !item.id || seen.has(item.id)) return false;
     seen.add(item.id);
     return true;
   }).map(item => ({ ...item, name: String(item.name || '').trim().slice(0, 80) || 'Série sem nome' }));
+  // Pasta que sumiu ou que ficou dentro de si mesma (dois aparelhos ao mesmo tempo) volta para o início.
+  const byId = new Map(list.map(item => [item.id, item]));
+  for (const item of list) if (!byId.has(item.parentId)) delete item.parentId;
+  for (const item of list) {
+    const above = new Set();
+    let at = byId.get(item.parentId);
+    while (at && at !== item && !above.has(at)) { above.add(at); at = byId.get(at.parentId); }
+    if (at === item) delete item.parentId;
+  }
+  return list;
+}
+
+export const seriesChildren = (list, parentId = '') => list.filter(item => (item.parentId || '') === parentId);
+// Da pasta de fora até a própria.
+export function seriesPath(list, series) {
+  const path = [];
+  for (let at = series; at && !path.includes(at); at = list.find(item => item.id === at.parentId)) path.unshift(at);
+  return path;
+}
+// A pasta e tudo o que há dentro dela, na ordem da tela.
+export const seriesTree = (list, series) => [series, ...seriesChildren(list, series.id).flatMap(child => seriesTree(list, child))];
+export function moveSeriesTo(list, series, parentId) {
+  const target = list.find(item => item.id === parentId);
+  if ((parentId && !target) || (target && seriesTree(list, series).includes(target))) return false;
+  if (target) series.parentId = parentId; else delete series.parentId;
+  list.push(...list.splice(list.indexOf(series), 1));
+  return true;
+}
+// Reordena só as pastas de ids; as demais ficam onde estão.
+export function setSeriesOrder(list, ids) {
+  const slots = list.flatMap((item, index) => (ids.includes(item.id) ? [index] : []));
+  const sorted = ids.map(id => list.find(item => item.id === id)).filter(Boolean);
+  slots.forEach((slot, index) => { list[slot] = sorted[index]; });
 }
 
 const position = record => (Number.isFinite(record?.seriesOrder) ? record.seriesOrder : Infinity);
@@ -39,10 +73,10 @@ export function seriesItems(library, seriesId) {
 }
 const renumber = items => items.forEach((item, index) => { item.seriesOrder = index + 1; });
 
-// A série aparece na aba do que ela tem; vazia, na aba em que foi criada.
-export function seriesFitsKind(library, series, kind) {
-  const items = seriesItems(library, series.id);
-  if (items.length) return items.some(item => kindOf(item) === kind);
+// A série aparece na aba do que há nela e nas subpastas; vazia, na aba em que foi criada.
+export function seriesFitsKind(library, series, kind, list = []) {
+  const items = seriesItems(library, series.id), children = seriesChildren(list, series.id);
+  if (items.length || children.length) return items.some(item => kindOf(item) === kind) || children.some(child => seriesFitsKind(library, child, kind, list));
   return series.kind === undefined || series.kind === kind;
 }
 // Quem não está em ids (chegou de outro aparelho) fica no fim.

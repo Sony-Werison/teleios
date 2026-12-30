@@ -38,3 +38,26 @@ test('contagem separa sermões e aulas',()=>{
   assert.equal(m.countLabel([]),'0 sermões');assert.equal(m.countLabel([{}]),'1 sermão');
   assert.equal(m.countLabel([lesson]),'1 aula');assert.equal(m.countLabel([{},{},lesson]),'2 sermões · 1 aula');
 });
+
+const names=list=>list.map(item=>item.name).join('');
+const tree=()=>[{id:'a',name:'A'},{id:'b',name:'B',parentId:'a'},{id:'c',name:'C',parentId:'b'},{id:'d',name:'D',parentId:'a'},{id:'e',name:'E'}];
+test('pastas: caminho, conteúdo e mudança de lugar',()=>{
+  const list=tree(),[a,b,c]=list;
+  assert.equal(names(m.seriesPath(list,c)),'ABC');assert.equal(names(m.seriesTree(list,a)),'ABCD');assert.equal(names(m.seriesChildren(list)),'AE');
+  assert.equal(m.moveSeriesTo(list,a,'c'),false,'não entra em si mesma');assert.equal(m.moveSeriesTo(list,a,'a'),false);assert.equal(m.moveSeriesTo(list,a,'x'),false);
+  assert.equal(m.moveSeriesTo(list,b,'e'),true);assert.equal(names(m.seriesPath(list,c)),'EBC');
+  assert.equal(m.moveSeriesTo(list,b,''),true);assert.equal('parentId' in b,false);
+});
+test('ordem das pastas muda só entre as que foram arrastadas',()=>{
+  const list=tree();m.setSeriesOrder(list,['d','b']);
+  assert.equal(names(list),'ADCBE');assert.equal(names(m.seriesChildren(list,'a')),'DB');
+});
+test('pasta órfã ou em ciclo volta para o início',()=>{
+  const list=m.normalizeSeries([{id:'a',name:'A',parentId:'b'},{id:'b',name:'B',parentId:'a'},{id:'c',name:'C',parentId:'sumiu'},{id:'d',name:'D',parentId:'d'},{id:'e',name:'E',parentId:'a'}]);
+  assert.equal(names(m.seriesChildren(list)),'ACD');assert.equal(names(m.seriesTree(list,list[0])),'ABE');
+});
+test('a pasta aparece na aba do que há nas subpastas',()=>{
+  const list=tree(),library=[{id:'x',seriesId:'c',kind:'lesson'}];
+  assert.deepEqual(['','lesson'].map(kind=>m.seriesFitsKind(library,list[0],kind,list)),[true,true],'a subpasta D, vazia e antiga, vale para as duas');
+  assert.deepEqual(['','lesson'].map(kind=>m.seriesFitsKind(library,list[1],kind,list)),[false,true]);
+});
