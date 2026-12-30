@@ -12510,6 +12510,15 @@ if(startScreenSelect){
   startScreenSelect.value=getStartScreenPreference();
   startScreenSelect.addEventListener('change',()=>setStartScreenPreference(startScreenSelect.value));
 }
+const startupSoundToggle=$('setting-startup-sound'),startupSoundPlay=$('setting-startup-sound-play');
+if(startupSoundToggle){
+  // Fica só neste aparelho: a pessoa pode querer som no celular e silêncio no computador. Quem toca é o index.html.
+  const key='teleios-startup-sound';
+  try{startupSoundToggle.checked=localStorage.getItem(key)!=='off'}catch{}
+  startupSoundToggle.addEventListener('change',()=>{try{localStorage.setItem(key,startupSoundToggle.checked?'on':'off')}catch{}});
+  let sample=null;
+  startupSoundPlay?.addEventListener('click',()=>{sample=sample||new Audio('./assets/teleios-abertura.mp3');sample.currentTime=0;sample.play().catch(()=>{})});
+}
 const favoriteVersionSelect=$('setting-favorite-version');
 if(favoriteVersionSelect){
   syncFavoriteVersionSelect();

@@ -56,7 +56,7 @@
   <title>T&#233;leios</title>
   <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
-  <link rel="stylesheet" href="./style.css?v=20261230-49">
+  <link rel="stylesheet" href="./style.css?v=20261230-50">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -91,6 +91,37 @@
       body.classList.add('splash-active');
       const started = performance.now(), hold = grown ? 0 : 1650 - elapsed;
       let leaving = false;
+      // Som da abertura, no compasso da animação: 0 a 2,9 s acompanha o broto; a partir de 3 s, o pouso no logo.
+      // O navegador pode exigir um toque antes de liberar o áudio. Sem ele a abertura segue em silêncio, nunca atrasada.
+      let sound = null, wanted = !grown;
+      try { wanted = wanted && localStorage.getItem('teleios-startup-sound') !== 'off'; } catch {}
+      if (wanted) try {
+        const audio = new AudioContext(), sprout = audio.createGain(), landing = audio.createGain();
+        try { navigator.audioSession.type = 'ambient'; } catch {}
+        sprout.connect(audio.destination); landing.connect(audio.destination);
+        let clip = null, sprouting = false;
+        const start = (output, when, from, length) => { const source = audio.createBufferSource(); source.buffer = clip; source.connect(output); source.start(when, from, length); };
+        const grow = () => {
+          const at = (performance.now() - started + elapsed) / 1000;
+          if (!clip || sprouting || leaving || reloading || audio.state !== 'running' || document.hidden || at > 2.2) return;
+          sprouting = true;
+          sprout.gain.setValueAtTime(at > 0.24 ? 0 : 1, audio.currentTime);
+          sprout.gain.linearRampToValueAtTime(1, audio.currentTime + 0.03);
+          start(sprout, 0, at, 2.9 - at);
+        };
+        const unlock = () => audio.resume().then(grow, () => {});
+        const hush = seconds => { sprout.gain.cancelScheduledValues(audio.currentTime); sprout.gain.setTargetAtTime(0, audio.currentTime, seconds); };
+        audio.onstatechange = grow;
+        for (const type of ['pointerup', 'keydown']) document.addEventListener(type, unlock, true);
+        fetch('./assets/teleios-abertura.mp3').then(response => response.ok ? response.arrayBuffer() : Promise.reject()).then(data => audio.decodeAudioData(data)).then(decoded => { clip = decoded; unlock(); }).catch(() => {});
+        addEventListener('teleios:reloading', () => hush(0.02));
+        sound = { land() {
+          for (const type of ['pointerup', 'keydown']) document.removeEventListener(type, unlock, true);
+          const ready = clip && audio.state === 'running' && !document.hidden;
+          if (ready) { hush(0.12); start(landing, audio.currentTime + 0.39, 3, 2.2); }
+          setTimeout(() => audio.close().catch(() => {}), ready ? 3000 : 0);
+        } };
+      } catch {}
       const visibleLogo = () => [...document.querySelectorAll('.auth-brand-icon, .brand-mark img, .library-brand-icon, .brand-nav-trigger img')].find(image => {
         const box = image.getBoundingClientRect();
         if (!box.width || box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth) return false;
@@ -104,6 +135,7 @@
         if (body.classList.contains('auth-pending')) return;
         leaving = true;
         remember('done');
+        sound?.land();
         observer.disconnect();
         const logo = grown ? null : visibleLogo();
         body.classList.remove('splash-active');
@@ -247,6 +279,19 @@
             <option value="search">Pesquisar</option>
             <option value="prayer">Oração</option>
           </select>
+        </div>
+      </section>
+      <section class="cloud-profile-editor teleios-focus-settings teleios-startup-sound-settings" aria-label="Som de abertura">
+        <div class="teleios-focus-settings-row">
+          <div>
+            <h3>Som de abertura</h3>
+            <p>Toca junto com a animação do broto quando o aparelho permite. Vale só para este aparelho.</p>
+          </div>
+          <button type="button" id="setting-startup-sound-play">Ouvir</button>
+          <label class="teleios-switch" aria-label="Tocar som de abertura">
+            <input id="setting-startup-sound" type="checkbox" checked>
+            <span class="teleios-switch-track" aria-hidden="true"></span>
+          </label>
         </div>
       </section>
       <section class="cloud-profile-editor teleios-start-screen-settings" id="teleios-favorite-version-settings" aria-label="Versão bíblica favorita">
@@ -648,6 +693,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261230-49"></script>
+  <script type="module" src="./app.bundle.js?v=20261230-50"></script>
 </body>
 </html>

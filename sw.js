@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teleios-shell-v241';
+const CACHE_NAME = 'teleios-shell-v242';
 const BIBLE_ART_CACHE = 'teleios-bible-art-v2';
 const BIBLE_ART_MAX_ENTRIES = 150;
 const BIBLE_ART_PUBLIC_PREFIX = '/storage/v1/object/public/bible-art/';
@@ -21,6 +21,7 @@ const APP_SHELL = [
   './assets/fonts/poppins-latin-700-italic.woff2',
   './assets/fonts/poppins-latin-700-normal.woff2',
   './assets/teleios-icon.png',
+  './assets/teleios-abertura.mp3',
   './assets/teleios-taskbar-32.png',
   './assets/teleios-taskbar-180.png',
   './assets/teleios-taskbar-192.png',
