@@ -5,7 +5,8 @@
   <meta name="theme-color" content="#191919">
   <script>
     // Login do Google iniciado no app Android: o navegador só devolve o código para o app, onde está o verificador.
-    if (!window.TeleiosAndroid && /Android/.test(navigator.userAgent) && /[?&]code=/.test(location.search) && !/[?&]relay=/.test(location.search) && !window.opener) location.replace('./auth-callback.html' + location.search + '&app=android');
+    // Em tablets ele costuma pedir a versão para computador e se apresenta só como Linux.
+    if (!window.TeleiosAndroid && /Android|Linux/.test(navigator.userAgent) && /[?&]code=/.test(location.search) && !/[?&]relay=/.test(location.search) && !window.opener) location.replace('./auth-callback.html' + location.search + '&app=android');
   </script>
   <script>
     (() => {
