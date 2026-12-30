@@ -506,22 +506,49 @@ function desenharLombada(canvas, img, fallbackPalette = null, cachedColors = nul
   };
 }
 
-function fitSpineLabelElement(el) {
-  if (!el) return;
-  el.style.fontSize = '';
-  const maxH = el.parentElement?.clientHeight ? el.parentElement.clientHeight - 10 : 0;
-  if (maxH <= 24) return;
-  const computed = parseFloat(getComputedStyle(el).fontSize);
-  if (!Number.isFinite(computed) || computed <= 0) return;
-  const minSize = el.classList.contains('bs-spine-title') ? 10 : 8.5;
-  let size = computed;
-  // Slightly step down font size proportionally (never horizontally squashing glyphs) if text exceeds spine height.
-  for (let i = 0; i < 6 && el.scrollHeight > maxH && size > minSize; i++) {
-    const ratio = maxH / el.scrollHeight;
-    size = Math.max(minSize, Math.floor((size * Math.min(0.95, ratio)) * 10) / 10);
-    el.style.fontSize = `${size}px`;
-  }
+/** Faz título e autor caberem na lombada: diminui um pouco a letra, depois quebra o título em linhas. Só no fim corta com reticências. */
+function fitSpineLabel(label) {
+  const title = label?.querySelector('.bs-spine-title');
+  // Fora da tela não há medida; quem mostra a estante chama fitSpineLabels.
+  if (!title || label.clientHeight <= 24) return;
+  const author = label.querySelector('.bs-spine-author');
+  const parts = [title, author].filter(Boolean);
+  const style = getComputedStyle(label);
+  const roomY = label.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const roomX = label.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  // Uma fração de pixel já traz as reticências, e as medidas vêm arredondadas: mede sem limite e deixa 1 px de folga.
+  const fits = el => {
+    el.style.maxHeight = 'none';
+    const height = el.offsetHeight;
+    el.style.maxHeight = '';
+    return height + 1 <= roomY;
+  };
+  const shrink = (el, smallest, ok) => {
+    el.style.fontSize = '';
+    for (let size = parseFloat(getComputedStyle(el).fontSize); ; size -= 0.5) {
+      el.style.fontSize = `${Math.max(smallest, size)}px`;
+      if (ok()) return true;
+      if (!(size > smallest)) return false;
+    }
+  };
+  label.classList.remove('is-wrapped');
+  for (const el of parts) el.style.fontSize = '';
+  if (author) shrink(author, 8.5, () => fits(author));
+  if (shrink(title, 12, () => fits(title))) return;
+  label.classList.add('is-wrapped');
+  const inside = () => title.scrollHeight <= title.clientHeight
+    && parts.reduce((sum, el) => sum + el.offsetWidth, (parts.length - 1) * parseFloat(style.columnGap)) <= roomX;
+  if (shrink(title, 10, inside)) return;
+  label.classList.remove('is-wrapped');
+  shrink(title, 9.5, () => fits(title));
 }
+
+function fitSpineLabels(container = document) {
+  container.querySelectorAll('.bs-spine-label').forEach(fitSpineLabel);
+}
+
+// A fonte da lombada pode chegar depois do desenho e ocupar mais espaço que a provisória.
+globalThis.document?.fonts?.addEventListener?.('loadingdone', () => fitSpineLabels());
 
 function applySpineVisualResult(containerEl, result) {
   if (!containerEl || !result) return;
@@ -530,10 +557,7 @@ function applySpineVisualResult(containerEl, result) {
   containerEl.style.setProperty('--spine-author-color', result.authorColor);
   containerEl.style.setProperty('--spine-halo', result.halo || 'none');
   containerEl.style.setProperty('--spine-art-h', `${result.artPct}%`);
-  const titleEl = containerEl.querySelector('.bs-spine-title');
-  const authorEl = containerEl.querySelector('.bs-spine-author');
-  fitSpineLabelElement(titleEl);
-  fitSpineLabelElement(authorEl);
+  fitSpineLabel(containerEl.querySelector('.bs-spine-label'));
 }
 
 function isAllowListedCoverProxyUrl(raw) {
@@ -3181,6 +3205,7 @@ export function createBookshelfController({
     render();
     screen.hidden = false;
     document.body.classList.add('bookshelf-open');
+    fitSpineLabels(screen);
     syncNav('books');
   }
 
