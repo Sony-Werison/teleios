@@ -28,7 +28,7 @@ const sharing=createSharing({
 });
 // Versões anteriores do esboço, guardadas na conta fora da sincronização geral.
 const outlineVersions=createOutlineVersions({cloud:()=>cloudStorage.records});
-let shareUI=createShareUI({sharing,escapeHtml,showToast:(...args)=>showAppToast(...args),confirmDialog:options=>openAppConfirmDialog(options),shareText:(...args)=>shareText(...args),openItem:share=>openSharedItem(share),prepare:(kind,id)=>prepareShare(kind,id),isReadOnly:()=>document.body.classList.contains('offline-readonly')}),sharedNoticeAt=0,refreshSharedScreens=()=>{};
+let shareUI=createShareUI({sharing,escapeHtml,showToast:(...args)=>showAppToast(...args),confirmDialog:options=>openAppConfirmDialog(options),shareText:(...args)=>shareText(...args),openItem:share=>openSharedItem(share),prepare:(kind,id)=>prepareShare(kind,id),isReadOnly:()=>syncUIState==='offline'}),sharedNoticeAt=0,refreshSharedScreens=()=>{};
 function notifySharedReadOnly(message=''){if(!message&&Date.now()-sharedNoticeAt<3000)return;sharedNoticeAt=Date.now();showAppToast(message||'Você pode ver este conteúdo, mas não editar. Peça permissão a quem compartilhou.')}
 let sermonOutlineSource=(()=>{try{const profiles=JSON.parse(localStorage.getItem('canvas-biblico-sermon-structure-profiles-v1')||'null'),active=profiles?.profiles?.find(item=>item.id===profiles.activeId)?.structure;if(profiles?.activeId==='none')return {...JSON.parse(JSON.stringify(bundledSermonOutline)),parts:[],stages:[]};if(active?.schemaVersion===2&&Array.isArray(active.stages))return active;const saved=JSON.parse(localStorage.getItem('canvas-biblico-sermon-structure-v1')||'null');if(saved?.schemaVersion===2&&Array.isArray(saved.stages))return saved}catch{}return bundledSermonOutline})();
 const sermonStageAliases={};
@@ -3938,7 +3938,7 @@ for(const node of [...temp.childNodes]){
   if(!paragraph){paragraph=document.createElement('p');temp.insertBefore(paragraph,node)}
   paragraph.append(node);
 }
-for(const paragraph of [...temp.querySelectorAll('p')]){const match=paragraph.textContent.trim().match(/^(\/|[\p{Extended_Pictographic}\u2190-\u21ff])\s*/u);if(match){const callout=document.createElement('div');callout.className='pulpit-callout';callout.innerHTML=`<span>${escapeHtml(match[1])}</span><div>${paragraph.innerHTML.replace(/^(?:\/|[\p{Extended_Pictographic}\u2190-\u21ff])\s*/u,'')}</div>`;paragraph.replaceWith(callout)}}return [...temp.children]};let rawElements=parse(source);let currentSlide=0,overallSeconds=0,pageSeconds=0,pageTimeHistory={},timerInterval=null,clockInterval=null,autoFrame=0,isTimerRunning=false,isAutoScrolling=false;const outlineHeading=()=>rawElements.find(el=>el.tagName?.toLowerCase()==='h1')?.textContent?.trim(),viewerTitle=()=>String(sermonData.sermonTitle||outlineHeading()||sermonData.h_texto||sermonData.texto||'Serm\u00e3o').trim()||'Serm\u00e3o',slidesFromRaw=()=>{if(settings.displayMode==='scroll')return [rawElements];const slides=[];let current=[];for(const el of rawElements){if(el.tagName.toLowerCase()==='h1'&&current.length){slides.push(current);current=[]}current.push(el)}if(current.length)slides.push(current);return slides.length?slides:[[]]};let slides=slidesFromRaw();root.classList.add('pulpit-viewer-stage');root.innerHTML=`<section class="sermon-viewer theme-${settings.theme}" aria-label="Modo p\u00falpito"><header class="sermon-viewer-header"><div class="sermon-viewer-header-start"><span class="viewer-clock" id="viewer-clock"></span><span class="viewer-offline-badge"${isAppOfflineReadOnly()?'':' hidden'} title="Modo offline — somente visualização" aria-live="polite"><span class="sync-status-dot" aria-hidden="true"></span><span>Offline</span></span></div><h1 class="viewer-title" id="viewer-title">${escapeHtml(viewerTitle())}</h1><div class="sermon-viewer-header-end"><button type="button" class="viewer-icon-button" data-viewer-action="autoscroll" aria-label="Iniciar rolagem autom\u00e1tica" title="Iniciar rolagem autom\u00e1tica"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"></path></svg></button><button type="button" class="viewer-icon-button" data-viewer-action="fullscreen" aria-label="Entrar em tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"></path></svg></button><button type="button" class="viewer-icon-button viewer-settings-button" data-viewer-action="settings" aria-label="Abrir ajustes" title="Ajustes">&#9881;</button></div></header><main class="sermon-viewer-main" id="viewer-scroll"><article class="sermon-viewer-content font-${settings.fontFamily}" id="viewer-content"></article></main><footer class="sermon-viewer-footer"><div class="viewer-footer-actions"><button type="button" class="viewer-icon-button viewer-text-button" data-viewer-action="timer" aria-label="Iniciar cron\u00f4metro"><span class="viewer-button-label">Iniciar cron\u00f4metro</span><span id="viewer-total-time">0:00</span></button><button type="button" class="viewer-icon-button" data-viewer-action="history" aria-label="Navega\u00e7\u00e3o / hist\u00f3rico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button></div><div class="viewer-footer-progress"><div id="viewer-page-label"></div><div class="viewer-progress-track"><span id="viewer-progress"></span><div class="viewer-progress-markers" id="viewer-progress-markers" aria-label="T?tulos do esbo?o"></div></div><small id="viewer-remaining"></small></div><label class="viewer-zoom outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="${settings.zoom}" data-viewer-zoom aria-label="Zoom da pregação"><output data-viewer-zoom-value role="button" tabindex="0" aria-label="Restaurar zoom para 100%" title="Restaurar zoom para 100%">${settings.zoom}%</output></label><div class="viewer-footer-nav"><button type="button" class="viewer-icon-button" data-viewer-action="previous" aria-label="P\u00e1gina anterior">&#8249;</button><button type="button" class="viewer-icon-button" data-viewer-action="next" aria-label="Pr\u00f3xima p\u00e1gina">&#8250;</button></div></footer><aside class="viewer-sidebar viewer-history" id="viewer-history"><header><strong>Navega\u00e7\u00e3o</strong><button type="button" data-viewer-action="close" aria-label="Fechar">&times;</button></header><nav id="viewer-history-list"></nav></aside><aside class="viewer-sidebar viewer-settings" id="viewer-settings"><header><strong>Ajustes</strong><button type="button" data-viewer-action="close" aria-label="Fechar">&times;</button></header><div class="viewer-settings-content"><section><h2>Largura do texto</h2><div class="viewer-choice-row"><button data-viewer-setting="contentWidth" data-value="narrow">Estreita</button><button data-viewer-setting="contentWidth" data-value="standard">Padrão</button><button data-viewer-setting="contentWidth" data-value="wide">Ampla</button><button data-viewer-setting="contentWidth" data-value="full">Tela inteira</button></div></section><section><h2>Fonte</h2><div class="viewer-font-list"><button data-viewer-setting="fontFamily" data-value="serif">Aa <span>Padrão · Georgia</span></button><button data-viewer-setting="fontFamily" data-value="sans">Aa <span>Arial</span></button><button data-viewer-setting="fontFamily" data-value="display">Aa <span>Poppins</span></button><button data-viewer-setting="fontFamily" data-value="lora">Aa <span>Lora</span></button><button data-viewer-setting="fontFamily" data-value="baskerville">Aa <span>Baskerville</span></button></div></section><section><h2>Velocidade de leitura (PPM)</h2><p>Tamb\u00e9m ajusta a velocidade da rolagem autom\u00e1tica.</p><div class="viewer-choice-row"><button data-viewer-action="wpm-minus">&minus;</button><output id="viewer-wpm"></output><button data-viewer-action="wpm-plus">+</button></div></section></div></aside></section>`;const viewer=root.querySelector('.sermon-viewer'),scroll=root.querySelector('#viewer-scroll'),content=root.querySelector('#viewer-content'),history=root.querySelector('#viewer-history'),settingsPanel=root.querySelector('#viewer-settings'),formatTime=formatPulpitTime,countWords=els=>els.reduce((sum,el)=>sum+countPulpitWords(el.textContent),0),updateSettings=()=>{content.className=`sermon-viewer-content font-${settings.fontFamily} leading-${settings.lineHeight}`;content.style.fontSize='';content.style.setProperty('--viewer-zoom',String(settings.zoom/100));content.style.textAlign=settings.textAlign||'left';content.style.setProperty('--viewer-content-width',({narrow:'720px',standard:'1050px',wide:'1320px',full:'100%'})[settings.contentWidth]||'1050px');content.querySelectorAll('h1,h2,h3').forEach(el=>el.style.fontSize='');viewer.className=`sermon-viewer theme-${settings.theme}`;root.querySelector('#viewer-wpm').textContent=settings.wpm;root.querySelectorAll('[data-viewer-setting]').forEach(button=>button.classList.toggle('active',String(settings[button.dataset.viewerSetting])===button.dataset.value));try{localStorage.setItem(storageKey,JSON.stringify(settings))}catch{};renderProgressMarkers()},renderHistory=()=>{
+for(const paragraph of [...temp.querySelectorAll('p')]){const match=paragraph.textContent.trim().match(/^(\/|[\p{Extended_Pictographic}\u2190-\u21ff])\s*/u);if(match){const callout=document.createElement('div');callout.className='pulpit-callout';callout.innerHTML=`<span>${escapeHtml(match[1])}</span><div>${paragraph.innerHTML.replace(/^(?:\/|[\p{Extended_Pictographic}\u2190-\u21ff])\s*/u,'')}</div>`;paragraph.replaceWith(callout)}}return [...temp.children]};let rawElements=parse(source);let currentSlide=0,overallSeconds=0,pageSeconds=0,pageTimeHistory={},timerInterval=null,clockInterval=null,autoFrame=0,isTimerRunning=false,isAutoScrolling=false;const outlineHeading=()=>rawElements.find(el=>el.tagName?.toLowerCase()==='h1')?.textContent?.trim(),viewerTitle=()=>String(sermonData.sermonTitle||outlineHeading()||sermonData.h_texto||sermonData.texto||'Serm\u00e3o').trim()||'Serm\u00e3o',slidesFromRaw=()=>{if(settings.displayMode==='scroll')return [rawElements];const slides=[];let current=[];for(const el of rawElements){if(el.tagName.toLowerCase()==='h1'&&current.length){slides.push(current);current=[]}current.push(el)}if(current.length)slides.push(current);return slides.length?slides:[[]]};let slides=slidesFromRaw();root.classList.add('pulpit-viewer-stage');root.innerHTML=`<section class="sermon-viewer theme-${settings.theme}" aria-label="Modo p\u00falpito"><header class="sermon-viewer-header"><div class="sermon-viewer-header-start"><span class="viewer-clock" id="viewer-clock"></span><span class="viewer-offline-badge"${isAppOfflineReadOnly()?'':' hidden'} title="Sem conexão" aria-live="polite"><span class="sync-status-dot" aria-hidden="true"></span><span>Offline</span></span></div><h1 class="viewer-title" id="viewer-title">${escapeHtml(viewerTitle())}</h1><div class="sermon-viewer-header-end"><button type="button" class="viewer-icon-button" data-viewer-action="autoscroll" aria-label="Iniciar rolagem autom\u00e1tica" title="Iniciar rolagem autom\u00e1tica"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"></path></svg></button><button type="button" class="viewer-icon-button" data-viewer-action="fullscreen" aria-label="Entrar em tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"></path></svg></button><button type="button" class="viewer-icon-button viewer-settings-button" data-viewer-action="settings" aria-label="Abrir ajustes" title="Ajustes">&#9881;</button></div></header><main class="sermon-viewer-main" id="viewer-scroll"><article class="sermon-viewer-content font-${settings.fontFamily}" id="viewer-content"></article></main><footer class="sermon-viewer-footer"><div class="viewer-footer-actions"><button type="button" class="viewer-icon-button viewer-text-button" data-viewer-action="timer" aria-label="Iniciar cron\u00f4metro"><span class="viewer-button-label">Iniciar cron\u00f4metro</span><span id="viewer-total-time">0:00</span></button><button type="button" class="viewer-icon-button" data-viewer-action="history" aria-label="Navega\u00e7\u00e3o / hist\u00f3rico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button></div><div class="viewer-footer-progress"><div id="viewer-page-label"></div><div class="viewer-progress-track"><span id="viewer-progress"></span><div class="viewer-progress-markers" id="viewer-progress-markers" aria-label="T?tulos do esbo?o"></div></div><small id="viewer-remaining"></small></div><label class="viewer-zoom outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="${settings.zoom}" data-viewer-zoom aria-label="Zoom da pregação"><output data-viewer-zoom-value role="button" tabindex="0" aria-label="Restaurar zoom para 100%" title="Restaurar zoom para 100%">${settings.zoom}%</output></label><div class="viewer-footer-nav"><button type="button" class="viewer-icon-button" data-viewer-action="previous" aria-label="P\u00e1gina anterior">&#8249;</button><button type="button" class="viewer-icon-button" data-viewer-action="next" aria-label="Pr\u00f3xima p\u00e1gina">&#8250;</button></div></footer><aside class="viewer-sidebar viewer-history" id="viewer-history"><header><strong>Navega\u00e7\u00e3o</strong><button type="button" data-viewer-action="close" aria-label="Fechar">&times;</button></header><nav id="viewer-history-list"></nav></aside><aside class="viewer-sidebar viewer-settings" id="viewer-settings"><header><strong>Ajustes</strong><button type="button" data-viewer-action="close" aria-label="Fechar">&times;</button></header><div class="viewer-settings-content"><section><h2>Largura do texto</h2><div class="viewer-choice-row"><button data-viewer-setting="contentWidth" data-value="narrow">Estreita</button><button data-viewer-setting="contentWidth" data-value="standard">Padrão</button><button data-viewer-setting="contentWidth" data-value="wide">Ampla</button><button data-viewer-setting="contentWidth" data-value="full">Tela inteira</button></div></section><section><h2>Fonte</h2><div class="viewer-font-list"><button data-viewer-setting="fontFamily" data-value="serif">Aa <span>Padrão · Georgia</span></button><button data-viewer-setting="fontFamily" data-value="sans">Aa <span>Arial</span></button><button data-viewer-setting="fontFamily" data-value="display">Aa <span>Poppins</span></button><button data-viewer-setting="fontFamily" data-value="lora">Aa <span>Lora</span></button><button data-viewer-setting="fontFamily" data-value="baskerville">Aa <span>Baskerville</span></button></div></section><section><h2>Velocidade de leitura (PPM)</h2><p>Tamb\u00e9m ajusta a velocidade da rolagem autom\u00e1tica.</p><div class="viewer-choice-row"><button data-viewer-action="wpm-minus">&minus;</button><output id="viewer-wpm"></output><button data-viewer-action="wpm-plus">+</button></div></section></div></aside></section>`;const viewer=root.querySelector('.sermon-viewer'),scroll=root.querySelector('#viewer-scroll'),content=root.querySelector('#viewer-content'),history=root.querySelector('#viewer-history'),settingsPanel=root.querySelector('#viewer-settings'),formatTime=formatPulpitTime,countWords=els=>els.reduce((sum,el)=>sum+countPulpitWords(el.textContent),0),updateSettings=()=>{content.className=`sermon-viewer-content font-${settings.fontFamily} leading-${settings.lineHeight}`;content.style.fontSize='';content.style.setProperty('--viewer-zoom',String(settings.zoom/100));content.style.textAlign=settings.textAlign||'left';content.style.setProperty('--viewer-content-width',({narrow:'720px',standard:'1050px',wide:'1320px',full:'100%'})[settings.contentWidth]||'1050px');content.querySelectorAll('h1,h2,h3').forEach(el=>el.style.fontSize='');viewer.className=`sermon-viewer theme-${settings.theme}`;root.querySelector('#viewer-wpm').textContent=settings.wpm;root.querySelectorAll('[data-viewer-setting]').forEach(button=>button.classList.toggle('active',String(settings[button.dataset.viewerSetting])===button.dataset.value));try{localStorage.setItem(storageKey,JSON.stringify(settings))}catch{};renderProgressMarkers()},renderHistory=()=>{
  const list=root.querySelector('#viewer-history-list');list.replaceChildren();
  const headings=[...content.querySelectorAll('h1,h2,h3,h4')];history.classList.add('viewer-heading-index');history.hidden=!headings.length;
  root.querySelectorAll('[data-viewer-action="history"]').forEach(button=>button.hidden=true);
@@ -6102,7 +6102,7 @@ function createUnifiedUtilitiesFragment(){
   accountWrap.querySelector('[data-account-sign-out]').addEventListener('click',async event=>{
     const btn=event.currentTarget;
     btn.disabled=true;
-    await cloudStorage.signOut();
+    await signOutOrExplain();
     btn.disabled=false;
   });
   const searchBtn=document.createElement('button');
@@ -11950,6 +11950,8 @@ function setAuthMode(mode){
   $('auth-mode-recovery').hidden=mode!=='signin';authEmailLinks.hidden=newPassword;
 }
 const OFFLINE_DISABLED_SELECTOR='#create-sermon,[data-series-create],[data-series-action],[data-series-pick],[data-series-move],[data-series-grip],[data-convert-kind],[data-notebook-manage],#save-footnote,#cloud-profile-save,#cloud-password-save,[data-sermon-delete],#clear-scripture-chapter,#library-structure-link';
+// Mudam direto no servidor: sem conexão ficam travados mesmo quando o resto pode ser editado.
+const OFFLINE_NETWORK_SELECTOR='#cloud-profile-save,#cloud-password-save';
 const OFFLINE_READONLY_SELECTOR='.sermon-stage input,.sermon-stage textarea,.pulpit-record-fields input,.pulpit-record-fields textarea';
 let syncUIState='idle',syncLastSyncedAt=null,syncSyncedCollapseTimer=0,syncHintTimer=0,offlineMutationObserver=null;
 function isBrowserOfflineNow(){return typeof navigator!=='undefined'&&navigator.onLine===false}
@@ -11958,6 +11960,8 @@ function isNetworkSyncError(error){
   const text=`${error?.name||''} ${error?.message||''}`;
   return /failed to fetch|networkerror|network request failed|load failed|abort|timeout/i.test(text);
 }
+/** Sem conexão, só dá para editar quando este aparelho tem a cópia da conta que permite juntar as edições depois. */
+function canEditOffline(){try{return cloudStorage.state().canEdit}catch{return false}}
 function isAppOfflineReadOnly(){const classes=globalThis.document?.body?.classList;return Boolean(classes?.contains('offline-readonly')||classes?.contains('shared-readonly'))}
 /** Sermão recebido só para leitura: usa o mesmo bloqueio do modo offline enquanto está aberto. */
 function syncSharedReadOnly(){
@@ -12007,7 +12011,7 @@ function applyOfflineControlLockToRoot(root,offline){
   const buttons=root.querySelectorAll(OFFLINE_DISABLED_SELECTOR);
   buttons.forEach(el=>{
     if(!(el instanceof HTMLButtonElement||el instanceof HTMLInputElement||el instanceof HTMLSelectElement))return;
-    if(offline){
+    if(offline||syncUIState==='offline'&&el.matches(OFFLINE_NETWORK_SELECTOR)){
       if(!('offlinePrevDisabled'in el.dataset))el.dataset.offlinePrevDisabled=String(Boolean(el.disabled));
       el.disabled=true;
       el.dataset.offlineLocked='true';
@@ -12034,13 +12038,14 @@ function applyOfflineControlLockToRoot(root,offline){
 }
 function applyReadOnlyControls(offline){
   applyOfflineControlLockToRoot(document,offline);
-  if(offline){
+  if(offline||syncUIState==='offline'){
     if(!offlineMutationObserver&&typeof MutationObserver!=='undefined'){
       offlineMutationObserver=new MutationObserver(mutations=>{
-        if(!isAppOfflineReadOnly())return;
+        const readOnly=isAppOfflineReadOnly();
+        if(!readOnly&&syncUIState!=='offline')return;
         for(const mutation of mutations){
           for(const node of mutation.addedNodes){
-            if(node instanceof Element)applyOfflineControlLockToRoot(node,true);
+            if(node instanceof Element)applyOfflineControlLockToRoot(node,readOnly);
           }
         }
       });
@@ -12124,8 +12129,10 @@ function renderSyncChipElement(chip,state,{showSyncedTime=false,labelOverride=''
   chip.dataset.state=state;
   let text='',title='',ariaLabel='',compact=false;
   if(state==='offline'){
-    text=labelOverride||'Offline · visualização';
+    const canEdit=canEditOffline();
+    text=labelOverride||(canEdit?'Offline · salvo neste aparelho':'Offline · visualização');
     title=time?`Modo somente leitura — usando cache local. Última sincronização às ${time}. Clique para tentar reconectar.`:'Modo somente leitura — usando cache local. Clique para tentar reconectar.';
+    if(canEdit)title=`Sem conexão. Suas edições ficam neste aparelho e são enviadas quando a internet voltar.${time?` Última sincronização às ${time}.`:''}`;
     ariaLabel=title;
   }else if(state==='syncing'){
     text='Sincronizando…';
@@ -12162,7 +12169,7 @@ function setSyncUIState(state,{lastSyncedAt,transientSynced=false}={}){
   clearTimeout(syncSyncedCollapseTimer);
   clearTimeout(syncHintTimer);
   const offline=state==='offline';
-  document.body.classList.toggle('offline-readonly',offline);
+  document.body.classList.toggle('offline-readonly',offline&&!canEditOffline());
   applyReadOnlyControls(isAppOfflineReadOnly());
   renderAllSyncChips({showSyncedTime:false});
   if(state==='synced'&&transientSynced){
@@ -12170,6 +12177,12 @@ function setSyncUIState(state,{lastSyncedAt,transientSynced=false}={}){
       if(syncUIState==='synced')renderAllSyncChips({showSyncedTime:false});
     },4000);
   }
+}
+async function signOutOrExplain(){
+  if(await cloudStorage.signOut()!==false)return;
+  const text='Conecte-se à internet para sair. Assim suas edições são enviadas antes.';
+  if(cloudDialog?.open&&cloudStatus)cloudStatus.textContent=text;
+  showAppToast(text);
 }
 async function retryCloudSync(){
   if(isBrowserOfflineNow()){
@@ -12184,17 +12197,18 @@ async function retryCloudSync(){
     return false;
   }
 }
-function enterOfflineReadOnlyLibrary(){
+function enterOfflineLibrary(){
+  const entering=!authGate||!authGate.hidden;
   if(authGate)authGate.hidden=true;
   document.body.classList.remove('auth-pending','auth-required');
   const libScreen=document.querySelector('#sermon-library-screen');
-  const hasActiveScreen=document.body.classList.contains('sermon-editor-mode')||document.body.classList.contains('sermon-viewer-open')||document.body.classList.contains('independent-reader-mode')||document.querySelector('.notebook-library-screen:not([hidden]),.bible-search-library-screen:not([hidden])');
-  if(libScreen&&!hasActiveScreen)libScreen.hidden=false;
+  const hasActiveScreen=document.body.classList.contains('sermon-editor-mode')||document.body.classList.contains('sermon-viewer-open')||document.body.classList.contains('independent-reader-mode')||document.body.classList.contains('home-screen-open')||document.querySelector('.notebook-library-screen:not([hidden]),.bible-search-library-screen:not([hidden])');
+  if(entering&&libScreen&&!hasActiveScreen)libScreen.hidden=false;
   setSyncUIState('offline',{lastSyncedAt:cloudStorage.state().lastSyncedAt});
 }
 function updateAuthGate(state,error){
   const configured=cloudStorage.state().configured;
-  const offlineFallback=(isBrowserOfflineNow()||(state==='error'&&isNetworkSyncError(error)))&&hasLocalCachedSermons();
+  const offlineFallback=(isBrowserOfflineNow()||(state==='error'&&isNetworkSyncError(error)))&&(hasLocalCachedSermons()||canEditOffline());
   if(state==='password-recovery'){
     authGate.hidden=false;document.body.classList.remove('auth-pending');document.body.classList.add('auth-required');
     if(authProviderButtons)authProviderButtons.hidden=true;if(authDivider)authDivider.hidden=true;
@@ -12207,7 +12221,7 @@ function updateAuthGate(state,error){
     return;
   }
   if(offlineFallback){
-    enterOfflineReadOnlyLibrary();
+    enterOfflineLibrary();
     return;
   }
   if(state==='syncing'){
@@ -12254,6 +12268,9 @@ function updateAuthGate(state,error){
 const cloudStorage=createCloudStorage({
   sharing,
   android:isNativeApp?{send:androidSend,on:androidOn}:null,
+  // O que chega enquanto o app está aberto entra nas telas sem recarregar; estes só são lidos na abertura.
+  needsReload:storageKey=>storageKey==='canvas-biblico-sermon-structure-v1'||storageKey==='canvas-biblico-sermon-structure-profiles-v1'||storageKey.startsWith('canvas-biblico-highlight-'),
+  onOfflineReady:()=>{if(isBrowserOfflineNow())enterOfflineLibrary();else if(syncUIState==='offline')setSyncUIState('offline')},
   onStatus:(state,error)=>{
     const messages={'not-configured':'Informe a URL e a chave publicável do projeto Supabase.','signed-out':'Nuvem conectada. Entre com Google ou e-mail para sincronizar seus dados.','syncing':'Sincronizando seus dados…','synced':'Dados sincronizados com o Supabase.','error':'Não foi possível sincronizar agora. Verifique a conexão e as políticas do projeto.'};
     if(cloudStatus)cloudStatus.textContent=state==='error'&&error?.message?`${messages.error} (${error.message})`:messages[state]||messages['not-configured'];
@@ -12262,6 +12279,8 @@ const cloudStorage=createCloudStorage({
     if(cloudAccountFields)cloudAccountFields.hidden=!!cloudSession||configured;
     if(cloudConnectButton)cloudConnectButton.hidden=!!cloudSession||!cloudAccountFields||cloudAccountFields.hidden;
     updateAuthGate(state,error);
+    // A conexão pode voltar sem o navegador avisar: as versões guardadas sem internet sobem junto.
+    if(state==='synced'&&cloudSession)void outlineVersions.flush();
   },
   onSession:session=>{
     const wasSignedIn=!!cloudSession;
@@ -12271,8 +12290,9 @@ const cloudStorage=createCloudStorage({
     renderAccountProfile(session?.user||null,true);
     const recovering=cloudStorage.state().passwordRecovery||authMode==='new-password';
     if(session&&!wasSignedIn&&!recovering){
-      if(isBrowserOfflineNow()&&hasLocalCachedSermons())enterOfflineReadOnlyLibrary();
-      else{authGate.hidden=false;document.body.classList.add('auth-pending','auth-required');updateAuthGate('syncing')}
+      if(isBrowserOfflineNow()&&hasLocalCachedSermons())enterOfflineLibrary();
+      // Voltou a conexão com a pessoa já usando o app: nada cobre a tela dela.
+      else if(!canEditOffline()){authGate.hidden=false;document.body.classList.add('auth-pending','auth-required');updateAuthGate('syncing')}
     }
     for(const email of document.querySelectorAll('[data-account-email]'))email.textContent=session?(session.user.email||session.user.user_metadata?.user_name||'Conta conectada'):'';
     const identity=$('cloud-account-identity');if(identity){identity.hidden=!session;identity.textContent=session?`Conectado como ${session.user.email||session.user.user_metadata?.user_name||'usuário'}. Seus dados ficam privados na sua conta.`:''}
@@ -12288,7 +12308,7 @@ const cloudStorage=createCloudStorage({
 });
 ensureSyncStatusChips();
 syncLastSyncedAt=cloudStorage.state().lastSyncedAt;
-if(isBrowserOfflineNow()&&hasLocalCachedSermons())enterOfflineReadOnlyLibrary();
+if(isBrowserOfflineNow()&&hasLocalCachedSermons())enterOfflineLibrary();
 else if(isBrowserOfflineNow())setSyncUIState('offline',{lastSyncedAt:syncLastSyncedAt});
 window.addEventListener('offline',()=>{
   setSyncUIState('offline',{lastSyncedAt:cloudStorage.state().lastSyncedAt});
@@ -12297,7 +12317,7 @@ window.addEventListener('online',()=>void outlineVersions.flush());
 window.addEventListener('online',()=>{
   if(!cloudSession&&cloudStorage.state().configured){
     setSyncUIState('syncing');
-    void cloudStorage.start();
+    void (canEditOffline()?cloudStorage.sync():cloudStorage.start());
     return;
   }
   if(!cloudStorage.state().configured){
@@ -12422,7 +12442,7 @@ document.querySelector('[data-share-sermon]')?.addEventListener('click',()=>{clo
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeAccountMenus()});
 document.querySelectorAll('[data-account-details]').forEach(button=>button.addEventListener('click',()=>{closeAccountMenus();openCloudAccountDialog()}));
 document.querySelectorAll('[data-account-settings]').forEach(button=>button.addEventListener('click',()=>{closeAccountMenus();openCloudAccountDialog()}));
-document.querySelectorAll('[data-account-sign-out]').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;await cloudStorage.signOut();button.disabled=false}));
+document.querySelectorAll('[data-account-sign-out]').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;await signOutOrExplain();button.disabled=false}));
 const startProviderSignIn=button=>{let inIframe=false;try{inIframe=window.self!==window.top}catch{inIframe=true}const provider=button.dataset.cloudProvider||button.dataset.authProvider,statusText=inIframe?'Conclua o login com o Google na janela aberta…':'Redirecionando para o Google…';if(cloudStatus)cloudStatus.textContent=statusText;if(authGateStatus){authGateStatus.textContent=statusText;authGateStatus.dataset.error='false'}button.disabled=true;if(inIframe)window.setTimeout(()=>{if(button.disabled)button.disabled=false},1200);void cloudStorage.signIn(provider).then(started=>{button.disabled=false;if(!started&&authGateStatus)authGateStatus.textContent='Não foi possível iniciar o login. Confira a configuração do Google no Supabase.'}).catch(error=>{button.disabled=false;if(authGateStatus){authGateStatus.textContent=error?.message||'Não foi possível iniciar o login.';authGateStatus.dataset.error='true'}})};
 cloudDialog?.querySelectorAll('[data-cloud-provider]').forEach(button=>button.addEventListener('click',()=>startProviderSignIn(button)));
 authGate?.querySelectorAll('[data-auth-provider]').forEach(button=>button.addEventListener('click',()=>startProviderSignIn(button)));
@@ -12541,10 +12561,11 @@ function applyIncomingSermon(before,record){
   if(!changed.length)return;
   const live={...sermonData};
   if(changed.includes('diagram')&&activeDiagramSermonId===record.id&&key===diagramStorageKey)live.diagram=currentDiagramState();
-  for(const name of changed){
-    const value=merge3(base[name],live[name],incoming[name],name);
-    if(value===undefined)delete sermonData[name];else sermonData[name]=value;
-  }
+  // As pregações são juntadas como lista, então os campos delas vão sempre juntos.
+  const names=changed.some(name=>PREACHING_FIELDS.includes(name))?[...new Set([...changed,...PREACHING_FIELDS])]:changed;
+  const only=data=>Object.fromEntries(names.filter(name=>data[name]!==undefined).map(name=>[name,data[name]]));
+  const joined=merge3(only(base),only(live),only(incoming));
+  for(const name of names)if(joined[name]===undefined)delete sermonData[name];else sermonData[name]=joined[name];
   try{localStorage.setItem(sermonStorageKey,JSON.stringify(sermonData))}catch{}
   if(changed.includes('diagram')&&activeDiagramSermonId===record.id&&key===diagramStorageKey&&sermonData.diagram?.version===1&&JSON.stringify(sermonData.diagram)!==JSON.stringify(currentDiagramState())){
     const state=cloneDiagramState(sermonData.diagram),kept=new Set(state.items?.map(item=>item.id));
@@ -12635,6 +12656,8 @@ function applyIncomingNotebooks(updatedKey){
   refreshOpenChapterNotes();
   const reader=$('stage-bible-pane');if(updatedKey===SCRIPTURE_NOTES_KEY&&reader&&activeVerses.length)refreshOpenHandwritingSidebar(reader,mainHandwritingContext(reader));
 }
+window.addEventListener('teleios:flush-edits',()=>{if(!outlineSaveTimer)return;clearTimeout(outlineSaveTimer);outlineSaveTimer=0;saveSermon()});
+window.addEventListener('teleios:reloading',()=>{try{if(document.body.classList.contains('sermon-editor-mode')&&activeSermonId)sessionStorage.setItem(resumeSermonKey,activeSermonId)}catch{}});
 window.addEventListener('teleios:cloud-update',event=>{
   const updatedKey=event?.detail?.key;
   if(updatedKey===SHARED_PRAYER_STATE)sharing.personalChanged();

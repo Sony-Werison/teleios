@@ -58,6 +58,30 @@ function write(data, entries, today) {
   if (rest.length) next.preachings = rest.map(stored);
   return next;
 }
+const fieldsOf = data => JSON.stringify(PREACHING_FIELDS.map(name => data?.[name] ?? null));
+/** Junta as pregações registradas em dois aparelhos: a lista inteira, não campo a campo, para a data de uma não ficar com o local de outra. */
+export function mergePreachings(base, mine, theirs, merged, merge, today) {
+  const was = fieldsOf(base), ours = fieldsOf(mine), other = fieldsOf(theirs);
+  if (ours === other || ours === was || other === was) return merged;
+  const main = mainOf(base);
+  // Registro antigo, ainda sem id, corrigido direto nos campos: continua sendo a mesma pregação.
+  const listOf = data => {
+    const list = preachingsOf(data), own = mainOf(data);
+    return main.date && own.date && !text(data?.preachingId) && !list.some(item => item.id === main.id) ? list.map(item => (item.id === own.id ? { ...item, id: main.id } : item)) : list;
+  };
+  const before = preachingsOf(base), known = new Set(before.map(item => item.id)), entries = [];
+  for (const item of merge(before, listOf(mine), listOf(theirs))) {
+    // A mesma pregação registrada nos dois aparelhos fica uma vez só.
+    const twin = known.has(item.id) ? null : entries.find(entry => !known.has(entry.id) && entry.date === item.date && placeKey(entry.place) === placeKey(item.place) && (!entry.notes || !item.notes || entry.notes === item.notes));
+    if (twin) Object.assign(twin, { id: twin.id < item.id ? twin.id : item.id, notes: twin.notes || item.notes });
+    else entries.push({ ...item });
+  }
+  if (!entries.length && !before.length) return merged;
+  const planned = data => !mainOf(data).date && Boolean(mainOf(data).place || text(data?.form_dataPregacao));
+  const frame = planned(theirs) && !planned(mine) && !planned(base) ? theirs : mine, next = { ...merged };
+  for (const name of PREACHING_FIELDS) if (frame?.[name] === undefined) delete next[name]; else next[name] = frame[name];
+  return write(next, entries, today);
+}
 /** Quando a principal já passou e há outra marcada, a próxima assume o lugar dela. */
 export function settlePreachings(data, today) {
   return mainOf(data).date && currentPreaching(data, today).id !== mainOf(data).id ? write(data, preachingsOf(data), today) : data;

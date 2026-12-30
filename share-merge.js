@@ -1,4 +1,6 @@
 // Junção de edições simultâneas: compara a última versão comum com a minha e a da outra pessoa.
+import { PREACHING_FIELDS, mergePreachings } from './preachings.js';
+
 export const stable = value => Array.isArray(value) ? `[${value.map(item => stable(item ?? null)).join(',')}]`
   : value && typeof value === 'object' ? `{${Object.keys(value).filter(key => value[key] !== undefined).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(',')}}`
     : JSON.stringify(value) ?? 'null';
@@ -68,7 +70,14 @@ function mergeSplice(was, ours, other) {
   };
   const mine = edit(ours), theirs = edit(other), join = (first, second) => was.slice(0, first.from) + first.text + was.slice(first.to, second.from) + second.text + was.slice(second.to);
   // Os dois acrescentaram no mesmo ponto: quem abriu uma linha nova fica depois.
-  if (mine.from === theirs.from && mine.to === theirs.to && mine.from === mine.to) return /^\n/.test(theirs.text) && !/^\n/.test(mine.text) ? join(mine, theirs) : join(theirs, mine);
+  if (mine.from === theirs.from && mine.to === theirs.to && mine.from === mine.to) {
+    // Um é a continuação do outro: a mesma digitação, salva em dois momentos.
+    if (mine.text.startsWith(theirs.text)) return ours;
+    if (theirs.text.startsWith(mine.text)) return other;
+    return /^\n/.test(theirs.text) && !/^\n/.test(mine.text) ? join(mine, theirs) : join(theirs, mine);
+  }
+  // Números e referências não se misturam: "3:16" com "4:1" não pode virar "4:16".
+  if (/\d/.test(was + ours + other)) return ours;
   if (theirs.to <= mine.from) return join(theirs, mine);
   if (mine.to <= theirs.from) return join(mine, theirs);
   return ours;
@@ -98,11 +107,14 @@ function mergeList(base, mine, theirs) {
   return [...new Set(order)].map(pick).filter(item => item !== undefined);
 }
 
+// Identificadores, cores, datas e códigos valem inteiros; só texto escrito é juntado por trecho.
+const isAtomic = (key, mine, theirs) => STRUCTURAL.test(key) && !/note|text|html|title/i.test(key) || !/[\s<]/.test(mine + theirs) && /[\d:#_]/.test(mine + theirs);
+const localDay = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 export function merge3(base, mine, theirs, key = '') {
   if (same(mine, theirs) || same(theirs, base)) return mine;
   if (same(mine, base)) return theirs;
   if (/updatedAt$/i.test(key) && typeof mine === 'string' && typeof theirs === 'string') return mine > theirs ? mine : theirs;
-  if (typeof mine === 'string' && typeof theirs === 'string') return typeof base === 'string' ? mergeText(base, mine, theirs) : theirs;
+  if (typeof mine === 'string' && typeof theirs === 'string') return typeof base !== 'string' ? theirs : isAtomic(key, mine, theirs) ? mine : mergeText(base, mine, theirs);
   if (Array.isArray(mine) && Array.isArray(theirs)) return mergeList(Array.isArray(base) ? base : [], mine, theirs);
   if (isPlain(mine) && isPlain(theirs)) {
     const before = isPlain(base) ? base : {}, out = {};
@@ -110,7 +122,7 @@ export function merge3(base, mine, theirs, key = '') {
       const value = merge3(before[name], mine[name], theirs[name], name);
       if (value !== undefined) out[name] = value;
     }
-    return out;
+    return PREACHING_FIELDS.some(name => name in out) ? mergePreachings(before, mine, theirs, out, merge3, localDay()) : out;
   }
   // Um lado apagou e o outro editou: a edição fica. Sem versão comum, vale a do servidor.
   if (mine === undefined || theirs === undefined) return mine ?? theirs;

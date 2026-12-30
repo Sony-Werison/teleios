@@ -1,5 +1,6 @@
 import {createClient} from '@supabase/supabase-js';
-import {OUTLINE_VERSION_PREFIX,isCloudKey,isShardKey,encodeCloudValue,decodeCloudRows,comparableCloudValue,ownedShardKeys,stripShared,graftShared} from './cloud-codec.js';
+import {OUTLINE_VERSION_PREFIX,isCloudKey,isShardKey,encodeCloudValue,decodeCloudRows,comparableCloudValue,ownedShardKeys,referencedShardKeys,logicalKeyOf,stripShared,graftShared} from './cloud-codec.js';
+import {createSnapshotStore,mergeCloudValue} from './offline-store.js';
 
 const DATA_PREFIX='canvas-biblico-';
 const CONFIG_KEY='teleios-supabase-public-config-v1';
@@ -9,6 +10,10 @@ const SHARED_PROFILES_TABLE='shared_structure_profiles';
 const AVATAR_BUCKET='teleios-profile-avatars';
 const RESTORE_KEY='teleios-cloud-restore-v1';
 const LAST_SYNC_KEY='teleios-last-synced-v1';
+// Chaves editadas neste aparelho que a conta ainda não tem. Sobrevive a fechar o app sem conexão.
+const PENDING_KEY='teleios-pending-edits-v1';
+// Conta dona dos dados deste navegador e a cópia (IndexedDB) que corresponde a eles.
+const OWNER_KEY='teleios-offline-owner-v1';
 const native={
   set:Storage.prototype.setItem,
   remove:Storage.prototype.removeItem,
@@ -26,7 +31,11 @@ function readConfig(){
 // it small so it cannot crowd out the actual cloud cache in sessionStorage.
 function snapshotMarker(value){let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,2246822519)}return value.length+':'+(a>>>0).toString(16)+':'+(b>>>0).toString(16)}
 
-export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=(key,value)=>value,sharing=null,android=null,beforeSignOut=null}={}){
+// Contas antigas têm coleções em uma linha só, com campos que hoje não são enviados.
+const logicalRows=wire=>{const rows=decodeCloudRows(wire);for(const [key,value] of rows)if(!String(wire.get(key)).includes('"teleios-cloud-collection-v2"'))rows.set(key,comparableCloudValue(key,value));return rows};
+const deadline=()=>globalThis.AbortSignal?.timeout?.(20000);
+
+export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=(key,value)=>value,sharing=null,android=null,snapshots=createSnapshotStore(),needsReload=()=>true,onOfflineReady=()=>{},beforeSignOut=null}={}){
   let client=null,session=null,syncing=false,hydrating=false,queued=new Map(),timer=0,channel=null,authSubscription=null;
   let restoredSnapshot=null,restoredUserId=null,awaitingReload=false,passwordRecoveryActive=false;
   const RECOVERY_KEY='teleios-password-recovery-pending-v1';
@@ -48,49 +57,127 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   let wire=new Map(),revisions=new Map(),retryCount=0,retryAt=0,retryBlocked=false,channelUserId=null,flushPromise=null,inFlight=new Map();
   // Último estado da conta por chave lógica, envios desta aba e atualizações adiadas (ver applyRealtime).
   let settled=new Map(),sent=new Map(),deferred=new Map(),deferTimer=0;
+  // Versão da conta já incorporada ao que está neste navegador, por chave lógica: a base para juntar edições.
+  // `settled` pode estar à frente dela enquanto uma atualização está adiada.
+  let known=new Map(),stored=new Map(),openedFor='',trusted=false,stash=null,persisting=Promise.resolve();
+  let offlineUser='',needsSync=false,verifiedAt=0,reconnectTimer=0,reconnectCount=0,touched=new Set();
   let broadcast=null,releaseLease=null,electionTimer=0,realtimeGeneration=0;
   const revision=value=>{const time=Date.parse(value);return Number.isFinite(time)?new Date(time).toISOString():value};
   const cacheKey=()=>`teleios-cloud-cache-v2:${readConfig().url}:${session?.user?.id}`;
-  const saveCache=()=>{try{sessionStorage.setItem(cacheKey(),JSON.stringify([...wire].map(([key,value])=>[key,value,revisions.get(key)])))}catch{/* A full read remains the safe fallback when cache storage is unavailable. */}};
+  const saveCache=()=>{if(snapshots.available){void persist();return}try{sessionStorage.setItem(cacheKey(),JSON.stringify([...wire].map(([key,value])=>[key,value,revisions.get(key)])))}catch{/* A full read remains the safe fallback when cache storage is unavailable. */}};
   const loadCache=()=>{try{const rows=JSON.parse(sessionStorage.getItem(cacheKey())||'[]');wire=new Map(rows.map(([key,value])=>[key,value]));revisions=new Map(rows.map(([key,,version])=>[key,revision(version)]))}catch{wire=new Map();revisions=new Map()}};
 
-  const settle=()=>{try{settled=decodeCloudRows(wire)}catch{/* Coleção ainda incompleta: vale o último estado inteiro. */}};
-  const forgetAccount=()=>{wire=new Map();revisions=new Map();queued.clear();settled=new Map();sent=new Map();deferred.clear();clearTimeout(deferTimer)};
+  const settle=()=>{try{settled=logicalRows(wire)}catch{/* Coleção ainda incompleta: vale o último estado inteiro. */}};
+  const forgetAccount=()=>{wire=new Map();revisions=new Map();queued.clear();settled=new Map();sent=new Map();deferred.clear();clearTimeout(deferTimer);known=new Map();stored=new Map();openedFor='';trusted=false;stash=null;offlineUser='';verifiedAt=0};
   const isBrowserOffline=()=>typeof navigator!=='undefined'&&navigator.onLine===false;
   const readLastSync=()=>{try{const raw=native.get.call(localStorage,LAST_SYNC_KEY);const parsed=raw?JSON.parse(raw):null;return parsed?.at||null}catch{return null}};
   const writeLastSync=(at=new Date().toISOString())=>{try{native.set.call(localStorage,LAST_SYNC_KEY,JSON.stringify({url:readConfig().url,userId:session?.user?.id||'',at}))}catch{}return at};
   const scopedKeys=()=>Object.keys(localStorage).filter(key=>isCloudKey(key)&&!isShardKey(key));
   const applyStorage=(key,value)=>value===null?native.remove.call(localStorage,key):native.set.call(localStorage,key,value);
-  const flush=async()=>{
+
+  const readJson=key=>{try{return JSON.parse(native.get.call(localStorage,key)||'null')}catch{return null}};
+  const writeJson=(key,value)=>{try{if(value)native.set.call(localStorage,key,JSON.stringify(value));else native.remove.call(localStorage,key)}catch{/* Sem espaço: a fila em memória continua valendo. */}};
+  const storedUserId=()=>{try{return readJson(`sb-${new URL(readConfig().url).hostname.split('.')[0]}-auth-token`)?.user?.id||''}catch{return ''}};
+  const accountId=()=>session?.user?.id||offlineUser;
+  // Antes de a conta ser aberta, o que muda aqui são só os valores padrão da inicialização.
+  const editable=()=>{const id=accountId();return !!id&&(restoredUserId===id||offlineUser===id)};
+  const pendingKeys=(user=accountId())=>{const pending=readJson(PENDING_KEY);return new Set(user&&pending?.user===user?pending.keys:[])};
+  const setPending=(key,value)=>{const user=accountId(),keys=pendingKeys(user);if(keys.has(key)===value)return;if(value)keys.add(key);else keys.delete(key);writeJson(PENDING_KEY,keys.size?{user,keys:[...keys]}:null)};
+  const localValue=key=>comparableCloudValue(key,native.get.call(localStorage,key));
+  const settlePending=()=>{for(const key of pendingKeys())if(!queuedFor(key)&&localValue(key)===(settled.get(key)??null))setPending(key,false)};
+  const queuedFor=key=>[key,...ownedShardKeys(key,new Map([...wire,...queued,...inFlight]))].some(item=>queued.has(item)||inFlight.has(item));
+  const isNetworkError=error=>{const status=Number(error?.status||error?.statusCode||0);return isBrowserOffline()||status>=500||/failed to fetch|networkerror|network request failed|load failed|abort|timeout/i.test(`${error?.name||''} ${error?.message||''}`)};
+
+  // Cópia da conta no aparelho. Só entra nela o que já foi incorporado: uma base à frente
+  // do que está na tela faria a próxima junção ler o que falta como exclusão.
+  const persist=()=>{
+    const user=session?.user?.id;if(!user||openedFor!==user||restoredUserId!==user)return persisting;
+    const held=new Set([...settled.keys()].filter(key=>known.get(key)!==settled.get(key))),changed=[],removed=[];
+    for(const [key,value] of wire)if(stored.get(key)!==revisions.get(key)&&!held.has(logicalKeyOf(key)))changed.push([key,value,revisions.get(key)]);
+    for(const key of stored.keys())if(!wire.has(key)&&!held.has(logicalKeyOf(key)))removed.push(key);
+    let owner=readJson(OWNER_KEY);
+    if(owner?.user!==user||!trusted){owner={user,token:globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random()}`};trusted=true}
+    else if(!changed.length&&!removed.length)return persisting;
+    const next=stored;for(const [key,,version] of changed)next.set(key,version);for(const key of removed)next.delete(key);
+    return persisting=persisting.then(()=>snapshots.save(user,owner.token,changed,removed)).then(()=>writeJson(OWNER_KEY,owner)).catch(()=>{if(stored===next){stored=new Map();trusted=false}});
+  };
+  const openAccount=async user=>{
+    if(openedFor===user)return;
+    let snapshot=null;if(snapshots.available)try{snapshot=await snapshots.load(user)}catch{/* Sem a cópia, vale a leitura completa da conta. */}
+    if(openedFor===user||(session?.user?.id||storedUserId())!==user)return;
+    if(snapshot?.rows.length){wire=new Map(snapshot.rows.map(([key,value])=>[key,value]));revisions=new Map(snapshot.rows.map(([key,,version])=>[key,version]));stored=new Map(revisions)}
+    else if(session)loadCache();
+    settle();known=new Map(settled);stash=snapshot?.stash||null;
+    const owner=readJson(OWNER_KEY);trusted=!!snapshot?.rows.length&&owner?.user===user&&owner.token===snapshot.token;openedFor=user;
+  };
+  /** Libera a edição sem conexão, desde que a base comum corresponda aos dados deste navegador. */
+  const enableOffline=async()=>{
+    const user=session?.user?.id||storedUserId();if(!user||awaitingReload)return;
+    needsSync=true;
+    if(restoredUserId!==user&&offlineUser!==user){
+      await openAccount(user);
+      if(openedFor!==user||!trusted||(session?.user?.id||storedUserId())!==user||restoredUserId===user)return;
+      offlineUser=user;
+    }
+    onOfflineReady();
+  };
+
+  // Alguém mudou na conta algo que está na fila? Então primeiro junta, depois envia.
+  const accountMoved=async()=>{
+    const keys=[...new Set([...queued.keys()].flatMap(key=>[key,logicalKeyOf(key)]))];
+    for(let i=0;i<keys.length;i+=100){
+      const {data,error}=await client.from(TABLE).select('storage_key,updated_at').in('storage_key',keys.slice(i,i+100)).abortSignal(deadline());if(error)throw error;
+      if((data||[]).some(row=>revision(row.updated_at)!==revisions.get(row.storage_key)))return true;
+    }
+    verifiedAt=Date.now();return false;
+  };
+  // As outras abas também precisam reconhecer este envio quando ele voltar pelo tempo real.
+  const rememberSent=(keys,version)=>{for(const key of keys)sent.set(key,[...(sent.get(key)||[]).slice(-49),version])};
+  const flush=async({urgent=false}={})=>{
     if(flushPromise){const ok=await flushPromise;return ok&&queued.size?flush():ok}
     if(syncing||isBrowserOffline())return false;
-    if(!session||!queued.size)return true;
-    clearTimeout(timer);retryBlocked=false;syncing=true;const batch=[...queued].filter(([key,value])=>!wire.has(key)||wire.get(key)!==value);queued.clear();inFlight=new Map(batch);
+    if(!session)return true;
+    if(needsSync&&(queued.size||pendingKeys().size)){await resync({quiet:true});if(needsSync||awaitingReload)return false}
+    if(!queued.size)return true;
+    clearTimeout(timer);retryBlocked=false;syncing=true;
     flushPromise=(async()=>{
+      let batch=[];
       try{
+        // Ao sair da página não há tempo para conferir antes, se isso acabou de ser feito.
+        if(!(urgent&&Date.now()-verifiedAt<60000)&&await accountMoved())await reconcile(deadline());
+        batch=[...queued].filter(([key,value])=>!wire.has(key)||wire.get(key)!==value);queued.clear();inFlight=new Map(batch);
         const updated_at=new Date().toISOString(),writes=batch.map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at}));
-        for(const key of batch.map(([key])=>key))sent.set(key,[...(sent.get(key)||[]).slice(-49),revision(updated_at)]);
+        rememberSent(batch.map(([key])=>key),revision(updated_at));broadcast?.postMessage({sent:batch.map(([key])=>key),version:revision(updated_at)});
         if(writes.length){const {error}=await client.from(TABLE).upsert(writes,{onConflict:'user_id,storage_key'});if(error)throw error}
-        for(const [key,value] of batch){wire.set(key,value);revisions.set(key,updated_at)}
-        settle();writeLastSync(updated_at);saveCache();retryCount=0;retryAt=0;onStatus('synced');return true;
+        for(const [key,value] of batch){wire.set(key,value);revisions.set(key,revision(updated_at))}
+        settle();for(const key of new Set(batch.map(([key])=>logicalKeyOf(key))))if(settled.has(key))known.set(key,settled.get(key));
+        inFlight.clear();settlePending();writeLastSync(updated_at);saveCache();retryCount=0;retryAt=0;onStatus('synced');return true;
       }catch(error){
         for(const [key,value] of batch)if(!queued.has(key))queued.set(key,value);
         retryCount++;
         const status=Number(error?.status||error?.statusCode),permanent=status>=400&&status<500&&![408,429].includes(status)||/^(22|23|42|PGRST)/.test(String(error?.code||''));
         retryBlocked=permanent||retryCount>=6;
-        retryAt=Date.now()+Math.min(60000,2000*2**Math.min(retryCount-1,5));onStatus('error',error);return false;
+        retryAt=Date.now()+Math.min(60000,2000*2**Math.min(retryCount-1,5));onStatus('error',error);
+        if(isNetworkError(error)){void enableOffline();if(retryBlocked)scheduleReconnect()}
+        return false;
       }finally{syncing=false;inFlight.clear();if(queued.size&&!retryBlocked&&!isBrowserOffline())queueFlush()}
     })();
     try{return await flushPromise}finally{flushPromise=null}
   };
   const queueFlush=(delay=1200)=>{clearTimeout(timer);if(retryBlocked||isBrowserOffline())return;timer=setTimeout(()=>void flush(),Math.max(delay,retryAt-Date.now()))};
   const enqueue=(key,value)=>{
-    if(!session||restoredUserId!==session.user.id||hydrating||isBrowserOffline()||!isCloudKey(key)||isShardKey(key))return;
+    if(!editable()||!isCloudKey(key)||isShardKey(key))return;
+    setPending(key,true);
+    // Durante uma leitura da conta ou sem conexão, basta a marca: a sincronização seguinte junta e envia.
+    if(hydrating)return;
+    if(known.get(key)!==settled.get(key)&&deferred.has(key)){clearTimeout(deferTimer);deferTimer=setTimeout(applyDeferred,0);return}
     const encoded=encodeCloudValue(key,value),baseline=new Map([...wire,...inFlight]);
     for(const child of ownedShardKeys(key,queued))if(!encoded.has(child)&&!baseline.has(child))queued.delete(child);
-    for(const child of ownedShardKeys(key,baseline))if(!encoded.has(child))encoded.set(child,null);
+    // Um registro que chegou antes da lista que o inclui ainda não é conhecido aqui, então não foi excluído.
+    for(const child of referencedShardKeys(key,baseline))if(!encoded.has(child))encoded.set(child,null);
     for(const [storageKey,next] of encoded){if(baseline.has(storageKey)&&baseline.get(storageKey)===next)queued.delete(storageKey);else queued.set(storageKey,next)}
-    if(queued.size)queueFlush();
+    if(!queuedFor(key))settlePending();
+    if(queued.size&&session&&restoredUserId===session.user.id)queueFlush();
   };
   const isBlankPassage=data=>{
     if(!data||typeof data!=='object'||Array.isArray(data))return true;
@@ -121,47 +208,107 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     // Never restore a partial collection if a concurrent change or response
     // limit omitted a requested record.
     for(const key of changed)if(!next.has(key))throw new Error('Dados incompletos recebidos da nuvem. Tente sincronizar novamente.');
-    const logical=decodeCloudRows(next);wire=next;revisions=versions;settled=logical;saveCache();return logical;
+    // O que chegou em tempo real durante a leitura é mais novo que ela.
+    for(const key of touched)if(wire.has(key)){next.set(key,wire.get(key));versions.set(key,revisions.get(key))}else{next.delete(key);versions.delete(key)}
+    return {next,versions,logical:logicalRows(next)};
   };
 
-  const syncFromCloud=async()=>{
+  /** Traz a conta para este navegador. O que foi editado aqui e ainda não foi enviado é juntado; no resto, vale a conta. */
+  const reconcile=async signal=>{
+    const live=editable(),user=session.user.id;touched=new Set();
+    const {next,versions,logical}=await readCloud(signal);
+    if(session?.user?.id!==user)throw new Error('A conta mudou durante a sincronização.');
+    // O texto digitado há menos de um instante precisa entrar na junção.
+    if(live)window.dispatchEvent(new CustomEvent('teleios:flush-edits'));
+    const pending=pendingKeys(user),kept=stash,changed=[],own=[];
+    wire=next;revisions=versions;settled=logical;queued.clear();
+    for(const key of new Set([...scopedKeys(),...logical.keys(),...Object.keys(kept||{})])){
+      const raw=native.get.call(localStorage,key),local=raw===null?null:sanitizeStorageValue(key,raw),theirs=logical.get(key)??null,mine=comparableCloudValue(key,local);
+      const edited=kept&&key in kept?comparableCloudValue(key,kept[key]):pending.has(key)?mine:undefined;
+      const value=edited===undefined?theirs:comparableCloudValue(key,mergeCloudValue(key,known.get(key)??null,edited,theirs));
+      if(value!==mine){
+        applyStorage(key,graftShared(key,value,local));
+        // Startup recreates blank defaults; deleting them alone needs no reload.
+        if(logical.has(key)||!isEmptyLocalSnapshot(key,stripShared(key,local)))changed.push(key);
+      }
+      known.set(key,theirs);if(edited!==undefined&&value!==theirs)own.push(key);
+    }
+    deferred.clear();restoredUserId=user;needsSync=false;verifiedAt=Date.now();
+    for(const key of own)setPending(key,true);
+    restoredSnapshot=snapshotMarker(JSON.stringify([user,[...logical].sort(([a],[b])=>a.localeCompare(b))]));
+    settlePending();
+    if(kept){stash=null;void snapshots.stash(user,null).catch(()=>{})}
+    saveCache();
+    const hydrated=hydrating;hydrating=false;
+    if(live)for(const key of changed)announce(key);
+    for(const key of pendingKeys(user))enqueue(key,native.get.call(localStorage,key));
+    hydrating=hydrated;
+    return {changed,live};
+  };
+  /** Devolve true quando a página precisa recarregar para mostrar o que chegou. */
+  const syncFromCloud=async({quiet=false}={})=>{
     if(!client||!session||syncing)return false;
-    syncing=true;hydrating=true;clearTimeout(timer);onStatus('syncing');
+    syncing=true;hydrating=true;clearTimeout(timer);if(!quiet)onStatus('syncing');
     const syncController=new AbortController(),syncDeadline=setTimeout(()=>syncController.abort(),20000);
     try{
-      const remote=await readCloud(syncController.signal),local=new Map(scopedKeys().map(key=>[key,sanitizeStorageValue(key,native.get.call(localStorage,key))]));let changed=false;
-      // The account is authoritative on entry, including an empty account.
-      // Never upload stale browser snapshots as part of restoring the account.
-      queued.clear();
-      for(const [key,value] of local)if(!remote.has(key)){
-        applyStorage(key,graftShared(key,null,value));
-        // Startup recreates blank defaults; deleting them alone needs no reload.
-        if(!isEmptyLocalSnapshot(key,stripShared(key,value)))changed=true;
+      const user=session.user.id,pending=readJson(PENDING_KEY);
+      // Outra conta deixou edições sem enviar neste aparelho: ficam guardadas até ela voltar.
+      if(pending?.user&&pending.user!==user){
+        if(snapshots.available)await snapshots.stash(pending.user,Object.fromEntries(pending.keys.map(key=>[key,native.get.call(localStorage,key)])));
+        writeJson(PENDING_KEY,null);
       }
-      for(const [key,value] of remote)if(comparableCloudValue(key,local.get(key)??null)!==comparableCloudValue(key,value)){applyStorage(key,graftShared(key,value,local.get(key)));changed=true}
-      restoredSnapshot=snapshotMarker(JSON.stringify([session.user.id,[...remote].sort(([a],[b])=>a.localeCompare(b))]));
-      restoredUserId=session.user.id;
+      await openAccount(user);
+      const {changed,live}=await reconcile(syncController.signal);
+      offlineUser='';retryCount=0;retryAt=0;retryBlocked=false;reconnectCount=0;clearTimeout(reconnectTimer);
       writeLastSync();
+      const reload=live?changed.some(needsReload):changed.length>0;
+      // Antes de liberar a tela: quem já estivesse usando o app seria interrompido pela recarga.
+      if(reload&&snapshots.available)await Promise.race([persisting,new Promise(resolve=>setTimeout(resolve,2000))]);
       onStatus('synced');
-      return changed;
-    }catch(error){onStatus('error',error);return false}
+      return reload;
+    }catch(error){await enableOffline();onStatus('error',error);if(isNetworkError(error))scheduleReconnect();return false}
     finally{clearTimeout(syncDeadline);hydrating=false;syncing=false;if(queued.size&&!isBrowserOffline())queueFlush()}
+  };
+  const resync=async options=>{if(await syncFromCloud(options))reloadRestoredSnapshot();if(!awaitingReload)startRealtime();return !needsSync};
+  // Há redes que caem sem o navegador avisar, e voltam do mesmo jeito.
+  const scheduleReconnect=()=>{
+    clearTimeout(reconnectTimer);if(isBrowserOffline()||!editable())return;
+    reconnectTimer=setTimeout(()=>void reconnect(),Math.min(120000,5000*2**Math.min(reconnectCount++,5)));
+  };
+  const reconnect=async({quiet=true}={})=>{
+    clearTimeout(reconnectTimer);
+    if(isBrowserOffline()||syncing||!client||awaitingReload)return false;
+    if(!session){
+      try{const {data,error}=await client.auth.getSession();if(error)throw error;if(!data.session)return false;if(!session){session=data.session;onSession(session)}}
+      catch(error){onStatus('error',error);scheduleReconnect();return false}
+    }
+    return resync({quiet});
   };
 
   const stopRealtime=()=>{realtimeGeneration++;clearTimeout(electionTimer);releaseLease?.();releaseLease=null;broadcast?.close();broadcast=null;if(channel){void client?.removeChannel(channel);channel=null}channelUserId=null};
-  const isDirty=key=>[key,...ownedShardKeys(key,wire)].some(item=>queued.has(item)||inFlight.has(item));
-  const applyIncoming=(key,value)=>{applyStorage(key,graftShared(key,value,native.get.call(localStorage,key)));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}))};
-  // Outra aba (ou a janela instalada) divide este localStorage e pode ter uma
-  // edição que ainda não chegou à conta. A versão da conta só entra por cima se
-  // o valor local ficar parado, sinal de que ninguém vai enviá-lo.
+  const announce=key=>window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}));
+  const applyIncoming=(key,value)=>{applyStorage(key,graftShared(key,value,native.get.call(localStorage,key)));known.set(key,value);announce(key)};
+  // A conta mudou algo que também foi editado aqui: ficam as duas mudanças, e o resultado é enviado.
+  const mergeIncoming=(key,value)=>{
+    const mine=localValue(key),merged=comparableCloudValue(key,mergeCloudValue(key,known.get(key)??null,mine,value));
+    if(merged!==mine)applyStorage(key,graftShared(key,merged,native.get.call(localStorage,key)));
+    known.set(key,value);if(merged!==mine)announce(key);
+    enqueue(key,native.get.call(localStorage,key));
+  };
+  // Uma janela com a versão anterior do app divide este localStorage e grava sem deixar
+  // marca. A versão da conta só entra por cima se o valor local ficar parado, sinal de
+  // que ninguém vai enviá-lo.
   const defer=key=>{deferred.set(key,native.get.call(localStorage,key));clearTimeout(deferTimer);deferTimer=setTimeout(applyDeferred,10000)};
   const applyDeferred=()=>{
-    const waiting=[...deferred];deferred.clear();
+    const waiting=[...deferred],pending=pendingKeys();deferred.clear();
     for(const [key,raw] of waiting){
       const current=native.get.call(localStorage,key),value=settled.get(key);
-      if(value===undefined||isDirty(key)||comparableCloudValue(key,current)===comparableCloudValue(key,value))continue;
-      if(current!==raw)defer(key);else applyIncoming(key,value);
+      if(value===undefined)continue;
+      if(comparableCloudValue(key,current)===value){known.set(key,value);continue}
+      if(pending.has(key)||queuedFor(key))mergeIncoming(key,value);
+      else if(current!==raw)defer(key);else applyIncoming(key,value);
     }
+    saveCache();
   };
   const applyRealtime=payload=>{
       const row=payload.new||payload.old;if(!row?.storage_key?.startsWith(DATA_PREFIX))return;
@@ -171,15 +318,20 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
       if(echo>=0&&echo<echoes.length-1)return;
       if(payload.eventType==='DELETE'){wire.delete(row.storage_key);revisions.delete(row.storage_key)}
       else{if(payload.new?.value===undefined)return;wire.set(row.storage_key,payload.new.value);revisions.set(row.storage_key,revision(payload.new.updated_at))}
+      touched.add(row.storage_key);
       try{
-        const logical=decodeCloudRows(wire),baseline=settled;settled=logical;
-        for(const [key,value] of logical){
-          const local=comparableCloudValue(key,native.get.call(localStorage,key));
-          if(isDirty(key)||local===comparableCloudValue(key,value))continue;
-          if(local!==null&&local!==comparableCloudValue(key,baseline.get(key)??null))defer(key);
+        settled=logicalRows(wire);
+        const changedKey=logicalKeyOf(row.storage_key),pending=pendingKeys();
+        // O próprio envio de volta: já está aqui, talvez com mais texto digitado depois.
+        if(echo>=0&&settled.has(changedKey))known.set(changedKey,settled.get(changedKey));
+        for(const [key,value] of settled){
+          const local=localValue(key);
+          if(local===value){known.set(key,value);continue}
+          if(pending.has(key)||queuedFor(key)){if(known.get(key)!==value)mergeIncoming(key,value);continue}
+          if(local!==null&&local!==(known.get(key)??null))defer(key);
           else applyIncoming(key,value);
         }
-        if(payload.eventType==='DELETE'&&!isShardKey(row.storage_key)&&!queued.has(row.storage_key)&&!inFlight.has(row.storage_key)){applyStorage(row.storage_key,graftShared(row.storage_key,null,native.get.call(localStorage,row.storage_key)));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key:row.storage_key}}))}
+        if(payload.eventType==='DELETE'&&!isShardKey(row.storage_key)&&!pending.has(row.storage_key)&&!queuedFor(row.storage_key)){applyStorage(row.storage_key,graftShared(row.storage_key,null,native.get.call(localStorage,row.storage_key)));known.delete(row.storage_key);announce(row.storage_key)}
         saveCache();
       }catch{/* A multi-row collection update is applied after its last record arrives. */}
   };
@@ -188,7 +340,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     // Só depois de a conta estar restaurada: antes disso, o que falta aqui não foi excluído.
     if(session&&restoredUserId===session.user.id)sharing?.start(client,session.user);
     if((channel||broadcast)&&channelUserId===session?.user?.id)return;
-    stopRealtime();if(!client||!session)return;
+    stopRealtime();if(!client||!session||restoredUserId!==session.user.id)return;
     channelUserId=session.user.id;const generation=realtimeGeneration;
     const subscribe=()=>{if(generation!==realtimeGeneration||channel)return;channel=client.channel('user-app-state-'+channelUserId).on('postgres_changes',{event:'*',schema:'public',table:TABLE,filter:'user_id=eq.'+channelUserId},payload=>{broadcast?.postMessage(payload);applyRealtime(payload)}).subscribe()};
     // One subscription per account/origin when supported. Other tabs receive
@@ -196,7 +348,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(typeof navigator==='undefined'||!navigator.locks||typeof BroadcastChannel==='undefined'){subscribe();return}
     try{
       const name='teleios-realtime-v2:'+readConfig().url+':'+channelUserId;
-      broadcast=new BroadcastChannel(name);broadcast.onmessage=event=>{if(generation===realtimeGeneration)applyRealtime(event.data)};
+      broadcast=new BroadcastChannel(name);broadcast.onmessage=event=>{if(generation!==realtimeGeneration)return;if(event.data.sent)rememberSent(event.data.sent,event.data.version);else applyRealtime(event.data)};
       const elect=()=>{if(generation!==realtimeGeneration)return;navigator.locks.request(name,{ifAvailable:true},async lock=>{
         if(generation!==realtimeGeneration)return;
         if(!lock){electionTimer=setTimeout(elect,5000);return}
@@ -210,6 +362,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   const reloadRestoredSnapshot=()=>{
     const snapshot=restoredSnapshot;if(!snapshot)return;
     try{if(sessionStorage.getItem(RESTORE_KEY)===snapshot)return;sessionStorage.setItem(RESTORE_KEY,snapshot)}catch{return}
+    window.dispatchEvent(new CustomEvent('teleios:flush-edits'));
     awaitingReload=true;clearTimeout(timer);queued.clear();
     window.dispatchEvent(new CustomEvent('teleios:reloading'));
     window.location.reload();
@@ -238,7 +391,9 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     // Supabase consumes the URL hash/code are never missed.
     authSubscription=client.auth.onAuthStateChange((event,nextSession)=>{
       setTimeout(async()=>{
-        const previousUser=session?.user?.id;session=nextSession||null;
+        // Sem conexão, a sessão vencida não se renova, mas a pessoa não saiu da conta.
+        if(!nextSession&&event!=='SIGNED_OUT'&&storedUserId())return;
+        const previousUser=session?.user?.id||offlineUser;session=nextSession||null;
         if(event==='PASSWORD_RECOVERY'){
           passwordRecoveryActive=true;
           try{sessionStorage.setItem(RECOVERY_KEY,'1')}catch{}
@@ -252,9 +407,9 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
           else{passwordRecoveryActive=false;try{sessionStorage.removeItem(RECOVERY_KEY)}catch{};onStatus('signed-out')}
           return;
         }
-        if(session?.user?.id!==previousUser){forgetAccount();retryCount=0;retryBlocked=false;if(session)loadCache()}
+        if(session?.user?.id!==previousUser){forgetAccount();retryCount=0;retryBlocked=false}
         if(event==='TOKEN_REFRESHED'&&queued.size&&retryBlocked){retryBlocked=false;retryCount=0;retryAt=0;queueFlush()}
-        if(session){if(event==='SIGNED_IN'&&restoredUserId!==session.user.id){const restored=await syncFromCloud();if(restored)reloadRestoredSnapshot()}startRealtime()}
+        if(session){if(event==='SIGNED_IN'&&restoredUserId!==session.user.id&&!syncing){const restored=await syncFromCloud();if(restored)reloadRestoredSnapshot()}startRealtime()}
         else{restoredUserId=null;stopRealtime();sharing?.stop();onStatus('signed-out')}
       },0);
     }).data.subscription;
@@ -279,11 +434,11 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
       onStatus('error',new Error(initialAuthError.message));
       return true;
     }
-    if(session){loadCache();const changed=await syncFromCloud();if(changed)reloadRestoredSnapshot();/* sem recarga (já feita nesta aba), segue em tempo real */startRealtime()}else onStatus('signed-out');
+    if(session){const changed=await syncFromCloud();if(changed)reloadRestoredSnapshot();/* sem recarga (já feita nesta aba), segue em tempo real */startRealtime()}else onStatus('signed-out');
     return true;
   };
   const configure=async({url,publishableKey,anonKey})=>connect({url,publishableKey:publishableKey||anonKey});
-  const start=async()=>{const config=readConfig();if(config?.url&&config?.publishableKey){try{return await connect(config)}catch(error){onStatus('error',error);return false}}onStatus('not-configured');return false};
+  const start=async()=>{const config=readConfig();if(config?.url&&config?.publishableKey){if(isBrowserOffline())await enableOffline();try{return await connect(config)}catch(error){await enableOffline();onStatus('error',error);if(isNetworkError(error))scheduleReconnect();return false}}onStatus('not-configured');return false};
   let cancelPendingOAuth=null;
   // O Google recusa login dentro de apps: ele abre no navegador do aparelho, que devolve um código (teleios://auth).
   // O código só vale com o verificador guardado aqui; por isso esse login tem um cliente próprio.
@@ -432,7 +587,6 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(nextSession&&restoredUserId!==nextSession.user?.id){
       session=nextSession;
       onSession(session);
-      loadCache();
       const restored=await syncFromCloud();
       if(restored)reloadRestoredSnapshot();
       else startRealtime();
@@ -484,16 +638,23 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     const {data,error}=await client.auth.updateUser({data:{first_name:first,last_name:last,full_name:`${first} ${last}`,profile_avatar_url:avatarUrl}});
     if(error)throw error;session=data.user?{...session,user:data.user}:session;return session.user;
   };
-  const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;await beforeSignOut?.();const cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}stopRealtime();for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}await sharing?.clear();window.location.reload()};
-  const state=()=>({configured:!!client,session,passwordRecovery:passwordRecoveryActive,offline:isBrowserOffline(),lastSyncedAt:readLastSync()});
-  window.addEventListener?.('online',()=>{if(!session)return;if(queued.size){retryBlocked=false;retryCount=0;retryAt=0;queueFlush(0)}else{void syncFromCloud().then(changed=>{if(changed)reloadRestoredSnapshot();else startRealtime()})}});
-  globalThis.document?.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden'&&queued.size&&session&&!retryBlocked&&!isBrowserOffline())void flush()});
-  window.addEventListener?.('pagehide',()=>{if(queued.size&&session&&!retryBlocked&&!isBrowserOffline())void flush()});
+  /** Devolve false quando não saiu, para nenhuma edição se perder. */
+  const signOut=async()=>{if(!client)return false;const flushed=await flush();if(!flushed||!session&&pendingKeys().size)return false;await beforeSignOut?.();const user=accountId(),cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return false}stopRealtime();clearTimeout(reconnectTimer);for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);writeJson(PENDING_KEY,null);writeJson(OWNER_KEY,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}openedFor='';if(user)await persisting.then(()=>snapshots.clear(user)).catch(()=>{});await sharing?.clear();window.location.reload();return true};
+  const state=()=>({configured:!!client,session,passwordRecovery:passwordRecoveryActive,offline:isBrowserOffline(),canEdit:editable(),pending:pendingKeys().size>0,lastSyncedAt:readLastSync()});
+  window.addEventListener?.('offline',()=>{needsSync=true;void enableOffline()});
+  window.addEventListener?.('online',()=>{if(session){retryBlocked=false;retryCount=0;retryAt=0;reconnectCount=0;needsSync=true;void (flushPromise||Promise.resolve()).then(()=>reconnect({quiet:false}))}});
+  globalThis.document?.addEventListener?.('visibilitychange',()=>{
+    if(document.visibilityState==='hidden'){if(queued.size&&session&&!retryBlocked&&!isBrowserOffline())void flush({urgent:true})}
+    else if(needsSync&&editable()){reconnectCount=0;void reconnect()}
+  });
+  window.addEventListener?.('pagehide',()=>{if(queued.size&&session&&!retryBlocked&&!isBrowserOffline())void flush({urgent:true})});
   const sync=async()=>{
-    // On entry the cloud is authoritative; after entry, an explicit retry must
-    // save pending user edits before reading remote data, never erase them.
-    if(queued.size&&restoredUserId===session?.user?.id){retryBlocked=false;retryAt=0;if(!await flush())return false}
-    return syncFromCloud();
+    // On entry the cloud is authoritative; pending user edits are merged into it, never erased.
+    if(flushPromise)await flushPromise;
+    if(syncing)return false;
+    retryBlocked=false;retryAt=0;reconnectCount=0;
+    if(!await reconnect({quiet:false}))return false;
+    return awaitingReload||flush();
   };
   const listSharedStructureProfiles=async()=>{
     if(!client)throw new Error('O serviço de nuvem não está configurado.');

@@ -65,3 +65,32 @@ test('resumo e locais conhecidos',()=>{
   assert.equal(p.sameSpelling([{data}],'igreja  nova'),'Igreja Nova');assert.equal(p.sameSpelling([{data}],' Outra '),'Outra');
   assert.deepEqual(p.knownPlaces([{data},{data:{form_locais:'Igreja Nova'}}]),['Igreja Nova','Igreja Batista Central']);
 });
+
+test('pregações registradas em dois aparelhos ficam todas, cada data com o seu local',()=>{
+ const base={form_dataPregacao:'2026-02-08',form_locais:'Igreja Central',sermonOutlineHtml:'<p>x</p>'};
+ const mine=p.savePreaching(base,{date:'2026-05-03',place:'Capela Norte',notes:'Muitos visitantes'},today),theirs=p.savePreaching(base,{date:'2026-05-10',place:'Igreja do Sul'},today);
+ const list=data=>p.preachingsOf(data).map(item=>[item.date,item.place,item.notes].join('|'));
+ const all=['2026-05-10|Igreja do Sul|','2026-05-03|Capela Norte|Muitos visitantes','2026-02-08|Igreja Central|'];
+ assert.deepEqual(list(merge.merge3(base,mine,theirs)),all);assert.deepEqual(list(merge.merge3(base,theirs,mine)),all);
+ assert.equal(merge.merge3(base,mine,theirs).form_locais,'Igreja do Sul');assert.equal(merge.merge3(base,mine,theirs).sermonOutlineHtml,'<p>x</p>');
+ // Primeira pregação do sermão, registrada nos dois
+ const empty={sermonOutlineHtml:'<p>x</p>'},one=p.savePreaching(empty,{date:'2026-05-03',place:'Capela Norte'},today),two=p.savePreaching(empty,{date:'2026-05-10',place:'Igreja do Sul'},today);
+ assert.equal(list(merge.merge3(empty,one,two)).length,2);
+ // Campos preenchidos direto, sem id
+ assert.deepEqual(list(merge.merge3(empty,{...empty,form_dataPregacao:'2026-05-03',form_locais:'Capela Norte'},{...empty,form_dataPregacao:'2026-05-10',form_locais:'Igreja do Sul'})),['2026-05-10|Igreja do Sul|','2026-05-03|Capela Norte|']);
+ // A mesma pregação nos dois aparelhos não se repete
+ assert.deepEqual(list(merge.merge3(empty,one,p.savePreaching(empty,{date:'2026-05-03',place:'capela norte.',notes:'Boa conversa'},today))).map(item=>item.toLowerCase().replace('.','')),['2026-05-03|capela norte|boa conversa']);
+});
+test('excluir ou corrigir uma pregação convive com o registro feito no outro aparelho',()=>{
+ let base=p.savePreaching({form_dataPregacao:'2026-02-08',form_locais:'Igreja Central'},{date:'2026-03-01',place:'Capela'},today);
+ const oldest=p.preachingsOf(base).at(-1),removed=p.removePreaching(base,oldest.id,today),added=p.savePreaching(base,{date:'2026-05-10',place:'Sul'},today);
+ assert.deepEqual(p.preachingsOf(merge.merge3(base,removed,added)).map(item=>item.place),['Sul','Capela']);
+ const noted=p.savePreaching(base,{...oldest,notes:'Repetir a ilustração'},today);
+ assert.deepEqual(p.preachingsOf(merge.merge3(base,removed,noted)).map(item=>item.notes),['','Repetir a ilustração'],'excluir não vence uma edição');
+ // Registro antigo com o local corrigido direto no campo
+ const legacy={form_dataPregacao:'2026-02-08',form_locais:'Igreja Central'},fixed={...legacy,form_locais:'Igreja Batista'},noteOnly=p.savePreaching(legacy,{...p.preachingsOf(legacy)[0],notes:'Boa'},today);
+ assert.deepEqual(p.preachingsOf(merge.merge3(legacy,fixed,noteOnly)).map(({place,notes})=>[place,notes]),[['Igreja Batista','Boa']]);
+ // Local previsto ainda sem data não some
+ const planned={form_locais:'Congregação nova'};
+ for(const result of [merge.merge3({},planned,p.savePreaching({},{date:'2026-05-10',place:'Sul'},today)),merge.merge3({},p.savePreaching({},{date:'2026-05-10',place:'Sul'},today),planned)]){assert.equal(result.form_locais,'Congregação nova');assert.deepEqual(p.preachingsOf(result).map(item=>item.place),['Sul'])}
+});

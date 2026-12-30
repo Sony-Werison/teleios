@@ -54,6 +54,15 @@ Sermões, cadernos, planos, livros e orações podem ser compartilhados com outr
 - Só o dono exclui. Quem recebeu pode sair do compartilhamento ou, em sermões, planos e livros, fazer uma cópia própria. Orações marcadas e destaques são de cada um.
 - Compartilhados comigo, compartilhados por mim e convites ficam em **Conta > Compartilhamentos**.
 
+## Sem internet
+
+Depois de aberto uma vez com conexão em um aparelho, o app abre e permite editar tudo sem internet. As edições ficam no aparelho, mesmo que ele seja fechado, e são enviadas quando a conexão volta.
+
+- Cada aparelho guarda em IndexedDB (`teleios-offline-v1`) a última versão da conta que já incorporou. Na volta, `offline-store.js` compara essa base com o que mudou aqui e na conta e junta as duas mudanças. As chaves ainda não enviadas ficam em `teleios-pending-edits-v1`.
+- Antes de cada envio, o app confere se a conta mudou; se mudou, junta primeiro. Se dois aparelhos mudarem a mesma palavra, vale a do aparelho que sincronizou por último. Uma exclusão não apaga o que foi editado no outro.
+- Pedem conexão: entrar e sair da conta, perfil e senha, mudar compartilhamentos, baixar Bíblias e buscar livros.
+- Dados novos em chaves `canvas-biblico-*` entram nisso sem código extra. Listas precisam de itens com `id`, e a tela deve reagir a `teleios:cloud-update`.
+
 ## Texto original e pares
 
 No **Reverso** do painel do original, cada palavra da tradução aparece com a hebraica ou grega que ela traduz. Os pares valem para qualquer versão em português: vêm de tabelas estatísticas em `assets/original-alignment/`, aprendidas pela comparação de traduções completas e sem texto bíblico dentro. Uma coluna pode reunir mais de uma palavra original (“no” = ἐν + τῷ), e uma seta indica a palavra vizinha que ela acompanha. **Ajustar pares** corrige à mão e tem prioridade.
