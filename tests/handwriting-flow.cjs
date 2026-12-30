@@ -110,6 +110,13 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
       // As opções abrem inteiras mesmo em um campo baixo.
       await clear(); await saved(); assert.equal(await height(), empty);
 
+      // Durante o traço só ele é redesenhado; a imagem tem de ser a mesma do desenho completo.
+      await draw(40); await draw(70);
+      const image = () => canvas.evaluate(node => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(node.toDataURL())))));
+      await pen('pointerdown', 60, 30); await pen('pointermove', 90, 60); await pen('pointermove', 120, 40); await pen('pointermove', 150, 75);
+      const during = await image(); await pen('pointerup', 150, 75); assert.equal(during === await image(), true, 'traço em andamento igual ao desenho completo');
+      await clear();
+
       // Cursor: some quando a caneta para de mandar sinal, inclusive depois de escrever.
       await page.mouse.move(0, 0); await page.waitForTimeout(60); // o mouse do teste não pode sair da folha no meio da conferência
       await hover(60, 60); assert.equal(await ring.isVisible(), true);

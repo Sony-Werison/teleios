@@ -14621,6 +14621,9 @@ body.dark-theme .hw-sheet[data-template="margin"] {
 /* Live hover cursor ring for S-Pen & mouse */
 .hw-cursor-ring {
   position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
   pointer-events: none;
   border: 1.5px solid var(--primary);
   border-radius: 999px;

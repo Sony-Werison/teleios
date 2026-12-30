@@ -12,6 +12,8 @@ const FIT_MARGIN = 80; // folga ao abrir
 const FIT_NEAR_END = 48; // com menos que isso abaixo do último traço, a folha cresce
 const FIT_GROW = 160;
 const HOVER_RING_MS = 350;
+const SAVE_DELAY_MS = 260;
+const SAVE_MAX_WAIT_MS = 2500; // com a caneta em movimento, salvar espera uma pausa até este limite
 const HOVER_ERASE_DELAY_MS = 120;
 const HOLD_SNAP_MS = 650;
 const HOLD_SNAP_MOVE_THRESHOLD = 4.5;
@@ -212,7 +214,26 @@ function distToSegmentSq(px, py, x1, y1, x2, y2) {
   return (px - cx) * (px - cx) + (py - cy) * (py - cy);
 }
 
+// Os pontos de um traço pronto nunca mudam no lugar, então a lista serve de chave.
+const boundsCache = new WeakMap();
+function pointBounds(points) {
+  let box = boundsCache.get(points);
+  if (!box) {
+    box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of points) {
+      if (x < box[0]) box[0] = x;
+      if (y < box[1]) box[1] = y;
+      if (x > box[2]) box[2] = x;
+      if (y > box[3]) box[3] = y;
+    }
+    boundsCache.set(points, box);
+  }
+  return box;
+}
+
 function strokeHitTest(stroke, x, y, radius) {
+  const reach = radius + stroke.width * 0.5, box = pointBounds(stroke.points);
+  if (x < box[0] - reach || y < box[1] - reach || x > box[2] + reach || y > box[3] + reach) return false;
   const rSq = (radius + stroke.width * 0.5) ** 2;
   const pts = stroke.points;
   if (pts.length === 1) {
@@ -532,6 +553,10 @@ export function createEmbeddedHandwritingPad({
   };
 }
 
+// Cópia do que já está escrito, usada só durante um traço: assim cada quadro redesenha apenas o traço novo.
+let inkLayer = null;
+let inkLayerOwner = null;
+
 function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   const embedded = Boolean(options?.embedded);
   const baseHeight = embedded ? Math.max(160, Number(options?.minHeight) || 480) : BASE_HEIGHT;
@@ -559,6 +584,13 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   let hoverEraseChanged = false;
   let lastErasePos = null;
   let ringTimer = 0;
+  let ringFrame = 0;
+  let ringPos = null;
+  let ringLook = '';
+  let drawFrame = 0;
+  let activeRegion = null;
+  let dirtySince = 0;
+  let lastPenAt = -Infinity;
   let strokeStartTime = 0;
   let strokeStartPos = null;
   let touchScrollPointerId = null;
@@ -677,11 +709,9 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     }, ms);
   }
 
-  function snapshotStrokes() {
-    return data.strokes.map(s => ({
-      ...s,
-      points: s.points.map(pt => [pt[0], pt[1], pt[2]]),
-    }));
+  // As listas de pontos são trocadas, nunca alteradas, então o histórico pode compartilhá-las.
+  function snapshotStrokes(strokes = data.strokes) {
+    return strokes.map(s => ({ ...s }));
   }
 
   function pushUndo(strokes = snapshotStrokes()) {
@@ -696,13 +726,22 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     redoBtn.disabled = redoStack.length === 0;
   }
 
+  // Salvar ocupa o navegador por um instante e travaria a caneta; por isso espera uma pausa.
+  function saveWhenIdle() {
+    const now = performance.now();
+    const busy = activePointerId !== null || now - lastPenAt < 150;
+    if (busy && now - dirtySince < SAVE_MAX_WAIT_MS) saveTimer = window.setTimeout(saveWhenIdle, 120);
+    else flushSave();
+  }
+
   function scheduleSave(immediate = false) {
+    if (!dirty) dirtySince = performance.now();
     dirty = true;
     window.clearTimeout(saveTimer);
     if (immediate) {
       flushSave();
     } else {
-      saveTimer = window.setTimeout(flushSave, 260);
+      saveTimer = window.setTimeout(saveWhenIdle, SAVE_DELAY_MS);
     }
   }
 
@@ -779,7 +818,52 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     else render();
   }
 
+  /** Pede um desenho para o próximo quadro: a caneta manda mais sinais do que a tela consegue mostrar. */
+  function requestRender() {
+    if (drawFrame) return;
+    drawFrame = window.requestAnimationFrame(() => {
+      drawFrame = 0;
+      if (activeStroke) renderActiveStroke();
+      else render();
+    });
+  }
+
+  function renderActiveStroke() {
+    if (inkLayerOwner !== canvas) {
+      const stroke = activeStroke;
+      activeStroke = null;
+      render();
+      activeStroke = stroke;
+      inkLayer ||= document.createElement('canvas');
+      inkLayer.width = canvas.width;
+      inkLayer.height = canvas.height;
+      inkLayer.getContext('2d').drawImage(canvas, 0, 0);
+      inkLayerOwner = canvas;
+      emptyHint.hidden = true;
+    }
+    const b = strokeBounds(activeStroke), pad = activeStroke.width * 2 + 4, last = activeRegion;
+    const region = [b.minX - pad, b.minY - pad, b.maxX + pad, b.maxY + pad];
+    activeRegion = region;
+    // Inclui a área anterior: ao virar linha reta, o traço encolhe.
+    const area = last ? [Math.min(last[0], region[0]), Math.min(last[1], region[1]), Math.max(last[2], region[2]), Math.max(last[3], region[3])] : region;
+    const scale = canvas.width / canvasCssWidth;
+    const x = Math.max(0, Math.floor(area[0] * scale)), y = Math.max(0, Math.floor(area[1] * scale));
+    const w = Math.min(canvas.width, Math.ceil(area[2] * scale)) - x, h = Math.min(canvas.height, Math.ceil(area[3] * scale)) - y;
+    if (w > 0 && h > 0) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(x, y, w, h);
+      ctx.drawImage(inkLayer, x, y, w, h, x, y, w, h);
+      ctx.restore();
+    }
+    drawStroke(ctx, activeStroke, isDarkTheme());
+  }
+
   function render() {
+    window.cancelAnimationFrame(drawFrame);
+    drawFrame = 0;
+    activeRegion = null;
+    if (inkLayerOwner === canvas) inkLayerOwner = null;
     const isDark = isDarkTheme();
     ctx.clearRect(0, 0, canvasCssWidth, canvasCssHeight);
 
@@ -1236,10 +1320,10 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       lastErasePos = null;
       updateFooter();
     }
-    const before = hoverEraseChanged ? null : snapshotStrokes();
-    if (eraseTo(event, true) && before) {
+    const before = data.strokes;
+    if (eraseTo(event, true) && !hoverEraseChanged) {
       hoverEraseChanged = true;
-      pushUndo(before);
+      pushUndo(snapshotStrokes(before));
     }
   }
 
@@ -1253,8 +1337,19 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     }, HOVER_RING_MS);
   }
 
+  function placeRing() {
+    window.cancelAnimationFrame(ringFrame);
+    ringFrame = 0;
+    if (!ringPos) return;
+    const rect = canvas.getBoundingClientRect();
+    cursorRing.style.transform = `translate3d(${round1(ringPos.x - rect.left)}px, ${round1(ringPos.y - rect.top)}px, 0) translate(-50%, -50%)`;
+  }
+
   function hideCursorRing() {
     window.clearTimeout(ringTimer);
+    window.cancelAnimationFrame(ringFrame);
+    ringFrame = 0;
+    ringPos = null;
     cursorRing.hidden = true;
     cursorRing.classList.remove('is-eraser');
   }
@@ -1273,19 +1368,26 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       hideCursorRing();
       return;
     }
-    const x = round1(event.clientX - rect.left);
-    const y = round1(event.clientY - rect.top);
     const isEraser = forceEraser || tempEraserActive || prefs.tool === 'eraser' || isPenEraserButtons(event);
     const size = isEraser
       ? 26
       : Math.max(6, Math.min(44, currentStrokeWidth() * (prefs.tool === 'highlighter' ? 1 : 1.4)));
-    cursorRing.hidden = false;
-    cursorRing.style.width = `${size}px`;
-    cursorRing.style.height = `${size}px`;
-    cursorRing.style.left = `${x}px`;
-    cursorRing.style.top = `${y}px`;
-    cursorRing.classList.toggle('is-eraser', isEraser);
-    cursorRing.style.borderColor = isEraser ? '' : resolveColor(prefs.color, isDarkTheme());
+    // Tamanho e cor só mudam com a ferramenta; o movimento é um transform por quadro, sem recalcular a página.
+    const look = `${size}|${isEraser ? '' : resolveColor(prefs.color, isDarkTheme())}`;
+    if (look !== ringLook) {
+      ringLook = look;
+      cursorRing.style.width = `${size}px`;
+      cursorRing.style.height = `${size}px`;
+      cursorRing.style.borderColor = look.split('|')[1];
+    }
+    if (cursorRing.classList.contains('is-eraser') !== isEraser) cursorRing.classList.toggle('is-eraser', isEraser);
+    ringPos = { x: event.clientX, y: event.clientY };
+    if (cursorRing.hidden) {
+      placeRing();
+      cursorRing.hidden = false;
+    } else if (!ringFrame) {
+      ringFrame = window.requestAnimationFrame(placeRing);
+    }
     // O sistema também desenha um ícone para a caneta; aqui só o nosso aparece.
     canvas.classList.toggle('is-pen', event.pointerType === 'pen');
     if (event.pointerType === 'pen') scheduleRingHide();
@@ -1333,7 +1435,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     }
     if (changed) {
       selectedIds.clear();
-      render();
+      requestRender();
       scheduleSave();
     }
     return changed;
@@ -1421,10 +1523,11 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       opacity: prefs.tool === 'highlighter' ? prefs.highlighterOpacity : (prefs.tool === 'pencil' ? 0.72 : 1),
       points: [[x, y, p]],
     };
-    render();
+    renderActiveStroke();
   }
 
   function handlePointerMove(event) {
+    lastPenAt = performance.now();
     if (touchScrollPointerId === event.pointerId && event.pointerType === 'touch') {
       if (activePointerId !== null) {
         touchScrollPointerId = null;
@@ -1506,14 +1609,14 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
           if (!selectedIds.has(s.id)) continue;
           s.points = s.points.map(pt => [round1(pt[0] + dx), round1(pt[1] + dy), pt[2]]);
         }
-        render();
+        requestRender();
         return;
       }
       for (const sample of samples) {
         const { x, y } = canvasCoords(sample);
         lassoPoints.push([x, y]);
       }
-      render();
+      requestRender();
       return;
     }
 
@@ -1538,7 +1641,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       }
       scheduleHoldSnap(lastX, lastY, lastP);
     }
-    render();
+    requestRender();
   }
 
   const finishPointer = event => {
@@ -1680,6 +1783,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   };
   const onVisibilityChange = () => {
     if (document.hidden) {
+      flushSave();
       clearHoverEraserArm();
       hideCursorRing();
     }
@@ -1929,7 +2033,9 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   sidebar._hwDestroy = () => {
     flushSave();
     clearHoldSnap();
-    window.clearTimeout(ringTimer);
+    hideCursorRing();
+    window.cancelAnimationFrame(drawFrame);
+    if (inkLayerOwner === canvas) inkLayerOwner = null;
     window.clearTimeout(saveTimer);
     window.clearTimeout(noticeTimer);
     resizeObserver.disconnect();
