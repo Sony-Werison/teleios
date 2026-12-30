@@ -90,7 +90,7 @@ const seed = {
     await phone.locator('[data-chapter-note-editor]').first().click(); await phone.keyboard.press('Control+End'); await phone.keyboard.type(' pela água');
     await phone.waitForFunction(key => localStorage.getItem(key).includes('Nascer de novo pela água'), K.notes); await phone.reload(); await phone.locator('#home-screen').waitFor({state: 'visible'});
     // Um sermão novo
-    await go(phone, 'sermons'); assert.equal(await phone.locator('#create-sermon').isDisabled(), false); await phone.locator('#create-sermon').click(); await phone.keyboard.type('Escrito na viagem'); await phone.keyboard.press('Enter'); await phone.waitForFunction(key => localStorage.getItem(key).includes('Escrito na viagem'), K.sermon);
+    await go(phone, 'sermons'); assert.equal(await phone.locator('#create-sermon').isDisabled(), false); await phone.locator('#create-sermon').click(); await phone.waitForFunction(() => { const input = document.querySelector('#app-prompt-input'); return document.activeElement === input && input.selectionEnd > input.selectionStart; }); await phone.keyboard.type('Escrito na viagem'); await phone.keyboard.press('Enter'); await phone.waitForFunction(key => localStorage.getItem(key).includes('Escrito na viagem'), K.sermon);
     const created = await phone.evaluate(key => JSON.parse(localStorage.getItem(key)).find(item => !['s1', 's2'].includes(item.id))?.id, K.sermon); assert.ok(created, 'cria sermão sem internet');
     assert.deepEqual(db.as(ANA.id, "select value from public.user_app_state where value like '%aeroporto%'"), []);
     const versions = () => db.as(ANA.id, "select value from public.user_app_state where storage_key like 'canvas-biblico-outline-version-v1:%'").map(row => row.value).join('');

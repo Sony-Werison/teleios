@@ -44,6 +44,8 @@ Cada motivo guarda novidades com data em `updates`, à parte das anotações. **
 
 Quando o prazo de um motivo passa, a aba **Hoje** pergunta se Deus respondeu, se é para mudar a data ou continuar sem prazo. A pergunta aparece uma por vez e só para quem pode editar o motivo.
 
+Em **Hoje**, quem já foi orado se recolhe em **Já orados**. **Respondidas** é uma linha do tempo com o tempo entre o pedido e a resposta; uma resposta com mais de 30 dias reaparece em **Hoje** no aniversário dela e em cerca de um a cada três dias.
+
 ## Compartilhamento
 
 Sermões, cadernos, planos, livros e orações podem ser compartilhados com outra conta, um item por vez (menu **⋯ > Compartilhar**) ou por inteiro (botão de compartilhar no cabeçalho do módulo ou **Compartilhar tudo**, que inclui o que for criado depois). Em Oração, também dá para compartilhar uma categoria ou uma pessoa com os motivos dela.

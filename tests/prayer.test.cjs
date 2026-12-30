@@ -6,7 +6,7 @@ const load=name=>{
  const {outputFiles}=buildSync({entryPoints:[path.join(__dirname,'..',name)],bundle:true,format:'cjs',platform:'node',write:false});
  const module={exports:{}};new Function('module','exports','require',outputFiles[0].text)(module,module.exports,require);return module.exports;
 };
-const {createPrayerStore,generateSession,updatesOf,PRAYER_KEYS}=load('prayer.js');
+const {createPrayerStore,generateSession,updatesOf,PRAYER_KEYS,cardRows,packSections,elapsedText,pickMemory}=load('prayer.js');
 const {mergeCloudValue}=load('offline-store.js');
 const {encodeCloudValue,decodeCloudRows}=load('cloud-codec.js');
 const memory=()=>{const map=new Map();return {getItem:key=>map.get(key)??null,setItem:(key,value)=>map.set(key,String(value)),removeItem:key=>map.delete(key)}};
@@ -107,4 +107,20 @@ test('prazo vencido pergunta só pelos motivos abertos',()=>{
  assert.deepEqual(store.overdue().map(item=>item.id),[older.id,late.id]);
  store.saveItem({id:older.id,dueDate:''});store.apply([late.id],'resolve');assert.deepEqual(store.overdue(),[]);
  clock.day='2026-03-11';assert.deepEqual(store.overdue().map(item=>item.id),[today.id]);
+});
+test('as linhas de cartões não deixam um sozinho nem vagas entre seções pequenas',()=>{
+ assert.deepEqual([0,1,3,4,5,7].map(count=>cardRows(count,3)),[[],[1],[3],[2,2],[3,2],[3,2,2]]);assert.deepEqual(cardRows(3,2),[2,1]);
+ const pack=(sizes,columns)=>packSections(sizes,columns).map(row=>row.map(entry=>entry.index));
+ assert.deepEqual(pack([1,8,2,1],3),[[0,2],[1],[3]]);assert.deepEqual(pack([1,1,2],2),[[0,1],[2]]);assert.deepEqual(pack([0,4],1),[[0],[1]]);
+});
+test('o tempo até a resposta sai em palavras',()=>{
+ const cases=[['2026-03-10','2026-03-10','no mesmo dia'],['2026-03-10','2026-03-11','1 dia'],['2026-01-31','2026-02-28','28 dias'],['2026-01-10','2026-05-09','3 meses'],['2025-01-10','2026-03-10','1 ano e 2 meses'],['2024-03-10','2026-03-10','2 anos'],['2026-03-10','2026-03-01',''],['','2026-03-01','']];
+ for(const [from,to,text] of cases)assert.equal(elapsedText(from,to),text);
+});
+test('uma resposta antiga reaparece em alguns dias e sempre no aniversário',()=>{
+ const answer=(id,day,text='')=>({id,kind:'reason',title:id,resolvedAt:day+'T12:00:00',answer:text}),items=[answer('a','2025-06-15'),answer('b','2025-08-01','Curado'),answer('c','2026-03-01','Recente')];
+ assert.equal(pickMemory(items,'2026-06-15').id,'a');assert.equal(pickMemory([answer('c','2026-03-01')],'2026-03-20'),null);
+ const days=Array.from({length:28},(_,i)=>pickMemory(items,'2026-02-'+String(i+1).padStart(2,'0'))),shown=days.filter(Boolean);
+ assert.ok(shown.length>=4&&shown.length<=16,String(shown.length));assert.ok(shown.every(item=>item.id==='b'),'prefere a que foi contada');
+ assert.deepEqual(pickMemory(items,'2026-02-10'),pickMemory(items,'2026-02-10'));
 });
