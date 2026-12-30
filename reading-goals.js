@@ -3,8 +3,8 @@
 import { countSelection, createReadingRanges, parseReadRanges } from './reading-ranges.js';
 
 const UNITS = {
-  chapters: { label: 'Capítulos', one: 'capítulo', many: 'capítulos', article: 'um', read: 'readChapters', total: 'chapterTotal', max: 300 },
-  pages: { label: 'Páginas', one: 'página', many: 'páginas', article: 'uma', read: 'readPages', total: 'pages', max: 20000 }
+  pages: { label: 'Páginas', one: 'página', many: 'páginas', article: 'uma', read: 'readPages', total: 'pages', max: 20000 },
+  chapters: { label: 'Capítulos', one: 'capítulo', many: 'capítulos', article: 'um', read: 'readChapters', total: 'chapterTotal', max: 300 }
 };
 const DAY = 86400000;
 const isDate = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
@@ -122,7 +122,7 @@ export function openGoalDialog({ book, escapeHtml, onSave }) {
   const saved = normalizeGoal(book.readingGoal), today = todayIso();
   const totals = { chapterTotal: Number(book.chapterTotal) || 0, pages: Number(book.pages) || 0 }, before = { ...totals };
   let scope = saved?.scope || 'book';
-  let unit = saved?.unit || (book.readPages && !book.readChapters ? 'pages' : totals.chapterTotal || book.readChapters || !totals.pages ? 'chapters' : 'pages');
+  let unit = saved?.unit || (!book.readPages && book.readChapters || !totals.pages && totals.chapterTotal ? 'chapters' : 'pages');
   const dialog = document.createElement('dialog');
   dialog.className = 'app-modal-dialog bs-modal-dialog bs-goal-dialog';
   dialog.setAttribute('aria-labelledby', 'bs-goal-dialog-title');

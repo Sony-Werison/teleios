@@ -115,7 +115,7 @@ const books = [
       await page.locator('[data-bs-shelf-menu="b2"]').click({force: true}); assert.equal(await page.locator('.bs-floating-menu [data-bs-goal]').count(), 0);
       await page.keyboard.press('Escape');
       await page.locator('[data-bs-shelf-menu="b3"]').click({force: true}); await page.locator('.bs-floating-menu [data-bs-goal]').click();
-      await dialog.locator('[data-goal-preset="1"]').click(); assert.match(await preview.textContent(), /Informe o total de capítulos/); await save();
+      await dialog.locator('[data-goal-preset="1"]').click(); assert.match(await preview.textContent(), /Informe o total de páginas/); await save();
       const badge = id => page.locator('.bs-shelf-cover-wrap', {has: page.locator(`[data-bs-open-book="${id}"]`)}).locator('.bs-goal-badge');
       assert.equal(await badge('b3').textContent(), 'até 24 mar'); assert.equal(await badge('b4').textContent(), 'Atrasada'); assert.equal(await badge('b1').count(), 0);
       assert.ok(await badge('b3').locator('span').evaluate(node => node.scrollWidth <= node.clientWidth), 'o prazo cabe na capa');

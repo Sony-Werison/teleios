@@ -4,8 +4,8 @@
 const NAMED_CHAPTERS = ['Introdução', 'Conclusão'];
 const DEFAULT_CHAPTER_TILES = 12, MAX_CHAPTERS = 300, MAX_PAGES = 20000;
 const UNITS = {
-  chapters: { label: 'Capítulos', one: 'capítulo lido', many: 'capítulos lidos', of: 'capítulos', max: MAX_CHAPTERS },
-  pages: { label: 'Páginas', one: 'página lida', many: 'páginas lidas', of: 'páginas', max: MAX_PAGES }
+  pages: { label: 'Páginas', one: 'página lida', many: 'páginas lidas', of: 'páginas', max: MAX_PAGES },
+  chapters: { label: 'Capítulos', one: 'capítulo lido', many: 'capítulos lidos', of: 'capítulos', max: MAX_CHAPTERS }
 };
 
 /** Separa "3, 1 a 2, 7, Conclusão" em intervalos em ordem e nomes de capítulo. */
@@ -69,7 +69,7 @@ const toCount = (value, max) => { const number = Math.floor(Number(value)); retu
  * onChange recebe só o que mudou: readChapters, readPages, chapterTotal ou pages.
  * texts troca os textos quando a escolha não é do que já foi lido (as partes de uma meta).
  */
-export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, showPageTotal = true, texts = null, initialUnit = '', onUnit = () => {}, onChange = () => {} }) {
+export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, texts = null, initialUnit = '', onUnit = () => {}, onChange = () => {} }) {
   const element = document.createElement('div');
   element.className = 'bs-reading';
   let state = {}, draft = { from: '', to: '' }, stopPainting = null;
@@ -81,7 +81,7 @@ export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, 
     mapped: toCount(next.mapped, MAX_CHAPTERS)
   });
   state = read(value);
-  let unit = initialUnit || (state.readPages && !state.readChapters ? 'pages' : 'chapters');
+  let unit = initialUnit || (state.readChapters && !state.readPages ? 'chapters' : 'pages');
 
   const key = () => unit === 'pages' ? 'readPages' : 'readChapters';
   const parsed = () => parseReadRanges(state[key()]);
@@ -138,53 +138,46 @@ export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, 
     const now = parsed(), { ranges } = now, names = [...now.before, ...now.after], all = total();
     const count = ranges.reduce((sum, [from, to]) => sum + to - from + 1, 0);
     const words = { ...UNITS[unit], ...texts?.[unit] }, percent = all ? Math.min(100, Math.round(count / all * 100)) : 0;
-    const summary = all && !texts ? `<strong>${count}</strong> de ${all} ${words.of} · ${percent}%` : count ? `<strong>${count}</strong> ${count === 1 ? words.one : words.many}` : '';
     const off = readOnly ? 'disabled' : '';
     const marked = name => names.some(item => item.toLowerCase() === name.toLowerCase());
     const tileNames = [...names, ...NAMED_CHAPTERS.filter(name => !marked(name))];
     const isOpening = name => name === 'Introdução' || now.before.includes(name) && !NAMED_CHAPTERS.includes(name);
     const nameTile = name => { const on = marked(name); return readOnly && !on ? '' : `<button type="button" class="is-name ${on ? 'is-read' : ''}" data-reading-name="${escapeHtml(name)}" aria-pressed="${on}" ${off}>${escapeHtml(name)}</button>`; };
-    const field = (name, label, current, hint) => `
-      <label class="bs-reading-step"><span>${label}</span>
-        <span class="bs-reading-stepper">
-          <button type="button" data-reading-step="${name}" data-by="-1" tabindex="-1" aria-label="Diminuir">−</button>
-          <input type="number" inputmode="numeric" min="1" max="${limit()}" data-reading-${name}="" value="${current}" placeholder="${hint}">
-          <button type="button" data-reading-step="${name}" data-by="1" tabindex="-1" aria-label="Aumentar">+</button>
-        </span>
-      </label>`;
+    const field = (name, label, hint) => `<label><span>${label}</span><input type="number" inputmode="numeric" min="1" max="${limit()}" data-reading-${name}="" value="${draft[name]}" placeholder="${hint}"></label>`;
+    const totalInput = readOnly ? `${all || ''}` : `<input type="number" inputmode="numeric" min="1" max="${words.max}" data-reading-total="" value="${all || ''}" placeholder="total" aria-label="Total de ${words.of}" title="Total de ${words.of}">`;
+    // "181 de 400 páginas · 45%": o total é editado ali mesmo.
+    const progress = texts ? `<span>${count ? `<strong>${count}</strong> ${count === 1 ? words.one : words.many}` : 'Total:'}</span>${count ? '<span>· total</span>' : ''} ${totalInput}`
+      : `<span>${`<strong>${count}</strong>${all || !readOnly ? ' de' : ''}`}</span> ${totalInput} <span>${words.of}${all ? ` · ${percent}%` : ''}</span>`;
     element.innerHTML = `
       <div class="bs-reading-head">
         <span class="bs-field-title">${texts?.title || 'O que já li'}</span>
         <div class="bs-field-mode-switch" role="group" aria-label="${texts ? 'Escolher por' : 'Registrar por'}">
           ${Object.entries(UNITS).map(([id, item]) => `<button type="button" class="${unit === id ? 'is-active' : ''} ${state[id === 'pages' ? 'readPages' : 'readChapters'] ? 'has-content' : ''}" data-reading-unit="${id}" aria-pressed="${unit === id}">${item.label}</button>`).join('')}
         </div>
-        <span class="bs-reading-summary" aria-live="polite">${summary}</span>
-        ${readOnly || (unit === 'pages' && !showPageTotal) ? '' : `<label class="bs-reading-total"><span>Total de ${words.of}</span><input type="number" inputmode="numeric" min="1" max="${words.max}" data-reading-total="" value="${all || ''}" placeholder="—"></label>`}
+        <div class="bs-reading-summary" aria-live="polite">${progress}</div>
+        ${readOnly ? '' : `<div class="bs-reading-form">
+          ${field('from', 'De', nextUnread())}
+          ${field('to', 'até', '…')}
+          <button type="button" class="rp-secondary-btn rp-btn-sm" data-reading-add>${texts?.add || 'Marcar'}</button>
+        </div>`}
       </div>
       ${unit === 'chapters' ? `
-        <div class="bs-reading-tiles" role="group" aria-label="${texts?.title || 'Capítulos lidos'}">
+        <div class="bs-reading-tiles" role="group" aria-label="${texts?.title || 'Capítulos lidos'}" ${readOnly ? '' : `title="${words.hint || 'Toque para marcar um capítulo ou arraste para marcar vários.'}"`}>
           ${tileNames.filter(isOpening).map(nameTile).join('')}
           ${Array.from({ length: tileCount() }, (_, index) => index + 1).map(number => `<button type="button" class="${isRead(ranges, number) ? 'is-read' : ''}" data-reading-tile="${number}" aria-label="Capítulo ${number}" aria-pressed="${isRead(ranges, number)}" ${off}>${number}</button>`).join('')}
           ${tileNames.filter(name => !isOpening(name)).map(nameTile).join('')}
         </div>
       ` : `
-        ${state.pages ? `
-          <div class="bs-reading-bar ${readOnly ? 'is-locked' : ''}" data-reading-bar aria-hidden="true">
+        ${state.pages || ranges.length ? `<div class="bs-reading-line">
+          ${state.pages ? `<div class="bs-reading-bar ${readOnly ? 'is-locked' : ''}" data-reading-bar aria-hidden="true" ${readOnly ? '' : 'title="Arraste para escolher o intervalo"'}>
             <div class="bs-reading-track">
               ${ranges.map(([from, to]) => `<i style="left:${(from - 1) / state.pages * 100}%;width:${(Math.min(to, state.pages) - from + 1) / state.pages * 100}%"></i>`).join('')}
               <b data-reading-pick hidden></b>
             </div>
-            <span>1</span><span>${state.pages}</span>
           </div>` : ''}
-        ${ranges.length ? `<div class="bs-reading-chips">${ranges.map(range => `<span class="bs-reading-chip">${rangeLabel(range)}${readOnly ? '' : `<button type="button" data-reading-remove="${range.join('-')}" aria-label="Remover páginas ${rangeLabel(range)}" title="Remover">×</button>`}</span>`).join('')}</div>` : ''}
+          ${ranges.map(range => `<span class="bs-reading-chip">${rangeLabel(range)}${readOnly ? '' : `<button type="button" data-reading-remove="${range.join('-')}" aria-label="Remover páginas ${rangeLabel(range)}" title="Remover">×</button>`}</span>`).join('')}
+        </div>` : ''}
       `}
-      ${readOnly ? '' : `
-        <div class="bs-reading-form">
-          ${field('from', unit === 'pages' ? 'Da página' : 'Do capítulo', draft.from, nextUnread())}
-          ${field('to', 'até', draft.to, '…')}
-          <button type="button" class="rp-secondary-btn rp-btn-sm" data-reading-add>${texts?.add || 'Marcar como lido'}</button>
-        </div>
-        <p class="bs-reading-hint">${unit === 'chapters' ? words.hint || 'Toque para marcar um capítulo ou arraste para marcar vários.' : state.pages ? 'Arraste na régua para escolher o intervalo e ajuste os números se precisar.' : 'Informe o total de páginas para ver a régua de leitura.'}</p>`}
     `;
     paintPick();
     if (focusSelector) element.querySelector(focusSelector)?.focus({ preventScroll: true });
@@ -255,12 +248,6 @@ export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, 
     else if (data.readingName) toggleName(data.readingName);
     else if (data.readingRemove) mark(...data.readingRemove.split('-').map(Number), false);
     else if ('readingAdd' in data) register();
-    else if (data.readingStep) {
-      event.preventDefault();
-      const name = data.readingStep, start = toCount(draft.from || nextUnread(), limit());
-      const current = toCount(draft[name], limit()) || (name === 'to' ? start - (Number(data.by) > 0 ? 1 : 0) : start);
-      setDraft(name, Math.min(limit(), Math.max(1, current + Number(data.by))));
-    }
   });
   element.addEventListener('input', event => {
     if (event.target.matches('[data-reading-from]')) { draft.from = event.target.value; paintPick(); }

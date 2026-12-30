@@ -58,6 +58,10 @@ const data={[PLANS]:[{id:'p1',name:'Lectio Divina',range:'Sl 1-150',completed:ke
   assert.equal(await page.evaluate(()=>window.tones),tones,'desmarcar é silencioso');
   await page.locator('[data-rp-mark-next]').first().click();assert.equal(await read(5),'true');
   await page.waitForFunction(before=>window.tones>before,tones);
+  // No celular, voltar e as ações do plano cabem em uma linha, sem cobrir a conta.
+  if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/plano-computador.png'});
+  for(const width of [390,360]){await page.setViewportSize({width,height:844});await page.waitForTimeout(300);const right=await page.locator('.rp-detail-nav button').evaluateAll(items=>Math.max(...items.map(item=>item.getBoundingClientRect().right)));assert.ok(right<=width-44,`ações até ${right} de ${width}`);}
+  if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/plano-celular.png'});
   assert.deepEqual(errors,[]);
   console.log('Planos de leitura: marcações em sequência e som conferidos.');
  }finally{await browser.close();server.close()}

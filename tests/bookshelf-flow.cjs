@@ -16,7 +16,7 @@ const KEY = 'canvas-biblico-bookshelf-v1', at = '2026-01-02T00:00:00.000Z';
 const chapter = (id, title, ...sections) => ({id, title, argument: `Argumento de ${title}`, sections: sections.map(name => ({id: name, name, argument: `Sobre ${name}`}))});
 const books = [
   {id: 'b1', title: 'O peregrino', author: 'John Bunyan', pages: 400, isbn: '9788573256789', year: 1678, publisher: 'Mundo Cristão', status: 'reading', startedAt: '2025-12-01', summary: {theme: '', thesis: '', chapters: [chapter('c1', 'A cidade', 's1', 's2'), chapter('c2', 'A porta estreita', 's3'), chapter('c3', 'O vale')]}, createdAt: at, updatedAt: at},
-  {id: 'b2', title: 'Confissões', author: 'Agostinho', status: 'read', finishedAt: '2025-08', rating: 5, createdAt: at, updatedAt: at},
+  {id: 'b2', title: 'Confissões', author: 'Agostinho', status: 'read', finishedAt: '2025-08', rating: 5, summary: {theme: '', thesis: '', chapters: [{id: 'v1', title: 'Capítulo 1', argument: '', sections: [{id: 'v2', name: '', argument: ''}]}]}, createdAt: at, updatedAt: at},
   {id: 'b3', title: 'As institutas', author: 'João Calvino', status: 'want', createdAt: at, updatedAt: at}
 ];
 books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined', strokes: [{id: 'st-1', tool: 'pen', nib: 'fountain', color: 'ink-auto', width: 2.5, opacity: 1, points: [[10, 20, 0.5], [600.5, 60, 0.5]]}]};
@@ -59,7 +59,7 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       const stored = id => page.evaluate(([key, id]) => JSON.parse(localStorage.getItem(key)).find(book => book.id === id), [KEY, id]);
       const openShelf = async () => { await page.goto(base + '/'); await page.locator('#home-screen').waitFor({state: 'visible'}); await page.locator('#home-screen [data-home-card="books"], #home-screen .home-dock-item', {hasText: /Estante|Livros/}).first().click(); await page.locator('#bookshelf-title').waitFor(); };
       await openShelf();
-      const panel = page.locator('[data-bs-reading-host]'), tile = number => panel.locator(`[data-reading-tile="${number}"]`), summary = panel.locator('.bs-reading-summary');
+      const panel = page.locator('[data-bs-reading-host]'), tile = number => panel.locator(`[data-reading-tile="${number}"]`), summary = {textContent: () => panel.locator('.bs-reading-summary').evaluate(node => [...node.children].map(item => item.value ?? item.textContent.trim()).join(' '))};
       const touch = device === 'computador' ? null : await context.newCDPSession(page);
       // Arraste de verdade: mouse no computador, dedo ou caneta (toque) no celular e no tablet.
       const drag = async (from, points, during) => {
@@ -82,6 +82,18 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       await page.locator('[data-bs-open-book="b1"]').first().click();
       await page.locator('[data-bs-quick-status]').selectOption('want'); assert.equal(await panel.isVisible(), false);
       await page.locator('[data-bs-quick-status]').selectOption('partial'); assert.equal(await panel.isVisible(), true);
+      // Voltar e as ações ficam em uma linha; no celular, sem cobrir a conta, até em telas estreitas.
+      for (const width of device === 'celular' ? [360, 390] : [viewport.width]) {
+        await page.setViewportSize({...viewport, width});
+        const boxes = await page.locator('.rp-detail-nav button').evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+        assert.ok(Math.max(...boxes.map(box => box.top)) - Math.min(...boxes.map(box => box.top)) < 6, 'cabeçalho em uma linha');
+        if (device === 'celular') assert.ok(Math.max(...boxes.map(box => box.right)) <= width - 44, `ações até ${Math.max(...boxes.map(box => box.right))} de ${width}`);
+      }
+      // Páginas é a opção inicial, e o bloco inteiro cabe em duas linhas no computador.
+      assert.equal(await panel.locator('[data-reading-unit="pages"]').getAttribute('aria-pressed'), 'true');
+      const height = await panel.locator('.bs-reading').evaluate(node => node.offsetHeight), most = device === 'celular' ? 150 : 90; assert.ok(height <= most, `bloco com ${height}px`);
+      await shot('vazio');
+      await panel.locator('[data-reading-unit="chapters"]').click();
       await panel.scrollIntoViewIfNeeded();
       await drag(tile(1), [await center(tile(3))]);
       assert.equal((await stored('b1')).readChapters, '1–3');
@@ -110,7 +122,7 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       await drag(panel.locator('.bs-reading-track'), [[track.x + track.width * 0.75, y]]);
       const from = Number(await panel.locator('[data-reading-from]').inputValue()), to = Number(await panel.locator('[data-reading-to]').inputValue());
       assert.ok(Math.abs(from - 200) <= 2 && Math.abs(to - 300) <= 2, `${from} a ${to}`); assert.equal((await stored('b1')).readPages, undefined);
-      await panel.locator('[data-reading-from]').fill('1'); await panel.locator('[data-reading-to]').fill('119'); await panel.locator('[data-reading-step="to"][data-by="1"]').click(); await panel.locator('[data-reading-add]').click();
+      await panel.locator('[data-reading-from]').fill('1'); await panel.locator('[data-reading-to]').fill('120'); await panel.locator('[data-reading-add]').click();
       await panel.locator('[data-reading-from]').fill('260'); await panel.locator('[data-reading-to]').fill('200'); await panel.locator('[data-reading-to]').press('Enter');
       assert.equal(await page.evaluate(() => document.activeElement.matches('input')), false, 'nenhum campo fica em destaque');
       assert.equal((await stored('b1')).readPages, '1–120, 200–260'); assert.equal(await summary.textContent(), '181 de 400 páginas · 45%');
@@ -178,16 +190,18 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       await page.locator('[data-bs-group]').selectOption('status');
       assert.deepEqual(await page.locator('[data-bs-group-section]').evaluateAll(items => items.map(item => item.dataset.bsGroupSection)), ['status:partial', 'status:read', 'status:want']);
 
+      // Capítulo criado e ainda em branco não aparece como "1 capítulo".
+      const foot = id => page.locator('.bs-card', {has: page.locator(`[data-bs-open-book="${id}"]`)}).locator('.bs-card-flow').textContent();
+      assert.equal(await foot('b2'), 'Resumo pendente'); assert.match(await foot('b1'), /^3 capítulos no resumo/);
+
       // Pela janela de edição, em outro livro.
       await page.locator('[data-bs-card-menu="b3"]').click(); await page.locator('[data-bs-card-menu-panel="b3"] [data-bs-edit-book]').click();
-      const dialog = page.locator('.bs-modal-dialog'), reading = dialog.locator('[data-bs-modal-reading]');
-      assert.equal(await reading.isVisible(), false);
-      await dialog.locator('[name="status"]').selectOption('partial'); await reading.locator('[data-reading-to]').fill('5'); await shot('edicao');
+      const dialog = page.locator('.bs-modal-dialog');
+      await dialog.locator('[name="status"]').selectOption('partial'); assert.equal(await dialog.locator('.bs-reading').count(), 0); await shot('edicao');
       assert.equal(await dialog.locator('[name="startedAt"]').count(), 0); await dialog.locator('.bs-more-details summary').click();
       await dialog.locator('[data-bs-finished-mode="month"]').click(); await dialog.locator('[name="finishedAt"]').fill('2025-09'); await shot('edicao-detalhes');
-      // O intervalo preenchido vale mesmo sem tocar em "Marcar como lido".
       await dialog.locator('[type="submit"]').click(); await dialog.waitFor({state: 'detached'});
-      assert.equal((await stored('b3')).readChapters, '1–5'); assert.equal((await stored('b3')).status, 'partial'); assert.equal((await stored('b3')).finishedAt, '2025-09');
+      assert.equal((await stored('b3')).status, 'partial'); assert.equal((await stored('b3')).finishedAt, '2025-09');
 
       await page.locator('[data-bs-group]').selectOption('none'); await page.locator('[data-bs-view="covers"]').click();
 
@@ -222,7 +236,7 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       // Continua depois de recarregar.
       await page.waitForTimeout(1500); await openShelf();
       await page.locator('[data-bs-open-book="b1"]').first().click();
-      assert.equal(await summary.textContent(), '4 de 16 capítulos · 25%');
+      assert.equal(await summary.textContent(), '120 de 400 páginas · 30%');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.deepEqual(errors, []);
       await context.close();

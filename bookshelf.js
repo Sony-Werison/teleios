@@ -277,7 +277,9 @@ function countSummaryHandwritingStrokes(summary) {
 
 function countMappedItems(summary) {
   const s = normalizeSummary(summary);
-  const chapterCount = s.chapters.length;
+  // "Capítulo 1" recém-criado e ainda em branco não conta como resumo.
+  const chapterCount = s.chapters.filter(ch => !/^(?:capítulo \d+)?$/i.test(ch.title.trim()) || ch.argument.trim() || countHandwritingStrokes(ch.argumentHandwriting) > 0
+    || ch.sections.some(sec => sec.name.trim() || sec.argument.trim() || countHandwritingStrokes(sec.argumentHandwriting) > 0)).length;
   const sectionCount = s.chapters.reduce((sum, ch) => sum + ch.sections.length, 0);
   const strokeCount = countSummaryHandwritingStrokes(s);
   const hasCore = Boolean(s.theme.trim() || s.thesis.trim() || countHandwritingStrokes(s.themeHandwriting) > 0 || countHandwritingStrokes(s.thesisHandwriting) > 0);
@@ -1794,7 +1796,7 @@ export function createBookshelfController({
     const stats = countMappedItems(book.summary);
     const reading = READING_STATUSES.includes(book.status) ? describeReading(book) : '';
     const flowLabel = stats.chapterCount > 0
-      ? `${stats.chapterCount} ${stats.chapterCount === 1 ? 'capítulo' : 'capítulos'}${reading ? ' no resumo' : ''}`
+      ? `${stats.chapterCount} ${stats.chapterCount === 1 ? 'capítulo' : 'capítulos'} no resumo`
       : (stats.hasCore ? 'Em resumo' : 'Resumo pendente');
     const dateLabel = book.status === 'read' && book.finishedAt
       ? `Lido em ${formatDatePtBr(book.finishedAt, { compact: true })}`
@@ -2540,7 +2542,7 @@ export function createBookshelfController({
 
     main.innerHTML = `
       <div class="rp-detail-nav">
-        <button type="button" class="rp-link-btn" data-bs-back><span>← <span class="label-extra">Voltar para a </span><span class="label-main">estante</span></span></button>
+        <button type="button" class="rp-back-btn" data-bs-back><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg><span><span class="label-extra">Voltar para a </span><span class="label-main">estante</span></span></button>
         <div class="rp-detail-nav-actions">
           <span class="bs-save-status" data-bs-save-status>${canEdit(book) ? 'Salvo automaticamente' : ''}</span>
           ${shareButton(book, 'class="rp-secondary-btn rp-btn-sm"')}
@@ -2820,7 +2822,6 @@ export function createBookshelfController({
               ${[5, 4, 3, 2, 1].map(n => `<option value="${n}" ${Number(existing?.rating) === n ? 'selected' : ''}>${n} ${n === 1 ? 'estrela' : 'estrelas'}</option>`).join('')}
             </select>
           </label>
-          <div class="bs-span-2" data-bs-modal-reading ${READING_STATUSES.includes(defaultStatus) ? '' : 'hidden'}></div>
           <div class="bs-form-grid-3 bs-span-2">
             <label class="rp-field">
               <span>Ano</span>
@@ -2958,13 +2959,6 @@ export function createBookshelfController({
     });
     renderModalTags();
 
-    // O total de páginas vem do campo "Páginas" do próprio formulário.
-    const readingHost = dialog.querySelector('[data-bs-modal-reading]');
-    const reading = createReadingRanges({ value: readingValues(existing), escapeHtml, showPageTotal: false });
-    readingHost.append(reading.element);
-    form.elements.pages.addEventListener('input', () => reading.set({ pages: form.elements.pages.value }));
-    form.elements.status.addEventListener('change', () => { readingHost.hidden = !READING_STATUSES.includes(form.elements.status.value); });
-
     bindFinishedField(dialog.querySelector('[data-bs-modal-finished]'));
 
     const updatePickedPreview = item => {
@@ -3093,7 +3087,6 @@ export function createBookshelfController({
       const publisher = form.elements.publisher.value.trim();
       const isbn = form.elements.isbn.value.trim().replace(/[^0-9Xx-]/g, '').slice(0, 20);
       const status = STATUS_LABEL[form.elements.status.value] ? form.elements.status.value : 'reading';
-      const readingNow = reading.values();
       const rating = Math.min(5, Math.max(0, Number(form.elements.rating.value) || 0));
       const finishedAt = sanitizeBookDate(form.elements.finishedAt.value, true);
       const notes = form.elements.notes.value.trim();
@@ -3118,7 +3111,6 @@ export function createBookshelfController({
           coverUrl,
           amazonUrl,
           status,
-          ...readingNow,
           rating,
           tags,
           finishedAt,
@@ -3139,7 +3131,6 @@ export function createBookshelfController({
           coverUrl,
           amazonUrl,
           status,
-          ...readingNow,
           rating,
           tags,
           finishedAt,
