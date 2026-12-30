@@ -23,7 +23,9 @@ function createBackend(db, base) {
     last = next;
   }
   const condition = (column, raw) => {
+    if (raw.startsWith('not.')) return `not (${condition(column, raw.slice(4))})`;
     const [, operator, value] = /^(\w+)\.(.*)$/s.exec(raw);
+    if (operator === 'like') return `${column}::text like ${db.quote(value)}`;
     if (operator === 'eq') return `${column}::text = ${db.quote(value)}`;
     if (operator === 'in') return `${column}::text in (${[...value.slice(1, -1).matchAll(/"((?:[^"\\]|\\.)*)"|([^,]+)/g)].map(match => db.quote((match[1] ?? match[2]).replace(/\\(.)/g, '$1'))).join(',')})`;
     throw new Error('Filtro não previsto: ' + raw);
@@ -32,13 +34,14 @@ function createBackend(db, base) {
     const [, , , table, fn] = url.pathname.split('/'), method = request.method();
     if (table === 'rpc') { const args = request.postDataJSON(); if (args.p_value !== undefined && args.p_value !== null) args.p_value = Object(args.p_value); const result = db.rpc(user.id, fn, args); publish(); return result; }
     if (!TABLES[table]) return [];
+    const reserved = ['select', 'order', 'offset', 'limit'], params = url.searchParams;
+    const where = [...params].filter(([name]) => !reserved.includes(name) && name !== 'on_conflict' && name !== 'columns').map(([name, value]) => condition(name, value)).join(' and ') || 'true';
     if (method === 'GET') {
-      const reserved = ['select', 'order', 'offset', 'limit'], params = url.searchParams;
-      const where = [...params].filter(([name]) => !reserved.includes(name)).map(([name, value]) => condition(name, value)).join(' and ') || 'true';
       const order = (params.get('order') || '').split(',').filter(Boolean).map(item => item.split('.').slice(0, 2).join(' ')).join(', ');
       return db.as(user.id, `select ${params.get('select')} from public.${table} where ${where} ${order ? `order by ${order}` : ''} limit ${params.get('limit') || 1000} offset ${params.get('offset') || 0}`);
     }
     if (table !== 'user_app_state') throw new Error('permission denied');
+    if (method === 'DELETE') { db.psql(`delete from public.user_app_state where user_id = ${db.quote(user.id)} and ${where}`); publish(); return []; }
     for (const row of [].concat(request.postDataJSON() || [])) db.psql(`insert into public.user_app_state values (${db.quote(user.id)}, ${db.quote(row.storage_key)}, ${db.quote(row.value)}, ${db.quote(row.updated_at)}) on conflict (user_id, storage_key) do update set value = excluded.value, updated_at = excluded.updated_at`);
     publish();
     return [];
