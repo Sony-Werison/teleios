@@ -370,9 +370,54 @@ export function createReadingPlansController({
   let activePlanId = null;
   let listFilter = 'all'; // 'all' | 'active' | 'done'
   let collapsedGroups = new Set();
-  let hideCompletedBooks = false;
+  let hideCompleted = false;
   let bookFilterQuery = '';
   let openCardMenuId = null;
+  // O que o toque em um capítulo faz: 'mark' ou 'read'. Volta a 'mark' ao abrir um plano, para ninguém sair da tela sem querer.
+  let tapMode = 'mark';
+  // Com "Ocultar concluídos", o que acabou de ser marcado espera uma pausa nos toques para sumir:
+  // a grade não anda sob o dedo e dá tempo de desfazer.
+  const HIDE_DELAY_MS = 2500;
+  let lingering = new Set();
+  let lingerTimer = 0;
+
+  function clearLingering() {
+    clearTimeout(lingerTimer);
+    lingering = new Set();
+  }
+
+  function scheduleHide() {
+    clearTimeout(lingerTimer);
+    if (lingering.size) lingerTimer = setTimeout(hideLingering, HIDE_DELAY_MS);
+  }
+
+  function linger(keys) {
+    if (!hideCompleted) return;
+    keys.forEach(key => lingering.add(key));
+    scheduleHide();
+  }
+
+  function hideLingering() {
+    clearLingering();
+    if (!screen || screen.hidden || !activePlanId) return;
+    const scroll = screen.scrollTop;
+    const focused = document.activeElement?.dataset?.rpToggleCh;
+    const order = [...screen.querySelectorAll('[data-rp-toggle-ch]')];
+    const following = focused ? order.slice(order.findIndex(btn => btn.dataset.rpToggleCh === focused)).map(btn => btn.dataset.rpToggleCh) : [];
+    renderDetailChaptersOnly();
+    screen.scrollTop = scroll;
+    for (const key of following) {
+      const btn = screen.querySelector(`[data-rp-toggle-ch="${CSS.escape(key)}"]`);
+      if (btn) { btn.focus({ preventScroll: true }); break; }
+    }
+  }
+
+  function resetDetailView() {
+    bookFilterQuery = '';
+    collapsedGroups = new Set();
+    tapMode = 'mark';
+    clearLingering();
+  }
 
   function closeCardMenus(restoreFocus = false) {
     const prevId = openCardMenuId;
@@ -441,6 +486,8 @@ export function createReadingPlansController({
     document.body.append(screen);
     attachHeader(screen, 'reading-plans-header-nav');
     screen.addEventListener('click', handleScreenClick);
+    // Um toque em andamento adia a ocultação; redesenhar no meio dele perderia o clique.
+    screen.addEventListener('pointerdown', scheduleHide);
     screen.addEventListener('input', handleScreenInput);
     screen.addEventListener('change', handleScreenChange);
     document.addEventListener('click', event => {
@@ -492,7 +539,8 @@ export function createReadingPlansController({
   function handleScreenChange(event) {
     const hideToggle = event.target.closest('[data-rp-hide-done]');
     if (hideToggle) {
-      hideCompletedBooks = hideToggle.checked;
+      hideCompleted = hideToggle.checked;
+      clearLingering();
       renderDetailChaptersOnly();
     }
   }
@@ -557,13 +605,22 @@ export function createReadingPlansController({
     const clearFilterBtn = event.target.closest('[data-rp-clear-book-filter]');
     if (clearFilterBtn) {
       bookFilterQuery = '';
-      hideCompletedBooks = false;
+      hideCompleted = false;
+      clearLingering();
       const input = screen?.querySelector('[data-rp-book-filter]');
       const cb = screen?.querySelector('[data-rp-hide-done]');
       if (input) input.value = '';
       if (cb) cb.checked = false;
       renderDetailChaptersOnly();
       input?.focus();
+      return;
+    }
+
+    const tapModeBtn = event.target.closest('[data-rp-tap-mode]');
+    if (tapModeBtn) {
+      tapMode = tapModeBtn.dataset.rpTapMode === 'read' ? 'read' : 'mark';
+      screen.querySelectorAll('[data-rp-tap-mode]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.rpTapMode === tapMode)));
+      renderDetailChaptersOnly();
       return;
     }
 
@@ -594,8 +651,7 @@ export function createReadingPlansController({
     if (openPlanBtn) {
       activePlanId = openPlanBtn.dataset.rpOpenPlan;
       writeLastOpenedPlanId(activePlanId);
-      bookFilterQuery = '';
-      collapsedGroups = new Set();
+      resetDetailView();
       render();
       if (screen) screen.scrollTop = 0;
       return;
@@ -731,6 +787,7 @@ export function createReadingPlansController({
     else set.delete(key);
     plans[idx] = { ...plan, completed: [...set], updatedAt: new Date().toISOString() };
     savePlans(plans);
+    if (nextRead) linger([key]);
     // Em plano só de leitura a gravação é recusada; aí não há o que comemorar.
     if (nextRead && getPlans().find(p => p.id === planId)?.completed?.includes(key)) playChapterChime();
     renderPreservingScroll(focusSelector);
@@ -746,6 +803,7 @@ export function createReadingPlansController({
     const group = parsed.groups.find(g => g.bookId === bookId);
     if (!group) return;
     const set = new Set(Array.isArray(plan.completed) ? plan.completed : []);
+    if (markRead) linger(group.chapters.filter(ch => !set.has(ch.key)).map(ch => ch.key));
     for (const ch of group.chapters) {
       if (markRead) set.add(ch.key);
       else set.delete(ch.key);
@@ -761,9 +819,10 @@ export function createReadingPlansController({
     const normFilter = normalizeKey(bookFilterQuery);
     const groups = metrics.parsed.ok ? metrics.parsed.groups : [];
     const nextKey = metrics.nextChapter?.key || '';
+    const opensReader = tapMode === 'read' || !canEdit(plan);
+    const isShown = ch => !hideCompleted || !metrics.completedSet.has(ch.key) || lingering.has(ch.key);
     const filtered = groups.filter(group => {
-      const doneInGroup = group.chapters.filter(ch => metrics.completedSet.has(ch.key)).length;
-      if (hideCompletedBooks && doneInGroup === group.chapters.length) return false;
+      if (!group.chapters.some(isShown)) return false;
       if (normFilter && !normalizeKey(group.bookName).includes(normFilter) && !normalizeKey(group.bookId).includes(normFilter)) return false;
       return true;
     });
@@ -771,8 +830,8 @@ export function createReadingPlansController({
     if (!filtered.length) {
       return `
         <div class="rp-empty-inline">
-          <p>Nenhum livro encontrado para este filtro.</p>
-          <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-clear-book-filter>Limpar filtros</button>
+          <p>${hideCompleted && !normFilter ? 'Todos os capítulos deste plano já foram lidos.' : hideCompleted ? 'Nenhum capítulo por ler neste filtro.' : 'Nenhum livro encontrado para este filtro.'}</p>
+          <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-clear-book-filter>${hideCompleted && !normFilter ? 'Mostrar concluídos' : 'Limpar filtros'}</button>
         </div>
       `;
     }
@@ -802,32 +861,22 @@ export function createReadingPlansController({
           </div>
           ${collapsed ? '' : `
             <div class="rp-chapter-grid">
-              ${group.chapters.map(ch => {
+              ${group.chapters.filter(isShown).map(ch => {
                 const isRead = metrics.completedSet.has(ch.key);
                 const isNext = !isRead && ch.key === nextKey;
+                const name = `${escapeHtml(ch.bookName)} ${ch.chapter}`;
+                const state = isRead ? ' (lido)' : isNext ? ' (próximo capítulo)' : '';
+                const action = opensReader
+                  ? `data-rp-read-chapter data-book-id="${escapeHtml(ch.bookId)}" data-chapter="${ch.chapter}" aria-label="Abrir ${name} na Bíblia${state}" title="Abrir na Bíblia"`
+                  : `data-rp-toggle-ch="${escapeHtml(ch.key)}" aria-pressed="${isRead}" aria-label="${name}${state}" title="${isRead ? 'Desmarcar capítulo' : isNext ? 'Próximo capítulo · clicar para marcar' : 'Marcar como lido'}"`;
                 return `
-                  <div class="rp-chapter-cell ${isRead ? 'is-read' : ''} ${isNext ? 'is-next' : ''}">
-                    <button
-                      type="button"
-                      class="rp-chapter-btn"
-                      data-rp-toggle-ch="${escapeHtml(ch.key)}"
-                      aria-pressed="${isRead ? 'true' : 'false'}"
-                      aria-label="${escapeHtml(ch.bookName)} ${ch.chapter}${isRead ? ' (lido)' : isNext ? ' (próximo capítulo)' : ''}"
-                      title="${isRead ? 'Desmarcar capítulo' : isNext ? 'Próximo capítulo · clicar para marcar' : 'Marcar como lido'}"
-                    >
+                  <div class="rp-chapter-cell ${isRead ? 'is-read' : ''} ${isNext ? 'is-next' : ''} ${opensReader ? 'opens-reader' : ''}">
+                    <button type="button" class="rp-chapter-btn" ${action}>
                       <span class="rp-chapter-num">${ch.chapter}</span>
                       ${isRead ? `<span class="rp-chapter-check" aria-hidden="true">${ICONS.check}</span>` : ''}
                       ${isNext ? '<span class="rp-chapter-next-dot" aria-hidden="true"></span>' : ''}
+                      ${opensReader ? `<span class="rp-chapter-open" aria-hidden="true">${ICONS.openReader}</span>` : ''}
                     </button>
-                    <button
-                      type="button"
-                      class="rp-chapter-open"
-                      data-rp-read-chapter
-                      data-book-id="${escapeHtml(ch.bookId)}"
-                      data-chapter="${ch.chapter}"
-                      aria-label="Abrir ${escapeHtml(ch.bookName)} ${ch.chapter} no leitor"
-                      title="Abrir no leitor"
-                    >${ICONS.openReader}</button>
                   </div>
                 `;
               }).join('')}
@@ -1078,7 +1127,7 @@ export function createReadingPlansController({
         <input type="search" class="rp-search-input" data-rp-book-filter placeholder="Filtrar livro..." value="${escapeHtml(bookFilterQuery)}" aria-label="Filtrar livro no plano">
         <div class="rp-detail-toolbar-right">
           <label class="rp-checkbox-label">
-            <input type="checkbox" data-rp-hide-done ${hideCompletedBooks ? 'checked' : ''}>
+            <input type="checkbox" data-rp-hide-done ${hideCompleted ? 'checked' : ''}>
             <span>Ocultar concluídos</span>
           </label>
           ${groups.length > 1 ? `
@@ -1088,6 +1137,16 @@ export function createReadingPlansController({
           ` : ''}
         </div>
       </div>
+
+      ${canEdit(plan) ? `
+        <div class="rp-tap-mode" role="group" aria-labelledby="rp-tap-mode-label">
+          <span id="rp-tap-mode-label">Ao tocar no capítulo:</span>
+          <div class="rp-tap-mode-options">
+            <button type="button" data-rp-tap-mode="mark" aria-pressed="${tapMode === 'mark'}">${ICONS.check}<span>Marcar lido</span></button>
+            <button type="button" data-rp-tap-mode="read" aria-pressed="${tapMode === 'read'}">${ICONS.openReader}<span>Abrir na Bíblia</span></button>
+          </div>
+        </div>
+      ` : ''}
 
       <div class="rp-groups" data-rp-groups>${buildChaptersMarkup(plan, m)}</div>
     `;
@@ -1339,6 +1398,8 @@ export function createReadingPlansController({
   }
 
   function close() {
+    tapMode = 'mark';
+    clearLingering();
     if (screen) screen.hidden = true;
     document.body.classList.remove('reading-plans-open');
     syncNav();
@@ -1349,8 +1410,7 @@ export function createReadingPlansController({
     const exists = planId && plans.some(p => p.id === planId);
     activePlanId = exists ? planId : null;
     if (exists) writeLastOpenedPlanId(planId);
-    bookFilterQuery = '';
-    collapsedGroups = new Set();
+    resetDetailView();
     open();
   }
 
