@@ -1,5 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
-import {OUTLINE_VERSION_PREFIX,isCloudKey,isShardKey,encodeCloudValue,decodeCloudRows,comparableCloudValue,ownedShardKeys,referencedShardKeys,logicalKeyOf,stripShared,graftShared} from './cloud-codec.js';
+import {OUTLINE_VERSION_PREFIX,PRAYER_INK_PREFIX,isCloudKey,isShardKey,encodeCloudValue,decodeCloudRows,comparableCloudValue,ownedShardKeys,referencedShardKeys,logicalKeyOf,stripShared,graftShared} from './cloud-codec.js';
 import {createSnapshotStore,mergeCloudValue} from './offline-store.js';
 
 const DATA_PREFIX='canvas-biblico-';
@@ -201,7 +201,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
 
   const readCloud=async signal=>{
     const metadata=[];let offset=0;
-    for(;;){const {data,error}=await client.from(TABLE).select('storage_key,updated_at').not('storage_key','like',OUTLINE_VERSION_PREFIX+'%').order('storage_key').range(offset,offset+999).abortSignal(signal);if(error)throw error;metadata.push(...(data||[]).filter(row=>isCloudKey(row.storage_key)));if((data||[]).length<1000)break;offset+=1000}
+    for(;;){const {data,error}=await client.from(TABLE).select('storage_key,updated_at').not('storage_key','like',OUTLINE_VERSION_PREFIX+'%').not('storage_key','like',PRAYER_INK_PREFIX+'%').order('storage_key').range(offset,offset+999).abortSignal(signal);if(error)throw error;metadata.push(...(data||[]).filter(row=>isCloudKey(row.storage_key)));if((data||[]).length<1000)break;offset+=1000}
     const next=new Map(),versions=new Map(),changed=[];
     for(const row of metadata){const version=revision(row.updated_at);versions.set(row.storage_key,version);if(version&&wire.has(row.storage_key)&&revisions.get(row.storage_key)===version)next.set(row.storage_key,wire.get(row.storage_key));else changed.push(row.storage_key)}
     for(let i=0;i<changed.length;i+=100){const {data,error}=await client.from(TABLE).select('storage_key,value,updated_at').in('storage_key',changed.slice(i,i+100)).abortSignal(signal);if(error)throw error;for(const row of data||[]){if(!isCloudKey(row.storage_key))continue;next.set(row.storage_key,sanitizeStorageValue(row.storage_key,row.value));versions.set(row.storage_key,revision(row.updated_at))}}

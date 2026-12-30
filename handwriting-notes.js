@@ -539,6 +539,8 @@ export function createEmbeddedHandwritingPad({
   addedHeight = 0,
   onAddedHeight = () => {},
   emptyText = 'Escreva com a S-Pen ou mouse. Segure parado no fim de um traço para linha reta.',
+  pageWidth = 0,
+  read = undefined,
 } = {}) {
   const el = createHandwritingSidebarElement(null, confirmClear, {
     embedded: true,
@@ -546,20 +548,19 @@ export function createEmbeddedHandwritingPad({
     addedHeight,
     onAddedHeight,
     emptyText,
+    pageWidth,
   });
+  const context = { handwritingKey, title, value, save: onSave, ...(read ? { read } : {}) };
   el.hidden = false;
-  el._hwLoadContext({
-    handwritingKey,
-    title,
-    value,
-    save: onSave,
-  });
+  el._hwLoadContext(context);
   return {
     element: el,
     flush: () => el._hwFlush?.(),
     destroy: () => el._hwDestroy?.(),
     getStrokeCount: () => el._hwGetStrokeCount?.() || 0,
     resize: () => el._hwResize?.(),
+    /** Traz para a folha o que `read` devolve agora, sem perder o que acabou de ser escrito. */
+    reload: () => { el._hwLoadContext(context, { preserveState: true }); el._hwResize(); },
   };
 }
 
@@ -619,6 +620,9 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   let popoverOpen = '';
   let canvasCssWidth = 0;
   let canvasCssHeight = baseHeight;
+  // Com largura de folha fixa, os traços guardam as medidas da folha e só a escala muda com o espaço que há na tela.
+  const pageWidth = Number(options?.pageWidth) || 0;
+  let viewScale = 1;
   let addedHeight = Number(options?.addedHeight) || 0; // altura pedida em "Mais espaço" no campo embutido
   const setAddedHeight = value => {
     addedHeight = value;
@@ -735,6 +739,17 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     syncHistoryButtons();
   }
 
+  /** Troca a folha pela versão juntada. O que veio de fora entra também no histórico: Desfazer só mexe no que foi feito aqui. */
+  function adoptStrokes(next) {
+    const before = new Set(data.strokes.map(s => s.id)), after = new Set(next.strokes.map(s => s.id));
+    const added = next.strokes.filter(s => !before.has(s.id)), rebase = list => [...list.filter(s => after.has(s.id) || !before.has(s.id)), ...added.filter(s => !list.some(own => own.id === s.id))];
+    if (added.length || data.strokes.some(s => !after.has(s.id))) {
+      undoStack = undoStack.map(rebase);
+      redoStack = redoStack.map(rebase);
+    }
+    data = next;
+  }
+
   function syncHistoryButtons() {
     undoBtn.disabled = undoStack.length === 0;
     redoBtn.disabled = redoStack.length === 0;
@@ -771,7 +786,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     const stored = cloneHandwritingData(context.read?.());
     if (stored && !same(stored, known)) {
       saved = merge3(known, saved, stored);
-      data = normalizeHandwritingData(saved, prefs.template);
+      adoptStrokes(normalizeHandwritingData(saved, prefs.template));
       requestAnimationFrame(refit);
     }
     known = cloneHandwritingData(saved);
@@ -806,16 +821,19 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       return;
     }
     pendingResize = false;
-    const w = Math.max(240, Math.floor(scrollEl.clientWidth || 360));
+    const room = Math.max(240, Math.floor(scrollEl.clientWidth || 360));
+    viewScale = pageWidth ? room / pageWidth : 1;
+    const w = pageWidth || room;
     const h = embedded ? computeNeededHeight() : Math.max(canvasCssHeight, computeNeededHeight());
     // Folhas muito altas passam do limite de tamanho do canvas do navegador.
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5, 16000 / h);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5, 16000 / (h * viewScale)) * viewScale;
     if (w !== canvasCssWidth || h !== canvasCssHeight || canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
       canvasCssWidth = w;
       canvasCssHeight = h;
-      sheetEl.style.height = `${h}px`;
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
+      sheetEl.style.setProperty('--hw-scale', viewScale);
+      sheetEl.style.height = `${h * viewScale}px`;
+      canvas.style.width = `${w * viewScale}px`;
+      canvas.style.height = `${h * viewScale}px`;
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1241,8 +1259,8 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   function canvasCoords(event) {
     const rect = canvas.getBoundingClientRect();
     return {
-      x: round1(event.clientX - rect.left),
-      y: round1(event.clientY - rect.top),
+      x: round1((event.clientX - rect.left) / viewScale),
+      y: round1((event.clientY - rect.top) / viewScale),
       p: event.pointerType === 'pen' ? Math.max(0.08, Math.min(1, event.pressure || 0.5)) : 0.5,
     };
   }
@@ -1294,7 +1312,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     inkPreviewOn = true;
     androidSend('ink', {
       on: true, rect: [rect.left, rect.top, rect.right, embedded ? rect.bottom + 40 : rect.bottom], viewport: window.innerWidth,
-      color: resolveColor(activeStroke.color, isDarkTheme()), width: activeStroke.width, nib: activeStroke.nib
+      color: resolveColor(activeStroke.color, isDarkTheme()), width: activeStroke.width * viewScale, nib: activeStroke.nib
     });
   }
 
@@ -1395,8 +1413,8 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     }
     const isEraser = forceEraser || tempEraserActive || prefs.tool === 'eraser' || isPenEraserButtons(event);
     const size = isEraser
-      ? 26
-      : Math.max(6, Math.min(44, currentStrokeWidth() * (prefs.tool === 'highlighter' ? 1 : 1.4)));
+      ? 26 * viewScale
+      : Math.max(6, Math.min(44, currentStrokeWidth() * viewScale * (prefs.tool === 'highlighter' ? 1 : 1.4)));
     // Tamanho e cor só mudam com a ferramenta; o movimento é um transform por quadro, sem recalcular a página.
     const look = `${size}|${isEraser ? '' : resolveColor(prefs.color, isDarkTheme())}`;
     if (look !== ringLook) {
@@ -1669,7 +1687,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       scheduleHoldSnap(lastX, lastY, lastP);
     }
     // O campo é baixo: a folha cresce já durante o traço, para ele não ser cortado na borda.
-    if (embedded && event.clientY - canvas.getBoundingClientRect().top > canvasCssHeight - fitReserve(canvasCssHeight) - 8 && computeNeededHeight() > canvasCssHeight) resizeCanvas(true);
+    if (embedded && (event.clientY - canvas.getBoundingClientRect().top) / viewScale > canvasCssHeight - fitReserve(canvasCssHeight) - 8 && computeNeededHeight() > canvasCssHeight) resizeCanvas(true);
     requestRender();
   }
 
@@ -2095,7 +2113,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     hideCursorRing();
 
     if (preserveState && sameChapter) {
-      data = normalizeHandwritingData(nextContext.value, prefs.template);
+      adoptStrokes(normalizeHandwritingData(nextContext.value, prefs.template));
       render();
       updateHandwritingTriggerBadge(nextContext.trigger, hasChapterHandwriting());
       return;

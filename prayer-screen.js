@@ -2,6 +2,7 @@
 import { createPrayerStore, progressOf, prayables, activeMotives, isInboxGroup, isMandatory, isResolved, isOverdue, updatesOf, daysUntil, dayKey, cardRows, packSections, elapsedText, pickMemory } from './prayer.js';
 import { isSharedId } from './cloud-codec.js';
 import { mergeText } from './share-merge.js';
+import { createPrayerJournal, JOURNAL_ICON } from './prayer-journal-ui.js';
 
 const svg = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 // Mãos em oração: uma metade desenhada e a outra espelhada.
@@ -34,12 +35,16 @@ const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const fold = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const formatDay = (day, options = { dateStyle: 'medium' }) => new Intl.DateTimeFormat('pt-BR', options).format(new Date(`${day}T12:00:00`));
 
-export function createPrayerController({ escapeHtml, attachHeader, confirmDialog, promptDialog, showToast, syncNav, isReadOnly = () => false, share = null }) {
+export function createPrayerController({ escapeHtml, attachHeader, confirmDialog, promptDialog, showToast, syncNav, isReadOnly = () => false, share = null, ink }) {
   const store = createPrayerStore();
   let screen = null, tab = 'today', query = '', category = 'all';
   let month = dayKey().slice(0, 7), selectedDay = dayKey(), adding = null, focusMode = false, wakeLock = null, renderedDay = '';
   let columns = 1, doneOpen = false, settling = new Set();
   let guide = [], step = 0, swipe = null, menu = null, stale = false, expanded = new Set(), seen = { byItem: new Map(), streak: 0 };
+  // O diário cuida das próprias telas; aqui ficam só o botão, a aba e o espaço que ele ocupa.
+  const journal = createPrayerJournal({ escapeHtml, confirmDialog, showToast, isReadOnly, ink, onPanelChange: () => { render(); (screen.querySelector('[data-pr="journal"]'))?.focus({ preventScroll: true }); }, onOpenBook: openJournalEntry, onPageChange: () => syncNav('prayer') });
+  function openJournalEntry(id) { if (focusMode) setFocus(false); setTab('journal'); if (id) journal.openEntry(id); }
+  const journalButton = kind => `<button type="button" class="${kind}" data-pr="journal" data-pr-key="journal" aria-pressed="${journal.isOpen()}" aria-label="Diário de oração" title="Escrever no diário ao lado">${JOURNAL_ICON}<span>Diário</span></button>`;
   const todayGroups = () => store.today({ peek: isReadOnly() });
   const esc = value => escapeHtml(String(value ?? ''));
 
@@ -111,7 +116,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       if (document.visibilityState !== 'visible' || screen.hidden) return;
       if (focusMode) void keepAwake();
       // O app pode ter ficado aberto de um dia para o outro.
-      if (renderedDay !== dayKey() && !adding) render();
+      if (renderedDay !== dayKey() && !adding) { journal.newDay(); render(); }
     });
   }
 
@@ -135,8 +140,11 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     stale = false;
     closeMenu();
     seen = store.insights();
+    journal.place(screen, !screen.hidden && (focusMode || ['today', 'list'].includes(tab)));
+    if (tab !== 'journal' || focusMode) journal.mountBook(null);
     columns = countColumns();
-    main.innerHTML = focusMode ? guideMarkup() : `${headMarkup()}${{ today: todayMarkup, list: listTabMarkup, answered: answeredMarkup, history: historyMarkup }[tab]()}`;
+    main.innerHTML = focusMode ? guideMarkup() : `${headMarkup()}${{ today: todayMarkup, list: listTabMarkup, answered: answeredMarkup, history: historyMarkup, journal: () => '<div data-pj-slot></div>' }[tab]()}`;
+    if (tab === 'journal' && !focusMode && !screen.hidden) journal.mountBook(main.querySelector('[data-pj-slot]'));
     screen.classList.toggle('is-focus', focusMode);
     if (focusMode) { paintAura(); fitGuide(); main.querySelector('.pr-guide-scroll').scrollTop = guideTop; }
     markLongNotes();
@@ -174,7 +182,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
 
   // Mudança vinda de outra pessoa: mantém o que está sendo digitado e não fecha um menu aberto.
   function refresh() {
-    if (!screen || screen.hidden) return;
+    if (!screen || screen.hidden || tab === 'journal' && !focusMode) return;
     if (menu) { stale = true; return; }
     const active = document.activeElement, selector = !screen.contains(active) ? '' : active.matches('[data-pr-search]') ? '[data-pr-search]' : active.matches('.pr-inline-add input') ? '.pr-inline-add input' : '';
     const text = screen.querySelector('.pr-inline-add input')?.value, caret = active?.selectionStart;
@@ -195,11 +203,12 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
 
   function headMarkup() {
     const items = store.items(), open = openTargets().length;
-    const tabs = [['today', 'Hoje'], ['list', 'Motivos', open], ['answered', 'Respondidas', items.filter(isResolved).length], ['history', 'Histórico']];
+    const tabs = [['today', 'Hoje'], ['list', 'Motivos', open], ['answered', 'Respondidas', items.filter(isResolved).length], ['history', 'Histórico'], ['journal', 'Caderno']];
     return `
       <div class="rp-head-row pr-head">
         <div><h1 id="prayer-title">Oração</h1><p class="pr-sub">${tab === 'today' ? esc(formatDay(dayKey(), { weekday: 'long', day: 'numeric', month: 'long' })) : `${plural(items.filter(item => item.kind === 'person').length, 'pessoa', 'pessoas')} · ${plural(open, 'motivo em oração', 'motivos em oração')}`}</p></div>
         <div class="rp-head-actions">
+          ${['today', 'list'].includes(tab) ? journalButton('rp-secondary-btn pj-toggle') : ''}
           ${menuButton('head', '', 'Mais opções de oração')}
           <button type="button" class="rp-primary-btn" data-pr="new-reason">${ICONS.plus} <span><span class="label-extra">Novo </span><span class="label-main">motivo</span></span></button>
         </div>
@@ -362,7 +371,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const group = groups[step], left = groups.flatMap(prayables).filter(item => !item.cycleDone).length;
     const bar = `<div class="pr-guide-top"><button type="button" class="pr-icon" data-pr="focus" data-pr-back aria-label="Sair da oração guiada" title="Sair">${ICONS.close}</button>
       <div class="pr-steps" role="img" aria-label="${group ? `Passo ${step + 1} de ${groups.length}` : 'Fim'}">${groups.map((entry, index) => `<i class="${index === step ? 'is-current' : index < step ? 'is-done' : ''}"></i>`).join('')}</div>
-      <span class="pr-step-count">${group ? `${step + 1}/${groups.length}` : ''}</span></div>`;
+      <span class="pr-step-count">${group ? `${step + 1}/${groups.length}` : ''}</span>${journalButton('pr-icon pj-toggle')}</div>`;
     if (!group) return `<div class="pr-guide" tabindex="-1">${bar}<div class="pr-guide-scroll"><div class="pr-guide-page"><div class="pr-guide-body is-end"><span class="rp-empty-icon">${ICONS.prayer}</span><h1 id="prayer-title" tabindex="-1">${left ? 'Você chegou ao fim' : 'Oração de hoje completa'}</h1><p>${left ? 'Você passou por todos os motivos de hoje.' : streakText() || 'Que Deus responda conforme a vontade dele.'}</p>
         ${left ? finishButton('guide-finish', 'guide-main') : '<button type="button" class="rp-primary-btn pr-finish" data-pr="focus" data-pr-key="guide-main">Concluir</button>'}
         ${left ? '<button type="button" class="rp-link-btn pr-guide-leave" data-pr="focus">Sair sem marcar</button>' : ''}</div>${groups.length ? zone('prev', 'Voltar', ICONS.prev) : ''}</div></div></div>`;
@@ -577,6 +586,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       share: () => item && share.open({ kind: 'prayer', id: shareId(id), title: item.title, parents: parentsOf(item) }),
       'share-category': () => share.open({ kind: 'prayer', id: shareId(id, 'category'), title: store.categories().find(entry => entry.id === id)?.name }),
       'share-all': () => share.open({ kind: 'prayer' }),
+      journal: () => journal.toggle(),
       size: openSizeDialog,
       filter: () => { category = id; render(); },
       'guide-prev': () => moveGuide(-1),
@@ -850,6 +860,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   function close() {
     if (!screen || screen.hidden) return;
     closeMenu();
+    journal.leave(screen);
     focusMode = false;
     adding = null;
     releaseWake();
@@ -864,6 +875,13 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     if (!item) return;
     setTab(isResolved(item) ? 'answered' : 'list');
     openItemDialog(item);
+  }
+
+  // O lugar de cada página, para o Voltar: a oração guiada e, no celular, a página aberta do caderno.
+  const getLocation = () => focusMode ? 'guided' : tab === 'journal' && journal.isReading() ? 'page' : '';
+  function restoreLocation(item) {
+    if (focusMode !== (item === 'guided')) setFocus(item === 'guided');
+    if (tab === 'journal') journal.setReading(item === 'page');
   }
 
   function searchEntries() {
@@ -882,5 +900,5 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     return { days: streak, today };
   }
 
-  return { open, close, isGuided: () => focusMode, setGuided: setFocus, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats, getStreak };
+  return { open, close, getLocation, restoreLocation, openJournalEntry, searchJournal: journal.searchEntries, refreshJournal: journal.refresh, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats, getStreak };
 }
