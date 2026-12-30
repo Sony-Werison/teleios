@@ -255,12 +255,41 @@ function countMappedItems(summary) {
   return { chapterCount, sectionCount, hasCore, strokeCount, hasTyped };
 }
 
+// Capas já baixadas nesta sessão: guardar a imagem deixa a próxima abertura pintar a capa no primeiro quadro.
+const MAX_WARM_COVERS = 150;
+const warmCovers = new Map(); // url -> { img, ready }
+
+function warmCover(url) {
+  if (!url || warmCovers.has(url) || warmCovers.size >= MAX_WARM_COVERS) return;
+  const img = new Image();
+  const entry = { img, ready: false };
+  img.referrerPolicy = 'no-referrer';
+  img.decoding = 'async';
+  img.onload = () => { entry.ready = true; };
+  img.onerror = () => { warmCovers.delete(url); };
+  warmCovers.set(url, entry);
+  img.src = url;
+}
+
+/** Imagem da capa. Até ela chegar, quem a contém fica com is-loading; se falhar, recebe a capa de reserva. */
+function coverImageMarkup(url, alt, escapeHtml, fallbackClass) {
+  const timing = warmCovers.get(url)?.ready ? 'loading="eager" decoding="sync"' : `loading="${warmCovers.has(url) ? 'eager' : 'lazy'}"`;
+  return `<img data-bs-cover-img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" ${timing} referrerpolicy="no-referrer" onload="this.parentElement.classList.remove('is-loading')" onerror="const box=this.parentElement;box.classList.remove('is-loading');box.classList.add('${fallbackClass}');this.remove()">`;
+}
+
+/** Chamado logo depois de desenhar: a capa que já está na memória aparece sem passar pelo estado de espera. */
+function settleCovers(container) {
+  container?.querySelectorAll('[data-bs-cover-img]').forEach(img => {
+    if (img.complete && img.naturalWidth > 0) img.parentElement.classList.remove('is-loading');
+  });
+}
+
 function renderCoverMarkup(book, escapeHtml, className = 'bs-cover') {
   const url = safeHttpsUrl(book?.coverUrl || '');
   const title = book?.title || 'Livro';
   const initials = title.trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'L';
   if (url) {
-    return `<div class="${className}"><img src="${escapeHtml(url)}" alt="Capa de ${escapeHtml(title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove();this.parentElement.classList.add('is-fallback')"><span class="bs-cover-fallback" aria-hidden="true">${escapeHtml(initials)}</span></div>`;
+    return `<div class="${className} is-loading">${coverImageMarkup(url, `Capa de ${title}`, escapeHtml, 'is-fallback')}<span class="bs-cover-fallback" aria-hidden="true">${escapeHtml(initials)}</span></div>`;
   }
   return `<div class="${className} is-fallback"><span class="bs-cover-fallback" aria-hidden="true">${escapeHtml(initials)}</span></div>`;
 }
@@ -1699,12 +1728,12 @@ export function createBookshelfController({
     const coverSrc = safeHttpsUrl(book.coverUrl || '');
     const ribbonHtml = book.status === 'reading' ? '<span class="bs-spine-ribbon is-cover" aria-hidden="true"></span>' : '';
     const faceMarkup = coverSrc
-      ? `<img src="${escapeHtml(coverSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove();this.parentElement.classList.add('is-cloth');">`
+      ? coverImageMarkup(coverSrc, '', escapeHtml, 'is-cloth')
       : '';
     return `
       <div class="bs-shelf-cover-wrap" style="--cover-h:${coverHeight}px;--spine-bg:${palette.bg};--spine-shade:${palette.shade};--spine-accent:${palette.accent};--spine-ink:${palette.ink};">
         <button type="button" class="bs-front-book-btn" data-bs-open-book="${escapeHtml(book.id)}" aria-label="${escapeHtml(book.title)} — ${escapeHtml(book.author || 'Autor não informado')} (${escapeHtml(statusLabel)})">
-          <div class="bs-front-cover ${coverSrc ? '' : 'is-cloth'}">
+          <div class="bs-front-cover ${coverSrc ? 'is-loading' : 'is-cloth'}">
             ${ribbonHtml}
             ${faceMarkup}
             <div class="bs-cloth-face" aria-hidden="true">
@@ -1961,12 +1990,27 @@ export function createBookshelfController({
     `;
   }
 
+  function drawShelf(host) {
+    preloadCovers();
+    host.innerHTML = buildShelfGridMarkup(buildFilteredBooks());
+    settleCovers(host);
+    hydrateSpineCoverColors(host);
+  }
+
+  /** Baixa as capas antes de a estante abrir, das mexidas mais recentemente para as mais antigas. */
+  function preloadCovers() {
+    const changed = book => String(book.updatedAt || book.createdAt || '');
+    const urls = [...getBooks()].sort((a, b) => changed(b).localeCompare(changed(a))).map(book => safeHttpsUrl(book.coverUrl || '')).filter(Boolean);
+    urls.forEach(warmCover);
+    // A lombada usa as cores da capa: só falta buscar as que este aparelho ainda não conhece.
+    if (viewMode === 'spines') urls.slice(0, MAX_WARM_COVERS).filter(url => !readCoverColorCache()[url]).forEach(resolveCorsCoverImage);
+  }
+
   function renderShelfGridOnly() {
     const host = screen?.querySelector('[data-bs-grid-host]');
     if (!host) return;
     lastShelfWidth = host.clientWidth || lastShelfWidth;
-    host.innerHTML = buildShelfGridMarkup(buildFilteredBooks());
-    hydrateSpineCoverColors(host);
+    drawShelf(host);
   }
 
   function renderShelf(main) {
@@ -2040,8 +2084,7 @@ export function createBookshelfController({
     const host = main.querySelector('[data-bs-grid-host]');
     if (host) {
       lastShelfWidth = host.clientWidth || 0;
-      host.innerHTML = buildShelfGridMarkup(buildFilteredBooks());
-      hydrateSpineCoverColors(host);
+      drawShelf(host);
       if (shelfResizeObserver) {
         shelfResizeObserver.disconnect();
         shelfResizeObserver.observe(host);
@@ -2487,6 +2530,7 @@ export function createBookshelfController({
         </section>
       `}
     `;
+    settleCovers(main);
     for (const key of padsToMount) {
       mountInlineFieldPad(book, key);
     }
@@ -3092,5 +3136,5 @@ export function createBookshelfController({
     return true;
   }
 
-  return { open, close, render, refresh, getSummaryStats, openBookById, getBookSummaries };
+  return { open, close, render, refresh, preloadCovers, getSummaryStats, openBookById, getBookSummaries };
 }

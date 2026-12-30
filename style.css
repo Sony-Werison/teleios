@@ -18392,11 +18392,30 @@ body.dark-theme .bookshelf-screen button.bs-front-book-btn {
   height: var(--cover-h, 174px);
   border-radius: 2px 6px 6px 2px;
   overflow: visible;
-  background: linear-gradient(150deg, var(--spine-bg) 0%, var(--spine-shade) 100%);
   box-shadow:
     inset 6px 0 10px rgba(0, 0, 0, 0.24),
     inset 2px 0 0 rgba(255, 255, 255, 0.16),
     5px 6px 16px -4px rgba(0, 0, 0, 0.38);
+}
+.bs-front-cover.is-cloth {
+  background: linear-gradient(150deg, var(--spine-bg) 0%, var(--spine-shade) 100%);
+}
+/* Enquanto a capa não chega, o lugar dela fica reservado e quase vazio: nunca uma capa provisória. */
+.bs-front-cover.is-loading {
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+}
+.bs-front-cover > img,
+.bs-cover > img {
+  transition: opacity 180ms ease-out;
+}
+.bs-front-cover.is-loading > img,
+.bs-cover.is-loading > img {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bs-front-cover > img,
+  .bs-cover > img { transition: none; }
 }
 .bs-front-cover img {
   width: 100%;
