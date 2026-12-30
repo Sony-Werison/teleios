@@ -18905,13 +18905,32 @@ body.dark-theme .bs-tag-chip-compact {
 }
 
 /* Tags in book detail hero */
+/* Sempre em uma linha: as tags rolam para o lado e o "+ Tag" continua à vista. */
 .bs-hero-tags {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
   gap: 6px;
-  margin-top: 4px;
 }
+.bs-hero-tag-row {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.bs-hero-tag-row::-webkit-scrollbar { display: none; }
+.bs-hero-tag-row.has-more-right { mask-image: linear-gradient(to left, transparent, #000 22px); }
+.bs-hero-tag-row.has-more-left { mask-image: linear-gradient(to right, transparent, #000 22px); }
+.bs-hero-tag-row.has-more-left.has-more-right { mask-image: linear-gradient(to right, transparent, #000 22px calc(100% - 22px), transparent); }
+.bs-hero-tag-row .bs-tag-pill { box-sizing: border-box; flex: none; height: 30px; padding-block: 0; white-space: nowrap; }
+.bs-hero-tag-row .bs-tag-pill button.bs-tag-pill-label,
+body.dark-theme .bs-hero-tag-row .bs-tag-pill button.bs-tag-pill-label { max-width: 190px; height: 28px; min-height: 0; overflow: hidden; text-overflow: ellipsis; }
+.bs-hero-tag-row .bs-tag-pill button.bs-tag-pill-remove,
+body.dark-theme .bs-hero-tag-row .bs-tag-pill button.bs-tag-pill-remove { width: 22px; height: 26px; min-height: 0; margin-right: -4px; }
 .bs-tag-pill {
   display: inline-flex;
   align-items: center;
@@ -18970,8 +18989,10 @@ body.dark-theme .bs-tag-pill button.bs-tag-pill-remove:hover {
 }
 .bookshelf-screen button.bs-hero-tag-add-btn,
 body.dark-theme .bookshelf-screen button.bs-hero-tag-add-btn {
-  min-height: 26px;
-  padding: 2px 9px;
+  flex: none;
+  min-height: 30px;
+  padding: 0 10px;
+  white-space: nowrap;
   border: 1px dashed var(--border-strong);
   border-radius: 6px;
   background: transparent !important;
@@ -18995,60 +19016,59 @@ body.dark-theme .bookshelf-screen button.bs-hero-tag-add-btn:hover:not(:disabled
   border-color: rgba(255, 255, 255, 0.34);
   color: #f4f4f1;
 }
+/* Um campo só, do tamanho de uma tag: digitar, confirmar e fechar sem criar outra linha. */
 .bs-hero-tag-editor {
   display: inline-flex;
+  box-sizing: border-box;
+  flex: none;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.bs-hero-tag-input {
-  width: 158px;
-  height: 28px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--foreground);
-  font-size: 12px;
-}
-body.dark-theme .bs-hero-tag-input {
-  background: #171716;
-  border-color: rgba(255, 255, 255, 0.15);
-}
-.bs-hero-tag-input:focus {
-  outline: none;
-  border-color: var(--primary);
-}
-.bookshelf-screen button.bs-hero-tag-confirm,
-body.dark-theme .bookshelf-screen button.bs-hero-tag-confirm {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 9px;
+  width: 150px;
+  height: 30px;
+  padding-right: 2px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: var(--surface-muted) !important;
+  border-radius: 8px;
+  background: var(--surface);
+}
+body.dark-theme .bs-hero-tag-editor { border-color: rgba(255, 255, 255, 0.18); background: #171716; }
+.bs-hero-tag-editor:focus-within { border-color: color-mix(in srgb, #77a889 70%, var(--border)); }
+.bookshelf-screen input.bs-hero-tag-input,
+body.dark-theme .bookshelf-screen input.bs-hero-tag-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0 2px 0 9px;
+  border: 0 !important;
+  outline: none;
+  background: transparent !important;
+  box-shadow: none;
   color: var(--foreground);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
+  font-size: 12.5px;
 }
-body.dark-theme .bookshelf-screen button.bs-hero-tag-confirm {
-  background: #30302f !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
-  color: #f4f4f1;
-}
-.bookshelf-screen button.bs-hero-tag-cancel,
-body.dark-theme .bookshelf-screen button.bs-hero-tag-cancel {
-  width: 26px;
-  height: 26px;
+.bs-hero-tag-input::-webkit-calendar-picker-indicator { display: none !important; }
+.bookshelf-screen .bs-hero-tag-editor button,
+body.dark-theme .bookshelf-screen .bs-hero-tag-editor button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  min-width: 0;
+  height: 24px;
+  min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 6px;
   background: transparent !important;
   color: var(--muted-foreground);
-  font-size: 15px;
-  line-height: 1;
   cursor: pointer;
+}
+.bookshelf-screen .bs-hero-tag-editor button.bs-hero-tag-confirm { color: #457d57; }
+body.dark-theme .bookshelf-screen .bs-hero-tag-editor button.bs-hero-tag-confirm { color: #8fc3a2; }
+@media (any-hover: hover) {
+  .bookshelf-screen .bs-hero-tag-editor button:hover,
+  body.dark-theme .bookshelf-screen .bs-hero-tag-editor button:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 9%, transparent) !important; }
 }
 
 /* Tags editor inside add/edit book modal */
@@ -20140,7 +20160,11 @@ body.splash-active #home-screen :is(*, *::before, *::after) { animation-play-sta
 .bs-hero-finished { width: 168px; }
 @media (min-width: 641px) and (max-width: 900px) {
   .bs-hero-fields { column-gap: 14px; }
-  .bs-hero-field.is-tags { flex-basis: 64px; }
+}
+/* Sem largura para as tags ao lado do encerramento, elas têm uma linha fixa, com o nome ao lado. */
+@media (min-width: 641px) and (max-width: 1000px) {
+  .bs-hero-field.is-tags { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 12px; }
+  .bs-hero-field.is-tags .bs-hero-tags { flex: 1 1 0; width: auto; }
 }
 .bs-hero-finished .bs-field-label-row { width: 100%; height: 16px; }
 .bs-hero .bs-hero-finished .bs-date-mode-switch { padding: 1px; }
@@ -20240,7 +20264,9 @@ body.dark-theme .bs-drag-ghost.bs-section-row { background: #2a2a28; }
   .bs-hero-fields { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; width: 100%; gap: 10px 14px; }
   .bs-hero-field.bs-inline-select > span { display: block; }
   .bs-hero-field.bs-inline-select select { width: 100%; height: 36px; min-height: 36px; font-size: 14px; }
-  .bs-hero-field.is-tags { grid-column: 1 / -1; }
+  .bs-hero-field.is-tags { grid-column: 1 / -1; align-items: stretch; }
+  .bs-hero-tag-editor { width: 170px; height: 34px; }
+  .bookshelf-screen input.bs-hero-tag-input, body.dark-theme .bookshelf-screen input.bs-hero-tag-input { font-size: 16px; }
   .bs-hero-finished { grid-column: 1 / -1; width: 100%; }
   .bs-hero-finished .bs-field-label-row { height: auto; }
   .bs-hero .bs-hero-finished .bs-date-mode-switch button { min-height: 28px; padding: 0 14px; font-size: 12px; }
