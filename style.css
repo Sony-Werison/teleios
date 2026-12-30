@@ -13776,7 +13776,7 @@ body.dark-theme .home-resume-head .home-resume-edit { min-height: 28px; margin-r
 .home-resume-empty { grid-column: 1 / -1; margin: 0; padding: 10px 0; color: var(--muted-foreground); font-size: 13px; }
 
 /* Sequência de dias em oração */
-.home-resume-flame { display: inline-flex; margin-right: 5px; vertical-align: -2px; color: var(--muted-foreground); }
+.home-resume-flame { display: inline-flex; margin-left: 5px; vertical-align: -2px; color: var(--muted-foreground); }
 .home-resume-flame.is-on { color: #f08a24; }
 .home-resume-flame svg { width: 16px; height: 16px; fill: currentColor; }
 

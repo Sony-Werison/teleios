@@ -98,7 +98,7 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, typeIc
   let cards = [], panel = null, drawn = '';
 
   // A chama marca uma sequência de dias: acesa se hoje já conta.
-  const heading = (title, meta, flame) => `<strong class="home-resume-title">${flame ? `<i class="home-resume-flame${flame === 'on' ? ' is-on' : ''}">${ICONS.flame}</i>` : ''}${esc(title)}</strong>${meta ? `<span class="home-resume-meta">${esc(meta)}</span>` : ''}`;
+  const heading = (title, meta, flame) => `<strong class="home-resume-title">${esc(title)}${flame ? `<i class="home-resume-flame${flame === 'on' ? ' is-on' : ''}">${ICONS.flame}</i>` : ''}</strong>${meta ? `<span class="home-resume-meta">${esc(meta)}</span>` : ''}`;
 
   function render() {
     cards = getCards().filter(card => card.items.length);
