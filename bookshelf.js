@@ -7,6 +7,17 @@ import {
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
 import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
+import { createReadingRanges, describeReading } from './reading-ranges.js';
+import { startSort } from './drag-sort.js';
+import {
+  drawSpineArt,
+  getSpineCrop,
+  loadSpineArtImage,
+  openSpineDialog,
+  spineContraste,
+  spineRgbCss,
+  spineSolidInk
+} from './spine-art.js';
 
 export const BOOKSHELF_STORAGE_KEY = 'canvas-biblico-bookshelf-v1';
 
@@ -138,32 +149,21 @@ function normalizeTags(raw) {
   return result;
 }
 
-/** Organiza os capítulos lidos: "3, 1 a 2, 7, Conclusão" vira "1–3, 7, Conclusão". */
-export function formatReadChapters(raw) {
-  const ranges = [], before = [], after = [];
-  for (const entry of String(raw ?? '').split(/[,;\n]/)) {
-    const text = entry.trim().replace(/\s+/g, ' ');
-    if (!text) continue;
-    // Só números, intervalos ("1-4", "1 a 4") e listas soltas ("1 2 3", "1 e 2"); o resto é nome de capítulo.
-    if (/^\d+(?: ?(?:[-–—]| a | e | ) ?\d+)*$/.test(text)) {
-      for (const [, from, to] of text.matchAll(/(\d+)(?: ?(?:[-–—]|a) ?(\d+))?/g)) {
-        const a = Number(from), b = Number(to ?? from);
-        ranges.push([Math.min(a, b), Math.max(a, b)]);
-      }
-    } else {
-      const names = ranges.length ? after : before;
-      if (![...before, ...after].some(name => name.toLowerCase() === text.toLowerCase())) names.push(text);
-    }
-  }
-  const merged = [];
-  for (const [from, to] of ranges.sort((a, b) => a[0] - b[0])) {
-    const last = merged[merged.length - 1];
-    if (last && from <= last[1] + 1) last[1] = Math.max(last[1], to);
-    else merged.push([from, to]);
-  }
-  const numbers = merged.map(([from, to]) => from === to ? `${from}` : to === from + 1 ? `${from}, ${to}` : `${from}–${to}`);
-  return [...before, ...numbers, ...after].join(', ');
+/** Aplica a ordem mostrada na tela; o que entrou por outro lado fica no capítulo onde está. */
+export function applyOutlineOrder(summary, order) {
+  const chapters = new Map(summary.chapters.map(ch => [ch.id, ch])), sections = new Map(summary.chapters.flatMap(ch => ch.sections.map(sec => [sec.id, sec])));
+  const placed = new Set(order.flatMap(item => item.sections)), listed = new Set(order.map(item => item.id));
+  const arranged = order.filter(item => chapters.has(item.id)).map(item => {
+    const ch = chapters.get(item.id);
+    return { ...ch, sections: [...item.sections.map(id => sections.get(id)).filter(Boolean), ...ch.sections.filter(sec => !placed.has(sec.id))] };
+  });
+  return { ...summary, chapters: [...arranged, ...summary.chapters.filter(ch => !listed.has(ch.id))] };
 }
+
+const READING_STATUSES = ['reading', 'partial'];
+const readingValues = book => ({ readChapters: book?.readChapters, readPages: book?.readPages, chapterTotal: book?.chapterTotal, pages: book?.pages, mapped: book?.summary?.chapters?.length });
+
+const GRIP_ICON = '<svg viewBox="0 0 16 20" width="14" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="4" r="1.6"/><circle cx="11" cy="4" r="1.6"/><circle cx="5" cy="10" r="1.6"/><circle cx="11" cy="10" r="1.6"/><circle cx="5" cy="16" r="1.6"/><circle cx="11" cy="16" r="1.6"/></svg>';
 
 function collectAllTags(books) {
   const map = new Map();
@@ -405,24 +405,6 @@ function spinePaleta(img) {
     .map(([r, g, b, n]) => ({ rgb: [r / n, g / n, b / n], n }));
 }
 
-function spineLuz([r, g, b]) {
-  const f = v => {
-    const c = v / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-}
-
-function spineContraste(a, b) {
-  const la = spineLuz(a);
-  const lb = spineLuz(b);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
-function spineRgbCss(rgb) {
-  return `rgb(${rgb.map(Math.round).join(',')})`;
-}
-
 function extractSpineColors(img) {
   const cores = spinePaleta(img);
   const fundo = cores[0]?.rgb || [60, 60, 60];
@@ -436,7 +418,7 @@ function extractSpineColors(img) {
   };
 }
 
-function desenharLombada(canvas, img, fallbackPalette = null, cachedColors = null) {
+function desenharLombada(canvas, img, fallbackPalette = null, cachedColors = null, crop = null) {
   const W = Math.max(1, Number(canvas.dataset.w) || canvas.clientWidth || 44);
   const H = Math.max(1, Number(canvas.dataset.h) || canvas.clientHeight || 200);
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -450,6 +432,8 @@ function desenharLombada(canvas, img, fallbackPalette = null, cachedColors = nul
   if (!ctx) return null;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+  if (crop && img?.naturalWidth > 0 && img.naturalHeight > 0) return drawSpineArt(ctx, img, crop, W, H);
+
   let colors = cachedColors;
   if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
     try {
@@ -461,22 +445,20 @@ function desenharLombada(canvas, img, fallbackPalette = null, cachedColors = nul
   const fundo = Array.isArray(colors?.fundo)
     ? colors.fundo
     : parseHexRgbArr(fallbackPalette?.bg || '#3c3c3c');
-  const isLightText = spineContraste(fundo, [255, 255, 255]) > spineContraste(fundo, [0, 0, 0]);
-  const neutra = isLightText ? [248, 246, 241] : [20, 18, 16];
-  const destaque = Array.isArray(colors?.destaque) ? colors.destaque : null;
+  const ink = spineSolidInk(fundo, Array.isArray(colors?.destaque) ? colors.destaque : null);
 
   ctx.fillStyle = spineRgbCss(fundo);
   ctx.fillRect(0, 0, W, H);
 
   // Two classic thin bands (filetes) at the foot, leaving full height for title and author.
-  ctx.fillStyle = spineRgbCss(destaque || neutra);
+  ctx.fillStyle = spineRgbCss(ink.title);
   ctx.fillRect(0, H * 0.91, W, H * 0.008);
   ctx.fillRect(0, H * 0.93, W, H * 0.008);
 
   return {
     bg: spineRgbCss(fundo),
-    titleColor: spineRgbCss(destaque || neutra),
-    authorColor: isLightText ? 'rgba(248, 246, 241, 0.9)' : 'rgba(20, 18, 16, 0.86)',
+    titleColor: spineRgbCss(ink.title),
+    authorColor: spineRgbCss(ink.author),
     artPct: 10
   };
 }
@@ -503,6 +485,7 @@ function applySpineVisualResult(containerEl, result) {
   containerEl.style.setProperty('--spine-bg', result.bg);
   containerEl.style.setProperty('--spine-title-color', result.titleColor);
   containerEl.style.setProperty('--spine-author-color', result.authorColor);
+  containerEl.style.setProperty('--spine-halo', result.halo || 'none');
   containerEl.style.setProperty('--spine-art-h', `${result.artPct}%`);
   const titleEl = containerEl.querySelector('.bs-spine-title');
   const authorEl = containerEl.querySelector('.bs-spine-author');
@@ -593,9 +576,10 @@ function hydrateSpineCoverColors(container) {
     const fallbackBg = btn.getAttribute('data-bs-bg') || '#3c3c3c';
     const fallbackPalette = { bg: fallbackBg };
     const cachedColors = url ? cache[url] || null : null;
+    const crop = url && btn.dataset.bsSpineCrop ? JSON.parse(btn.dataset.bsSpineCrop) : null;
 
     if (url && coverImageLoaded.has(url)) {
-      const result = desenharLombada(canvas, coverImageLoaded.get(url), fallbackPalette, cachedColors);
+      const result = desenharLombada(canvas, coverImageLoaded.get(url), fallbackPalette, cachedColors, crop);
       applySpineVisualResult(wrap, result);
       return;
     }
@@ -604,9 +588,9 @@ function hydrateSpineCoverColors(container) {
     applySpineVisualResult(wrap, initialResult);
 
     if (url) {
-      resolveCorsCoverImage(url).then(img => {
+      (crop ? loadSpineArtImage(url, resolveCorsCoverImage) : resolveCorsCoverImage(url)).then(img => {
         if (!img || !canvas.isConnected) return;
-        const result = desenharLombada(canvas, img, fallbackPalette, readCoverColorCache()[url] || null);
+        const result = desenharLombada(canvas, img, fallbackPalette, readCoverColorCache()[url] || null, crop);
         applySpineVisualResult(wrap, result);
       });
     }
@@ -702,12 +686,18 @@ export function createBookshelfController({
   const knownText = new WeakMap(); // campo -> último texto igual ao que está salvo
   const knownStrokes = new Map(); // fieldKey -> manuscrito que o quadro aberto conhece
   let drawing = false;
+  let sorting = false; // capítulo ou seção sendo arrastado
+  let readingPanel = null; // painel "O que já li" da ficha aberta
   let activeFieldPads = new Map(); // fieldKey -> embedded handwriting pad
 
   const canEdit = book => !share || share.canEdit('book', book.id);
   const isReceived = book => Boolean(share?.isReceived(book.id));
   const badge = book => share?.badge('book', book.id) || '';
   const shareButton = (book, attributes) => share ? `<button type="button" ${attributes} ${share.attributes('book', book.id, book.title)}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M18 8v6m-3-3h6"/></svg><span>${attributes.includes('rp-btn-sm') && isReceived(book) ? 'Compartilhado' : share.label(book.id)}</span></button>` : '';
+  const spineButton = book => canEdit(book) && safeHttpsUrl(book.coverUrl || '') ? `<button type="button" class="bs-card-menu-item" role="menuitem" data-bs-edit-spine="${escapeHtml(book.id)}">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></svg>
+        <span>Personalizar lombada</span>
+      </button>` : '';
   const getBooks = () => loadBooksFromStorage();
   const saveBooks = list => {
     try {
@@ -783,6 +773,7 @@ export function createBookshelfController({
     document.body.append(screen);
     screen.addEventListener('pointerdown', event => { drawing = Boolean(event.target.closest('[data-bs-inline-hw]')); });
     for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { drawing = false; });
+    screen.addEventListener('pointerdown', handleSortStart);
     attachHeader(screen, 'bookshelf-header-nav');
     screen.addEventListener('click', handleScreenClick);
     screen.addEventListener('input', handleScreenInput);
@@ -854,12 +845,6 @@ export function createBookshelfController({
 
     if (!activeBookId) return;
 
-    const readChaptersInput = event.target.closest('[data-bs-read-chapters]');
-    if (readChaptersInput) {
-      saveReadChapters(readChaptersInput);
-      return;
-    }
-
     const themeInput = event.target.closest('[data-bs-flow-theme]');
     if (themeInput) {
       updateFieldModeDots('theme', Boolean(themeInput.value.trim()), null);
@@ -929,7 +914,7 @@ export function createBookshelfController({
     }
   }
 
-  const summaryInputs = () => screen ? [...screen.querySelectorAll('[data-bs-read-chapters], [data-bs-flow-theme], [data-bs-flow-thesis], [data-bs-ch-title], [data-bs-ch-arg], [data-bs-sec-name], [data-bs-sec-arg]')] : [];
+  const summaryInputs = () => screen ? [...screen.querySelectorAll('[data-bs-flow-theme], [data-bs-flow-thesis], [data-bs-ch-title], [data-bs-ch-arg], [data-bs-sec-name], [data-bs-sec-arg]')] : [];
 
   function flushPendingTextSave() {
     clearTimeout(saveTimer);
@@ -1003,6 +988,7 @@ export function createBookshelfController({
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
         <span>Editar dados</span>
       </button>` : ''}
+      ${spineButton(book)}
       ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}
       ${isReceived(book) ? '' : `<button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>
@@ -1011,7 +997,6 @@ export function createBookshelfController({
     `;
     menu.style.left = `${x}px`;
     menu.style.top = `${y}px`;
-    menu.addEventListener('click', handleScreenClick);
     screen.append(menu);
     floatingMenuEl = menu;
     const rect = menu.getBoundingClientRect();
@@ -1055,6 +1040,12 @@ export function createBookshelfController({
   }
 
   function handleScreenKeydown(event) {
+    const grip = event.target.closest?.('[data-bs-grip]'), step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    if (grip && step && !sorting) {
+      event.preventDefault();
+      moveWithKeyboard(grip, step);
+      return;
+    }
     const heroTagInput = event.target.closest?.('[data-bs-hero-tag-input]');
     if (heroTagInput) {
       if (event.key === 'Enter' || event.key === ',') {
@@ -1069,13 +1060,108 @@ export function createBookshelfController({
     }
   }
 
-  function saveReadChapters(input) {
-    debouncedSummaryUpdate(book => ({ ...book, readChapters: input.value }));
+  const showsReading = (book, status = book.status) => READING_STATUSES.includes(status) && (canEdit(book) || Boolean(describeReading(book)));
+
+  function showReadingPanel(status) {
+    const host = screen?.querySelector('[data-bs-reading-host]'), book = getBooks().find(item => item.id === activeBookId);
+    if (host && book) host.hidden = !showsReading(book, status);
   }
 
-  function showReadChaptersField(status) {
-    const field = screen?.querySelector('[data-bs-read-chapters-field]');
-    if (field) field.hidden = status !== 'partial';
+  function mountReadingPanel(book) {
+    const host = screen.querySelector('[data-bs-reading-host]');
+    if (!host) return;
+    const bookId = book.id;
+    readingPanel = createReadingRanges({
+      value: readingValues(book),
+      escapeHtml,
+      readOnly: !canEdit(book),
+      onChange: changed => {
+        flushPendingTextSave();
+        const ok = flushBookSave(bookId, current => ({ ...current, ...changed }));
+        scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
+        if ('pages' in changed) updateHeroMeta(getBooks().find(item => item.id === bookId));
+      }
+    });
+    host.append(readingPanel.element);
+  }
+
+  const heroMetaText = book => [
+    book.year, book.publisher, book.pages ? `${book.pages} págs.` : '', book.isbn ? `ISBN ${book.isbn}` : '',
+    book.startedAt ? `Início: ${formatDatePtBr(book.startedAt)}` : '', book.finishedAt ? `Concluído: ${formatDatePtBr(book.finishedAt)}` : ''
+  ].filter(Boolean).join(' · ');
+  function updateHeroMeta(book) {
+    const meta = screen?.querySelector('[data-bs-hero-meta]');
+    if (book && meta) meta.textContent = heroMetaText(book);
+  }
+
+  // Mudar a ordem: arrastando pela alça, ou com as setas do teclado nela.
+  const outlineOrder = () => [...screen.querySelectorAll('[data-bs-main] [data-ch-card]')].map(card => ({ id: card.dataset.chCard, sections: [...card.querySelectorAll('[data-sec-row]')].map(row => row.dataset.secRow) }));
+  function saveOutlineOrder(order) {
+    const book = getBooks().find(item => item.id === activeBookId);
+    if (!book) return;
+    // Seção em outro capítulo: o modo e a altura do campo vão junto.
+    const owner = new Map(book.summary.chapters.flatMap(ch => ch.sections.map(sec => [sec.id, ch.id])));
+    destroyHandwritingPad();
+    for (const { id, sections } of order) for (const secId of sections) {
+      if (owner.get(secId) === id) continue;
+      for (const views of [fieldModes, fieldHeights]) {
+        const old = `sec:${owner.get(secId)}:${secId}`;
+        if (views.has(old)) { views.set(`sec:${id}:${secId}`, views.get(old)); views.delete(old); }
+      }
+    }
+    const ok = flushBookSave(activeBookId, current => ({ ...current, summary: applyOutlineOrder(normalizeSummary(current.summary), order) }));
+    render();
+    scheduleSaveStatus(ok ? 'Ordem salva' : 'Erro ao salvar');
+  }
+  const gripSelector = grip => grip.dataset.bsGrip === 'chapter' ? `[data-ch-card="${CSS.escape(grip.closest('[data-ch-card]').dataset.chCard)}"] > .bs-chapter-card-head [data-bs-grip]` : `[data-sec-row="${CSS.escape(grip.closest('[data-sec-row]').dataset.secRow)}"] [data-bs-grip]`;
+
+  function handleSortStart(event) {
+    const grip = event.target.closest('[data-bs-grip]');
+    if (!grip || event.button || sorting) return;
+    event.preventDefault();
+    grip.focus({ preventScroll: true });
+    flushPendingTextSave();
+    sorting = true;
+    const stage = screen.querySelector('.bs-chapters-list'), isChapter = grip.dataset.bsGrip === 'chapter', selector = gripSelector(grip);
+    startSort({
+      event,
+      item: grip.closest(isChapter ? '[data-ch-card]' : '[data-sec-row]'),
+      stage,
+      stageClass: isChapter ? '' : 'is-sorting-sections',
+      lists: isChapter ? [stage] : [...stage.querySelectorAll('.bs-sections-list')],
+      zone: list => isChapter ? list : list.closest('[data-ch-card]'),
+      scroller: screen,
+      ghostHost: screen,
+      onEnd: (moved, top) => {
+        sorting = false;
+        if (moved) saveOutlineOrder(outlineOrder());
+        const next = screen.querySelector(selector), item = next?.closest(isChapter ? '[data-ch-card]' : '[data-sec-row]');
+        if (!item || top === null) return;
+        screen.scrollTop += item.getBoundingClientRect().top - top;
+        next.focus({ preventScroll: true });
+        if (moved) item.classList.add('is-just-moved');
+      }
+    });
+  }
+
+  function moveWithKeyboard(grip, step) {
+    const selector = gripSelector(grip), order = outlineOrder();
+    if (grip.dataset.bsGrip === 'chapter') {
+      const from = order.findIndex(item => item.id === grip.closest('[data-ch-card]').dataset.chCard), to = from + step;
+      if (!order[to]) return;
+      order.splice(to, 0, ...order.splice(from, 1));
+    } else {
+      const secId = grip.closest('[data-sec-row]').dataset.secRow, from = order.findIndex(item => item.sections.includes(secId));
+      const at = order[from].sections.indexOf(secId), inside = order[from].sections[at + step] !== undefined, to = inside ? from : from + step;
+      if (!order[to]) return;
+      order[from].sections.splice(at, 1);
+      order[to].sections.splice(inside ? at + step : step > 0 ? 0 : order[to].sections.length, 0, secId);
+    }
+    flushPendingTextSave();
+    saveOutlineOrder(order);
+    const next = screen.querySelector(selector);
+    next?.focus({ preventScroll: true });
+    next?.scrollIntoView({ block: 'nearest' });
   }
 
   function handleScreenChange(event) {
@@ -1106,16 +1192,8 @@ export function createBookshelfController({
       const ok = flushBookSave(activeBookId, book => ({ ...book, status: nextStatus }));
       scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
       if (ok) showToast(`Status alterado para ${STATUS_LABEL[nextStatus] || nextStatus}.`);
-      showReadChaptersField(nextStatus);
-      if (nextStatus === 'partial') screen.querySelector('[data-bs-read-chapters]')?.focus();
+      showReadingPanel(nextStatus);
       return;
-    }
-
-    const readChaptersInput = event.target.closest('[data-bs-read-chapters]');
-    if (readChaptersInput && activeBookId) {
-      readChaptersInput.value = formatReadChapters(readChaptersInput.value);
-      saveReadChapters(readChaptersInput);
-      flushPendingTextSave();
     }
   }
 
@@ -1306,6 +1384,14 @@ export function createBookshelfController({
       return;
     }
 
+    const spineBtn = event.target.closest('[data-bs-edit-spine]');
+    if (spineBtn) {
+      closeCardMenus();
+      const book = getBooks().find(b => b.id === spineBtn.dataset.bsEditSpine);
+      if (book) editSpine(book);
+      return;
+    }
+
     const deleteBtn = event.target.closest('[data-bs-delete-book]');
     if (deleteBtn) {
       closeCardMenus();
@@ -1408,24 +1494,6 @@ export function createBookshelfController({
       target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       target?.focus();
       target?.select?.();
-      return;
-    }
-
-    const moveChBtn = event.target.closest('[data-bs-move-chapter]');
-    if (moveChBtn && activeBookId) {
-      flushPendingTextSave();
-      const chId = moveChBtn.dataset.bsMoveChapter;
-      const dir = moveChBtn.dataset.dir === 'up' ? -1 : 1;
-      flushBookSave(activeBookId, book => {
-        const s = normalizeSummary(book.summary);
-        const idx = s.chapters.findIndex(c => c.id === chId);
-        const target = idx + dir;
-        if (idx >= 0 && target >= 0 && target < s.chapters.length) {
-          [s.chapters[idx], s.chapters[target]] = [s.chapters[target], s.chapters[idx]];
-        }
-        return { ...book, summary: s };
-      });
-      render();
       return;
     }
 
@@ -1602,17 +1670,15 @@ export function createBookshelfController({
 
   function buildShelfMetaCaption(book) {
     const stats = countMappedItems(book.summary);
-    const readChapters = book.status === 'partial' ? formatReadChapters(book.readChapters) : '';
+    const reading = READING_STATUSES.includes(book.status) ? describeReading(book) : '';
     const flowLabel = stats.chapterCount > 0
-      ? `${stats.chapterCount} ${stats.chapterCount === 1 ? 'capítulo' : 'capítulos'}${readChapters ? ' no resumo' : ''}`
+      ? `${stats.chapterCount} ${stats.chapterCount === 1 ? 'capítulo' : 'capítulos'}${reading ? ' no resumo' : ''}`
       : (stats.hasCore ? 'Em resumo' : 'Resumo pendente');
     const dateLabel = book.status === 'read' && book.finishedAt
       ? `Lido em ${formatDatePtBr(book.finishedAt, { compact: true })}`
-      : book.status === 'reading' && book.startedAt
+      : reading || (book.status === 'reading' && book.startedAt
         ? `Iniciado em ${formatDatePtBr(book.startedAt, { compact: true })}`
-        : readChapters
-          ? `Capítulos lidos: ${readChapters}`
-          : '';
+        : '');
     return { stats, flowLabel, dateLabel };
   }
 
@@ -1682,21 +1748,15 @@ export function createBookshelfController({
       ? `<span class="bs-popover-thumb" aria-hidden="true"><img src="${escapeHtml(coverSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.remove();"></span>`
       : '';
     const cachedColors = coverSrc ? (readCoverColorCache()[coverSrc] || null) : null;
-    const initialBg = Array.isArray(cachedColors?.fundo) ? spineRgbCss(cachedColors.fundo) : palette.bg;
-    const initialLight = spineContraste(
-      Array.isArray(cachedColors?.fundo) ? cachedColors.fundo : parseHexRgbArr(palette.bg),
-      [255, 255, 255]
-    ) > spineContraste(
-      Array.isArray(cachedColors?.fundo) ? cachedColors.fundo : parseHexRgbArr(palette.bg),
-      [0, 0, 0]
-    );
-    const initialTitleColor = Array.isArray(cachedColors?.destaque)
-      ? spineRgbCss(cachedColors.destaque)
-      : (initialLight ? '#f8f6f1' : '#141210');
-    const initialAuthorColor = initialLight ? 'rgba(248, 246, 241, 0.9)' : 'rgba(20, 18, 16, 0.86)';
+    const spineCrop = getSpineCrop(book, coverSrc);
+    const fundo = Array.isArray(cachedColors?.fundo) ? cachedColors.fundo : parseHexRgbArr(palette.bg);
+    const ink = spineSolidInk(fundo, Array.isArray(cachedColors?.destaque) ? cachedColors.destaque : null);
+    const initialBg = spineRgbCss(fundo);
+    const initialTitleColor = spineRgbCss(ink.title);
+    const initialAuthorColor = spineRgbCss(ink.author);
     return `
       <div class="bs-spine-wrap" style="--spine-w:${spineWidth}px;--spine-h:${spineHeight}px;--spine-bg:${initialBg};--spine-title-color:${initialTitleColor};--spine-author-color:${initialAuthorColor};--spine-art-h:10%;--spine-shade:${palette.shade};--spine-accent:${palette.accent};--spine-ink:${initialTitleColor};">
-        <button type="button" class="bs-spine-btn ${coverSrc ? 'has-cover' : ''}" data-bs-bg="${escapeHtml(palette.bg)}" ${coverSrc ? `data-bs-cover-url="${escapeHtml(coverSrc)}"` : ''} data-bs-open-book="${escapeHtml(book.id)}" aria-label="${escapeHtml(book.title)} — ${escapeHtml(authorName || 'Autor não informado')} (${escapeHtml(statusLabel)})">
+        <button type="button" class="bs-spine-btn ${coverSrc ? 'has-cover' : ''}" data-bs-bg="${escapeHtml(palette.bg)}" ${coverSrc ? `data-bs-cover-url="${escapeHtml(coverSrc)}"` : ''} ${spineCrop ? `data-bs-spine-crop="${escapeHtml(JSON.stringify(spineCrop))}"` : ''} data-bs-open-book="${escapeHtml(book.id)}" aria-label="${escapeHtml(book.title)} — ${escapeHtml(authorName || 'Autor não informado')} (${escapeHtml(statusLabel)})">
           <canvas class="bs-spine-canvas" data-w="${spineWidth}" data-h="${spineHeight}" aria-hidden="true"></canvas>
           <span class="bs-spine-label" aria-hidden="true">
             <span class="bs-spine-title">${escapeHtml(book.title)}</span>
@@ -1934,6 +1994,7 @@ export function createBookshelfController({
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                 <span>Editar dados</span>
               </button>` : ''}
+              ${spineButton(book)}
               ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}
               ${isReceived(book) ? '' : `<button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>
@@ -2342,12 +2403,6 @@ export function createBookshelfController({
   function renderBookDetail(main, book) {
     const s = normalizeSummary(book.summary);
     const amazonUrl = buildAmazonUrl(book);
-    const metaParts = [book.year, book.publisher, book.pages ? `${book.pages} págs.` : '', book.isbn ? `ISBN ${book.isbn}` : ''].filter(Boolean);
-    const datesParts = [
-      book.startedAt ? `Início: ${formatDatePtBr(book.startedAt)}` : '',
-      book.finishedAt ? `Concluído: ${formatDatePtBr(book.finishedAt)}` : ''
-    ].filter(Boolean);
-
     const themeDesc = getFieldDescriptor(book, 'theme');
     const thesisDesc = getFieldDescriptor(book, 'thesis');
     const themeMode = resolveFieldMode('theme', themeDesc);
@@ -2373,27 +2428,28 @@ export function createBookshelfController({
         ${renderCoverMarkup(book, escapeHtml, 'bs-cover bs-cover-lg')}
         <div class="bs-hero-info">
           <h1 id="bookshelf-title">${escapeHtml(book.title)}</h1>
-          ${badge(book)}<p class="bs-hero-author">${escapeHtml(book.author || 'Autor não informado')}</p>
-          ${metaParts.length ? `<p class="bs-hero-meta">${escapeHtml(metaParts.join(' · '))}</p>` : ''}
-          ${datesParts.length ? `<p class="bs-hero-dates">${escapeHtml(datesParts.join(' · '))}</p>` : ''}
-          <div class="bs-hero-controls">
-            <label class="bs-inline-select">
-              <span>Status</span>
-              <select data-bs-quick-status aria-label="Status de leitura">
-                ${STATUS_OPTIONS.map(opt => `<option value="${opt.id}" ${book.status === opt.id ? 'selected' : ''}>${opt.label}</option>`).join('')}
-              </select>
-            </label>
+          <p class="bs-hero-author">${escapeHtml(book.author || 'Autor não informado')}</p>
+          <p class="bs-hero-meta"><span data-bs-hero-meta>${escapeHtml(heroMetaText(book))}</span>${amazonUrl ? `<a href="${escapeHtml(amazonUrl)}" target="_blank" rel="noopener noreferrer">Ver na Amazon ↗</a>` : ''}</p>
+          ${badge(book)}
+          ${book.notes ? `<p class="bs-hero-notes">${escapeHtml(book.notes)}</p>` : ''}
+        </div>
+        <div class="bs-hero-fields">
+          <label class="bs-hero-field bs-inline-select">
+            <span class="bs-field-title">Status</span>
+            <select data-bs-quick-status aria-label="Status de leitura">
+              ${STATUS_OPTIONS.map(opt => `<option value="${opt.id}" ${book.status === opt.id ? 'selected' : ''}>${opt.label}</option>`).join('')}
+            </select>
+          </label>
+          <div class="bs-hero-field">
+            <span class="bs-field-title">Avaliação</span>
             <div class="bs-rating-control" data-bs-rating-group role="group" aria-label="Avaliação do livro">
               ${[1, 2, 3, 4, 5].map(n => `
                 <button type="button" class="bs-rating-star ${Number(book.rating) >= n ? 'is-filled' : ''}" data-bs-quick-rating="${n}" aria-label="${n} ${n === 1 ? 'estrela' : 'estrelas'}" aria-pressed="${Number(book.rating) === n ? 'true' : 'false'}" title="${n} ${n === 1 ? 'estrela' : 'estrelas'}">★</button>
               `).join('')}
             </div>
-            ${amazonUrl ? `<a href="${escapeHtml(amazonUrl)}" target="_blank" rel="noopener noreferrer" class="rp-secondary-btn rp-btn-sm">Ver na Amazon ↗</a>` : ''}
           </div>
-          <label class="bs-read-chapters" data-bs-read-chapters-field ${book.status === 'partial' && (canEdit(book) || book.readChapters) ? '' : 'hidden'}>
-            <span>Capítulos lidos</span>
-            <input type="text" data-bs-read-chapters maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="Ex.: 1-4, 7, Conclusão" value="${escapeHtml(formatReadChapters(book.readChapters))}">
-          </label>
+          <div class="bs-hero-field is-tags">
+            <span class="bs-field-title">Tags</span>
           ${(() => {
             const bookTags = normalizeTags(book.tags);
             const allLibraryTags = collectAllTags(getBooks());
@@ -2416,13 +2472,14 @@ export function createBookshelfController({
                     <button type="button" class="bs-hero-tag-cancel" data-bs-hero-tag-toggle aria-label="Fechar editor de tags">×</button>
                   </span>
                 ` : `
-                  <button type="button" class="bs-hero-tag-add-btn" data-bs-hero-tag-toggle>+ ${bookTags.length ? 'Tag' : 'Adicionar tags'}</button>
+                  <button type="button" class="bs-hero-tag-add-btn" data-bs-hero-tag-toggle>+ ${bookTags.length ? 'Tag' : 'Adicionar tag'}</button>
                 `}
               </div>
             `;
           })()}
-          ${book.notes ? `<p class="bs-hero-notes">${escapeHtml(book.notes)}</p>` : ''}
+          </div>
         </div>
+        <div class="bs-hero-reading" data-bs-reading-host ${showsReading(book) ? '' : 'hidden'}></div>
       </section>
 
       <div class="bs-flow-tabs-row">
@@ -2478,11 +2535,11 @@ export function createBookshelfController({
                 return `
                 <article class="bs-chapter-card" data-ch-card="${escapeHtml(ch.id)}">
                   <div class="bs-chapter-card-head">
+                    <button type="button" class="bs-grip" data-bs-grip="chapter" aria-label="Mover capítulo ${idx + 1} de ${s.chapters.length}. Arraste ou use as setas para cima e para baixo" title="Arraste para mover">${GRIP_ICON}</button>
                     <span class="bs-chapter-index">${String(idx + 1).padStart(2, '0')}</span>
                     <input type="text" class="bs-chapter-title-input" data-bs-ch-title="${escapeHtml(ch.id)}" value="${escapeHtml(ch.title)}" placeholder="Título do capítulo (ex.: Capítulo 1 — A fé verdadeira)" aria-label="Título do capítulo ${idx + 1}">
+                    <span class="bs-chapter-count">${ch.sections.length} ${ch.sections.length === 1 ? 'seção' : 'seções'}</span>
                     <div class="bs-chapter-card-actions">
-                      <button type="button" class="rp-icon-btn" data-bs-move-chapter="${escapeHtml(ch.id)}" data-dir="up" aria-label="Mover capítulo para cima" title="Mover para cima" ${idx === 0 ? 'disabled' : ''}>↑</button>
-                      <button type="button" class="rp-icon-btn" data-bs-move-chapter="${escapeHtml(ch.id)}" data-dir="down" aria-label="Mover capítulo para baixo" title="Mover para baixo" ${idx === s.chapters.length - 1 ? 'disabled' : ''}>↓</button>
                       <button type="button" class="rp-icon-btn is-danger" data-bs-del-chapter="${escapeHtml(ch.id)}" aria-label="Remover capítulo" title="Remover capítulo">✕</button>
                     </div>
                   </div>
@@ -2502,16 +2559,16 @@ export function createBookshelfController({
                       const secMode = resolveFieldMode(secKey, secDesc);
                       if (activeBookTab === 'flow' && secMode === 'handwriting') padsToMount.push(secKey);
                       return `
-                      <div class="bs-section-row">
-                        <span class="bs-section-bullet" aria-hidden="true">•</span>
+                      <div class="bs-section-row" data-sec-row="${escapeHtml(sec.id)}">
+                        <button type="button" class="bs-grip" data-bs-grip="section" aria-label="Mover seção ${sIdx + 1} do capítulo ${idx + 1}. Arraste ou use as setas para cima e para baixo" title="Arraste para mover, inclusive para outro capítulo">${GRIP_ICON}</button>
                         <div class="bs-section-inputs" data-bs-field-box="${escapeHtml(secKey)}">
                           <div class="bs-section-head-row">
                             <input type="text" data-bs-sec-name data-ch-id="${escapeHtml(ch.id)}" data-sec-id="${escapeHtml(sec.id)}" value="${escapeHtml(sec.name)}" placeholder="Nome da Seção ${sIdx + 1} do capítulo" aria-label="Nome da seção ${sIdx + 1}">
                             ${renderFieldModeToggle(secKey, secMode, Boolean(sec.argument.trim()), countHandwritingStrokes(sec.argumentHandwriting) > 0)}
+                            <button type="button" class="rp-icon-btn is-danger" data-bs-del-section data-ch-id="${escapeHtml(ch.id)}" data-sec-id="${escapeHtml(sec.id)}" aria-label="Remover seção" title="Remover seção">✕</button>
                           </div>
                           <div class="bs-flow-field-body" data-bs-field-body>${renderFieldBodyMarkup(secDesc, secMode)}</div>
                         </div>
-                        <button type="button" class="rp-icon-btn is-danger" data-bs-del-section data-ch-id="${escapeHtml(ch.id)}" data-sec-id="${escapeHtml(sec.id)}" aria-label="Remover seção" title="Remover seção">✕</button>
                       </div>
                     `;
                     }).join('')}
@@ -2530,6 +2587,7 @@ export function createBookshelfController({
         </section>
       `}
     `;
+    mountReadingPanel(book);
     settleCovers(main);
     for (const key of padsToMount) {
       mountInlineFieldPad(book, key);
@@ -2541,13 +2599,14 @@ export function createBookshelfController({
   function lockDetail(main) {
     for (const field of main.querySelectorAll('textarea, input')) field.readOnly = true;
     for (const control of main.querySelectorAll('select, [data-bs-quick-rating]')) control.disabled = true;
-    for (const control of main.querySelectorAll('[data-bs-add-chapter], [data-bs-add-section], [data-bs-del-chapter], [data-bs-del-section], [data-bs-move-chapter], [data-bs-hero-tag-toggle], [data-bs-hero-tag-remove]')) control.remove();
+    for (const control of main.querySelectorAll('[data-bs-add-chapter], [data-bs-add-section], [data-bs-del-chapter], [data-bs-del-section], [data-bs-grip], [data-bs-hero-tag-toggle], [data-bs-hero-tag-remove]')) control.remove();
     for (const pad of main.querySelectorAll('[data-bs-inline-hw]')) pad.inert = true;
   }
 
   function render() {
     if (!screen) return;
     destroyHandwritingPad();
+    readingPanel = null;
     const main = screen.querySelector('[data-bs-main]');
     if (!main) return;
     if (activeBookId) {
@@ -2559,6 +2618,25 @@ export function createBookshelfController({
       activeBookId = null;
     }
     renderShelf(main);
+  }
+
+  function editSpine(book) {
+    const { spineWidth, spineHeight, palette } = getBookVisualMetrics(book);
+    openSpineDialog({
+      book,
+      coverUrl: safeHttpsUrl(book.coverUrl || ''),
+      width: spineWidth,
+      height: spineHeight,
+      escapeHtml,
+      loadImage: url => loadSpineArtImage(url, resolveCorsCoverImage),
+      paint: (preview, img, crop) => applySpineVisualResult(preview, desenharLombada(preview.querySelector('canvas'), img, palette, null, crop)),
+      onSave: spineCrop => {
+        if (!flushBookSave(book.id, current => ({ ...current, spineCrop: spineCrop || undefined }))) return false;
+        renderShelfGridOnly();
+        showToast(spineCrop ? 'Lombada personalizada.' : 'Lombada padrão restaurada.');
+        return true;
+      }
+    });
   }
 
   function openBookDialog(existing = null) {
@@ -2612,10 +2690,7 @@ export function createBookshelfController({
               ${[5, 4, 3, 2, 1].map(n => `<option value="${n}" ${Number(existing?.rating) === n ? 'selected' : ''}>${n} ${n === 1 ? 'estrela' : 'estrelas'}</option>`).join('')}
             </select>
           </label>
-          <label class="rp-field bs-span-2" data-bs-modal-read-chapters ${defaultStatus === 'partial' ? '' : 'hidden'}>
-            <span>Capítulos lidos</span>
-            <input type="text" name="readChapters" maxlength="300" autocomplete="off" placeholder="Ex.: 1-4, 7, Conclusão" value="${escapeHtml(formatReadChapters(existing?.readChapters))}">
-          </label>
+          <div class="bs-span-2" data-bs-modal-reading ${READING_STATUSES.includes(defaultStatus) ? '' : 'hidden'}></div>
           <div class="bs-form-grid-3 bs-span-2">
             <label class="rp-field">
               <span>Ano</span>
@@ -2767,9 +2842,12 @@ export function createBookshelfController({
     });
     renderModalTags();
 
-    form.elements.status.addEventListener('change', () => {
-      dialog.querySelector('[data-bs-modal-read-chapters]').hidden = form.elements.status.value !== 'partial';
-    });
+    // O total de páginas vem do campo "Páginas" do próprio formulário.
+    const readingHost = dialog.querySelector('[data-bs-modal-reading]');
+    const reading = createReadingRanges({ value: readingValues(existing), escapeHtml, showPageTotal: false });
+    readingHost.append(reading.element);
+    form.elements.pages.addEventListener('input', () => reading.set({ pages: form.elements.pages.value }));
+    form.elements.status.addEventListener('change', () => { readingHost.hidden = !READING_STATUSES.includes(form.elements.status.value); });
 
     dialog.querySelectorAll('[data-bs-finished-mode]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2923,7 +3001,7 @@ export function createBookshelfController({
       const publisher = form.elements.publisher.value.trim();
       const isbn = form.elements.isbn.value.trim().replace(/[^0-9Xx-]/g, '').slice(0, 20);
       const status = STATUS_LABEL[form.elements.status.value] ? form.elements.status.value : 'reading';
-      const readChapters = formatReadChapters(form.elements.readChapters.value);
+      const readingNow = reading.values();
       const rating = Math.min(5, Math.max(0, Number(form.elements.rating.value) || 0));
       const startedAt = sanitizeBookDate(form.elements.startedAt.value, false);
       const finishedAt = sanitizeBookDate(form.elements.finishedAt.value, true);
@@ -2949,7 +3027,7 @@ export function createBookshelfController({
           coverUrl,
           amazonUrl,
           status,
-          readChapters,
+          ...readingNow,
           rating,
           tags,
           startedAt,
@@ -2971,7 +3049,7 @@ export function createBookshelfController({
           coverUrl,
           amazonUrl,
           status,
-          readChapters,
+          ...readingNow,
           rating,
           tags,
           startedAt,
@@ -2985,11 +3063,10 @@ export function createBookshelfController({
         };
         booksList.unshift(created);
         if (!saveBooks(booksList)) return;
-        activeBookId = created.id;
-        writeLastOpenedBookId(created.id);
-        resetFieldViews();
-        activeBookTab = 'flow';
+        closeModal();
+        showNewBook(created);
         showToast(`“${title}” adicionado à estante.`);
+        return;
       }
       closeModal();
       render();
@@ -2997,6 +3074,41 @@ export function createBookshelfController({
 
     dialog.showModal();
     lookupInput.focus();
+  }
+
+  const shelfItems = () => new Map([...screen.querySelectorAll('[data-bs-grid-host] :is(.bs-spine-wrap, .bs-shelf-cover-wrap, .bs-card, .bs-add-slot)')].map(node => [node.querySelector('[data-bs-open-book]')?.dataset.bsOpenBook || '+', node]));
+
+  /** Continua na estante: os vizinhos abrem espaço e o livro novo pousa no lugar dele. */
+  function showNewBook(book) {
+    const before = new Map([...shelfItems()].map(([id, node]) => [id, node.getBoundingClientRect()]));
+    // O livro novo precisa aparecer, mesmo com um filtro, uma busca ou um grupo recolhido no caminho.
+    activeBookId = null;
+    if (statusFilter !== book.status) statusFilter = 'all';
+    searchQuery = '';
+    if (groupBy !== 'none') for (const group of groupBooks([book], groupBy)) collapsedGroups.delete(`${groupBy}:${group.key}`);
+    const top = screen.scrollTop;
+    render();
+    screen.scrollTop = top;
+    const items = shelfItems(), node = items.get(book.id);
+    if (!node) return;
+    const box = node.getBoundingClientRect();
+    if (box.top < 70 || box.bottom > innerHeight - 20) node.scrollIntoView({ block: 'center' });
+    const moved = screen.scrollTop - top;
+    node.classList.add('is-just-added');
+    node.addEventListener('animationend', event => { if (event.animationName === 'bs-just-added') node.classList.remove('is-just-added'); });
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const [id, other] of items) {
+      const was = before.get(id), now = other.getBoundingClientRect();
+      if (other === node || !was) continue;
+      const x = was.left - now.left, y = was.top - moved - now.top;
+      if (Math.abs(x) + Math.abs(y) > 1) other.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    }
+    node.animate([
+      { opacity: 0, transform: 'translateY(-90px) rotate(-5deg) scale(1.06)', easing: 'cubic-bezier(0.4, 0, 0.7, 1)' },
+      { opacity: 1, transform: 'translateY(0) rotate(0) scale(1)', offset: 0.62, easing: 'ease-out' },
+      { transform: 'translateY(-9px) rotate(1deg)', offset: 0.78, easing: 'ease-in' },
+      { opacity: 1, transform: 'none' }
+    ], { duration: 780, delay: 260, fill: 'backwards' });
   }
 
   function open() {
@@ -3058,7 +3170,7 @@ export function createBookshelfController({
   // Mudança vinda de outra pessoa: quem está escrevendo continua no mesmo lugar.
   function refresh() {
     if (!screen || screen.hidden || openCardMenuId || document.querySelector('.bs-modal-dialog[open]')) return;
-    if (drawing) { setTimeout(refresh, 500); return; }
+    if (drawing || sorting) { setTimeout(refresh, 500); return; }
     const book = activeBookId && getBooks().find(item => item.id === activeBookId);
     if (book && activeBookTab === 'flow' && refreshFields(book)) return;
     const top = screen.scrollTop, active = document.activeElement, search = screen.contains(active) && active.matches('input[type="search"]') && [active.value, active.selectionStart];
@@ -3070,12 +3182,11 @@ export function createBookshelfController({
     next?.focus({ preventScroll: true });
     if (typeof next?.selectionStart === 'number') next.setSelectionRange(search ? search[1] : caret, search ? search[1] : caret);
   }
-  const FIELD_NAMES = ['bsReadChapters', 'bsFlowTheme', 'bsFlowThesis', 'bsChTitle', 'bsChArg', 'bsSecName', 'bsSecArg', 'chId', 'secId'];
+  const FIELD_NAMES = ['bsFlowTheme', 'bsFlowThesis', 'bsChTitle', 'bsChArg', 'bsSecName', 'bsSecArg', 'chId', 'secId'];
   const selectorOf = input => FIELD_NAMES.filter(name => name in input.dataset).map(name => `[data-${name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}="${CSS.escape(input.dataset[name])}"]`).join('');
   function fieldValue(input, book) {
     if (!book) return undefined;
     const s = normalizeSummary(book.summary), data = input.dataset, chapter = s.chapters.find(item => item.id === (data.bsChTitle || data.bsChArg || data.chId));
-    if ('bsReadChapters' in data) return String(book.readChapters || '');
     if ('bsFlowTheme' in data) return s.theme;
     if ('bsFlowThesis' in data) return s.thesis;
     if ('bsChTitle' in data) return chapter?.title;
@@ -3112,7 +3223,9 @@ export function createBookshelfController({
     if (title) title.textContent = book.title;
     const status = screen.querySelector('[data-bs-quick-status]');
     if (status) status.value = book.status;
-    showReadChaptersField(book.status);
+    showReadingPanel(book.status);
+    readingPanel?.set(readingValues(book));
+    updateHeroMeta(book);
     for (const star of screen.querySelectorAll('[data-bs-quick-rating]')) star.classList.toggle('is-filled', Number(book.rating) >= Number(star.dataset.bsQuickRating));
     return true;
   }
