@@ -7,6 +7,15 @@ import {
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
 import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
+import {
+  drawSpineArt,
+  getSpineCrop,
+  loadSpineArtImage,
+  openSpineDialog,
+  spineContraste,
+  spineRgbCss,
+  spineSolidInk
+} from './spine-art.js';
 
 export const BOOKSHELF_STORAGE_KEY = 'canvas-biblico-bookshelf-v1';
 
@@ -405,24 +414,6 @@ function spinePaleta(img) {
     .map(([r, g, b, n]) => ({ rgb: [r / n, g / n, b / n], n }));
 }
 
-function spineLuz([r, g, b]) {
-  const f = v => {
-    const c = v / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-}
-
-function spineContraste(a, b) {
-  const la = spineLuz(a);
-  const lb = spineLuz(b);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
-function spineRgbCss(rgb) {
-  return `rgb(${rgb.map(Math.round).join(',')})`;
-}
-
 function extractSpineColors(img) {
   const cores = spinePaleta(img);
   const fundo = cores[0]?.rgb || [60, 60, 60];
@@ -436,7 +427,7 @@ function extractSpineColors(img) {
   };
 }
 
-function desenharLombada(canvas, img, fallbackPalette = null, cachedColors = null) {
+function desenharLombada(canvas, img, fallbackPalette = null, cachedColors = null, crop = null) {
   const W = Math.max(1, Number(canvas.dataset.w) || canvas.clientWidth || 44);
   const H = Math.max(1, Number(canvas.dataset.h) || canvas.clientHeight || 200);
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -450,6 +441,8 @@ function desenharLombada(canvas, img, fallbackPalette = null, cachedColors = nul
   if (!ctx) return null;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+  if (crop && img?.naturalWidth > 0 && img.naturalHeight > 0) return drawSpineArt(ctx, img, crop, W, H);
+
   let colors = cachedColors;
   if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
     try {
@@ -461,22 +454,20 @@ function desenharLombada(canvas, img, fallbackPalette = null, cachedColors = nul
   const fundo = Array.isArray(colors?.fundo)
     ? colors.fundo
     : parseHexRgbArr(fallbackPalette?.bg || '#3c3c3c');
-  const isLightText = spineContraste(fundo, [255, 255, 255]) > spineContraste(fundo, [0, 0, 0]);
-  const neutra = isLightText ? [248, 246, 241] : [20, 18, 16];
-  const destaque = Array.isArray(colors?.destaque) ? colors.destaque : null;
+  const ink = spineSolidInk(fundo, Array.isArray(colors?.destaque) ? colors.destaque : null);
 
   ctx.fillStyle = spineRgbCss(fundo);
   ctx.fillRect(0, 0, W, H);
 
   // Two classic thin bands (filetes) at the foot, leaving full height for title and author.
-  ctx.fillStyle = spineRgbCss(destaque || neutra);
+  ctx.fillStyle = spineRgbCss(ink.title);
   ctx.fillRect(0, H * 0.91, W, H * 0.008);
   ctx.fillRect(0, H * 0.93, W, H * 0.008);
 
   return {
     bg: spineRgbCss(fundo),
-    titleColor: spineRgbCss(destaque || neutra),
-    authorColor: isLightText ? 'rgba(248, 246, 241, 0.9)' : 'rgba(20, 18, 16, 0.86)',
+    titleColor: spineRgbCss(ink.title),
+    authorColor: spineRgbCss(ink.author),
     artPct: 10
   };
 }
@@ -503,6 +494,7 @@ function applySpineVisualResult(containerEl, result) {
   containerEl.style.setProperty('--spine-bg', result.bg);
   containerEl.style.setProperty('--spine-title-color', result.titleColor);
   containerEl.style.setProperty('--spine-author-color', result.authorColor);
+  containerEl.style.setProperty('--spine-halo', result.halo || 'none');
   containerEl.style.setProperty('--spine-art-h', `${result.artPct}%`);
   const titleEl = containerEl.querySelector('.bs-spine-title');
   const authorEl = containerEl.querySelector('.bs-spine-author');
@@ -593,9 +585,10 @@ function hydrateSpineCoverColors(container) {
     const fallbackBg = btn.getAttribute('data-bs-bg') || '#3c3c3c';
     const fallbackPalette = { bg: fallbackBg };
     const cachedColors = url ? cache[url] || null : null;
+    const crop = url && btn.dataset.bsSpineCrop ? JSON.parse(btn.dataset.bsSpineCrop) : null;
 
     if (url && coverImageLoaded.has(url)) {
-      const result = desenharLombada(canvas, coverImageLoaded.get(url), fallbackPalette, cachedColors);
+      const result = desenharLombada(canvas, coverImageLoaded.get(url), fallbackPalette, cachedColors, crop);
       applySpineVisualResult(wrap, result);
       return;
     }
@@ -604,9 +597,9 @@ function hydrateSpineCoverColors(container) {
     applySpineVisualResult(wrap, initialResult);
 
     if (url) {
-      resolveCorsCoverImage(url).then(img => {
+      (crop ? loadSpineArtImage(url, resolveCorsCoverImage) : resolveCorsCoverImage(url)).then(img => {
         if (!img || !canvas.isConnected) return;
-        const result = desenharLombada(canvas, img, fallbackPalette, readCoverColorCache()[url] || null);
+        const result = desenharLombada(canvas, img, fallbackPalette, readCoverColorCache()[url] || null, crop);
         applySpineVisualResult(wrap, result);
       });
     }
@@ -708,6 +701,10 @@ export function createBookshelfController({
   const isReceived = book => Boolean(share?.isReceived(book.id));
   const badge = book => share?.badge('book', book.id) || '';
   const shareButton = (book, attributes) => share ? `<button type="button" ${attributes} ${share.attributes('book', book.id, book.title)}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M18 8v6m-3-3h6"/></svg><span>${attributes.includes('rp-btn-sm') && isReceived(book) ? 'Compartilhado' : share.label(book.id)}</span></button>` : '';
+  const spineButton = book => canEdit(book) && safeHttpsUrl(book.coverUrl || '') ? `<button type="button" class="bs-card-menu-item" role="menuitem" data-bs-edit-spine="${escapeHtml(book.id)}">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></svg>
+        <span>Personalizar lombada</span>
+      </button>` : '';
   const getBooks = () => loadBooksFromStorage();
   const saveBooks = list => {
     try {
@@ -1003,6 +1000,7 @@ export function createBookshelfController({
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
         <span>Editar dados</span>
       </button>` : ''}
+      ${spineButton(book)}
       ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}
       ${isReceived(book) ? '' : `<button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>
@@ -1011,7 +1009,6 @@ export function createBookshelfController({
     `;
     menu.style.left = `${x}px`;
     menu.style.top = `${y}px`;
-    menu.addEventListener('click', handleScreenClick);
     screen.append(menu);
     floatingMenuEl = menu;
     const rect = menu.getBoundingClientRect();
@@ -1303,6 +1300,14 @@ export function createBookshelfController({
       flushPendingTextSave();
       const book = getBooks().find(b => b.id === editBtn.dataset.bsEditBook);
       if (book) openBookDialog(book);
+      return;
+    }
+
+    const spineBtn = event.target.closest('[data-bs-edit-spine]');
+    if (spineBtn) {
+      closeCardMenus();
+      const book = getBooks().find(b => b.id === spineBtn.dataset.bsEditSpine);
+      if (book) editSpine(book);
       return;
     }
 
@@ -1682,21 +1687,15 @@ export function createBookshelfController({
       ? `<span class="bs-popover-thumb" aria-hidden="true"><img src="${escapeHtml(coverSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.remove();"></span>`
       : '';
     const cachedColors = coverSrc ? (readCoverColorCache()[coverSrc] || null) : null;
-    const initialBg = Array.isArray(cachedColors?.fundo) ? spineRgbCss(cachedColors.fundo) : palette.bg;
-    const initialLight = spineContraste(
-      Array.isArray(cachedColors?.fundo) ? cachedColors.fundo : parseHexRgbArr(palette.bg),
-      [255, 255, 255]
-    ) > spineContraste(
-      Array.isArray(cachedColors?.fundo) ? cachedColors.fundo : parseHexRgbArr(palette.bg),
-      [0, 0, 0]
-    );
-    const initialTitleColor = Array.isArray(cachedColors?.destaque)
-      ? spineRgbCss(cachedColors.destaque)
-      : (initialLight ? '#f8f6f1' : '#141210');
-    const initialAuthorColor = initialLight ? 'rgba(248, 246, 241, 0.9)' : 'rgba(20, 18, 16, 0.86)';
+    const spineCrop = getSpineCrop(book, coverSrc);
+    const fundo = Array.isArray(cachedColors?.fundo) ? cachedColors.fundo : parseHexRgbArr(palette.bg);
+    const ink = spineSolidInk(fundo, Array.isArray(cachedColors?.destaque) ? cachedColors.destaque : null);
+    const initialBg = spineRgbCss(fundo);
+    const initialTitleColor = spineRgbCss(ink.title);
+    const initialAuthorColor = spineRgbCss(ink.author);
     return `
       <div class="bs-spine-wrap" style="--spine-w:${spineWidth}px;--spine-h:${spineHeight}px;--spine-bg:${initialBg};--spine-title-color:${initialTitleColor};--spine-author-color:${initialAuthorColor};--spine-art-h:10%;--spine-shade:${palette.shade};--spine-accent:${palette.accent};--spine-ink:${initialTitleColor};">
-        <button type="button" class="bs-spine-btn ${coverSrc ? 'has-cover' : ''}" data-bs-bg="${escapeHtml(palette.bg)}" ${coverSrc ? `data-bs-cover-url="${escapeHtml(coverSrc)}"` : ''} data-bs-open-book="${escapeHtml(book.id)}" aria-label="${escapeHtml(book.title)} — ${escapeHtml(authorName || 'Autor não informado')} (${escapeHtml(statusLabel)})">
+        <button type="button" class="bs-spine-btn ${coverSrc ? 'has-cover' : ''}" data-bs-bg="${escapeHtml(palette.bg)}" ${coverSrc ? `data-bs-cover-url="${escapeHtml(coverSrc)}"` : ''} ${spineCrop ? `data-bs-spine-crop="${escapeHtml(JSON.stringify(spineCrop))}"` : ''} data-bs-open-book="${escapeHtml(book.id)}" aria-label="${escapeHtml(book.title)} — ${escapeHtml(authorName || 'Autor não informado')} (${escapeHtml(statusLabel)})">
           <canvas class="bs-spine-canvas" data-w="${spineWidth}" data-h="${spineHeight}" aria-hidden="true"></canvas>
           <span class="bs-spine-label" aria-hidden="true">
             <span class="bs-spine-title">${escapeHtml(book.title)}</span>
@@ -1934,6 +1933,7 @@ export function createBookshelfController({
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                 <span>Editar dados</span>
               </button>` : ''}
+              ${spineButton(book)}
               ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}
               ${isReceived(book) ? '' : `<button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>
@@ -2559,6 +2559,25 @@ export function createBookshelfController({
       activeBookId = null;
     }
     renderShelf(main);
+  }
+
+  function editSpine(book) {
+    const { spineWidth, spineHeight, palette } = getBookVisualMetrics(book);
+    openSpineDialog({
+      book,
+      coverUrl: safeHttpsUrl(book.coverUrl || ''),
+      width: spineWidth,
+      height: spineHeight,
+      escapeHtml,
+      loadImage: url => loadSpineArtImage(url, resolveCorsCoverImage),
+      paint: (preview, img, crop) => applySpineVisualResult(preview, desenharLombada(preview.querySelector('canvas'), img, palette, null, crop)),
+      onSave: spineCrop => {
+        if (!flushBookSave(book.id, current => ({ ...current, spineCrop: spineCrop || undefined }))) return false;
+        renderShelfGridOnly();
+        showToast(spineCrop ? 'Lombada personalizada.' : 'Lombada padrão restaurada.');
+        return true;
+      }
+    });
   }
 
   function openBookDialog(existing = null) {
