@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Téleios</string>
+    <string name="widget_today">Hoje</string>
+    <string name="widget_reading">Leitura</string>
+    <string name="widget_prayer">Oração</string>
+    <string name="widget_sermon">Próxima pregação</string>
+</resources>

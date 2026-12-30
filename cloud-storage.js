@@ -26,7 +26,7 @@ function readConfig(){
 // it small so it cannot crowd out the actual cloud cache in sessionStorage.
 function snapshotMarker(value){let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,2246822519)}return value.length+':'+(a>>>0).toString(16)+':'+(b>>>0).toString(16)}
 
-export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=(key,value)=>value,sharing=null}={}){
+export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=(key,value)=>value,sharing=null,android=null}={}){
   let client=null,session=null,syncing=false,hydrating=false,queued=new Map(),timer=0,channel=null,authSubscription=null;
   let restoredSnapshot=null,restoredUserId=null,awaitingReload=false,passwordRecoveryActive=false;
   const RECOVERY_KEY='teleios-password-recovery-pending-v1';
@@ -258,6 +258,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
         else{restoredUserId=null;stopRealtime();sharing?.stop();onStatus('signed-out')}
       },0);
     }).data.subscription;
+    android?.send('auth-ready');
     let sessionTimeout;
     const {data,error}=await Promise.race([
       client.auth.getSession(),
@@ -284,9 +285,30 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   const configure=async({url,publishableKey,anonKey})=>connect({url,publishableKey:publishableKey||anonKey});
   const start=async()=>{const config=readConfig();if(config?.url&&config?.publishableKey){try{return await connect(config)}catch(error){onStatus('error',error);return false}}onStatus('not-configured');return false};
   let cancelPendingOAuth=null;
+  // O Google recusa login dentro de apps: ele abre no navegador do aparelho, que devolve um código (teleios://auth).
+  // O código só vale com o verificador guardado aqui; por isso esse login tem um cliente próprio.
+  const ANDROID_OAUTH_KEY='teleios-android-oauth';let oauthClient=null;
+  const androidOAuthClient=()=>{const config=readConfig();return oauthClient||(oauthClient=createClient(config.url,config.publishableKey,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:false,detectSessionInUrl:false,storageKey:ANDROID_OAUTH_KEY}}))};
+  android?.on('auth',async({search})=>{
+    try{
+      const params=new URLSearchParams(String(search||'')),code=params.get('code'),flowId=params.get('sb_flow_id');
+      if(!code)throw new Error(params.get('error_description')||'O login não foi concluído.');
+      const {data,error}=await androidOAuthClient().auth.exchangeCodeForSession(code,flowId?{flowId}:undefined);
+      if(error)throw error;
+      const result=await client.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});
+      if(result.error)throw result.error;
+    }catch(error){onStatus('error',error)}
+    finally{for(const key of Object.keys(localStorage))if(key.startsWith(ANDROID_OAUTH_KEY))native.remove.call(localStorage,key)}
+  });
   const signIn=async(provider='google')=>{
     if(!client){onStatus('not-configured');return false}
     if(provider!=='google'){onStatus('error',new Error('Provedor de login inválido.'));return false}
+    if(android){
+      const {data,error}=await androidOAuthClient().auth.signInWithOAuth({provider,options:{redirectTo:window.location.origin+window.location.pathname,skipBrowserRedirect:true}});
+      if(error||!data?.url){onStatus('error',error);throw error||new Error('Não foi possível iniciar o login com Google.')}
+      android.send('auth',{url:data.url});
+      return true;
+    }
     let inIframe=false;try{inIframe=window.self!==window.top}catch{inIframe=true}
     if(!inIframe){
       const {error}=await client.auth.signInWithOAuth({provider,options:{redirectTo:window.location.origin+window.location.pathname}});
