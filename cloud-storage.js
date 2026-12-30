@@ -184,6 +184,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     const snapshot=restoredSnapshot;if(!snapshot)return;
     try{if(sessionStorage.getItem(RESTORE_KEY)===snapshot)return;sessionStorage.setItem(RESTORE_KEY,snapshot)}catch{return}
     awaitingReload=true;clearTimeout(timer);queued.clear();
+    window.dispatchEvent(new CustomEvent('teleios:reloading'));
     window.location.reload();
   };
   const resetSession=()=>{
