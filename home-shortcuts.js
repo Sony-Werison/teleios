@@ -5,23 +5,34 @@ import { normalizeSearchText } from './quick-search.js';
 export const HOME_SHORTCUTS_KEY = 'canvas-biblico-home-shortcuts-v1';
 export const RECENTS_KEY = 'canvas-biblico-recents-v1';
 export const MAX_SHORTCUTS = 8;
-export const MAX_RECENTS = 5;
+export const MAX_GROUP = 10;
+const DEFAULT_GROUP = 5;
 
+// Em "grouped" a pessoa escolhe quantos itens o cartão junta. As pregações marcadas aparecem todas.
 export const AUTO_SHORTCUTS = [
-  { id: 'next-sermon', type: 'sermon', label: 'Próxima pregação', hint: 'Sermões com data marcada' },
-  { id: 'recent-passage', type: 'passage', label: 'Última passagem aberta', hint: `As ${MAX_RECENTS} últimas leituras na Bíblia` },
-  { id: 'recent-sermon', type: 'sermon', label: 'Último sermão aberto', hint: `Os ${MAX_RECENTS} últimos sermões abertos` },
-  { id: 'active-plans', type: 'plan', label: 'Planos em andamento', hint: 'Planos de leitura ainda não concluídos' },
-  { id: 'recent-book', type: 'book', label: 'Último livro aberto', hint: `Os ${MAX_RECENTS} últimos livros abertos` },
-  { id: 'reading-books', type: 'book', label: 'Livros que estou lendo', hint: 'Livros da estante marcados como “Lendo”' },
-  { id: 'recent-notebook', type: 'notebook', label: 'Últimas anotações', hint: `Os ${MAX_RECENTS} últimos capítulos anotados` },
+  { id: 'next-sermon', type: 'sermon', label: 'Próxima pregação', hint: 'Todas as que têm data marcada' },
+  { id: 'recent-passage', type: 'passage', label: 'Última passagem aberta', hint: 'Suas leituras na Bíblia', grouped: true },
+  { id: 'recent-sermon', type: 'sermon', label: 'Último sermão aberto', hint: 'Os que você abriu há pouco', grouped: true },
+  { id: 'active-plans', type: 'plan', label: 'Planos em andamento', hint: 'Ainda não concluídos', grouped: true },
+  { id: 'recent-book', type: 'book', label: 'Último livro aberto', hint: 'Os que você abriu há pouco', grouped: true },
+  { id: 'reading-books', type: 'book', label: 'Livros que estou lendo', hint: 'Marcados como “Lendo”', grouped: true },
+  { id: 'recent-notebook', type: 'notebook', label: 'Últimas anotações', hint: 'Capítulos anotados', grouped: true },
   { id: 'prayer-today', type: 'prayer', label: 'Oração de hoje', hint: 'O andamento da lista do dia' }
 ];
 export const PIN_LABELS = { sermon: 'Sermão', plan: 'Plano de leitura', passage: 'Passagem', book: 'Livro', notebook: 'Caderno', chapter: 'Capítulo anotado', prayer: 'Oração', action: 'Ação rápida' };
+const PIN_GROUPS = [
+  { type: 'plan', label: 'Planos de leitura' }, { type: 'sermon', label: 'Sermões e aulas' }, { type: 'book', label: 'Livros' },
+  { type: 'passage', label: 'Passagens da Bíblia' }, { type: 'notebook', label: 'Cadernos' }, { type: 'chapter', label: 'Capítulos anotados' },
+  { type: 'prayer', label: 'Oração' }, { type: 'action', label: 'Ações rápidas' }
+];
+const MAX_RESULTS = 40;
 const DEFAULT_AUTOS = ['next-sermon', 'recent-passage', 'recent-sermon', 'active-plans', 'recent-book'];
-const AUTO_IDS = new Set(AUTO_SHORTCUTS.map(item => item.id));
+const AUTOS = new Map(AUTO_SHORTCUTS.map(item => [item.id, item]));
 
 export const defaultShortcuts = () => DEFAULT_AUTOS.map(auto => ({ kind: 'auto', auto }));
+/** Quantos itens o cartão automático mostra. */
+export const shortcutLimit = item => AUTOS.get(item.auto)?.grouped ? item.limit || DEFAULT_GROUP : Infinity;
+const withLimit = (auto, limit) => ({ kind: 'auto', auto, ...(AUTOS.get(auto).grouped && Number.isInteger(limit) && limit >= 1 && limit <= MAX_GROUP && limit !== DEFAULT_GROUP ? { limit } : {}) });
 export const shortcutId = item => item.kind === 'auto' ? `auto:${item.auto}` : `pin:${item.type}:${item.ref}`;
 
 export function normalizeShortcuts(value) {
@@ -29,7 +40,7 @@ export function normalizeShortcuts(value) {
   const seen = new Set(), result = [];
   for (const raw of value.items) {
     let item = null;
-    if (raw?.kind === 'auto' && AUTO_IDS.has(raw.auto)) item = { kind: 'auto', auto: raw.auto };
+    if (raw?.kind === 'auto' && AUTOS.has(raw.auto)) item = withLimit(raw.auto, raw.limit);
     else if (raw?.kind === 'pin' && Object.hasOwn(PIN_LABELS, raw.type) && raw.ref) item = { kind: 'pin', type: raw.type, ref: String(raw.ref), title: String(raw.title || '') };
     if (!item || seen.has(shortcutId(item))) continue;
     seen.add(shortcutId(item));
@@ -59,7 +70,7 @@ export function rememberRecent(type, ref, storage = localStorage) {
   try {
     const all = JSON.parse(storage.getItem(RECENTS_KEY) || '{}');
     // A folga cobre itens excluídos depois de abertos.
-    storage.setItem(RECENTS_KEY, JSON.stringify({ ...all, [type]: [String(ref), ...list.filter(other => other !== String(ref))].slice(0, MAX_RECENTS * 2) }));
+    storage.setItem(RECENTS_KEY, JSON.stringify({ ...all, [type]: [String(ref), ...list.filter(other => other !== String(ref))].slice(0, MAX_GROUP * 2) }));
   } catch { /* Sem espaço: os atalhos usam a data de edição. */ }
 }
 /** Ordena pelos abertos por último; o resto mantém a ordem recebida. */
@@ -71,6 +82,7 @@ export function sortByRecent(items, refs, refOf = item => item.id) {
 
 const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>';
 const ICONS = {
+  next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 7 5 5-5 5"/></svg>',
   up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14.5 5-5 5 5"/></svg>',
   down: CHEVRON,
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
@@ -160,7 +172,8 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
   /** Uma tarefa por vez: "list" organiza os atalhos e "add" escolhe um novo. */
   function openEditor(startView) {
     if (isReadOnly()) { showToast('Conecte-se à internet para mudar seus atalhos.'); return; }
-    let items = readShortcuts(), view = startView, tab = 'auto', results = [];
+    let items = readShortcuts(), view = startView, tab = 'auto', group = null, results = [];
+    const limits = {};
     const pins = searchItems();
     const dialog = document.createElement('dialog');
     dialog.className = 'app-modal-dialog rp-modal-dialog shortcut-editor';
@@ -168,13 +181,14 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
     const $ = name => dialog.querySelector(`[data-editor-${name}]`);
     const dot = type => `<i class="shortcut-dot is-${type}" aria-hidden="true"></i>`;
     const has = shortcut => items.some(item => shortcutId(item) === shortcutId(shortcut));
-    const row = (type, title, data, hint = '', tag = '') => `<li><button type="button" class="shortcut-add" ${data}>${dot(type)}<span class="shortcut-text"><strong>${esc(title)}</strong>${hint ? `<small>${esc(hint)}</small>` : ''}</span>${tag ? `<small class="shortcut-tag">${esc(tag)}</small>` : ''}</button></li>`;
-    const head = (title, back = false) => `<div class="rp-modal-head">${back ? `<button type="button" class="rp-icon-btn" data-editor-back aria-label="Voltar aos seus atalhos">${ICONS.back}</button>` : ''}<h2 id="shortcut-editor-title">${title}</h2><button type="button" class="rp-icon-btn" data-editor-close aria-label="Fechar">${ICONS.close}</button></div>`;
+    const limitSelect = (auto, value) => AUTOS.get(auto).grouped ? `<select class="shortcut-limit" data-limit="${auto}" aria-label="${esc(AUTOS.get(auto).label)}: quantos itens mostrar">${Array.from({ length: MAX_GROUP }, (_, index) => `<option value="${index + 1}"${index + 1 === value ? ' selected' : ''}>${index ? `${index + 1} itens` : '1 item'}</option>`).join('')}</select>` : '';
+    const row = (type, title, data, hint = '', tag = '', after = '') => `<li><button type="button" class="shortcut-add" ${data}>${dot(type)}<span class="shortcut-text"><strong>${esc(title)}</strong>${hint ? `<small>${esc(hint)}</small>` : ''}</span>${tag}</button>${after}</li>`;
+    const head = (title, back = false) => `<div class="rp-modal-head">${back ? `<button type="button" class="rp-icon-btn" data-editor-back aria-label="Voltar">${ICONS.back}</button>` : ''}<h2 id="shortcut-editor-title">${title}</h2><button type="button" class="rp-icon-btn" data-editor-close aria-label="Fechar">${ICONS.close}</button></div>`;
 
     function drawList() {
       const rows = items.map((item, index) => {
         const info = describe(item), title = esc(info.title);
-        return `<li data-index="${index}">${dot(info.type)}<span class="shortcut-text"><strong>${title}</strong>${info.missing ? '<small>Item excluído, não aparece no início</small>' : ''}</span>
+        return `<li data-index="${index}">${dot(info.type)}<span class="shortcut-text"><strong>${title}</strong>${info.missing ? '<small>Item excluído, não aparece no início</small>' : ''}${item.kind === 'auto' ? limitSelect(item.auto, shortcutLimit(item)) : ''}</span>
           <button type="button" data-move="-1" aria-label="Mover ${title} para cima"${index ? '' : ' disabled'}>${ICONS.up}</button>
           <button type="button" data-move="1" aria-label="Mover ${title} para baixo"${index < items.length - 1 ? '' : ' disabled'}>${ICONS.down}</button>
           <button type="button" data-remove aria-label="Remover ${title}">${ICONS.close}</button></li>`;
@@ -185,23 +199,38 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
         <div class="shortcut-editor-foot"><span data-editor-count>${items.length} de ${MAX_SHORTCUTS}</span><button type="button" data-editor-reset>Restaurar padrão</button></div></div>`;
     }
 
+    const free = type => pins.list.filter(pin => pin.type === type && !has({ kind: 'pin', ...pin }));
+
+    /** Automáticos, tipos de item ou, com um tipo escolhido, os itens dele. */
     function drawAdd() {
+      if (group) {
+        const passage = group.type === 'passage';
+        dialog.innerHTML = `<div class="app-modal-card rp-modal-card">${head(group.label, true)}
+          ${passage || free(group.type).length > 6 ? `<input type="search" data-editor-search autocomplete="off" aria-label="Buscar em ${esc(group.label)}" placeholder="${passage ? 'João 3 ou João 3:16' : 'Buscar'}">` : ''}
+          <ul class="shortcut-list" data-editor-options></ul></div>`;
+        $('search')?.addEventListener('input', drawResults);
+        drawResults();
+        return;
+      }
       dialog.innerHTML = `<div class="app-modal-card rp-modal-card">${head('Adicionar atalho', startView === 'list')}
         <div class="shortcut-tabs">${[['auto', 'Automático'], ['pin', 'Item específico']].map(([id, label]) => `<button type="button" data-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join('')}</div>
-        ${tab === 'pin' ? '<input type="search" data-editor-search autocomplete="off" aria-label="Buscar item para o atalho" placeholder="Plano, sermão, livro ou João 3">' : ''}
         <ul class="shortcut-list" data-editor-options></ul></div>`;
-      if (tab === 'pin') { $('search').addEventListener('input', drawResults); drawResults(); return; }
-      $('options').innerHTML = AUTO_SHORTCUTS.filter(auto => !has({ kind: 'auto', auto: auto.id })).map(auto => row(auto.type, auto.label, `data-add-auto="${auto.id}"`, auto.hint)).join('') || '<li class="shortcut-empty">Todos os automáticos já estão na tela inicial.</li>';
+      $('options').innerHTML = tab === 'pin'
+        ? PIN_GROUPS.filter(({ type }) => type === 'passage' || free(type).length).map(({ type, label }) => row(type, label, `data-group="${type}"`, '', ICONS.next)).join('')
+        : AUTO_SHORTCUTS.filter(auto => !has({ kind: 'auto', auto: auto.id })).map(auto => row(auto.type, auto.label, `data-add-auto="${auto.id}"`, auto.hint, '', limitSelect(auto.id, limits[auto.id] || DEFAULT_GROUP))).join('') || '<li class="shortcut-empty">Todos os automáticos já estão na tela inicial.</li>';
     }
 
     function drawResults() {
-      const query = $('search').value.trim(), words = normalizeSearchText(query).split(' ').filter(Boolean);
-      const matches = pins.list.filter(pin => { const target = normalizeSearchText(`${pin.title} ${pin.detail || ''} ${PIN_LABELS[pin.type]}`); return query ? words.every(word => target.includes(word)) : pin.suggested; });
-      results = [...(query ? pins.passage(query) : []), ...matches].filter(pin => !has({ kind: 'pin', ...pin })).slice(0, query ? 20 : 6);
-      $('options').innerHTML = results.map((pin, index) => row(pin.type, pin.title, `data-add-pin="${index}"`, '', PIN_LABELS[pin.type])).join('') || `<li class="shortcut-empty">${query ? 'Nada encontrado.' : 'Digite para buscar.'}</li>`;
+      const query = $('search')?.value.trim() || '', words = normalizeSearchText(query).split(' ').filter(Boolean);
+      const typed = query && group.type === 'passage' ? pins.passage(query).filter(pin => !has({ kind: 'pin', ...pin })) : [];
+      const matches = free(group.type).filter(pin => { const target = normalizeSearchText(`${pin.title} ${pin.detail || ''}`); return words.every(word => target.includes(word)) && !typed.some(other => other.ref === pin.ref); });
+      results = [...typed, ...matches].slice(0, MAX_RESULTS);
+      const hidden = typed.length + matches.length - results.length;
+      $('options').innerHTML = results.map((pin, index) => row(pin.type, pin.title, `data-add-pin="${index}"`, pin.detail)).join('') + (hidden ? `<li class="shortcut-empty">Busque para ver ${hidden === 1 ? 'mais 1' : `os outros ${hidden}`}.</li>` : '')
+        || `<li class="shortcut-empty">${query ? 'Nada encontrado.' : 'Digite a passagem.'}</li>`;
     }
 
-    function show(next) { view = next; if (view === 'add') drawAdd(); else drawList(); }
+    function show(next) { view = next; group = null; if (view === 'add') drawAdd(); else drawList(); }
 
     function update(next) {
       if (isReadOnly()) { dialog.close(); showToast('Conecte-se à internet para mudar seus atalhos.'); return; }
@@ -220,9 +249,11 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
       if (button.matches('[data-editor-close]')) dialog.close();
       else if (button.matches('[data-editor-reset]')) { update(defaultShortcuts()); $('reset')?.focus(); }
       else if (button.matches('[data-editor-add]')) { show('add'); dialog.querySelector('[aria-pressed="true"]').focus(); }
+      else if (button.matches('[data-editor-back]') && group) { const { type } = group; group = null; drawAdd(); dialog.querySelector(`[data-group="${type}"]`)?.focus(); }
       else if (button.matches('[data-editor-back]')) { show('list'); (dialog.querySelector('[data-editor-add]') || $('close')).focus(); }
-      else if (button.dataset.tab) { tab = button.dataset.tab; drawAdd(); (tab === 'pin' ? $('search') : dialog.querySelector('[aria-pressed="true"]')).focus(); }
-      else if (button.dataset.addAuto) update([...items, { kind: 'auto', auto: button.dataset.addAuto }]);
+      else if (button.dataset.tab) { tab = button.dataset.tab; drawAdd(); dialog.querySelector('[aria-pressed="true"]').focus(); }
+      else if (button.dataset.group) { group = PIN_GROUPS.find(item => item.type === button.dataset.group); drawAdd(); (dialog.querySelector('[data-add-pin]') || $('search') || $('back')).focus(); }
+      else if (button.dataset.addAuto) update([...items, withLimit(button.dataset.addAuto, limits[button.dataset.addAuto])]);
       else if (button.dataset.addPin) { const { type, ref, title } = results[Number(button.dataset.addPin)]; update([...items, { kind: 'pin', type, ref, title }]); }
       else {
         const index = Number(button.closest('[data-index]')?.dataset.index), next = [...items];
@@ -234,6 +265,13 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
         const target = dialog.querySelector(`[data-index="${index + step}"]`);
         (target?.querySelector(`[data-move="${step}"]:not(:disabled)`) || target?.querySelector('[data-move]:not(:disabled)'))?.focus();
       }
+    });
+    dialog.addEventListener('change', event => {
+      const auto = event.target.dataset.limit, limit = Number(event.target.value);
+      if (!auto) return;
+      if (view === 'add') { limits[auto] = limit; return; }
+      update(items.map(item => item.auto === auto ? withLimit(auto, limit) : item));
+      dialog.querySelector(`[data-limit="${auto}"]`)?.focus();
     });
     // O cartão que abriu a janela é redesenhado a cada mudança, então o foco volta para o atual.
     dialog.addEventListener('close', () => { dialog.remove(); (startView === 'add' && list.querySelector('[data-shortcut-new]') || section.querySelector('[data-home-shortcuts-edit]')).focus({ preventScroll: true }); });

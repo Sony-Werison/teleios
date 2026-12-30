@@ -75,10 +75,15 @@ const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',ver
   await slot.click();await page.waitForTimeout(200);await shot('computador-adicionar');
   await editor.locator('[data-add-auto="prayer-today"]').click();await closed();
   await slot.click();await editor.locator('[data-tab="pin"]').click();await page.waitForTimeout(100);await shot('computador-adicionar-item');
-  await editor.locator('[data-editor-search]').fill('familia');await editor.locator('[data-add-pin]',{hasText:'Salmos em família'}).click();await closed();
+  assert.deepEqual(await editor.locator('[data-group] strong').allTextContents(),['Planos de leitura','Sermões e aulas','Livros','Passagens da Bíblia','Oração','Ações rápidas'],'primeiro os tipos que têm itens');
+  await editor.locator('[data-group="sermon"]').click();await page.waitForTimeout(100);await shot('computador-adicionar-sermao');
+  assert.equal(await editor.locator('[data-add-pin]').count(),5);
+  await editor.locator('[data-editor-back]').click();await editor.locator('[data-group="plan"]').click();
+  await editor.locator('[data-add-pin]',{hasText:'Salmos em família'}).click();await closed();
   await page.locator('[data-home-shortcuts-edit]').click();await page.waitForTimeout(200);await shot('computador-personalizar');
   assert.equal(await editor.locator('[data-editor-count]').textContent(),'7 de 8');
-  await editor.locator('[data-editor-add]').click();await editor.locator('[data-tab="pin"]').click();
+  await editor.locator('[data-editor-add]').click();await editor.locator('[data-tab="pin"]').click();await editor.locator('[data-group="passage"]').click();
+  assert.deepEqual(await editor.locator('[data-add-pin] strong').allTextContents(),['Salmos 13','João 3'],'as passagens abertas servem de exemplo');
   await editor.locator('[data-editor-search]').fill('João 3:16');await editor.locator('[data-add-pin]',{hasText:'João 3:16'}).click();
   assert.equal(await editor.locator('[data-editor-count]').textContent(),'8 de 8');
   assert.equal(await editor.locator('[data-editor-add]').count(),0,'com 8 atalhos não dá para adicionar outro');
@@ -99,8 +104,20 @@ const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',ver
   await page.waitForTimeout(1600);assert.ok(rows.some(row=>row.storage_key==='canvas-biblico-home-shortcuts-v1'));
   await page.reload();await home.waitFor({state:'visible'});await cards.nth(7).waitFor();
 
+  // Cada automático junta quantos itens a pessoa quiser; as pregações marcadas aparecem todas.
+  const books=cards.filter({hasText:'Último livro aberto'}),limit=id=>editor.locator(`[data-limit="${id}"]`);
+  assert.equal(await books.locator('[data-shortcut-more]').count(),1);
+  await page.locator('[data-home-shortcuts-edit]').click();
+  assert.equal(await limit('next-sermon').count(),0);assert.equal(await limit('recent-book').inputValue(),'5');
+  await limit('recent-book').selectOption('1');await limit('recent-sermon').selectOption('2');await page.waitForTimeout(150);await shot('computador-personalizar-8');
+  await editor.locator('[data-editor-close]').click();await closed();
+  assert.equal(await books.locator('[data-shortcut-more]').count(),0);
+  assert.match(await cards.filter({hasText:'Último sermão aberto'}).locator('[data-shortcut-more]').textContent(),/\+1/);
+  await page.locator('[data-home-shortcuts-edit]').click();await limit('recent-book').selectOption('5');await editor.locator('[data-editor-close]').click();await closed();
+
   // Versículos longos aparecem inteiros em qualquer tela.
   const verse=home.locator('[data-home-verse-text]');
+  if(shots){await page.setViewportSize({width:390,height:844});await page.waitForTimeout(300);await shot('celular-inicio')}
   await verse.evaluate(node=>{node.textContent='“'+'Texto longo de teste para o versículo da tela inicial. '.repeat(7).trim()+'”'});
   for(const [name,width,height] of [['celular',390,844],['celular-pequeno',360,640],['notebook-baixo',1100,620],['tablet',768,1024]]){
    await page.setViewportSize({width,height});await page.waitForTimeout(250);
@@ -114,9 +131,9 @@ const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',ver
   }
   await page.setViewportSize({width:390,height:844});await page.locator('[data-home-shortcuts-edit]').click();await page.waitForTimeout(200);await shot('celular-personalizar');
   while(await editor.locator('[data-remove]').count())await editor.locator('[data-remove]').first().click();
-  await editor.locator('[data-editor-close]').click();assert.equal(await cards.count(),0);await slot.click();await editor.locator('[data-add-auto="recent-book"]').click();await closed();
-  assert.equal(await cards.count(),1);await slot.click();await page.waitForTimeout(200);await shot('celular-adicionar');await editor.locator('[data-editor-close]').click();await closed();
-  await page.locator('[data-home-shortcuts-edit]').click();await editor.locator('[data-editor-reset]').click();await editor.locator('[data-editor-close]').click();await page.waitForTimeout(200);await shot('celular-espaco-vazio');
+  await editor.locator('[data-editor-close]').click();assert.equal(await cards.count(),0);await slot.click();await limit('recent-book').selectOption('1');await editor.locator('[data-add-auto="recent-book"]').click();await closed();
+  assert.equal(await cards.count(),1);assert.equal(await cards.locator('[data-shortcut-more]').count(),0,'a quantidade escolhida antes de adicionar vale');await slot.click();await page.waitForTimeout(200);await shot('celular-adicionar');await editor.locator('[data-tab="pin"]').click();await shot('celular-adicionar-tipo');await editor.locator('[data-group="sermon"]').click();await shot('celular-adicionar-item');await editor.locator('[data-editor-close]').click();await closed();
+  await page.locator('[data-home-shortcuts-edit]').click();await editor.locator('[data-editor-reset]').click();await editor.locator('[data-editor-close]').click();await page.waitForTimeout(200);await shot('celular-espaco-vazio');await page.evaluate(()=>document.body.classList.remove('dark-theme'));await page.waitForTimeout(200);await shot('celular-claro');
   assert.deepEqual(errors,[]);console.log('PASS: atalhos automáticos, manuais, agrupados e personalização');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close()});
