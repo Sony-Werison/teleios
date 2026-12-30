@@ -163,6 +163,48 @@ export function applyOutlineOrder(summary, order) {
 const READING_STATUSES = ['reading', 'partial'];
 const readingValues = book => ({ readChapters: book?.readChapters, readPages: book?.readPages, chapterTotal: book?.chapterTotal, pages: book?.pages, mapped: book?.summary?.chapters?.length });
 
+/** Encerramento da leitura: dia completo ou só o mês. */
+const finishedModeOf = value => /^\d{4}-\d{2}$/.test(String(value || '').trim()) ? 'month' : 'date';
+function finishedFieldMarkup(value, { id, label, attributes = '' }) {
+  const mode = finishedModeOf(value);
+  return `
+    <div class="bs-field-label-row">
+      <label for="${id}">${label}</label>
+      <div class="bs-date-mode-switch" role="group" aria-label="Precisão da data de encerramento">
+        ${[['date', 'Dia'], ['month', 'Mês']].map(([item, text]) => `<button type="button" class="${mode === item ? 'is-active' : ''}" data-bs-finished-mode="${item}" aria-pressed="${mode === item}">${text}</button>`).join('')}
+      </div>
+    </div>
+    <input id="${id}" type="${mode}" ${attributes} max="${mode === 'month' ? '9999-12' : '9999-12-31'}" value="${sanitizeBookDate(value, true)}">
+  `;
+}
+function bindFinishedField(root, onChange = () => {}) {
+  const input = root.querySelector('input');
+  let mode = input.type === 'month' ? 'month' : 'date', exact = mode === 'date' ? input.value : '';
+  const show = (next, value) => {
+    mode = next;
+    input.value = '';
+    input.type = next;
+    input.max = next === 'month' ? '9999-12' : '9999-12-31';
+    input.value = value;
+    root.querySelectorAll('[data-bs-finished-mode]').forEach(button => {
+      const active = button.dataset.bsFinishedMode === next;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  };
+  root.addEventListener('click', event => {
+    const next = event.target.closest('[data-bs-finished-mode]')?.dataset.bsFinishedMode;
+    if (!next || next === mode || input.disabled) return;
+    const value = input.value;
+    if (mode === 'date' && value) exact = value;
+    // Voltar para o dia recupera o que estava lá; sem ele, o mês continua salvo até um dia ser escolhido.
+    show(next, next === 'month' ? value.slice(0, 7) : exact && (!value || exact.startsWith(value)) ? exact : '');
+    if (input.value) onChange(input.value);
+  });
+  input.addEventListener('change', () => { if (!input.validity.badInput) onChange(sanitizeBookDate(input.value, true)); });
+  return { set(value) { if (document.activeElement !== input && value !== input.value && !(input.type === 'date' && !input.value && finishedModeOf(value) === 'month')) show(finishedModeOf(value), value); } };
+}
+
 const GRIP_ICON = '<svg viewBox="0 0 16 20" width="14" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="4" r="1.6"/><circle cx="11" cy="4" r="1.6"/><circle cx="5" cy="10" r="1.6"/><circle cx="11" cy="10" r="1.6"/><circle cx="5" cy="16" r="1.6"/><circle cx="11" cy="16" r="1.6"/></svg>';
 
 function collectAllTags(books) {
@@ -687,6 +729,7 @@ export function createBookshelfController({
   const knownStrokes = new Map(); // fieldKey -> manuscrito que o quadro aberto conhece
   let drawing = false;
   let sorting = false; // capítulo ou seção sendo arrastado
+  let finishedField = null; // data de encerramento da ficha aberta
   let readingPanel = null; // painel "O que já li" da ficha aberta
   let activeFieldPads = new Map(); // fieldKey -> embedded handwriting pad
 
@@ -1085,9 +1128,18 @@ export function createBookshelfController({
     host.append(readingPanel.element);
   }
 
+  function mountFinishedField(book) {
+    const host = screen.querySelector('[data-bs-hero-finished]'), bookId = book.id;
+    finishedField = host && bindFinishedField(host, finishedAt => {
+      if (!canEdit(book)) return;
+      flushPendingTextSave();
+      const ok = flushBookSave(bookId, current => ({ ...current, finishedAt }));
+      scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
+    });
+  }
+
   const heroMetaText = book => [
-    book.year, book.publisher, book.pages ? `${book.pages} págs.` : '', book.isbn ? `ISBN ${book.isbn}` : '',
-    book.startedAt ? `Início: ${formatDatePtBr(book.startedAt)}` : '', book.finishedAt ? `Concluído: ${formatDatePtBr(book.finishedAt)}` : ''
+    book.year, book.publisher, book.pages ? `${book.pages} págs.` : '', book.isbn ? `ISBN ${book.isbn}` : ''
   ].filter(Boolean).join(' · ');
   function updateHeroMeta(book) {
     const meta = screen?.querySelector('[data-bs-hero-meta]');
@@ -1572,8 +1624,8 @@ export function createBookshelfController({
           const diff = (Number(b.year) || 0) - (Number(a.year) || 0);
           if (diff !== 0) return diff;
         }
-        const aDate = buildDateSortKey(a.finishedAt || a.startedAt || a.updatedAt || a.createdAt || '');
-        const bDate = buildDateSortKey(b.finishedAt || b.startedAt || b.updatedAt || b.createdAt || '');
+        const aDate = buildDateSortKey(a.finishedAt || a.updatedAt || a.createdAt || '');
+        const bDate = buildDateSortKey(b.finishedAt || b.updatedAt || b.createdAt || '');
         return String(bDate).localeCompare(String(aDate));
       });
   }
@@ -1676,9 +1728,7 @@ export function createBookshelfController({
       : (stats.hasCore ? 'Em resumo' : 'Resumo pendente');
     const dateLabel = book.status === 'read' && book.finishedAt
       ? `Lido em ${formatDatePtBr(book.finishedAt, { compact: true })}`
-      : reading || (book.status === 'reading' && book.startedAt
-        ? `Iniciado em ${formatDatePtBr(book.startedAt, { compact: true })}`
-        : '');
+      : reading;
     return { stats, flowLabel, dateLabel };
   }
 
@@ -2448,6 +2498,9 @@ export function createBookshelfController({
               `).join('')}
             </div>
           </div>
+          ${canEdit(book) || book.finishedAt ? `<div class="bs-hero-field bs-hero-finished" data-bs-hero-finished>
+            ${finishedFieldMarkup(book.finishedAt, { id: 'bs-hero-finished-input', label: 'Encerramento' })}
+          </div>` : ''}
           <div class="bs-hero-field is-tags">
             <span class="bs-field-title">Tags</span>
           ${(() => {
@@ -2472,7 +2525,7 @@ export function createBookshelfController({
                     <button type="button" class="bs-hero-tag-cancel" data-bs-hero-tag-toggle aria-label="Fechar editor de tags">×</button>
                   </span>
                 ` : `
-                  <button type="button" class="bs-hero-tag-add-btn" data-bs-hero-tag-toggle>+ ${bookTags.length ? 'Tag' : 'Adicionar tag'}</button>
+                  <button type="button" class="bs-hero-tag-add-btn" aria-label="Adicionar tag" data-bs-hero-tag-toggle>+ Tag</button>
                 `}
               </div>
             `;
@@ -2587,6 +2640,7 @@ export function createBookshelfController({
         </section>
       `}
     `;
+    mountFinishedField(book);
     mountReadingPanel(book);
     settleCovers(main);
     for (const key of padsToMount) {
@@ -2598,7 +2652,7 @@ export function createBookshelfController({
   // Livro recebido só para leitura: os textos podem ser lidos e copiados, mas não alterados.
   function lockDetail(main) {
     for (const field of main.querySelectorAll('textarea, input')) field.readOnly = true;
-    for (const control of main.querySelectorAll('select, [data-bs-quick-rating]')) control.disabled = true;
+    for (const control of main.querySelectorAll('select, [data-bs-quick-rating], [data-bs-hero-finished] :is(input, button)')) control.disabled = true;
     for (const control of main.querySelectorAll('[data-bs-add-chapter], [data-bs-add-section], [data-bs-del-chapter], [data-bs-del-section], [data-bs-grip], [data-bs-hero-tag-toggle], [data-bs-hero-tag-remove]')) control.remove();
     for (const pad of main.querySelectorAll('[data-bs-inline-hw]')) pad.inert = true;
   }
@@ -2606,7 +2660,7 @@ export function createBookshelfController({
   function render() {
     if (!screen) return;
     destroyHandwritingPad();
-    readingPanel = null;
+    readingPanel = finishedField = null;
     const main = screen.querySelector('[data-bs-main]');
     if (!main) return;
     if (activeBookId) {
@@ -2641,8 +2695,7 @@ export function createBookshelfController({
 
   function openBookDialog(existing = null) {
     const defaultStatus = existing?.status || 'reading';
-    const hasExtraFields = Boolean(existing && (existing.notes || existing.startedAt || existing.finishedAt));
-    const initialFinishedMode = /^\d{4}-\d{2}$/.test(String(existing?.finishedAt || '').trim()) ? 'month' : 'date';
+    const hasExtraFields = Boolean(existing && (existing.notes || existing.finishedAt));
     const dialog = document.createElement('dialog');
     dialog.className = 'app-modal-dialog bs-modal-dialog';
     dialog.innerHTML = `
@@ -2719,30 +2772,19 @@ export function createBookshelfController({
         </div>
 
         <details class="bs-more-details" ${hasExtraFields ? 'open' : ''}>
-          <summary>Mais detalhes (ISBN, capa, datas e notas)</summary>
+          <summary>Mais detalhes (ISBN, encerramento, capa e notas)</summary>
           <div class="bs-form-grid bs-more-details-grid">
             <label class="rp-field">
               <span>ISBN</span>
               <input type="text" name="isbn" maxlength="20" value="${escapeHtml(existing?.isbn || '')}">
             </label>
-            <label class="rp-field">
+            <div class="rp-field bs-finished-field" data-bs-modal-finished>
+              ${finishedFieldMarkup(existing?.finishedAt, { id: 'bs-finished-at-input', label: 'Encerramento da leitura', attributes: 'name="finishedAt"' })}
+            </div>
+            <label class="rp-field bs-span-2">
               <span>URL da capa (HTTPS)</span>
               <input type="url" name="coverUrl" placeholder="https://..." value="${escapeHtml(existing?.coverUrl || '')}">
             </label>
-            <label class="rp-field">
-              <span>Início</span>
-              <input type="date" name="startedAt" value="${escapeHtml(existing?.startedAt || '')}">
-            </label>
-            <div class="rp-field bs-finished-field">
-              <div class="bs-field-label-row">
-                <label for="bs-finished-at-input">Conclusão</label>
-                <div class="bs-date-mode-switch" role="group" aria-label="Precisão da data de conclusão">
-                  <button type="button" class="${initialFinishedMode === 'date' ? 'is-active' : ''}" data-bs-finished-mode="date" aria-pressed="${initialFinishedMode === 'date' ? 'true' : 'false'}">Data</button>
-                  <button type="button" class="${initialFinishedMode === 'month' ? 'is-active' : ''}" data-bs-finished-mode="month" aria-pressed="${initialFinishedMode === 'month' ? 'true' : 'false'}">Só mês</button>
-                </div>
-              </div>
-              <input id="bs-finished-at-input" type="${initialFinishedMode}" name="finishedAt" value="${escapeHtml(existing?.finishedAt || '')}">
-            </div>
             <label class="rp-field bs-span-2">
               <span>Observações rápidas</span>
               <textarea name="notes" rows="2" maxlength="600" placeholder="Impressões iniciais, edição lida...">${escapeHtml(existing?.notes || '')}</textarea>
@@ -2766,7 +2808,6 @@ export function createBookshelfController({
     const lookupBtn = dialog.querySelector('[data-bs-lookup-btn]');
     const resultsBox = dialog.querySelector('[data-bs-lookup-results]');
     const pickedPreview = dialog.querySelector('[data-bs-picked-preview]');
-    const finishedInput = dialog.querySelector('[name="finishedAt"]');
     const errorEl = dialog.querySelector('[data-bs-modal-error]');
     const tagInput = dialog.querySelector('[data-bs-modal-tag-input]');
     const tagAddBtn = dialog.querySelector('[data-bs-modal-tag-add]');
@@ -2774,8 +2815,6 @@ export function createBookshelfController({
     const tagSuggestionsBox = dialog.querySelector('[data-bs-modal-tag-suggestions]');
     const existingLibraryTags = collectAllTags(getBooks());
     let modalTags = normalizeTags(existing?.tags);
-    let finishedMode = initialFinishedMode;
-    let lastExactFinishedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(existing?.finishedAt || '')) ? existing.finishedAt : '';
     let amazonUrlFromLookup = existing?.amazonUrl || '';
     let lookupController = null;
 
@@ -2849,31 +2888,7 @@ export function createBookshelfController({
     form.elements.pages.addEventListener('input', () => reading.set({ pages: form.elements.pages.value }));
     form.elements.status.addEventListener('change', () => { readingHost.hidden = !READING_STATUSES.includes(form.elements.status.value); });
 
-    dialog.querySelectorAll('[data-bs-finished-mode]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const nextMode = btn.dataset.bsFinishedMode === 'month' ? 'month' : 'date';
-        if (nextMode === finishedMode) return;
-        const currentVal = String(finishedInput.value || '').trim();
-        if (finishedMode === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(currentVal)) {
-          lastExactFinishedDate = currentVal;
-        }
-        finishedMode = nextMode;
-        dialog.querySelectorAll('[data-bs-finished-mode]').forEach(other => {
-          const active = other.dataset.bsFinishedMode === nextMode;
-          other.classList.toggle('is-active', active);
-          other.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
-        finishedInput.type = nextMode;
-        if (nextMode === 'month') {
-          finishedInput.value = /^\d{4}-\d{2}/.test(currentVal) ? currentVal.slice(0, 7) : '';
-        } else {
-          finishedInput.value = (lastExactFinishedDate && (!currentVal || lastExactFinishedDate.startsWith(currentVal)))
-            ? lastExactFinishedDate
-            : '';
-        }
-        finishedInput.focus();
-      });
-    });
+    bindFinishedField(dialog.querySelector('[data-bs-modal-finished]'));
 
     const updatePickedPreview = item => {
       if (!pickedPreview) return;
@@ -3003,7 +3018,6 @@ export function createBookshelfController({
       const status = STATUS_LABEL[form.elements.status.value] ? form.elements.status.value : 'reading';
       const readingNow = reading.values();
       const rating = Math.min(5, Math.max(0, Number(form.elements.rating.value) || 0));
-      const startedAt = sanitizeBookDate(form.elements.startedAt.value, false);
       const finishedAt = sanitizeBookDate(form.elements.finishedAt.value, true);
       const notes = form.elements.notes.value.trim();
       if (tagInput?.value.trim()) {
@@ -3030,7 +3044,6 @@ export function createBookshelfController({
           ...readingNow,
           rating,
           tags,
-          startedAt,
           finishedAt,
           notes,
           updatedAt: nowIso
@@ -3052,7 +3065,6 @@ export function createBookshelfController({
           ...readingNow,
           rating,
           tags,
-          startedAt,
           finishedAt,
           notes,
           typedNotes: '',
@@ -3225,6 +3237,7 @@ export function createBookshelfController({
     if (status) status.value = book.status;
     showReadingPanel(book.status);
     readingPanel?.set(readingValues(book));
+    finishedField?.set(sanitizeBookDate(book.finishedAt, true));
     updateHeroMeta(book);
     for (const star of screen.querySelectorAll('[data-bs-quick-rating]')) star.classList.toggle('is-filled', Number(book.rating) >= Number(star.dataset.bsQuickRating));
     return true;
