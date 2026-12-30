@@ -14,7 +14,7 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Atalhos da tela inicial:** começam vazios; cada pessoa adiciona até 8 cartões e os organiza em **Personalizar**. Os automáticos seguem uma condição (próxima pregação, última passagem aberta, planos em andamento) e agrupam de 1 a 10 itens, à escolha da pessoa (as próximas pregações aparecem todas); os manuais abrem um item específico. O de oração mostra se a pessoa já orou hoje e há quantos dias seguidos.
 
-**Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). A tecla `?` mostra os atalhos.
+**Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). Também procura no que você digitou nos cadernos e nos livros da Estante, mostra o trecho e abre na anotação. Texto manuscrito não entra na busca. A tecla `?` mostra os atalhos.
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
@@ -59,6 +59,10 @@ Sermões, cadernos, planos, livros e orações podem ser compartilhados com outr
 No **Reverso** do painel do original, cada palavra da tradução aparece com a hebraica ou grega que ela traduz. Os pares valem para qualquer versão em português: vêm de tabelas estatísticas em `assets/original-alignment/`, aprendidas pela comparação de traduções completas e sem texto bíblico dentro. Uma coluna pode reunir mais de uma palavra original (“no” = ἐν + τῷ), e uma seta indica a palavra vizinha que ela acompanha. **Ajustar pares** corrige à mão e tem prioridade.
 
 A numeração hebraica é convertida para a das traduções (títulos dos salmos, Joel, Malaquias etc.) em `original-versification.js`. Para refazer as tabelas, veja `scripts/alignment/README.md`.
+
+## O que já tenho sobre este texto
+
+Ao abrir uma passagem no leitor, um aviso acima do texto mostra quantos sermões, aulas, anotações e livros já tratam dela ou a citam. O toque abre o painel com a lista. Entram o texto base, as passagens e o esboço de cada sermão ou aula, as anotações de todos os cadernos e os resumos da Estante. Tudo do capítulo aparece; o que toca nos versículos abertos vem primeiro. A busca fica em `passage-studies.js`, que reconhece referências escritas por extenso ou abreviadas (`Jo 3:16, 18; 4:2`).
 
 ## Desenvolvimento
 

@@ -3234,7 +3234,8 @@ export function createBookshelfController({
     syncNav();
   }
 
-  function openBookById(bookId) {
+  /** `field`: anotação a mostrar ao abrir (campo do resumo, 'notes' ou 'typedNotes'). */
+  function openBookById(bookId, field = '') {
     flushPendingTextSave();
     const list = getBooks();
     const exists = bookId && list.some(b => b.id === bookId);
@@ -3242,8 +3243,17 @@ export function createBookshelfController({
     resetFieldViews();
     activeBookId = exists ? bookId : null;
     if (exists) writeLastOpenedBookId(bookId);
-    activeBookTab = 'flow';
+    activeBookTab = field === 'typedNotes' ? 'preview' : 'flow';
+    if (field) fieldModes.set(field, 'text');
     open();
+    if (field && exists) requestAnimationFrame(() => {
+      const target = screen.querySelector(field === 'notes' ? '.bs-hero-notes' : field === 'typedNotes' ? '.bs-preview-notes' : `[data-bs-field-box="${CSS.escape(field)}"]`);
+      if (!target) return;
+      // Título do capítulo e nome da seção ficam acima do campo.
+      (target.closest('.bs-section-row') || target.closest('.bs-chapter-card')?.querySelector('.bs-chapter-card-head') || target).scrollIntoView({ block: target.offsetHeight > innerHeight / 2 || field.startsWith('ch:') ? 'start' : 'center' });
+      target.classList.add('is-search-hit');
+      setTimeout(() => target.classList.remove('is-search-hit'), 2800);
+    });
   }
 
   /** Todos os livros: o último aberto e depois os editados mais recentemente. */

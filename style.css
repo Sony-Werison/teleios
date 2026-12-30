@@ -19184,6 +19184,10 @@ body.dark-theme .quick-search-option[aria-selected="true"] { background: rgba(25
 .quick-search-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-search-text strong { font-size: 14px; font-weight: 550; }
 .quick-search-text small { color: var(--muted-foreground); font-size: 12px; }
+.quick-search-excerpt { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--muted-foreground); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.quick-search-excerpt b { margin-right: 4px; color: var(--foreground); font-weight: 550; }
+.quick-search-excerpt mark { padding: 0 1px; border-radius: 3px; background: color-mix(in srgb, var(--primary) 24%, transparent); color: var(--foreground); }
+.is-search-hit { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 6px; }
 .quick-search-status { margin: 0; padding: 18px 20px 26px; color: var(--muted-foreground); font-size: 14px; text-align: center; }
 .quick-search-status:empty { display: none; }
 .quick-search-hints { display: flex; flex: none; gap: 18px; padding: 8px 16px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
@@ -20458,6 +20462,41 @@ body.dark-theme .preaching-warning { color: #f0a988; }
 @media (max-width: 640px) {
   .app-header .pulpit-record-fields .record-history { order: 6; width: 34px; min-width: 34px; height: 30px; min-height: 30px; }
   body.sermon-editor-mode .app-header:not(.is-record-open) .record-history { display: none !important; }
+}
+
+/* O que já tenho sobre este texto: aviso acima da passagem e painel ao lado (folha embaixo, no celular). */
+.passage-studies-strip { display:flex;flex:none;align-items:center;align-self:flex-start;gap:7px;max-width:100%;min-height:30px;margin:8px 0 6px;padding:3px 8px 3px 10px;border:1px solid color-mix(in srgb,#77a889 45%,transparent);border-radius:999px;background:color-mix(in srgb,#77a889 13%,transparent);color:var(--foreground);font-size:12px;font-weight:550;line-height:1.3;text-align:left; }
+.passage-studies-strip[hidden],.passage-studies-sidebar[hidden] { display:none !important; }
+.passage-studies-strip>span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.passage-studies-strip svg { flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
+.passage-studies-strip:focus-visible,.passage-studies-sidebar button:focus-visible { outline:2px solid var(--primary);outline-offset:1px; }
+@media (any-hover:hover) { .passage-studies-strip:hover { background:color-mix(in srgb,#77a889 24%,transparent); } }
+.dock-pane-body:has(> .passage-studies-sidebar:not([hidden])) { display:flex;flex-direction:row;align-items:stretch; }
+.dock-pane-body:has(> .passage-studies-sidebar:not([hidden])) > :not(.passage-studies-sidebar) { flex:1 1 0;width:1px;min-width:0; }
+.passage-studies-sidebar { display:flex;flex:0 0 min(360px,42%);flex-direction:column;width:min(360px,42%);min-width:250px;height:100%;min-height:0;overflow:hidden;border-inline-start:1px solid var(--border);background:var(--surface);color:var(--foreground); }
+.passage-studies-sidebar>header { display:flex;flex:none;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border); }
+.passage-studies-sidebar>header :is(strong,span) { display:block; }
+.passage-studies-sidebar>header strong { font-size:14px; }
+.passage-studies-sidebar>header span { margin-top:3px;color:var(--muted-foreground);font-size:12px; }
+.passage-studies-sidebar>header button { flex:none;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;border-color:transparent;background:transparent;color:var(--muted-foreground);font-size:18px; }
+.passage-studies-content { flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 8px 76px; }
+.passage-studies-content h3 { margin:12px 8px 4px;color:var(--muted-foreground);font-family:var(--font-sans);font-size:12px;font-weight:650;letter-spacing:0; }
+.passage-studies-content h3 span { font-weight:450; }
+.passage-studies-content ul { margin:0;padding:0;list-style:none; }
+.passage-studies-content .passage-study-item { display:block;width:100%;height:auto;min-height:0;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--foreground);font-family:var(--font-sans);text-align:left;white-space:normal; }
+.passage-study-item>* { display:block; }
+.passage-study-item strong { font-size:13.5px;font-weight:600;line-height:1.35; }
+.passage-study-item small { margin-top:1px;color:var(--muted-foreground);font-size:11.5px;font-weight:450;line-height:1.4; }
+.passage-study-item>span { margin-top:4px;font-size:12.5px;font-weight:400;line-height:1.5;overflow-wrap:anywhere; }
+button.passage-study-item>span { display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:6; }
+@media (any-hover:hover) { .passage-studies-content button.passage-study-item:hover { background:var(--surface-muted); } }
+.passage-studies-content .passage-study-more { margin:2px 8px 0; }
+.passage-studies-empty { margin:18px 8px;color:var(--muted-foreground);font-size:13px;line-height:1.5; }
+body.dark-theme .passage-studies-sidebar { border-color:#343434;background:#202020;color:#e9e9e7; }
+body.dark-theme .passage-studies-sidebar>header { border-color:#343434; }
+@media (max-width:768px) {
+  .passage-studies-strip { margin:8px 14px 0; }
+  .passage-studies-sidebar { position:fixed;inset:auto 0 0 0;z-index:1200;flex:none;width:100%;max-width:100vw;height:min(74dvh,100dvh);border-inline-start:0;border-top:1px solid var(--border-strong);border-radius:16px 16px 0 0;box-shadow:0 -14px 44px rgba(0,0,0,.28);padding-bottom:env(safe-area-inset-bottom); }
 }
 
 /* Banco de ilustrações e citações */
