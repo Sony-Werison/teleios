@@ -4558,6 +4558,19 @@ body.dark-theme .annotation-reference-content sup { color:#9bc7a6; }
 .inline-footnote-ref.is-highlighted { background:#ffbf00!important;border-color:#fff!important;color:#30280f!important;outline:3px solid #2f80ed;outline-offset:2px;box-shadow:0 0 0 2px var(--surface),0 0 0 5px #2f80ed,0 2px 8px #0009; }
 .verse-multi-selected { border-radius:2px;background:color-mix(in srgb,var(--primary) 32%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--primary) 18%,transparent); }
 body.dark-theme .verse-multi-selected { background:color-mix(in srgb,#6ea8ff 48%,transparent);box-shadow:0 0 0 1px #6ea8ff55; }
+/* Seleção com o dedo ou a caneta (touch-selection.js). A do navegador fica desligada só durante o toque. */
+.passage-text.is-touch-input,.passage-text.is-touch-input * { -webkit-user-select:none;user-select:none;-webkit-touch-callout:none; }
+.passage-text.is-touch-selecting .verse-multi-selected { background:none!important;box-shadow:none!important; }
+.passage-text.is-touch-selecting .touch-selection-handle { opacity:0; }
+.touch-selection-paint { position:absolute;inset:0 auto auto 0;z-index:1;pointer-events:none; }
+.touch-selection-paint i { position:absolute;border-radius:3px;background:color-mix(in srgb,var(--primary) 32%,transparent); }
+body.dark-theme .touch-selection-paint i { background:color-mix(in srgb,#6ea8ff 42%,transparent); }
+.touch-selection-handle { position:absolute;z-index:3;width:44px;height:calc(var(--line) + 32px);margin-left:-22px;touch-action:none;cursor:ew-resize; }
+.touch-selection-handle::before { content:'';position:absolute;top:0;left:21px;width:2px;height:calc(var(--line) + 4px);background:var(--primary); }
+.touch-selection-handle::after { content:'';position:absolute;top:calc(var(--line) + 2px);left:14px;width:16px;height:16px;border-radius:50%;background:var(--primary);box-shadow:0 1px 4px #0005; }
+body.dark-theme .touch-selection-handle::before,body.dark-theme .touch-selection-handle::after { background:#6ea8ff; }
+.passage-reader button.touch-selection-more { position:absolute;z-index:4;width:auto;min-height:38px;padding:8px 16px;transform:translateX(-50%);border:1px solid var(--border-strong);border-radius:999px;background:var(--surface);color:var(--foreground);font-size:13px;font-weight:600;white-space:nowrap;box-shadow:0 4px 14px #0003; }
+.passage-reader button.touch-selection-more[hidden] { display:none; }
 body.dark-theme .inline-footnote-ref.is-highlighted { border-color:#202020!important; }
 .inline-footnote-popover:not(.is-positioned) { display:none!important; }
 .inline-footnote-popover.is-positioned { display:block!important; }
