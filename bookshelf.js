@@ -690,6 +690,7 @@ export function createBookshelfController({
   let activeBookId = null;
   let activeBookTab = 'flow'; // 'flow' | 'preview'
   let fieldModes = new Map(); // fieldKey -> 'text' | 'handwriting'
+  const fieldHeights = new Map(); // fieldKey -> altura do manuscrito enquanto o livro está aberto
   let statusFilter = 'all';
   let sortBy = 'recent'; // 'recent' | 'title' | 'rating' | 'year'
   let groupBy = readShelfPref(BOOKSHELF_GROUP_KEY, GROUP_BY_IDS, 'none');
@@ -728,6 +729,11 @@ export function createBookshelfController({
       return false;
     }
   };
+
+  function resetFieldViews() {
+    fieldModes.clear();
+    fieldHeights.clear();
+  }
 
   function destroyFieldPad(fieldKey) {
     const pad = activeFieldPads.get(fieldKey);
@@ -832,7 +838,7 @@ export function createBookshelfController({
         if (activeBookId) {
           flushPendingTextSave();
           destroyHandwritingPad();
-          fieldModes.clear();
+          resetFieldViews();
           activeBookId = null;
           activeBookTab = 'flow';
           render();
@@ -1254,7 +1260,7 @@ export function createBookshelfController({
       closeCardMenus();
       flushPendingTextSave();
       destroyHandwritingPad();
-      fieldModes.clear();
+      resetFieldViews();
       isHeroTagEditorOpen = false;
       activeBookId = null;
       activeBookTab = 'flow';
@@ -1275,7 +1281,7 @@ export function createBookshelfController({
     if (openBookBtn) {
       closeCardMenus();
       destroyHandwritingPad();
-      fieldModes.clear();
+      resetFieldViews();
       isHeroTagEditorOpen = false;
       activeBookId = openBookBtn.dataset.bsOpenBook;
       writeLastOpenedBookId(activeBookId);
@@ -1289,7 +1295,7 @@ export function createBookshelfController({
       closeCardMenus();
       flushPendingTextSave();
       destroyHandwritingPad();
-      fieldModes.clear();
+      resetFieldViews();
       isHeroTagEditorOpen = false;
       activeBookId = null;
       activeBookTab = 'flow';
@@ -1320,7 +1326,7 @@ export function createBookshelfController({
             clearTimeout(saveTimer);
             pendingTextSave = null;
             destroyHandwritingPad();
-            fieldModes.clear();
+            resetFieldViews();
           }
           saveBooks(getBooks().filter(b => b.id !== book.id));
           if (activeBookId === book.id) activeBookId = null;
@@ -2101,7 +2107,6 @@ export function createBookshelfController({
         handwriting: s.themeHandwriting,
         placeholder: 'Resuma o assunto principal do livro...',
         rows: 3,
-        minHeight: 210,
         inputAttr: 'data-bs-flow-theme',
         emptyText: 'Escreva o tema do livro com a S-Pen ou mouse.'
       };
@@ -2114,7 +2119,6 @@ export function createBookshelfController({
         handwriting: s.thesisHandwriting,
         placeholder: 'Descreva a ideia central defendida pelo autor...',
         rows: 3,
-        minHeight: 210,
         inputAttr: 'data-bs-flow-thesis',
         emptyText: 'Escreva a tese do autor com a S-Pen ou mouse.'
       };
@@ -2130,7 +2134,6 @@ export function createBookshelfController({
         handwriting: ch.argumentHandwriting,
         placeholder: 'Qual é o argumento central deste capítulo?',
         rows: 2,
-        minHeight: 190,
         inputAttr: `data-bs-ch-arg="${escapeHtml(ch.id)}"`,
         emptyText: 'Escreva o argumento deste capítulo com a S-Pen ou mouse.'
       };
@@ -2151,7 +2154,6 @@ export function createBookshelfController({
         handwriting: sec.argumentHandwriting,
         placeholder: 'Explicação de qual é o argumento desta seção e como ele contribui para o capítulo.',
         rows: 2,
-        minHeight: 170,
         inputAttr: `data-bs-sec-arg data-ch-id="${escapeHtml(chId)}" data-sec-id="${escapeHtml(secId)}"`,
         emptyText: 'Escreva o argumento desta seção com a S-Pen ou mouse.'
       };
@@ -2234,7 +2236,9 @@ export function createBookshelfController({
       handwritingKey: `book:${bookId}:${fieldKey}`,
       title: desc.title,
       value: desc.handwriting,
-      minHeight: desc.minHeight,
+      minHeight: 160,
+      height: fieldHeights.get(fieldKey),
+      onHeight: value => fieldHeights.set(fieldKey, value),
       emptyText: desc.emptyText,
       confirmClear: onConfirm => confirmDialog({
         title: 'Limpar traços deste campo?',
@@ -3000,7 +3004,7 @@ export function createBookshelfController({
         if (!saveBooks(booksList)) return;
         activeBookId = created.id;
         writeLastOpenedBookId(created.id);
-        fieldModes.clear();
+        resetFieldViews();
         activeBookTab = 'flow';
         showToast(`“${title}” adicionado à estante.`);
       }
@@ -3024,7 +3028,7 @@ export function createBookshelfController({
     closeCardMenus();
     flushPendingTextSave();
     destroyHandwritingPad();
-    fieldModes.clear();
+    resetFieldViews();
     if (screen) screen.hidden = true;
     document.body.classList.remove('bookshelf-open');
     syncNav();
@@ -3035,7 +3039,7 @@ export function createBookshelfController({
     const list = getBooks();
     const exists = bookId && list.some(b => b.id === bookId);
     destroyHandwritingPad();
-    fieldModes.clear();
+    resetFieldViews();
     activeBookId = exists ? bookId : null;
     if (exists) writeLastOpenedBookId(bookId);
     activeBookTab = 'flow';

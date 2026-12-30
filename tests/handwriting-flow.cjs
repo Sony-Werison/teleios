@@ -47,7 +47,11 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
         const box = node.getBoundingClientRect();
         node.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 7, pointerType: 'pen', isPrimary: true, clientX: box.left + x, clientY: box.top + y, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, pressure: type === 'pointerup' ? 0 : 0.48271, ...extra}));
       }, [type, x, y, extra]);
-      const draw = async (y, from = 40, to = 180) => { await pen('pointerdown', from, y); for (let x = from + 10; x <= to; x += 10) await pen('pointermove', x, y + (x % 20 ? 4 : 0), {pressure: 0.3 + x / 1000}); await pen('pointerup', to, y); };
+      // O traço inteiro vai em uma chamada só: uma ida ao navegador por ponto deixaria o teste lento.
+      const draw = (y, from = 40, to = 180) => canvas.evaluate((node, [y, from, to]) => {
+        const box = node.getBoundingClientRect(), send = (type, x, dy, pressure) => node.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 7, pointerType: 'pen', isPrimary: true, clientX: box.left + x, clientY: box.top + y + dy, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, pressure}));
+        send('pointerdown', from, 0, 0.48271); for (let x = from + 10; x <= to; x += 10) send('pointermove', x, x % 20 ? 4 : 0, 0.3 + x / 1000); send('pointerup', to, 0, 0);
+      }, [y, from, to]);
       const hover = (x, y, buttons = 0) => pen('pointermove', x, y, {buttons, pressure: 0});
       const clear = async () => { await theme.locator('[data-hw-clear]').click(); await page.getByRole('button', {name: 'Limpar', exact: true}).click(); await saved(); };
 
@@ -72,14 +76,30 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
       await page.getByRole('button', {name: 'Limpar', exact: true}).click(); await saved();
       assert.equal(await stored(), 0); assert.equal(await theme.locator('[data-hw-empty]').isVisible(), true, 'o quadro mostra o que está salvo');
 
-      // A altura acompanha o que está escrito, sem rolagem interna.
-      await draw(30); const short = await height(); assert.ok(short <= empty, `${short} <= ${empty}`);
-      for (let y = 60; y < 620; y += 60) await draw(Math.min(y, await height() - 12));
+      // A altura fica parada ao escrever, apagar e sincronizar; só cresce, em poucos saltos, quando falta espaço.
+      const whole = () => theme.evaluate(node => node.offsetHeight), start = await whole();
+      await draw(30); assert.equal(await whole(), start, 'o primeiro traço não muda a altura');
+      const heights = [await height()];
+      for (let y = 62; y < 620; y += 32) { await draw(y); heights.push(await height()); assert.ok(heights.at(-1) >= y + 40, 'há espaço para a próxima linha'); }
+      assert.deepEqual(heights, [...heights].sort((a, b) => a - b), 'nunca encolhe ao escrever');
+      assert.ok(new Set(heights).size <= 6, `poucos saltos: ${[...new Set(heights)]}`);
       const tall = await height(); assert.ok(tall > 460, `cresceu para ${tall}`);
+      await hover(100, 560, 1); await page.waitForTimeout(150); await hover(100, 565, 1); await hover(100, 620, 1); await hover(100, 620, 0);
+      assert.equal(await height(), tall, 'apagar não encolhe');
+      await theme.locator('[data-hw-undo]').click(); assert.equal(await height(), tall, 'desfazer não muda a altura'); await saved();
+      await page.evaluate(key => {
+        const list = JSON.parse(localStorage.getItem(key)); list[0].summary.themeHandwriting.strokes.length = 2; list[0].summary.chapters.push({id: 'c9', title: 'Novo', argument: '', sections: []});
+        localStorage.setItem(key, JSON.stringify(list)); window.dispatchEvent(new CustomEvent('teleios:cloud-update', {detail: {key}}));
+      }, KEY);
+      await page.locator('[data-bs-ch-title="c9"]').waitFor(); await page.waitForTimeout(100);
+      assert.equal(await height(), tall, 'uma atualização recebida não muda a altura');
       const inner = await theme.locator('[data-hw-scroll]').evaluate(node => [node.scrollHeight, node.clientHeight]); assert.ok(inner[0] - inner[1] <= 1, 'sem rolagem interna');
       assert.ok(await theme.evaluate(node => node.offsetHeight) >= tall, 'o campo mostra a folha inteira');
       await saved(); if (shots) await theme.screenshot({path: path.join(shots, `${device}-campo.png`)});
       await themeMode('text'); await themeMode('handwriting'); await canvas.waitFor(); assert.equal(await height(), tall, 'a altura volta igual ao reabrir');
+      // Ao reabrir o livro, a folha volta ao tamanho do que está escrito.
+      await page.locator('[data-bs-back]').first().click(); await page.locator('[data-bs-open-book="b1"]').first().click(); await canvas.waitFor();
+      assert.equal(await height(), empty); await draw(120); for (const y of [200, 290, 380]) await draw(Math.min(y, await height() - 20));
       // O dedo sobre a folha rola a página.
       const scroller = () => page.locator('[data-bs-inline-hw="theme"]').evaluate(node => { let top = 0; for (let item = node; item; item = item.parentElement) top += item.scrollTop; return top; });
       const top = await scroller(), finger = {pointerId: 9, pointerType: 'touch'};
@@ -90,7 +110,15 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
       // As opções abrem inteiras mesmo em um campo baixo.
       await clear(); await saved(); assert.equal(await height(), empty);
 
+      // Durante o traço só ele é redesenhado; a imagem tem de ser a mesma do desenho completo.
+      await draw(40); await draw(70);
+      const image = () => canvas.evaluate(node => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(node.toDataURL())))));
+      await pen('pointerdown', 60, 30); await pen('pointermove', 90, 60); await pen('pointermove', 120, 40); await pen('pointermove', 150, 75);
+      const during = await image(); await pen('pointerup', 150, 75); assert.equal(during === await image(), true, 'traço em andamento igual ao desenho completo');
+      await clear();
+
       // Cursor: some quando a caneta para de mandar sinal, inclusive depois de escrever.
+      await page.mouse.move(0, 0); await page.waitForTimeout(60); // o mouse do teste não pode sair da folha no meio da conferência
       await hover(60, 60); assert.equal(await ring.isVisible(), true);
       await page.waitForTimeout(500); assert.equal(await ring.isVisible(), false, 'sem sinal da caneta o cursor some');
       await draw(60); await page.waitForTimeout(500); assert.equal(await ring.isVisible(), false);

@@ -14644,6 +14644,9 @@ body.dark-theme .hw-sheet[data-template="margin"] {
 /* Live hover cursor ring for S-Pen & mouse */
 .hw-cursor-ring {
   position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
   pointer-events: none;
   border: 1.5px solid var(--primary);
   border-radius: 999px;
@@ -17505,6 +17508,13 @@ body.dark-theme .bs-inline-hw-host {
 }
 .bs-inline-hw-host .handwriting-sidebar.hw-embedded .hw-popover {
   max-height: none;
+}
+/* Avisos longos no rodapé não podem abrir uma segunda linha e mudar a altura do campo. */
+.bs-inline-hw-host .hw-footer span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .bs-inline-hw-host .hw-header {
   display: none;
