@@ -3,7 +3,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": ".",
   "git": {
-    "deploymentEnabled": { "**": false, "main": true, "previa/**": true }
+    "deploymentEnabled": { "**": false, "main": true, "previa/**": true, "claude/project-thread-omml53": true }
   },
   "headers": [
     {
