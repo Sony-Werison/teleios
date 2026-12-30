@@ -5224,6 +5224,7 @@ body.dark-theme .xref-ref.xref-nt { border-color:#9d7cba; }
 .original-translation[hidden] { display:none; }
 .original-view-switch,.original-occ-mode-switch { display:inline-flex;flex:0 0 auto;align-items:center;gap:2px;padding:2px;border:1px solid var(--border);border-radius:8px;background:var(--surface-muted); }
 .original-view-switch[hidden] { display:none; }
+.original-switches { display:flex;flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;gap:6px; }
 .original-view-switch button,.original-occ-mode-switch button { min-height:24px;padding:3px 9px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted-foreground);font:500 11px/1.2 var(--font-sans);white-space:nowrap;cursor:pointer;transition:background .14s ease,color .14s ease,border-color .14s ease,box-shadow .14s ease; }
 @media (any-hover: hover) { .original-view-switch button:hover,.original-occ-mode-switch button:hover { color:var(--foreground); } }
 .original-view-switch button.is-active,.original-occ-mode-switch button.is-active { background:var(--surface);border-color:var(--border);color:var(--foreground);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.07); }

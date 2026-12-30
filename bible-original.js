@@ -10,6 +10,8 @@
  *   https://github.com/voltemosapalavra1-bit/B-blia_Strong
  */
 
+import { iotacistTranslit } from './greek-pronunciation.js';
+
 const OSHB_BASE = 'https://raw.githubusercontent.com/openscriptures/morphhb/master/wlc/';
 const GNT_BASE = 'https://raw.githubusercontent.com/morphgnt/sblgnt/master/';
 const STRONGS_PT_URL = 'https://raw.githubusercontent.com/voltemosapalavra1-bit/B-blia_Strong/main/data/strong.json';
@@ -954,6 +956,7 @@ function getOriginalSearchIndex(dict) {
       xlitStrict: normalizeTranslitStrict(translit),
       xlitKey: normalizeTranslitKey(translit),
       pronKey: normalizeTranslitKey(pron),
+      iotaKey: isHeb ? '' : normalizeTranslitKey(iotacistTranslit(lemma)),
       gloss,
       glossNorm
     });
@@ -971,7 +974,7 @@ export async function getOriginalLexiconEntry(strongsCode) {
   return buildOriginalSearchEntry(code, entry);
 }
 
-export async function searchOriginalLexicon(rawQuery, { maxMatches = 12, maxSuggestions = 10, langFilter = 'all' } = {}) {
+export async function searchOriginalLexicon(rawQuery, { maxMatches = 12, maxSuggestions = 10, langFilter = 'all', iotacist = false } = {}) {
   const query = String(rawQuery || '').trim();
   if (!query) return { query: '', kind: 'empty', exactMatches: [], suggestions: [] };
   const lex = await loadPtLexicon();
@@ -1041,6 +1044,7 @@ export async function searchOriginalLexicon(rawQuery, { maxMatches = 12, maxSugg
       if (row.xlitStrict && row.xlitStrict === xlitStrict) { score = 118; exact = true; }
       else if (row.xlitKey && row.xlitKey === xlitKey) { score = 112; exact = true; }
       else if (row.pronKey && row.pronKey === xlitKey) { score = 96; exact = true; }
+      else if (iotacist && row.iotaKey && row.iotaKey === xlitKey) { score = 94; exact = true; }
       else if (row.xlitKey && xlitKey.length >= 3 && row.xlitKey.startsWith(xlitKey)) {
         score = 84 - Math.min(22, (row.xlitKey.length - xlitKey.length) * 3);
       } else if (row.xlitKey && xlitKey.length >= 4 && row.xlitKey.includes(xlitKey)) {

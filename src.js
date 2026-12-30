@@ -46,6 +46,7 @@ import {diagramObjectDefaults,diagramObjectSvg,diagramShapeGroups,diagramShapes,
 import {createMindMap,normalizeMindMap,mindMapThemes,mindMapTemplates,mindMapSvg,mindMapEditableRegions} from './mind-map.js';
 import {ensureBibleArtToggle,updateBibleArtBackdrop,clearBibleArtBackdrop,refreshBibleArtPericope,getCachedRandomBibleArtwork,pickRandomBibleArtwork} from './bible-art.js';
 import {getOriginalChapter,getOriginalVerseWords,getStrongsOccurrences,searchOriginalLexicon,getOriginalLexiconEntry} from './bible-original.js';
+import {iotacistTranslit,GREEK_LETTER} from './greek-pronunciation.js';
 import {initFocusPomodoro,formatStudyDuration} from './focus-pomodoro.js';
 import {createReadingPlansController,syncReadingPlanNotebookLinks} from './reading-plans.js';
 import {createBookshelfController} from './bookshelf.js';
@@ -6710,6 +6711,38 @@ function createXrefPanel(){
 }
 createXrefPanel();
 
+// ── Pronúncia do grego nas transliterações (só exibição) ───────────────────
+// `word.translit` continua sendo a forma do léxico: o alinhamento e a busca dependem dela.
+const greekPronunciationKey='canvas-biblico-greek-pronunciation-v1';
+function getGreekPronunciation(){try{return localStorage.getItem(greekPronunciationKey)==='iotacist'?'iotacist':'erasmian'}catch{return 'erasmian'}}
+function wordTranslit(word){
+  const greek=String(word?.text||word?.lemma||'');
+  return getGreekPronunciation()==='iotacist'&&GREEK_LETTER.test(greek)?iotacistTranslit(greek):String(word?.translit||'');
+}
+function translitHtml(word,className){
+  const shown=wordTranslit(word);
+  if(!shown)return '';
+  const greek=String(word.text||word.lemma||'');
+  const live=GREEK_LETTER.test(greek)?` data-greek-word="${escapeHtml(greek)}" data-greek-erasmian="${escapeHtml(word.translit||'')}"`:'';
+  return `<span class="${className}"${live}>${escapeHtml(shown)}</span>`;
+}
+function syncGreekPronunciation(root=document){
+  const mode=getGreekPronunciation();
+  const select=$('setting-greek-pronunciation');
+  if(select)select.value=mode;
+  root.querySelectorAll('[data-greek-word]').forEach(el=>{el.textContent=wordTranslit({text:el.dataset.greekWord,translit:el.dataset.greekErasmian})});
+  root.querySelectorAll('[data-greek-pronunciation]').forEach(btn=>{
+    const active=btn.dataset.greekPronunciation===mode;
+    btn.classList.toggle('is-active',active);
+    btn.setAttribute('aria-pressed',String(active));
+  });
+}
+function setGreekPronunciation(mode){
+  try{localStorage.setItem(greekPronunciationKey,mode==='iotacist'?'iotacist':'erasmian')}catch{}
+  syncGreekPronunciation();
+  window.dispatchEvent(new Event('teleios:greek-pronunciation'));
+}
+
 // ── Painel de texto original (Hebraico / Grego interlinear) ────────────────
 function createOriginalPanel(){
   const panel=document.createElement('section');
@@ -6731,9 +6764,15 @@ function createOriginalPanel(){
     '<div class="original-scroll" data-original-scroll>'+
       '<div class="original-translation-row">'+
         '<p class="original-translation" data-original-translation></p>'+
-        '<div class="original-view-switch" data-original-view-switch role="group" aria-label="Modo de visualização" hidden>'+
-          '<button type="button" data-original-view="interlinear" class="is-active" aria-pressed="true">Original</button>'+
-          '<button type="button" data-original-view="reverse" aria-pressed="false">Reverso</button>'+
+        '<div class="original-switches">'+
+          '<div class="original-view-switch" data-original-view-switch role="group" aria-label="Modo de visualização" hidden>'+
+            '<button type="button" data-original-view="interlinear" class="is-active" aria-pressed="true">Original</button>'+
+            '<button type="button" data-original-view="reverse" aria-pressed="false">Reverso</button>'+
+          '</div>'+
+          '<div class="original-view-switch" data-original-pronunciation role="group" aria-label="Pronúncia do grego" hidden>'+
+            '<button type="button" data-greek-pronunciation="erasmian" title="Pronúncia erasmiana">Erasmiana</button>'+
+            '<button type="button" data-greek-pronunciation="iotacist" title="Pronúncia iotacista (moderna)">Iotacista</button>'+
+          '</div>'+
         '</div>'+
       '</div>'+
       '<div class="original-status" data-original-status role="status" aria-live="polite"></div>'+
@@ -7485,6 +7524,8 @@ function createOriginalPanel(){
         btn.setAttribute('aria-pressed',String(active));
       });
     }
+    const pronunciationEl=q('[data-original-pronunciation]');
+    if(pronunciationEl)pronunciationEl.hidden=!currentWords.length||currentMeta?.language!=='el';
     if(wordsEl)wordsEl.hidden=!currentWords.length||viewMode!=='interlinear';
     if(revEl)revEl.hidden=!currentWords.length||viewMode!=='reverse';
     if(viewMode==='reverse'&&currentWords.length)renderReverseInterlinear();
@@ -7499,6 +7540,13 @@ function createOriginalPanel(){
       syncActiveWordHighlight(selectedWordIndex);
     });
   });
+
+  panel.querySelectorAll('[data-greek-pronunciation]').forEach(btn=>btn.addEventListener('click',()=>setGreekPronunciation(btn.dataset.greekPronunciation)));
+  window.addEventListener('teleios:greek-pronunciation',()=>{
+    syncGreekPronunciation(panel);
+    if(viewMode==='reverse'&&currentWords.length)renderReverseInterlinear();
+  });
+  syncGreekPronunciation(panel);
 
   function renderReverseInterlinear(){
     const revEl=q('[data-original-reverse]');
@@ -7556,10 +7604,11 @@ function createOriginalPanel(){
       const mssText=isCont
         ?arrow
         :`<span class="original-rev-script ${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(w.text)}</span><sub class="original-rev-order">${escapeHtml(toSubscript(col.origIdx+1))}</sub>`;
-      const trText=isCont?'':escapeHtml(w.translit||'');
+      const translit=wordTranslit(w);
+      const trText=isCont?'':escapeHtml(translit);
       const stText=isCont?'':escapeHtml(w.strongs||'');
       const glText=isCont?'':escapeHtml(w.gloss||'');
-      const tip=`${w.text}${w.translit?` (${w.translit})`:''}${w.strongs?` · ${w.strongs}`:''}${w.gloss?` — ${w.gloss}`:''}${col.manual?' · vínculo manual':''}`;
+      const tip=`${w.text}${translit?` (${translit})`:''}${w.strongs?` · ${w.strongs}`:''}${w.gloss?` — ${w.gloss}`:''}${col.manual?' · vínculo manual':''}`;
       return `<button type="button" class="original-rev-col${active?' is-active':''}${isCont?' is-cont':''}${alignEditMode?' is-editable':''}${isPickPt?' is-pick-target':''}${manualCls}" data-rev-orig-idx="${col.origIdx}" data-rev-pt-idx="${col.ptIdx}" aria-pressed="${alignEditMode?isPickPt:active}" title="${escapeHtml(tip)}">`+
         `<span class="original-rev-cell is-pt">${escapeHtml(col.surface)}</span>`+
         `<span class="original-rev-cell is-mss">${mssText}</span>`+
@@ -8169,7 +8218,7 @@ function createOriginalPanel(){
       `<div class="original-detail-head">`+
         `<div class="original-detail-word-row">`+
           `<span class="original-detail-script ${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(word.text)}</span>`+
-          (word.translit?`<span class="original-detail-translit">${escapeHtml(word.translit)}</span>`:'')+
+          translitHtml(word,'original-detail-translit')+
         `</div>`+
         `<div class="original-detail-badges">${strongBadge}${langChip}</div>`+
       `</div>`+
@@ -8227,6 +8276,7 @@ function createOriginalPanel(){
     if(revEl){revEl.replaceChildren();revEl.hidden=true}
     const switchEl=q('[data-original-view-switch]');
     if(switchEl)switchEl.hidden=true;
+    q('[data-original-pronunciation]').hidden=true;
     detailEl.hidden=true;
     detailEl.replaceChildren();
     hintEl.hidden=true;
@@ -8277,7 +8327,7 @@ function createOriginalPanel(){
         btn.setAttribute('aria-pressed','false');
         btn.innerHTML=
           `<span class="original-word-script ${data.dir==='rtl'?'is-hebrew':'is-greek'}" dir="${data.dir}">${escapeHtml(word.text)}</span>`+
-          (word.translit?`<span class="original-word-translit">${escapeHtml(word.translit)}</span>`:'')+
+          translitHtml(word,'original-word-translit')+
           (word.gloss?`<span class="original-word-gloss">${escapeHtml(word.gloss)}</span>`:'');
         btn.addEventListener('click',()=>renderDetail(idx));
         frag.append(btn);
@@ -8330,7 +8380,7 @@ function createOriginalPanel(){
       `<div class="original-detail-head">`+
         `<div class="original-detail-word-row">`+
           `<span class="original-detail-script ${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(word.lemma||word.text||'')}</span>`+
-          (word.translit?`<span class="original-detail-translit">${escapeHtml(word.translit)}</span>`:'')+
+          translitHtml(word,'original-detail-translit')+
         `</div>`+
         `<div class="original-detail-badges">${strongBadge}${langChip}</div>`+
       `</div>`+
@@ -10192,7 +10242,7 @@ function renderBibleSearchSuggestions(sidebar,exactMatches,suggestions,selectedC
     const isRtl=item.dir==='rtl';
     btn.innerHTML=
       `<span class="${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(item.lemma||item.text)}</span>`+
-      (item.translit?` <span class="bs-sugg-xlit">${escapeHtml(item.translit)}</span>`:'')+
+      ' '+translitHtml(item,'bs-sugg-xlit')+
       ` <span class="bs-sugg-code">${escapeHtml(item.strongs)}</span>`+
       (item.gloss?` <span class="bs-sugg-gloss">· ${escapeHtml(item.gloss)}</span>`:'');
     btn.onclick=()=>onSelect(item);
@@ -10262,7 +10312,7 @@ async function runBibleSearch(sidebar){
   if(runOriginal&&rawQ){
     try{
       const langFilter=query.scope?.kind==='ot'?'ot':query.scope?.kind==='nt'?'nt':'all';
-      origResult=await searchOriginalLexicon(rawQ,{maxMatches:12,maxSuggestions:10,langFilter});
+      origResult=await searchOriginalLexicon(rawQ,{maxMatches:12,maxSuggestions:10,langFilter,iotacist:getGreekPronunciation()==='iotacist'});
       if(req!==sidebar._bsReqSerial)return;
       selectedOrigEntry=origResult.exactMatches[0]||null;
     }catch(err){
@@ -12492,6 +12542,8 @@ window.addEventListener('teleios:cloud-update',event=>{
     if(document.body.classList.contains('home-screen-open')&&!homeShortcuts?.isPanelOpen())renderHomeScreen();
   }else if(updatedKey===START_SCREEN_STORAGE_KEY){
     syncStartScreenSettingControls(getStartScreenPreference());
+  }else if(updatedKey===greekPronunciationKey){
+    setGreekPronunciation(getGreekPronunciation());
   }else if(updatedKey===preferredBibleVersionKey){
     syncFavoriteVersionSelect();
     syncTranslationMenuFavoriteButtons(document);
@@ -12509,6 +12561,11 @@ const startScreenSelect=$('setting-start-screen');
 if(startScreenSelect){
   startScreenSelect.value=getStartScreenPreference();
   startScreenSelect.addEventListener('change',()=>setStartScreenPreference(startScreenSelect.value));
+}
+const greekPronunciationSelect=$('setting-greek-pronunciation');
+if(greekPronunciationSelect){
+  greekPronunciationSelect.value=getGreekPronunciation();
+  greekPronunciationSelect.addEventListener('change',()=>setGreekPronunciation(greekPronunciationSelect.value));
 }
 const favoriteVersionSelect=$('setting-favorite-version');
 if(favoriteVersionSelect){
