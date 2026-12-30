@@ -1906,6 +1906,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .stage-fields.form-sections .form-question-body>strong { color:var(--foreground);font-size:14px;font-weight:590;line-height:1.5; }
 .stage-fields.form-sections .field-index { color:var(--subtle-foreground);font-size:10px; }
 .form-help { color:var(--muted-foreground);font-size:12px;line-height:1.5; }
+.sermon-stage button.form-help-toggle,body.dark-theme .sermon-stage button.form-help-toggle { display:inline;width:auto;height:auto;min-height:0;padding:0;border:0;border-radius:4px;background:transparent!important;color:inherit;font:inherit;text-align:start;white-space:normal;overflow-wrap:anywhere;cursor:pointer; }
+.form-help-toggle svg { display:inline-block;width:14px;height:14px;margin-inline-start:6px;vertical-align:-2px;color:var(--muted-foreground);transition:transform .15s; }
+.form-help-toggle[aria-expanded="true"] svg { transform:rotate(180deg); }
+@media (any-hover: hover) { .form-help-toggle:hover svg { color:var(--foreground); } }
+@media (prefers-reduced-motion:reduce) { .form-help-toggle svg { transition:none; } }
 .sermon-stage textarea[data-sermon-field] { min-height:40px!important;padding:9px 10px!important;border-color:var(--border-strong)!important;border-radius:6px!important;background:var(--surface)!important;font-size:13px!important;line-height:1.5!important; }
 .sermon-stage textarea[data-sermon-field]:focus { border-color:var(--primary)!important; }
 .stage-fields.form-sections .sermon-check { border-bottom:1px solid var(--border); }
