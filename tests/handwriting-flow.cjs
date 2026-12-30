@@ -78,11 +78,17 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
 
       // A altura fica parada ao escrever, apagar e sincronizar; só cresce, em poucos saltos, quando falta espaço.
       const whole = () => theme.evaluate(node => node.offsetHeight), start = await whole();
-      await draw(30); assert.equal(await whole(), start, 'o primeiro traço não muda a altura');
+      assert.equal(empty, 128, 'começa baixo');
+      await draw(30); await draw(75); assert.equal(await whole(), start, 'fora do último quarto, a altura não muda');
+      // Entrou no último quarto: cresce ainda durante o traço, sem cortar nem encolher ao levantar a caneta.
+      await pen('pointerdown', 60, 60); await pen('pointermove', 70, 110); await page.waitForTimeout(50);
+      const live = await height(); assert.ok(live > empty, 'cresce durante o traço');
+      await pen('pointermove', 80, 150); await pen('pointerup', 80, 150); assert.ok(await height() >= live);
+      await clear(); assert.equal(await height(), empty); await draw(30);
       const heights = [await height()];
-      for (let y = 62; y < 620; y += 32) { await draw(y); heights.push(await height()); assert.ok(heights.at(-1) >= y + 40, 'há espaço para a próxima linha'); }
+      for (let y = 62; y < 620; y += 32) { await draw(y); heights.push(await height()); assert.ok(heights.at(-1) >= y + 32, 'há espaço para a próxima linha'); }
       assert.deepEqual(heights, [...heights].sort((a, b) => a - b), 'nunca encolhe ao escrever');
-      assert.ok(new Set(heights).size <= 6, `poucos saltos: ${[...new Set(heights)]}`);
+      assert.ok(new Set(heights).size <= 9, `poucos saltos: ${[...new Set(heights)]}`);
       const tall = await height(); assert.ok(tall > 460, `cresceu para ${tall}`);
       await hover(100, 560, 1); await page.waitForTimeout(150); await hover(100, 565, 1); await hover(100, 620, 1); await hover(100, 620, 0);
       assert.equal(await height(), tall, 'apagar não encolhe');
@@ -113,8 +119,8 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
       // Durante o traço só ele é redesenhado; a imagem tem de ser a mesma do desenho completo.
       await draw(40); await draw(70);
       const image = () => canvas.evaluate(node => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(node.toDataURL())))));
-      await pen('pointerdown', 60, 30); await pen('pointermove', 90, 60); await pen('pointermove', 120, 40); await pen('pointermove', 150, 75);
-      const during = await image(); await pen('pointerup', 150, 75); assert.equal(during === await image(), true, 'traço em andamento igual ao desenho completo');
+      await pen('pointerdown', 60, 30); await pen('pointermove', 90, 60); await pen('pointermove', 120, 40); await pen('pointermove', 150, 75); await pen('pointermove', 170, 115); // passa pelo crescimento da folha
+      const during = await image(); await pen('pointerup', 170, 115); assert.equal(during === await image(), true, 'traço em andamento igual ao desenho completo');
       await clear();
 
       // Cursor: some quando a caneta para de mandar sinal, inclusive depois de escrever.
@@ -141,6 +147,13 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
       const seen = await panel.evaluate(node => { node.scrollIntoView({block: 'center'}); const box = node.getBoundingClientRect(), at = document.elementFromPoint(box.left + box.width / 2, Math.min(innerHeight - 4, box.bottom - 6)); return node.scrollHeight <= node.clientHeight + 1 && node.contains(at); });
       assert.equal(seen, true, 'opções da caneta visíveis');
       if (shots) await page.screenshot({path: path.join(shots, `${device}-opcoes.png`)});
+      // A visualização do livro é só a página; o que foi escrito continua lá.
+      await themeMode('text'); await page.locator('[data-bs-flow-theme]').fill('A jornada da fé');
+      await page.locator('[data-bs-tab="preview"]').first().click();
+      const preview = await page.locator('[data-bs-main]').innerText();
+      assert.match(preview, /A jornada da fé/); assert.match(preview, /inclui manuscrito/); assert.doesNotMatch(preview, /markdown/i);
+      assert.equal(await stored(), 1, 'o manuscrito continua salvo');
+      if (shots) await page.screenshot({path: path.join(shots, `${device}-visualizar.png`)});
       assert.deepEqual(errors, []);
       await context.close();
     }
