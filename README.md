@@ -30,12 +30,6 @@ O menu de cada sermão ou aula e o marcador de lugar ao lado da data, no sermão
 
 A pregação principal (a próxima marcada ou, sem nenhuma, a última feita) continua em `form_dataPregacao` e `form_locais`, com as observações em `preachingNotes`; as demais ficam em `data.preachings`. Quem recebe o sermão compartilhado vê o histórico; cópias começam sem ele.
 
-## Ilustrações e citações
-
-Na biblioteca, a aba **Ilustrações** guarda histórias e citações com autor, fonte e temas. No esboço, o botão da lâmpada abre o banco: um toque insere o item depois do parágrafo do cursor, e um trecho selecionado pode ser guardado. Cada cartão mostra em quais sermões e aulas o item já foi usado.
-
-Os dados ficam em `canvas-biblico-illustrations-v1`, um registro por item na nuvem. O uso não é gravado: é lido dos esboços, pelo atributo `data-illustration` do bloco inserido ou pelo mesmo texto (a partir de 40 caracteres), e por isso acompanha o que é apagado ou colado. A lixeira não conta.
-
 ## Busca de livros
 
 **Estante > Adicionar livro** consulta Google Books, Apple Books e Open Library (e BrasilAPI para ISBN). Na Vercel, a consulta passa pelas funções em `api/`, que usam o mesmo código do `server.mjs`; no GitHub Pages, que não tem servidor, o navegador consulta os catálogos direto. O Google Books recusa consultas sem chave: para incluí-lo, crie a variável `GOOGLE_BOOKS_API_KEY` no projeto da Vercel. Sem ela, os outros catálogos respondem.
