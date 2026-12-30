@@ -652,5 +652,10 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     return { meta: total ? `${done} de ${total} orados hoje` : 'Ciclo completo' };
   }
 
-  return { open, close, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats };
+  function getStreak() {
+    const { streak, today } = store.insights();
+    return { days: streak, today };
+  }
+
+  return { open, close, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats, getStreak };
 }
