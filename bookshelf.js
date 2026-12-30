@@ -8,6 +8,7 @@ import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js'
 import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
 import { createReadingRanges, describeReading } from './reading-ranges.js';
+import { describeGoal, goalBadgeMarkup, goalPanelMarkup, openGoalDialog, readingGoalStatus } from './reading-goals.js';
 import { startSort } from './drag-sort.js';
 import {
   drawSpineArt,
@@ -741,6 +742,10 @@ export function createBookshelfController({
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></svg>
         <span>Personalizar lombada</span>
       </button>` : '';
+  const goalButton = book => canEdit(book) && (book.status !== 'read' || readingGoalStatus(book)) ? `<button type="button" class="bs-card-menu-item" role="menuitem" data-bs-goal="${escapeHtml(book.id)}">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h13l-3 4.5L18 13H5"/></svg>
+        <span>${readingGoalStatus(book) ? 'Editar meta' : 'Definir meta'}</span>
+      </button>` : '';
   const getBooks = () => loadBooksFromStorage();
   const saveBooks = list => {
     try {
@@ -1031,6 +1036,7 @@ export function createBookshelfController({
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
         <span>Editar dados</span>
       </button>` : ''}
+      ${goalButton(book)}
       ${spineButton(book)}
       ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}
       ${isReceived(book) ? '' : `<button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
@@ -1122,10 +1128,41 @@ export function createBookshelfController({
         flushPendingTextSave();
         const ok = flushBookSave(bookId, current => ({ ...current, ...changed }));
         scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
-        if ('pages' in changed) updateHeroMeta(getBooks().find(item => item.id === bookId));
+        const current = getBooks().find(item => item.id === bookId);
+        if ('pages' in changed) updateHeroMeta(current);
+        renderGoalPanel(current);
       }
     });
     host.append(readingPanel.element);
+  }
+
+  function renderGoalPanel(book) {
+    const host = screen?.querySelector('[data-bs-goal-host]');
+    if (!host || !book) return;
+    const focused = host.contains(document.activeElement);
+    host.innerHTML = goalPanelMarkup(book, { escapeHtml, canEdit: canEdit(book) });
+    host.hidden = !host.innerHTML;
+    if (focused) host.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  function editGoal(book) {
+    openGoalDialog({
+      book,
+      escapeHtml,
+      onSave: ({ readingGoal, ...totals }) => {
+        flushPendingTextSave();
+        if (!flushBookSave(book.id, current => ({ ...current, ...totals, readingGoal: readingGoal || undefined }))) return false;
+        const saved = getBooks().find(item => item.id === book.id);
+        if (activeBookId) {
+          renderGoalPanel(saved);
+          readingPanel?.set(readingValues(saved));
+          updateHeroMeta(saved);
+          scheduleSaveStatus('Salvo');
+        } else renderShelfGridOnly();
+        showToast(readingGoal ? 'Meta de leitura salva.' : 'Meta de leitura removida.');
+        return true;
+      }
+    });
   }
 
   function mountFinishedField(book) {
@@ -1245,6 +1282,7 @@ export function createBookshelfController({
       scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
       if (ok) showToast(`Status alterado para ${STATUS_LABEL[nextStatus] || nextStatus}.`);
       showReadingPanel(nextStatus);
+      renderGoalPanel(getBooks().find(item => item.id === activeBookId));
       return;
     }
   }
@@ -1433,6 +1471,14 @@ export function createBookshelfController({
       flushPendingTextSave();
       const book = getBooks().find(b => b.id === editBtn.dataset.bsEditBook);
       if (book) openBookDialog(book);
+      return;
+    }
+
+    const goalBtn = event.target.closest('[data-bs-goal]');
+    if (goalBtn) {
+      closeCardMenus();
+      const book = getBooks().find(b => b.id === goalBtn.dataset.bsGoal);
+      if (book) editGoal(book);
       return;
     }
 
@@ -1729,7 +1775,7 @@ export function createBookshelfController({
     const dateLabel = book.status === 'read' && book.finishedAt
       ? `Lido em ${formatDatePtBr(book.finishedAt, { compact: true })}`
       : reading;
-    return { stats, flowLabel, dateLabel };
+    return { stats, flowLabel, dateLabel, goalLabel: describeGoal(book) };
   }
 
   const ADD_SLOT_ITEM = { __bsAddSlot: true };
@@ -1790,7 +1836,7 @@ export function createBookshelfController({
     const metrics = getBookVisualMetrics(book);
     const palette = paletteOverride || metrics.palette;
     const { spineWidth, spineHeight } = metrics;
-    const { flowLabel, dateLabel } = buildShelfMetaCaption(book);
+    const { flowLabel, dateLabel, goalLabel } = buildShelfMetaCaption(book);
     const statusLabel = STATUS_LABEL[book.status] || 'Lido';
     const coverSrc = safeHttpsUrl(book.coverUrl || '');
     const authorName = String(book.author || '').trim();
@@ -1806,7 +1852,7 @@ export function createBookshelfController({
     const initialAuthorColor = spineRgbCss(ink.author);
     return `
       <div class="bs-spine-wrap" style="--spine-w:${spineWidth}px;--spine-h:${spineHeight}px;--spine-bg:${initialBg};--spine-title-color:${initialTitleColor};--spine-author-color:${initialAuthorColor};--spine-art-h:10%;--spine-shade:${palette.shade};--spine-accent:${palette.accent};--spine-ink:${initialTitleColor};">
-        <button type="button" class="bs-spine-btn ${coverSrc ? 'has-cover' : ''}" data-bs-bg="${escapeHtml(palette.bg)}" ${coverSrc ? `data-bs-cover-url="${escapeHtml(coverSrc)}"` : ''} ${spineCrop ? `data-bs-spine-crop="${escapeHtml(JSON.stringify(spineCrop))}"` : ''} data-bs-open-book="${escapeHtml(book.id)}" aria-label="${escapeHtml(book.title)} — ${escapeHtml(authorName || 'Autor não informado')} (${escapeHtml(statusLabel)})">
+        <button type="button" class="bs-spine-btn ${coverSrc ? 'has-cover' : ''}" data-bs-bg="${escapeHtml(palette.bg)}" ${coverSrc ? `data-bs-cover-url="${escapeHtml(coverSrc)}"` : ''} ${spineCrop ? `data-bs-spine-crop="${escapeHtml(JSON.stringify(spineCrop))}"` : ''} data-bs-open-book="${escapeHtml(book.id)}" aria-label="${escapeHtml(book.title)} — ${escapeHtml(authorName || 'Autor não informado')} (${escapeHtml([statusLabel, goalLabel].filter(Boolean).join('. '))})">
           <canvas class="bs-spine-canvas" data-w="${spineWidth}" data-h="${spineHeight}" aria-hidden="true"></canvas>
           <span class="bs-spine-label" aria-hidden="true">
             <span class="bs-spine-title">${escapeHtml(book.title)}</span>
@@ -1822,6 +1868,7 @@ export function createBookshelfController({
               <span class="bs-status-text is-${escapeHtml(book.status)}">${escapeHtml(statusLabel)}</span>
               ${book.rating ? `<span class="bs-stars">${renderRatingStars(book.rating)}</span>` : ''}
             </div>
+            ${goalLabel ? `<span class="bs-popover-foot bs-goal-line">${escapeHtml(goalLabel)}</span>` : ''}
             <span class="bs-popover-foot">${escapeHtml([dateLabel, flowLabel].filter(Boolean).join(' · '))}</span>
             ${renderTagsSummaryMarkup(book.tags, 3)}
           </div>
@@ -1834,7 +1881,7 @@ export function createBookshelfController({
     const metrics = getBookVisualMetrics(book);
     const palette = paletteOverride || metrics.palette;
     const { coverHeight } = metrics;
-    const { dateLabel } = buildShelfMetaCaption(book);
+    const { dateLabel, goalLabel } = buildShelfMetaCaption(book);
     const statusLabel = STATUS_LABEL[book.status] || 'Lido';
     const coverSrc = safeHttpsUrl(book.coverUrl || '');
     const ribbonHtml = book.status === 'reading' ? '<span class="bs-spine-ribbon is-cover" aria-hidden="true"></span>' : '';
@@ -1843,7 +1890,7 @@ export function createBookshelfController({
       : '';
     return `
       <div class="bs-shelf-cover-wrap" style="--cover-h:${coverHeight}px;--spine-bg:${palette.bg};--spine-shade:${palette.shade};--spine-accent:${palette.accent};--spine-ink:${palette.ink};">
-        <button type="button" class="bs-front-book-btn" data-bs-open-book="${escapeHtml(book.id)}" aria-label="${escapeHtml(book.title)} — ${escapeHtml(book.author || 'Autor não informado')} (${escapeHtml(statusLabel)})">
+        <button type="button" class="bs-front-book-btn" data-bs-open-book="${escapeHtml(book.id)}" aria-label="${escapeHtml(book.title)} — ${escapeHtml(book.author || 'Autor não informado')} (${escapeHtml([statusLabel, goalLabel].filter(Boolean).join('. '))})">
           <div class="bs-front-cover ${coverSrc ? 'is-loading' : 'is-cloth'}">
             ${ribbonHtml}
             ${faceMarkup}
@@ -1851,6 +1898,7 @@ export function createBookshelfController({
               <span class="bs-cloth-title">${escapeHtml(book.title)}</span>
               ${book.author ? `<span class="bs-cloth-author">${escapeHtml(book.author)}</span>` : ''}
             </div>
+            ${goalBadgeMarkup(book, escapeHtml)}
           </div>
         </button>
         <button type="button" class="bs-shelf-cover-more" data-bs-shelf-menu="${escapeHtml(book.id)}" aria-label="Mais ações para ${escapeHtml(book.title)}" title="Mais ações">
@@ -1867,6 +1915,7 @@ export function createBookshelfController({
             <span class="bs-status-text is-${escapeHtml(book.status)}">${escapeHtml(statusLabel)}</span>
             ${book.rating ? `<span class="bs-stars">${renderRatingStars(book.rating)}</span>` : ''}
           </div>
+          ${goalLabel ? `<span class="bs-popover-foot bs-goal-line">${escapeHtml(goalLabel)}</span>` : ''}
           ${dateLabel ? `<span class="bs-popover-foot">${escapeHtml(dateLabel)}</span>` : ''}
           ${renderTagsSummaryMarkup(book.tags, 3)}
         </div>
@@ -1996,7 +2045,7 @@ export function createBookshelfController({
   }
 
   function buildCardMarkup(book) {
-    const { stats, flowLabel, dateLabel } = buildShelfMetaCaption(book);
+    const { stats, flowLabel, dateLabel, goalLabel } = buildShelfMetaCaption(book);
     const hasTyped = stats.hasTyped || hasBookTypedNotes(book);
     const strokeCount = stats.strokeCount + getBookHandwritingCount(book);
     const notesHint = hasTyped && strokeCount > 0
@@ -2017,6 +2066,7 @@ export function createBookshelfController({
             <h2 class="bs-card-title">${escapeHtml(book.title)}</h2>
             <p class="bs-card-author">${escapeHtml(book.author || 'Autor não informado')}${book.year ? ` · ${book.year}` : ''}</p>
             ${badge(book)}
+            ${goalLabel ? `<span class="bs-card-date bs-goal-line">${escapeHtml(goalLabel)}</span>` : ''}
             ${dateLabel ? `<span class="bs-card-date">${escapeHtml(dateLabel)}</span>` : ''}
             ${renderTagsSummaryMarkup(book.tags, 3)}
           </div>
@@ -2044,6 +2094,7 @@ export function createBookshelfController({
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                 <span>Editar dados</span>
               </button>` : ''}
+              ${goalButton(book)}
               ${spineButton(book)}
               ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}
               ${isReceived(book) ? '' : `<button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
@@ -2532,6 +2583,7 @@ export function createBookshelfController({
           })()}
           </div>
         </div>
+        <div class="bs-hero-goal" data-bs-goal-host hidden></div>
         <div class="bs-hero-reading" data-bs-reading-host ${showsReading(book) ? '' : 'hidden'}></div>
       </section>
 
@@ -2641,6 +2693,7 @@ export function createBookshelfController({
       `}
     `;
     mountFinishedField(book);
+    renderGoalPanel(book);
     mountReadingPanel(book);
     settleCovers(main);
     for (const key of padsToMount) {
@@ -3236,6 +3289,7 @@ export function createBookshelfController({
     const status = screen.querySelector('[data-bs-quick-status]');
     if (status) status.value = book.status;
     showReadingPanel(book.status);
+    renderGoalPanel(book);
     readingPanel?.set(readingValues(book));
     finishedField?.set(sanitizeBookDate(book.finishedAt, true));
     updateHeroMeta(book);

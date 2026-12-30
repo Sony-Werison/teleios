@@ -49,6 +49,13 @@ function formatParsed({ before, ranges, after }) {
 /** Organiza a lista: "3, 1 a 2, 7, Conclusão" vira "1–3, 7, Conclusão". */
 export const formatReadRanges = raw => formatParsed(parseReadRanges(raw));
 
+/** Quantos itens a lista tem; com "read", só os que também estão nessa outra lista. */
+export function countSelection(list, read = list) {
+  const wanted = parseReadRanges(list), have = parseReadRanges(read), names = [...have.before, ...have.after].map(name => name.toLowerCase());
+  const numbers = wanted.ranges.reduce((sum, [from, to]) => sum + have.ranges.reduce((inner, [a, b]) => inner + Math.max(0, Math.min(to, b) - Math.max(from, a) + 1), 0), 0);
+  return numbers + [...wanted.before, ...wanted.after].filter(name => names.includes(name.toLowerCase())).length;
+}
+
 /** Resumo curto para os cartões da estante. */
 export function describeReading(book) {
   const chapters = formatReadRanges(book?.readChapters), pages = formatReadRanges(book?.readPages);
@@ -60,8 +67,9 @@ const toCount = (value, max) => { const number = Math.floor(Number(value)); retu
 /**
  * Painel de leitura: quadradinhos dos capítulos, régua das páginas e "De … até …".
  * onChange recebe só o que mudou: readChapters, readPages, chapterTotal ou pages.
+ * texts troca os textos quando a escolha não é do que já foi lido (as partes de uma meta).
  */
-export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, showPageTotal = true, onChange = () => {} }) {
+export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, showPageTotal = true, texts = null, initialUnit = '', onUnit = () => {}, onChange = () => {} }) {
   const element = document.createElement('div');
   element.className = 'bs-reading';
   let state = {}, draft = { from: '', to: '' }, stopPainting = null;
@@ -73,7 +81,7 @@ export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, 
     mapped: toCount(next.mapped, MAX_CHAPTERS)
   });
   state = read(value);
-  let unit = state.readPages && !state.readChapters ? 'pages' : 'chapters';
+  let unit = initialUnit || (state.readPages && !state.readChapters ? 'pages' : 'chapters');
 
   const key = () => unit === 'pages' ? 'readPages' : 'readChapters';
   const parsed = () => parseReadRanges(state[key()]);
@@ -110,6 +118,13 @@ export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, 
     if (element.contains(document.activeElement)) document.activeElement.blur();
     mark(Math.min(from, to), Math.max(from, to));
   }
+  function setUnit(next) {
+    if (next === unit) return;
+    unit = next;
+    draft = { from: '', to: '' };
+    render();
+    onUnit(unit);
+  }
   function nextUnread() {
     const { ranges } = parsed(), next = ranges.length && ranges[0][0] === 1 ? ranges[0][1] + 1 : 1;
     return next <= limit() ? next : '';
@@ -122,8 +137,8 @@ export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, 
     const focusSelector = focusKey && `[${focusKey}="${CSS.escape(active.getAttribute(focusKey))}"]`;
     const now = parsed(), { ranges } = now, names = [...now.before, ...now.after], all = total();
     const count = ranges.reduce((sum, [from, to]) => sum + to - from + 1, 0);
-    const words = UNITS[unit], percent = all ? Math.min(100, Math.round(count / all * 100)) : 0;
-    const summary = all ? `<strong>${count}</strong> de ${all} ${words.of} · ${percent}%` : count ? `<strong>${count}</strong> ${count === 1 ? words.one : words.many}` : '';
+    const words = { ...UNITS[unit], ...texts?.[unit] }, percent = all ? Math.min(100, Math.round(count / all * 100)) : 0;
+    const summary = all && !texts ? `<strong>${count}</strong> de ${all} ${words.of} · ${percent}%` : count ? `<strong>${count}</strong> ${count === 1 ? words.one : words.many}` : '';
     const off = readOnly ? 'disabled' : '';
     const marked = name => names.some(item => item.toLowerCase() === name.toLowerCase());
     const tileNames = [...names, ...NAMED_CHAPTERS.filter(name => !marked(name))];
@@ -139,15 +154,15 @@ export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, 
       </label>`;
     element.innerHTML = `
       <div class="bs-reading-head">
-        <span class="bs-field-title">O que já li</span>
-        <div class="bs-field-mode-switch" role="group" aria-label="Registrar por">
+        <span class="bs-field-title">${texts?.title || 'O que já li'}</span>
+        <div class="bs-field-mode-switch" role="group" aria-label="${texts ? 'Escolher por' : 'Registrar por'}">
           ${Object.entries(UNITS).map(([id, item]) => `<button type="button" class="${unit === id ? 'is-active' : ''} ${state[id === 'pages' ? 'readPages' : 'readChapters'] ? 'has-content' : ''}" data-reading-unit="${id}" aria-pressed="${unit === id}">${item.label}</button>`).join('')}
         </div>
         <span class="bs-reading-summary" aria-live="polite">${summary}</span>
         ${readOnly || (unit === 'pages' && !showPageTotal) ? '' : `<label class="bs-reading-total"><span>Total de ${words.of}</span><input type="number" inputmode="numeric" min="1" max="${words.max}" data-reading-total="" value="${all || ''}" placeholder="—"></label>`}
       </div>
       ${unit === 'chapters' ? `
-        <div class="bs-reading-tiles" role="group" aria-label="Capítulos lidos">
+        <div class="bs-reading-tiles" role="group" aria-label="${texts?.title || 'Capítulos lidos'}">
           ${tileNames.filter(isOpening).map(nameTile).join('')}
           ${Array.from({ length: tileCount() }, (_, index) => index + 1).map(number => `<button type="button" class="${isRead(ranges, number) ? 'is-read' : ''}" data-reading-tile="${number}" aria-label="Capítulo ${number}" aria-pressed="${isRead(ranges, number)}" ${off}>${number}</button>`).join('')}
           ${tileNames.filter(name => !isOpening(name)).map(nameTile).join('')}
@@ -167,9 +182,9 @@ export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, 
         <div class="bs-reading-form">
           ${field('from', unit === 'pages' ? 'Da página' : 'Do capítulo', draft.from, nextUnread())}
           ${field('to', 'até', draft.to, '…')}
-          <button type="button" class="rp-secondary-btn rp-btn-sm" data-reading-add>Marcar como lido</button>
+          <button type="button" class="rp-secondary-btn rp-btn-sm" data-reading-add>${texts?.add || 'Marcar como lido'}</button>
         </div>
-        <p class="bs-reading-hint">${unit === 'chapters' ? 'Toque para marcar um capítulo ou arraste para marcar vários.' : state.pages ? 'Arraste na régua para escolher o intervalo e ajuste os números se precisar.' : 'Informe o total de páginas para ver a régua de leitura.'}</p>`}
+        <p class="bs-reading-hint">${unit === 'chapters' ? words.hint || 'Toque para marcar um capítulo ou arraste para marcar vários.' : state.pages ? 'Arraste na régua para escolher o intervalo e ajuste os números se precisar.' : 'Informe o total de páginas para ver a régua de leitura.'}</p>`}
     `;
     paintPick();
     if (focusSelector) element.querySelector(focusSelector)?.focus({ preventScroll: true });
@@ -233,7 +248,7 @@ export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, 
     const button = event.target.closest('button');
     if (!button) return;
     const data = button.dataset;
-    if (data.readingUnit) { if (data.readingUnit !== unit) { unit = data.readingUnit; draft = { from: '', to: '' }; render(); } return; }
+    if (data.readingUnit) { setUnit(data.readingUnit); return; }
     if (readOnly) return;
     // O toque e o arraste já marcaram no pointerup; aqui só entra o teclado.
     if (data.readingTile) { if (!event.detail) { const number = Number(data.readingTile); mark(number, number, !isRead(parsed().ranges, number)); } }
@@ -268,6 +283,9 @@ export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, 
   render();
   return {
     element,
+    setUnit,
+    /** Valores marcados até aqui, sem mexer no intervalo que está sendo digitado. */
+    peek: () => ({ readChapters: state.readChapters, readPages: state.readPages }),
     /** Atualiza com o que veio de fora, sem apagar o intervalo que está sendo digitado. */
     set(next) {
       const wanted = read({ ...state, ...next });
