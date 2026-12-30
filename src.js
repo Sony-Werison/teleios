@@ -5141,6 +5141,7 @@ function renderHomeScreen(){
 
   const plansStats=getReadingPlansController().getSummaryStats();
   const booksStats=getBookshelfController().getSummaryStats();
+  (window.requestIdleCallback||setTimeout)(()=>getBookshelfController().preloadCovers());
   const prayerStats=getPrayerController().getSummaryStats();
   const cardMeta={
     sermons:{
