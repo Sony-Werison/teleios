@@ -11422,17 +11422,25 @@ document.addEventListener('click',async event=>{
   installGuide.showModal();
 });
 if('serviceWorker'in navigator&&window.isSecureContext){let embedded=false;try{embedded=window.self!==window.top}catch{embedded=true}if(embedded)navigator.serviceWorker.getRegistrations().then(regs=>regs.forEach(reg=>reg.unregister())).catch(()=>{});else navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{})}
+function setPasswordReveal(shown){
+  const button=$('auth-password-reveal'),label=shown?'Ocultar senha':'Mostrar senha';
+  $('auth-password').type=shown?'text':'password';button.setAttribute('aria-pressed',String(shown));button.setAttribute('aria-label',label);button.title=label;
+}
+$('auth-password-reveal')?.addEventListener('click',event=>setPasswordReveal(event.currentTarget.getAttribute('aria-pressed')!=='true'));
 function setAuthMode(mode){
   authMode=mode;
-  const email=$('auth-email'),password=$('auth-password'),title=$('auth-gate-title'),submit=$('auth-email-submit'),emailLabel=email.previousElementSibling,passwordLabel=password.previousElementSibling;
+  const email=$('auth-email'),password=$('auth-password'),title=$('auth-gate-title'),submit=$('auth-email-submit'),description=authGate.querySelector('.auth-description');
   const recovery=mode==='recovery',newPassword=mode==='new-password',signup=mode==='signup';
   title.textContent=recovery?'Recuperar senha':newPassword?'Defina uma nova senha':signup?'Criar sua conta':'Entre na sua conta';
-  email.hidden=newPassword;emailLabel.hidden=newPassword;email.required=!newPassword;
-  password.hidden=recovery;passwordLabel.hidden=recovery;password.required=!recovery;password.autocomplete=signup||newPassword?'new-password':'current-password';
-  submit.textContent=recovery?'Enviar link de recuperação':newPassword?'Salvar nova senha':signup?'Criar conta':'Entrar';
-  const modeButtons=authGate.querySelectorAll('[data-auth-mode]');
-  modeButtons[0].dataset.authMode=mode==='signin'?'signup':'signin';modeButtons[0].textContent=mode==='signin'?'Criar conta':'Já tenho uma conta';
-  modeButtons[0].hidden=newPassword;modeButtons[1].hidden=mode!=='signin';authEmailLinks.hidden=newPassword;
+  description.textContent=recovery?'Enviaremos um link para você criar uma nova senha.':newPassword?'Escolha a senha que você vai usar para entrar.':signup?'Seus sermões, anotações e estudos em todos os seus aparelhos.':'Continue seus estudos de onde parou.';
+  authGate.dataset.mode=mode;
+  email.closest('.auth-field').hidden=newPassword;email.required=!newPassword;
+  password.closest('.auth-field').hidden=recovery;password.required=!recovery;password.placeholder=signup||newPassword?'Pelo menos 6 caracteres':'Sua senha';setPasswordReveal(false);password.autocomplete=signup||newPassword?'new-password':'current-password';
+  submit.querySelector('span').textContent=recovery?'Enviar link de recuperação':newPassword?'Salvar nova senha':signup?'Criar conta':'Entrar';
+  const modeSwitch=$('auth-mode-switch');
+  modeSwitch.dataset.authMode=mode==='signin'?'signup':'signin';
+  modeSwitch.querySelector('span').textContent=mode==='signin'?'Ainda não tem conta?':recovery?'Lembrou a senha?':'Já tem uma conta?';modeSwitch.querySelector('strong').textContent=mode==='signin'?'Criar conta':'Entrar';
+  $('auth-mode-recovery').hidden=mode!=='signin';authEmailLinks.hidden=newPassword;
 }
 const OFFLINE_DISABLED_SELECTOR='#create-sermon,[data-series-create],[data-series-action],[data-series-pick],[data-series-move],[data-convert-kind],[data-notebook-manage],#save-footnote,#cloud-profile-save,#cloud-password-save,[data-sermon-delete],#clear-scripture-chapter,#library-structure-link';
 const OFFLINE_READONLY_SELECTOR='.sermon-stage input,.sermon-stage textarea,.pulpit-record-fields input,.pulpit-record-fields textarea';
@@ -11687,7 +11695,7 @@ function updateAuthGate(state,error){
     if(authResendButton)authResendButton.hidden=true;
     const retry=$('auth-sync-retry');if(retry)retry.hidden=true;
     setAuthMode('new-password');
-    const pw=$('auth-password');if(pw){pw.value='';pw.placeholder='Nova senha (mín. 6 caracteres)';requestAnimationFrame(()=>pw.focus({preventScroll:true}))}
+    const pw=$('auth-password');if(pw){pw.value='';requestAnimationFrame(()=>pw.focus({preventScroll:true}))}
     if(authGateStatus){authGateStatus.textContent='Digite sua nova senha para concluir a recuperação.';authGateStatus.dataset.error='false'}
     return;
   }
@@ -11706,7 +11714,7 @@ function updateAuthGate(state,error){
   }
   if(authGate){delete authGate.dataset.loading;authGate.removeAttribute('aria-busy')}
   const description=authGate?.querySelector('.auth-description');
-  if(description)description.textContent='Acesse sua biblioteca e mantenha sermões, diagramas e estudos sincronizados com segurança.';
+  if(description)description.textContent='Continue seus estudos de onde parou.';
   if(cloudSession&&state==='error'){
     setSyncUIState(isNetworkSyncError(error)?'offline':'error');
     authGate.hidden=true;document.body.classList.remove('auth-pending','auth-required');
@@ -11731,7 +11739,7 @@ function updateAuthGate(state,error){
     if(authEmailLinks)authEmailLinks.hidden=!configured;
     if(authDivider)authDivider.hidden=!configured;
     if(authGateStatus){
-      authGateStatus.textContent=state==='signed-out'?'Entre com Google ou e-mail para acessar sua biblioteca.':state==='not-configured'?'O serviço de autenticação está indisponível. Tente novamente mais tarde.':(error?.message||'Não foi possível conectar ao serviço de autenticação.');
+      authGateStatus.textContent=state==='signed-out'?'':state==='not-configured'?'O serviço de autenticação está indisponível. Tente novamente mais tarde.':(error?.message||'Não foi possível conectar ao serviço de autenticação.');
       authGateStatus.dataset.error=String(state==='error');
     }
   }
@@ -11906,7 +11914,7 @@ authGate?.querySelectorAll('[data-auth-provider]').forEach(button=>button.addEve
 authGate?.querySelectorAll('[data-auth-mode]').forEach(button=>button.addEventListener('click',()=>{
   setAuthMode(button.dataset.authMode);
   if(authResendButton)authResendButton.hidden=true;
-  if(authGateStatus){authGateStatus.textContent=authMode==='recovery'?'Informe seu e-mail para receber o link de recuperação.':'';authGateStatus.dataset.error='false'}
+  if(authGateStatus){authGateStatus.textContent='';authGateStatus.dataset.error='false'}
 }));
 function formatAuthError(error){
   const msg=String(error?.message||'').trim();
@@ -11923,6 +11931,7 @@ function ensureAuthResendButton(){
   authResendButton=document.createElement('button');
   authResendButton.type='button';
   authResendButton.hidden=true;
+  authResendButton.className='auth-link';
   authResendButton.textContent='Reenviar e-mail de confirmação';
   authResendButton.onclick=async()=>{
     const email=authEmailForm?.elements.email.value.trim();
