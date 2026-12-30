@@ -1,22 +1,25 @@
-// Ligação com o app Android (pasta android/). No navegador nada aqui tem efeito.
-// O app injeta window.TeleiosAndroid só nesta origem; as mensagens são JSON com um campo "type".
-const bridge = globalThis.TeleiosAndroid;
-export const isAndroidApp = typeof bridge?.postMessage === 'function';
+// Ligação com os apps Android e Windows (pastas android/ e windows/). No navegador nada aqui tem efeito.
+// Cada app injeta seu objeto só nesta origem; as mensagens são JSON com um campo "type".
+// O do Windows usa apenas o login; widgets, lembretes e S Pen são do Android.
+export const isAndroidApp = typeof globalThis.TeleiosAndroid?.postMessage === 'function';
+export const isWindowsApp = !isAndroidApp && typeof globalThis.TeleiosWindows?.postMessage === 'function';
+export const isNativeApp = isAndroidApp || isWindowsApp;
+const bridge = isAndroidApp ? globalThis.TeleiosAndroid : globalThis.TeleiosWindows;
 const handlers = new Map();
 
 export function androidSend(type, data = {}) {
-  if (!isAndroidApp) return;
+  if (!isNativeApp) return;
   try { bridge.postMessage(JSON.stringify({ ...data, type })); } catch { /* O app está fechando. */ }
 }
 export function androidOn(type, handler) { handlers.set(type, handler); }
 
-if (isAndroidApp) {
+if (isNativeApp) {
   bridge.onmessage = event => {
     let message = null;
     try { message = JSON.parse(event.data); } catch { return; }
     handlers.get(message?.type)?.(message);
   };
-  globalThis.document?.documentElement.classList.add('android-app');
+  globalThis.document?.documentElement.classList.add(isAndroidApp ? 'android-app' : 'windows-app');
 }
 
 export const REMINDERS = [

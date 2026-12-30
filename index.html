@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="theme-color" content="#191919">
   <script>
-    // Login do Google iniciado no app Android: o navegador só devolve o código para o app, onde está o verificador.
+    // Login do Google iniciado no app Android ou Windows: o navegador só devolve o código para o app, onde está o verificador.
     // Em tablets ele costuma pedir a versão para computador e se apresenta só como Linux.
-    if (!window.TeleiosAndroid && /Android|Linux/.test(navigator.userAgent) && /[?&]code=/.test(location.search) && !/[?&]relay=/.test(location.search) && !window.opener) location.replace('./auth-callback.html' + location.search + '&app=android');
+    if (!window.TeleiosAndroid && !window.TeleiosWindows && /Android|Linux|Windows/.test(navigator.userAgent) && /[?&]code=/.test(location.search) && !/[?&]relay=/.test(location.search) && !window.opener) location.replace('./auth-callback.html' + location.search + '&app=android');
   </script>
   <script>
     (() => {
@@ -61,7 +61,7 @@
   <title>T&#233;leios</title>
   <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
-  <link rel="stylesheet" href="./style.css?v=20261230-90">
+  <link rel="stylesheet" href="./style.css?v=20261230-91">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -751,6 +751,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261230-90"></script>
+  <script type="module" src="./app.bundle.js?v=20261230-91"></script>
 </body>
 </html>

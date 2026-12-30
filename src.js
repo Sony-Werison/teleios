@@ -52,7 +52,7 @@ import {initFocusPomodoro,formatStudyDuration} from './focus-pomodoro.js';
 import {createReadingPlansController,syncReadingPlanNotebookLinks} from './reading-plans.js';
 import {createBookshelfController} from './bookshelf.js';
 import {createPrayerController,PRAYER_ICON} from './prayer-screen.js';
-import {isAndroidApp,connectAndroidApp,androidSend,androidOn} from './android-app.js';
+import {isAndroidApp,isNativeApp,connectAndroidApp,androidSend,androidOn} from './android-app.js';
 import {createPrayerStore,progressOf,prayables,PRAYER_KEYS} from './prayer.js';
 import {createHomeShortcuts,readShortcuts,readRecents,rememberRecent,sortByRecent,AUTO_SHORTCUTS,PIN_LABELS,HOME_SHORTCUTS_KEY,RECENTS_KEY,shortcutLimit} from './home-shortcuts.js';
 import {LESSON_KIND,LESSON_PROFILE_ID,lessonOutline,isLesson,kindWords,countLabel,normalizeSeries,seriesItems,addToSeries,removeFromSeries,moveInSeries,kindOf,seriesFitsKind,setSeriesSequence,sortByDate} from './sermon-series.js';
@@ -11812,7 +11812,7 @@ function updateAuthGate(state,error){
 }
 const cloudStorage=createCloudStorage({
   sharing,
-  android:isAndroidApp?{send:androidSend,on:androidOn}:null,
+  android:isNativeApp?{send:androidSend,on:androidOn}:null,
   onStatus:(state,error)=>{
     const messages={'not-configured':'Informe a URL e a chave publicável do projeto Supabase.','signed-out':'Nuvem conectada. Entre com Google ou e-mail para sincronizar seus dados.','syncing':'Sincronizando seus dados…','synced':'Dados sincronizados com o Supabase.','error':'Não foi possível sincronizar agora. Verifique a conexão e as políticas do projeto.'};
     if(cloudStatus)cloudStatus.textContent=state==='error'&&error?.message?`${messages.error} (${error.message})`:messages[state]||messages['not-configured'];

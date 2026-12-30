@@ -1,0 +1,68 @@
+name: App Windows
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  instalador:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Gerar o instalador
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q nsis
+          ./windows/gerar.sh
+          echo "::notice title=SHA-256 do instalador::$(sha256sum windows/out/Teleios-Instalador.exe)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teleios-windows
+          path: windows/out/Teleios-Instalador.exe
+          retention-days: 14
+  teste:
+    needs: instalador
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+      - uses: actions/download-artifact@v4
+        with: { name: teleios-windows, path: instalador }
+      - name: Instalar
+        shell: pwsh
+        run: |
+          $setup = Start-Process instalador\Teleios-Instalador.exe /S -Wait -PassThru
+          if ($setup.ExitCode) { throw "Instalador: $($setup.ExitCode)" }
+          foreach ($file in "$env:LOCALAPPDATA\Programs\Teleios\Teleios.exe", "$([Environment]::GetFolderPath('Programs'))\Téleios.lnk", "$([Environment]::GetFolderPath('Desktop'))\Téleios.lnk") { if (!(Test-Path $file)) { throw "Falta $file" } }
+          "::notice title=Tamanho instalado::$((Get-ChildItem -Recurse "$env:LOCALAPPDATA\Programs\Teleios" | Measure-Object Length -Sum).Sum) bytes"
+      - name: Testar
+        run: node windows/teste.cjs telas
+      - name: Atualizar por cima com o app aberto e desinstalar
+        shell: pwsh
+        run: |
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\Teleios\Teleios.exe" -PassThru
+          Start-Sleep 10
+          Start-Process instalador\Teleios-Instalador.exe /S -Wait
+          if (!$app.HasExited) { throw 'O app antigo continuou aberto' }
+          Start-Process "$env:LOCALAPPDATA\Programs\Teleios\Desinstalar.exe" /S -Wait
+          Start-Sleep 5
+          foreach ($path in "$env:LOCALAPPDATA\Programs\Teleios", 'HKCU:\Software\Classes\teleios', "$([Environment]::GetFolderPath('Programs'))\Téleios.lnk") { if (Test-Path $path) { throw "Sobrou $path" } }
+          if (!(Test-Path "$env:LOCALAPPDATA\Teleios\janela.json")) { throw 'Os dados deveriam continuar' }
+          "::notice title=App Windows::atualiza por cima e desinstala sem deixar restos"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas-windows
+          path: telas
+          retention-days: 14

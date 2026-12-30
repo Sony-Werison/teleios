@@ -1,4 +1,4 @@
-// App Android simulado: login pelo navegador, resumo dos widgets, lembretes, toque no widget e S Pen.
+// Apps Android e Windows simulados: login pelo navegador, resumo dos widgets, lembretes, toque no widget e S Pen.
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
@@ -123,6 +123,25 @@ const fakeBridge = () => {
     await routes(tablet); const wide = await tablet.newPage();
     await wide.goto(base + '/?code=xyz', {waitUntil: 'commit', timeout: 8000}); await wide.locator('#open-app').waitFor({timeout: 8000});
     assert.equal(await wide.locator('#open-app').getAttribute('href'), 'teleios://auth?code=xyz');
+    // No Windows quem recebe o código é o app Windows, pelo mesmo endereço teleios://.
+    const windows = await browser.newContext({serviceWorkers: 'block', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'});
+    await routes(windows); const pc = await windows.newPage();
+    await pc.goto(base + '/?code=xyz', {waitUntil: 'commit', timeout: 8000}); await pc.locator('#open-app').waitFor({timeout: 8000});
+    assert.equal(await pc.locator('#open-app').getAttribute('href'), 'teleios://auth?code=xyz');
+    // Dentro do app Windows: o login sai para o navegador, o código volta e nada do Android aparece.
+    const desktop = await browser.newContext({serviceWorkers: 'block'}); exchanged = null;
+    await routes(desktop); await desktop.addInitScript(() => {
+      window.sent = []; window.TeleiosWindows = {postMessage: text => window.sent.push(JSON.parse(text)), onmessage: null};
+    });
+    const win = await desktop.newPage(); await win.goto(base + '/');
+    await win.waitForFunction(() => window.sent.some(item => item.type === 'auth-ready'));
+    await win.locator('#auth-gate [data-auth-provider="google"]').click();
+    await win.waitForFunction(() => window.sent.some(item => item.type === 'auth' && item.url.includes('code_challenge=')));
+    await win.evaluate(() => window.TeleiosWindows.onmessage({data: JSON.stringify({type: 'auth', search: '?code=win1'})}));
+    await win.locator('#home-screen').waitFor({state: 'visible'});
+    assert.equal(exchanged.auth_code, 'win1'); assert.ok(exchanged.code_verifier);
+    assert.equal(await win.locator('.teleios-android-reminders').count(), 0);
+    assert.ok(await win.evaluate(() => document.documentElement.classList.contains('windows-app') && !document.documentElement.classList.contains('android-app')));
     await tab.goto(base + '/'); await tab.locator('#auth-gate').waitFor();
     assert.equal(await tab.locator('.teleios-android-reminders').count(), 0, 'nada do app no navegador');
     console.log('android-app-flow: ok');
