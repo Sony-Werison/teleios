@@ -60,6 +60,7 @@ import {createPrayerStore,progressOf,prayables,PRAYER_KEYS} from './prayer.js';
 import {createHomeShortcuts,readShortcuts,readRecents,rememberRecent,sortByRecent,AUTO_SHORTCUTS,PIN_LABELS,HOME_SHORTCUTS_KEY,RECENTS_KEY,shortcutLimit} from './home-shortcuts.js';
 import {LESSON_KIND,LESSON_PROFILE_ID,lessonOutline,isLesson,kindWords,countLabel,normalizeSeries,seriesItems,addToSeries,removeFromSeries,moveInSeries,kindOf,seriesFitsKind,setSeriesSequence,sortByDate,seriesChildren,seriesPath,seriesTree,moveSeriesTo,setSeriesOrder} from './sermon-series.js';
 import {startSort} from './drag-sort.js';
+import {bindPassageStudies,collectPassageStudies} from './passage-studies.js';
 const $ = id => document.getElementById(id);
 const board = $('board'), status = $('status');
 const diagramStorageKey = 'canvas-biblico-web-v1';
@@ -9477,14 +9478,14 @@ function closeEscapeSurface(event){
   if(openRefPopup){event.preventDefault();event.stopImmediatePropagation();openRefPopup.hidden=true;delete openRefPopup._activeAnchor;return}
   const openFootnote=[...document.querySelectorAll('.footnote-anchor.open')].at(-1);
   if(openFootnote){event.preventDefault();event.stopImmediatePropagation();openFootnote.classList.remove('open');const pop=footnotePopoverFor(openFootnote.querySelector('.inline-footnote-ref'));if(pop)clearPopoverPosition(pop);return}
-  const selector='.chapter-annotation-sidebar,.shared-highlight-preset-sidebar,.scripture-note-sidebar,.study-notebook-sidebar,.bible-search-sidebar,.pulpit-bible-reference-sidebar,.related-questions-pane,.diagram-animation-pane';
+  const selector='.chapter-annotation-sidebar,.shared-highlight-preset-sidebar,.scripture-note-sidebar,.study-notebook-sidebar,.bible-search-sidebar,.passage-studies-sidebar,.pulpit-bible-reference-sidebar,.related-questions-pane,.diagram-animation-pane';
   const sidebars=[...document.querySelectorAll(selector)].filter(sidebar=>!sidebar.hidden&&sidebar.getClientRects().length);
   const focused=document.activeElement instanceof Element?document.activeElement.closest(selector):null;
   const sidebar=focused&&sidebars.includes(focused)?focused:sidebars.at(-1);
   if(!sidebar)return;
   event.preventDefault();event.stopImmediatePropagation();
   if(sidebar.dataset.referenceOpen==='true'){closeAnnotationReferenceView(sidebar,true);return}
-  const close=sidebar.querySelector('[data-note-close],[data-preset-close],[data-scripture-note-close],[data-study-notebook-close],[data-bible-search-close],[data-bible-reference-close],[data-animation-close],.related-questions-close');
+  const close=sidebar.querySelector('[data-note-close],[data-preset-close],[data-scripture-note-close],[data-study-notebook-close],[data-bible-search-close],[data-studies-close],[data-bible-reference-close],[data-animation-close],.related-questions-close');
   if(close)close.click();else sidebar.hidden=true;
 }
 document.addEventListener('keydown',closeEscapeSurface,true);
@@ -9658,6 +9659,9 @@ function setupMainPassageTabDrag(){
   bindReaderNotebookSelect(root,()=>mainStudyNotebookContext(root),()=>openMainStudyNotebooks());
   root.addEventListener('teleios:notebooks-updated',()=>{syncReaderNotebookSelect(root,mainStudyNotebookContext(root));refreshOpenStudyNotebookSidebar(root,mainStudyNotebookContext(root))});
   root.querySelector('[data-reader-bible-search]')?.addEventListener('click',event=>{event.preventDefault();openMainBibleSearch(event.currentTarget)});
+  attachPassageStudies(root,{passageRoot,source:SCRIPTURE_NOTES_KEY,cache:()=>passageCache,
+    passage:()=>passageTabs.length&&currentPassageId?{id:currentPassageId,book:bookSelect.value,chapter:Number(chapterInput.value),range:selectedRange}:null,
+    notebooks:()=>mainStudyNotebookContext(root)});
   const noteButton=$('chapter-annotation-button'),readerStatus=root.querySelector('[data-reader-status]');
   new MutationObserver(()=>{const state=passageCache[currentPassageId];noteButton.setAttribute('aria-pressed',String(!!state?.chapterNote));updateAnnotationBadge(noteButton,state,activeVerses);updateChapterNoteIndicator(root,state);updateHandwritingTriggerBadge(root.querySelector('[data-reader-handwriting]'),hasAnyChapterHandwriting(state));refreshOpenVerseAnnotations(passageRoot);if(readerStatus)readerStatus.textContent=activeVerses.length?`${activeVerses.length} versículos · ${translationSelect.selectedOptions[0]?.textContent||translationSelect.value}`:''}).observe(passageRoot,{childList:true});
 }
@@ -10744,6 +10748,9 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
     return ctx;
   }
   function openLocalStudyNotebooks(trigger){openStudyNotebookSidebar(root,localStudyNotebookContext(trigger))}
+  attachPassageStudies(root,{passageRoot,source:storageKey,cache:()=>localCache,
+    passage:()=>localTabs.length?{id:passageId(versionSelect.value,bookSelect.value,Number(chapterInput.value)),book:bookSelect.value,chapter:Number(chapterInput.value),range:selectedRange}:null,
+    notebooks:()=>localStudyNotebookContext(root.querySelector('[data-reader-study-notebooks]'))});
   bindReaderNotebookSelect(root,()=>localStudyNotebookContext(root.querySelector('[data-reader-study-notebooks]')),()=>openLocalStudyNotebooks(root.querySelector('[data-reader-study-notebooks]')));
   bindPassageTabDragAndDrop(root,tabsRoot,{getTabs:()=>localTabs,getData:item=>localCache[passageId(item.version,item.book,Number(item.chapter))]||{},accept:acceptDraggedPassage,remove:removeDraggedPassage,reorder:(id,targetId,after)=>{if(reorderPassageTabArray(localTabs,id,targetId,after)){renderTabs();persistLocal()}},setStatus});
   root._parallelReaderTransfer=root._passageTransfer;
@@ -10896,6 +10903,62 @@ async function openNotebookAnnotation(entry,note){
   if(!sidebar()||sidebar().hidden)openMainChapterNote();
   openVersesTabAndHighlight(sidebar(),found.key);
   highlightNoteRefInText(passageRoot,found.key);
+}
+/** Capítulos com anotações deste leitor, da Bíblia principal e dos outros leitores guardados. */
+function passageStudyChapters(source,cache){
+  const caches=new Map([[SCRIPTURE_NOTES_KEY,passageCache]]);
+  for(let index=0;index<localStorage.length;index++){
+    const key=localStorage.key(index);
+    if(key?.startsWith(READER_STATE_PREFIX))try{caches.set(key,JSON.parse(localStorage.getItem(key))?.cache)}catch{}
+  }
+  // O leitor aberto pode ter algo que ainda não foi gravado, e vem primeiro.
+  caches.delete(source);
+  return [[source,cache],...caches].flatMap(([key,chapters])=>Object.entries(chapters||{}).flatMap(([id,data])=>{
+    const parsed=data&&typeof data==='object'?parseNotebookPassageId(id):null,book=parsed&&bibleBookNumber(parsed.bookId);
+    if(!book||!(parsed.chapter>0))return [];
+    const profiles=Array.isArray(data.studyNotebooks)?data.studyNotebooks.filter(Boolean):[];
+    const notebooks=profiles.length?profiles.map(profile=>({profileId:profile.id,name:profile.name,content:profile.id===data.activeStudyNotebookId?data:profile.content})):[{profileId:'study-default',name:'Caderno principal',content:data}];
+    return [{source:key,id,...parsed,book,notebooks}];
+  }));
+}
+function bibleBookNumber(bookId){
+  const name=normalizeRef(canonicalBibleBookName(bookId));
+  return bibleReferenceBooks.find(book=>[book.name,...book.altNames].some(value=>normalizeRef(value)===name))?.num||0;
+}
+function whenVerseAppears(container,verse){
+  const find=()=>container.querySelector(verse?`.verse-text[data-verse="${verse}"]`:'.verse-text');
+  if(find()){if(verse)scrollSelectedVerseIntoView(container,verse);return}
+  const observer=new MutationObserver(()=>{if(!find())return;observer.disconnect();if(verse)scrollSelectedVerseIntoView(container,verse)});
+  observer.observe(container,{childList:true});setTimeout(()=>observer.disconnect(),8000);
+}
+/** O que já tenho sobre este texto: liga o aviso e o painel ao leitor. */
+function attachPassageStudies(root,{passageRoot,source,cache,passage,notebooks}){
+  const isHere=place=>place.source===source&&place.id===passage()?.id;
+  bindPassageStudies(root,{passageRoot,escapeHtml,
+    formatDate:value=>{const iso=normalizePreachingDateIso(value);return iso?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(`${iso}T12:00:00`)):''},
+    getTarget(){
+      const current=passage(),book=current&&bibleBookNumber(current.book);
+      if(!book||!(current.chapter>0))return null;
+      const range=current.range,last=range?.endChapter||range?.chapter,inside=range?.start&&range.book===current.book&&current.chapter>=range.chapter&&current.chapter<=last;
+      return {book,chapter:current.chapter,start:inside?(current.chapter===range.chapter?range.start:1):null,end:inside?(current.chapter===last?range.end||range.start:999):null};
+    },
+    collect(target){
+      // O sermão aberto agora não entra na própria lista.
+      const openId=standaloneBibleWorkspace?'':activePassageSermonId;
+      const books=readSermonStorage(SHARE_LIST_KEYS.book);
+      return collectPassageStudies({target,sermons:sermonLibrary.filter(record=>record?.id!==openId),chapters:passageStudyChapters(source,cache()),books:Array.isArray(books)?books.filter(book=>book?.id):[],bookNumber:bibleBookNumber,hasHandwriting:value=>countHandwritingStrokes(value)>0});
+    },
+    actions:{
+      openRecord:record=>{openSermon(record)},
+      openBook:book=>{navigateToAppScreen('books');getBookshelfController().openBookById(book.id)},
+      // Sem a versão instalada, ou se a nota ficou em um leitor já fechado, o texto só aparece no painel.
+      notePlace:note=>note.places.find(isHere)||note.places.find(place=>place.source===SCRIPTURE_NOTES_KEY&&[...translationSelect.options].some(option=>option.value===place.version)),
+      openNote(note,place){
+        const verse=note.verses.length?Math.min(...note.verses):0;
+        if(isHere(place)){notebooks().select(place.profileId);whenVerseAppears(passageRoot,verse);return true}
+        openNotebookChapter(place.bookId,place.chapter,place.version,note.notebook);whenVerseAppears($('passage-text'),verse);
+      }
+    }});
 }
 function renderStudyNotebookSidebar(sidebar,context){
   const profiles=context.profiles(),select=sidebar.querySelector('[data-study-notebook-select]'),active=profiles.find(profile=>profile.id===context.activeId());
