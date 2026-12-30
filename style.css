@@ -17104,34 +17104,6 @@ body.dark-theme .bs-preview-doc {
   color: var(--muted-foreground);
   font-style: italic;
 }
-.bs-md-box {
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--surface-muted);
-}
-body.dark-theme .bs-md-box {
-  background: #171716;
-}
-.bs-md-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted-foreground);
-}
-.bs-md-pre {
-  margin: 0;
-  padding: 14px;
-  overflow-x: auto;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--foreground);
-  white-space: pre-wrap;
-}
 .bs-lookup-box {
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -18562,11 +18534,6 @@ body.dark-theme .bs-book-popover {
     font-size: 12.5px;
     white-space: nowrap;
   }
-  .bs-copy-md-btn {
-    padding: 6px 10px;
-    font-size: 12px;
-    white-space: nowrap;
-  }
   .bs-form-grid,
   .bs-form-grid-3 {
     grid-template-columns: 1fr;
@@ -19464,7 +19431,7 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .rp-metrics-strip > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .bs-flow-tabs-row { gap: 8px; }
   .bs-flow-tabs-row .bs-filter-tabs { flex: 1 1 100%; }
-  .bs-flow-tabs-row .bs-filter-tab, .bs-copy-md-btn { flex: 1 1 auto; justify-content: center; }
+  .bs-flow-tabs-row .bs-filter-tab { flex: 1 1 auto; justify-content: center; }
 
 }
 @media (max-width: 700px) {
@@ -19599,7 +19566,7 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .bs-inline-select select { height: 32px; min-height: 32px; }
   .bs-flow-tabs-row { gap: 5px; }
   .bs-flow-tabs-row .bs-filter-tabs { flex: 1 1 auto; }
-  .bs-flow-tabs-row .bs-filter-tab, .bs-copy-md-btn { flex: 0 0 auto; padding: 0 8px !important; font-size: 11.5px !important; }
+  .bs-flow-tabs-row .bs-filter-tab { flex: 0 0 auto; padding: 0 8px !important; font-size: 11.5px !important; }
 
   /* Início: conteúdo junto ao topo, sem grandes vãos */
   .home-menu-section { margin-block: 6px; }

@@ -6,11 +6,16 @@ const MAX_HISTORY = 50;
 const BASE_HEIGHT = 1000;
 const GROW_MARGIN = 200;
 const GROW_STEP = 480;
-// Campo embutido: a folha abre no tamanho do que está escrito e, aberta, só cresce, várias linhas por vez.
+// Campo embutido: a altura sobe em degraus fixos quando um traço entra no último quarto da folha (no máximo duas
+// linhas, nas folhas altas) e desce pelos mesmos degraus quando esse traço é apagado ou desfeito.
 const FIT_LINE = 32;
-const FIT_MARGIN = 80; // folga ao abrir
-const FIT_NEAR_END = 48; // com menos que isso abaixo do último traço, a folha cresce
-const FIT_GROW = 160;
+const FIT_STEP = FIT_LINE * 3;
+const fitReserve = height => Math.min(height / 4, FIT_LINE * 2);
+function fitHeight(base, bottom) {
+  let height = base;
+  while (bottom > height - fitReserve(height)) height += FIT_STEP;
+  return height;
+}
 const HOVER_RING_MS = 350;
 const SAVE_DELAY_MS = 260;
 const SAVE_MAX_WAIT_MS = 2500; // com a caneta em movimento, salvar espera uma pausa até este limite
@@ -526,15 +531,15 @@ export function createEmbeddedHandwritingPad({
   onSave = () => {},
   confirmClear = onConfirm => onConfirm(),
   minHeight = 480,
-  height = 0,
-  onHeight = () => {},
+  addedHeight = 0,
+  onAddedHeight = () => {},
   emptyText = 'Escreva com a S-Pen ou mouse. Segure parado no fim de um traço para linha reta.',
 } = {}) {
   const el = createHandwritingSidebarElement(null, confirmClear, {
     embedded: true,
     minHeight,
-    height,
-    onHeight,
+    addedHeight,
+    onAddedHeight,
     emptyText,
   });
   el.hidden = false;
@@ -559,7 +564,7 @@ let inkLayerOwner = null;
 
 function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   const embedded = Boolean(options?.embedded);
-  const baseHeight = embedded ? Math.max(160, Number(options?.minHeight) || 480) : BASE_HEIGHT;
+  const baseHeight = embedded ? Math.max(FIT_LINE * 4, Number(options?.minHeight) || 480) : BASE_HEIGHT;
   const customEmptyText = typeof options?.emptyText === 'string' && options.emptyText.trim()
     ? options.emptyText.trim()
     : 'Escreva com a S-Pen ou mouse. Segure o botão lateral da S-Pen para apagar traços.';
@@ -608,8 +613,11 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   let popoverOpen = '';
   let canvasCssWidth = 0;
   let canvasCssHeight = baseHeight;
-  const initialHeight = Number(options?.height) || 0;
-  let sheetHeight = initialHeight; // altura do campo embutido; 0 = ajustar ao que está escrito
+  let addedHeight = Number(options?.addedHeight) || 0; // altura pedida em "Mais espaço" no campo embutido
+  const setAddedHeight = value => {
+    addedHeight = value;
+    options.onAddedHeight?.(value);
+  };
   let lastNotice = '';
   let noticeTimer = 0;
 
@@ -774,10 +782,8 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   function computeNeededHeight() {
     if (embedded) {
       const end = allStrokesBounds(data.strokes)?.maxY || 0;
-      const lines = height => Math.ceil(height / FIT_LINE) * FIT_LINE;
-      if (!sheetHeight) sheetHeight = lines(Math.max(baseHeight, end + FIT_MARGIN));
-      else if (end + FIT_NEAR_END > sheetHeight) sheetHeight = lines(end + FIT_GROW);
-      return sheetHeight;
+      const active = activeStroke ? strokeBounds(activeStroke).maxY : 0;
+      return Math.max(addedHeight, fitHeight(baseHeight, Math.max(end, active)));
     }
     let maxY = baseHeight;
     for (const s of data.strokes) {
@@ -788,8 +794,8 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     return Math.ceil(maxY / 100) * 100;
   }
 
-  function resizeCanvas() {
-    if (activePointerId !== null) {
+  function resizeCanvas(duringStroke = false) {
+    if (activePointerId !== null && duringStroke !== true) {
       pendingResize = true;
       return;
     }
@@ -801,7 +807,6 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     if (w !== canvasCssWidth || h !== canvasCssHeight || canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
       canvasCssWidth = w;
       canvasCssHeight = h;
-      options.onHeight?.(h);
       sheetEl.style.height = `${h}px`;
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
@@ -812,7 +817,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     render();
   }
 
-  /** Redesenha depois de os traços mudarem; no campo embutido a folha cresce se faltar espaço. */
+  /** Redesenha depois de os traços mudarem; no campo embutido a altura acompanha. */
   function refit() {
     if (embedded) resizeCanvas();
     else render();
@@ -1086,7 +1091,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
         saveHandwritingPrefs(prefs);
       });
       popoverEl.querySelector('[data-hw-add-space]')?.addEventListener('click', () => {
-        if (embedded) sheetHeight = canvasCssHeight + FIT_GROW;
+        if (embedded) setAddedHeight(canvasCssHeight + FIT_LINE * 5);
         else canvasCssHeight += GROW_STEP;
         resizeCanvas();
         if (!embedded) scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: 'smooth' });
@@ -1641,6 +1646,8 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       }
       scheduleHoldSnap(lastX, lastY, lastP);
     }
+    // O campo é baixo: a folha cresce já durante o traço, para ele não ser cortado na borda.
+    if (embedded && event.clientY - canvas.getBoundingClientRect().top > canvasCssHeight - fitReserve(canvasCssHeight) - 8 && computeNeededHeight() > canvasCssHeight) resizeCanvas(true);
     requestRender();
   }
 
@@ -1878,7 +1885,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       pushUndo();
       data.strokes = [];
       selectedIds.clear();
-      sheetHeight = 0;
+      setAddedHeight(0);
       refit();
       scheduleSave(true);
     });
@@ -2076,7 +2083,6 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       redoStack = [];
       selectedIds.clear();
       canvasCssHeight = baseHeight;
-      sheetHeight = initialHeight;
       scrollEl.scrollTop = 0;
     }
     syncHistoryButtons();

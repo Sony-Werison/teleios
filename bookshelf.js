@@ -231,56 +231,6 @@ function countSummaryHandwritingStrokes(summary) {
   return total;
 }
 
-function formatFieldTextForMd(text, handwriting, emptyPlaceholder = '_(preencher)_') {
-  const trimmed = String(text || '').trim();
-  const strokes = countHandwritingStrokes(handwriting);
-  if (trimmed && strokes > 0) return `${trimmed} _(inclui manuscrito)_`;
-  if (trimmed) return trimmed;
-  if (strokes > 0) return '_(manuscrito salvo)_';
-  return emptyPlaceholder;
-}
-
-export function buildBookSummaryMarkdown(book) {
-  const summary = normalizeSummary(book?.summary);
-  const lines = [];
-  if (book?.title) {
-    lines.push(`# ${book.title}${book.author ? ` — ${book.author}` : ''}`);
-    lines.push('');
-  }
-  lines.push(`**Tema do livro** - ${formatFieldTextForMd(summary.theme, summary.themeHandwriting)}`);
-  lines.push('');
-  lines.push(`**Tese do autor** - ${formatFieldTextForMd(summary.thesis, summary.thesisHandwriting)}`);
-
-  if (summary.chapters.length) {
-    for (let i = 0; i < summary.chapters.length; i++) {
-      const ch = summary.chapters[i];
-      const headingTitle = ch.title.trim() || `Capítulo ${i + 1}`;
-      lines.push('');
-      lines.push(`## ${headingTitle}`);
-      lines.push('');
-      const chBody = formatFieldTextForMd(ch.argument, ch.argumentHandwriting, '');
-      if (chBody) {
-        lines.push(chBody);
-        lines.push('');
-      }
-      const validSections = ch.sections.filter(sec => sec.name.trim() || sec.argument.trim() || countHandwritingStrokes(sec.argumentHandwriting) > 0);
-      for (const sec of validSections) {
-        const name = sec.name.trim() || 'Seção';
-        const arg = formatFieldTextForMd(sec.argument, sec.argumentHandwriting);
-        lines.push(`- **${name}**: ${arg}`);
-      }
-    }
-  }
-  const typedNotes = String(book?.typedNotes || '').trim();
-  if (typedNotes) {
-    lines.push('');
-    lines.push('## Anotações anteriores');
-    lines.push('');
-    lines.push(typedNotes);
-  }
-  return lines.join('\n').trim() + '\n';
-}
-
 function countMappedItems(summary) {
   const s = normalizeSummary(summary);
   const chapterCount = s.chapters.length;
@@ -690,7 +640,7 @@ export function createBookshelfController({
   let activeBookId = null;
   let activeBookTab = 'flow'; // 'flow' | 'preview'
   let fieldModes = new Map(); // fieldKey -> 'text' | 'handwriting'
-  const fieldHeights = new Map(); // fieldKey -> altura do manuscrito enquanto o livro está aberto
+  const fieldHeights = new Map(); // fieldKey -> altura pedida em "Mais espaço" enquanto o livro está aberto
   let statusFilter = 'all';
   let sortBy = 'recent'; // 'recent' | 'title' | 'rating' | 'year'
   let groupBy = readShelfPref(BOOKSHELF_GROUP_KEY, GROUP_BY_IDS, 'none');
@@ -1391,19 +1341,6 @@ export function createBookshelfController({
       fieldModes.set(fieldKey, nextMode);
       const book = getBooks().find(b => b.id === activeBookId);
       if (book) swapFlowFieldBody(book, fieldKey, nextMode);
-      return;
-    }
-
-    const copyMdBtn = event.target.closest('[data-bs-copy-md]');
-    if (copyMdBtn && activeBookId) {
-      flushPendingTextSave();
-      const book = getBooks().find(b => b.id === activeBookId);
-      if (!book) return;
-      const md = buildBookSummaryMarkdown(book);
-      navigator.clipboard?.writeText(md).then(
-        () => showToast('Resumo em Markdown copiado.'),
-        () => showToast('Não foi possível copiar automaticamente.')
-      );
       return;
     }
 
@@ -2236,9 +2173,9 @@ export function createBookshelfController({
       handwritingKey: `book:${bookId}:${fieldKey}`,
       title: desc.title,
       value: desc.handwriting,
-      minHeight: 160,
-      height: fieldHeights.get(fieldKey),
-      onHeight: value => fieldHeights.set(fieldKey, value),
+      minHeight: 128,
+      addedHeight: fieldHeights.get(fieldKey),
+      onAddedHeight: value => fieldHeights.set(fieldKey, value),
       emptyText: desc.emptyText,
       confirmClear: onConfirm => confirmDialog({
         title: 'Limpar traços deste campo?',
@@ -2341,13 +2278,6 @@ export function createBookshelfController({
           </section>
         ` : ''}
       </article>
-      <div class="bs-md-box">
-        <div class="bs-md-head">
-          <span>Saída em Markdown</span>
-          <button type="button" class="rp-secondary-btn rp-btn-sm" data-bs-copy-md>Copiar Markdown</button>
-        </div>
-        <pre class="bs-md-pre"><code>${escapeHtml(buildBookSummaryMarkdown(book))}</code></pre>
-      </div>
     `;
   }
 
@@ -2440,9 +2370,8 @@ export function createBookshelfController({
       <div class="bs-flow-tabs-row">
         <div class="bs-filter-tabs" role="tablist">
           <button type="button" role="tab" aria-selected="${activeBookTab === 'flow' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'flow' ? 'is-active' : ''}" data-bs-tab="flow">Fluxo de resumo</button>
-          <button type="button" role="tab" aria-selected="${activeBookTab === 'preview' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'preview' ? 'is-active' : ''}" data-bs-tab="preview">Visualizar / Markdown</button>
+          <button type="button" role="tab" aria-selected="${activeBookTab === 'preview' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'preview' ? 'is-active' : ''}" data-bs-tab="preview">Visualizar</button>
         </div>
-        <button type="button" class="rp-secondary-btn rp-btn-sm bs-copy-md-btn" data-bs-copy-md><span>Copiar<span class="label-extra"> Markdown</span></span></button>
       </div>
 
       ${activeBookTab === 'preview'
