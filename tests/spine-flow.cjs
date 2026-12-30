@@ -139,6 +139,33 @@ const books = [['faixas', 'O peregrino', 'John Bunyan'], ['xadrez', 'Confissões
       const blue = await spine('faixas').locator('canvas').evaluate(canvas => [...canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data]);
       assert.ok(blue[2] > blue[0] * 2, `arte azul, veio ${blue}`);
 
+      // Títulos longos cabem inteiros, logo ao abrir a estante e depois de editar o livro.
+      // As reticências aparecem por fração de pixel, que scrollHeight arredonda: compara com a altura sem limite.
+      const cut = () => page.locator('.bs-spine-label').evaluateAll(labels => labels.flatMap(label => {
+        const box = label.getBoundingClientRect(), wrapped = label.classList.contains('is-wrapped');
+        return [...label.children].filter(el => {
+          const own = el.getBoundingClientRect();
+          el.style.maxHeight = 'none'; const natural = el.getBoundingClientRect().height; el.style.maxHeight = '';
+          return (wrapped ? el.scrollHeight > el.clientHeight : natural > own.height + 0.01) || el.scrollWidth > el.clientWidth + 2 || own.left < box.left - 0.5 || own.right > box.right + 0.5;
+        }).map(el => el.textContent);
+      }));
+      await page.evaluate(([key, long]) => {
+        const list = JSON.parse(localStorage.getItem(key));
+        for (const [id, title, author, pages] of long) Object.assign(list.find(book => book.id === id), {title, author, pages});
+        localStorage.setItem(key, JSON.stringify(list));
+      }, [KEY, [['faixas', 'Introdução ao Novo Testamento', 'D. A. Carson & Douglas J. Moo', 1024], ['xadrez', 'Introdução ao Novo Testamento D. A. Carson Douglas Moo', 'D. A. Carson & Douglas J. Moo', 1024], ['poente', 'Introdução ao Novo Testamento', 'Carson', 90], ['medio', 'Teologia bíblica do Antigo e do Novo Testamento', 'Geerhardus Vos', 480]]]);
+      await page.waitForTimeout(1500); await openShelf();
+      await spine('faixas').waitFor(); await page.waitForTimeout(400); await shot('titulos-longos');
+      assert.deepEqual(await cut(), [], 'textos cortados ao abrir');
+      await page.locator('[data-bs-view="cards"]').click();
+      await page.locator('[data-bs-card-menu="faixas"]').click();
+      await page.locator('[data-bs-card-menu-panel="faixas"] [data-bs-edit-book]').click();
+      await page.locator('.bs-modal-dialog [name="title"]').fill('Introdução à teologia do Novo Testamento');
+      await page.locator('.bs-modal-dialog [type="submit"]').click(); await page.locator('.bs-modal-dialog').waitFor({state: 'detached'});
+      await spines();
+      assert.equal(await spine('faixas').locator('.bs-spine-title').textContent(), 'Introdução à teologia do Novo Testamento');
+      assert.deepEqual(await cut(), [], 'textos cortados depois de editar');
+
       // Continua depois de recarregar.
       await page.waitForTimeout(1500); await openShelf(); await page.waitForTimeout(500);
       assert.ok(await spine('faixas').getAttribute('data-bs-spine-crop'));

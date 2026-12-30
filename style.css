@@ -18108,6 +18108,15 @@ body.dark-theme .bookshelf-screen button.bs-spine-btn {
   white-space: nowrap;
   flex: 0 1 auto;
 }
+.bs-spine-label.is-wrapped .bs-spine-title {
+  flex-shrink: 0;
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+}
+.bs-spine-label.is-wrapped .bs-spine-author {
+  flex-shrink: 0;
+}
 .bs-spine-author {
   writing-mode: vertical-rl;
   text-orientation: mixed;
