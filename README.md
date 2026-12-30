@@ -26,7 +26,7 @@ Em **Séries**, cada série é uma pasta e pode ter subpastas. Arraste para muda
 
 ## Histórico de pregações
 
-O menu de cada sermão ou aula e o relógio ao lado da data, no sermão aberto, abrem o **Histórico**: cada registro tem igreja ou local, data e observações. Ao escolher um lugar onde o sermão já foi pregado, o app avisa e mostra as datas; acentos, maiúsculas e pontuação não contam na comparação. Trocar a data de uma pregação já feita por uma nova guarda a anterior no histórico.
+O menu de cada sermão ou aula e o marcador de lugar ao lado da data, no sermão aberto, abrem o **Histórico**: cada registro tem igreja ou local, data e observações. Ao escolher um lugar onde o sermão já foi pregado, o app avisa e mostra as datas; acentos, maiúsculas e pontuação não contam na comparação. Trocar a data de uma pregação já feita por uma nova guarda a anterior no histórico.
 
 A pregação principal (a próxima marcada ou, sem nenhuma, a última feita) continua em `form_dataPregacao` e `form_locais`, com as observações em `preachingNotes`; as demais ficam em `data.preachings`. Quem recebe o sermão compartilhado vê o histórico; cópias começam sem ele.
 

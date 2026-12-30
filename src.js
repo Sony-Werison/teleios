@@ -11,6 +11,8 @@ import {createSharing} from './share-sync.js';
 import {createShareUI} from './share-ui.js';
 import {merge3,mergeText,shiftCaret,setFieldKeepingCaret,assignDeep} from './share-merge.js';
 import {PERSONAL as SHARED_PRAYER_STATE,SERIES_STATE as SHARED_SERIES_STATE,LIST_KEYS as SHARE_LIST_KEYS,ITEMS as PRAYER_ITEMS_KEY,CATEGORIES as PRAYER_CATEGORIES_KEY,NOTES as SCRIPTURE_NOTES_KEY,READER as READER_STATE_PREFIX,localId as sharedLocalId,notebookKey} from './share-model.js';
+import {createOutlineVersions,outlineText} from './outline-versions.js';
+import {openOutlineVersions,versionLabel as outlineVersionLabel} from './outline-versions-ui.js';
 import {createQuickSearch,normalizeSearchText} from './quick-search.js';
 import {bookAnnotations,notebookAnnotations} from './annotation-search.js';
 import {createBackup,readBackup,planRestore} from './backup.js';
@@ -24,6 +26,8 @@ const sharing=createSharing({
   onBlocked:message=>notifySharedReadOnly(message),
   onApplied:keys=>{for(const key of keys)window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key,source:'sharing'}}))}
 });
+// Versões anteriores do esboço, guardadas na conta fora da sincronização geral.
+const outlineVersions=createOutlineVersions({cloud:()=>cloudStorage.records});
 let shareUI=createShareUI({sharing,escapeHtml,showToast:(...args)=>showAppToast(...args),confirmDialog:options=>openAppConfirmDialog(options),shareText:(...args)=>shareText(...args),openItem:share=>openSharedItem(share),prepare:(kind,id)=>prepareShare(kind,id),isReadOnly:()=>document.body.classList.contains('offline-readonly')}),sharedNoticeAt=0,refreshSharedScreens=()=>{};
 function notifySharedReadOnly(message=''){if(!message&&Date.now()-sharedNoticeAt<3000)return;sharedNoticeAt=Date.now();showAppToast(message||'Você pode ver este conteúdo, mas não editar. Peça permissão a quem compartilhou.')}
 let sermonOutlineSource=(()=>{try{const profiles=JSON.parse(localStorage.getItem('canvas-biblico-sermon-structure-profiles-v1')||'null'),active=profiles?.profiles?.find(item=>item.id===profiles.activeId)?.structure;if(profiles?.activeId==='none')return {...JSON.parse(JSON.stringify(bundledSermonOutline)),parts:[],stages:[]};if(active?.schemaVersion===2&&Array.isArray(active.stages))return active;const saved=JSON.parse(localStorage.getItem('canvas-biblico-sermon-structure-v1')||'null');if(saved?.schemaVersion===2&&Array.isArray(saved.stages))return saved}catch{}return bundledSermonOutline})();
@@ -3205,9 +3209,10 @@ function persistSermonTrash(){
   try{localStorage.setItem(sermonTrashKey,JSON.stringify(sermonTrash))}catch{}
 }
 function pruneSermonTrash(persist=false){
-  const before=sermonTrash.length;
+  const before=sermonTrash;
   sermonTrash=normalizeSermonTrash(sermonTrash);
-  const changed=sermonTrash.length!==before;
+  const changed=sermonTrash.length!==before.length;
+  if(changed)forgetTrashedVersions(before);
   if(changed&&persist)persistSermonTrash();
   return changed;
 }
@@ -3251,9 +3256,10 @@ function restoreSermonFromTrash(id){
   return restored;
 }
 function permanentlyDeleteSermon(id){
-  const before=sermonTrash.length;
+  const before=sermonTrash;
   sermonTrash=sermonTrash.filter(item=>item.id!==id);
-  if(sermonTrash.length!==before){
+  if(sermonTrash.length!==before.length){
+    forgetTrashedVersions(before);
     persistSermonTrash();
     if(lastLibraryNotice?.type==='trashed'&&lastLibraryNotice.id===id)lastLibraryNotice=null;
     return true;
@@ -3262,7 +3268,9 @@ function permanentlyDeleteSermon(id){
 }
 function emptySermonTrash(kind){
   if(!sermonTrash.length)return false;
+  const before=sermonTrash;
   sermonTrash=sermonTrash.filter(item=>kindOf(item)!==kind);
+  forgetTrashedVersions(before);
   persistSermonTrash();
   if(lastLibraryNotice?.type==='trashed')lastLibraryNotice=null;
   return true;
@@ -3280,16 +3288,29 @@ function sanitizeSermonLibraryValue(key,value){
   try{const serialized=typeof value==='string'?value:JSON.stringify(value),records=JSON.parse(serialized);if(!Array.isArray(records))return value;const filtered=records.filter(record=>!isPristineExampleSermon(record));return filtered.length===records.length?value:typeof value==='string'?JSON.stringify(filtered):filtered}catch{return value}
 }
 try { localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary)); } catch {}
-if(Array.isArray(storedSermonTrash)&&storedSermonTrash.length!==sermonTrash.length)persistSermonTrash();
+if(Array.isArray(storedSermonTrash)&&storedSermonTrash.length!==sermonTrash.length){forgetTrashedVersions(storedSermonTrash);persistSermonTrash()}
 selectSermon(sermonLibrary.find(record=>record.id===localStorage.getItem(activeSermonKey))||sermonLibrary[0]);
 let stageRoot=$('sermon-stage');let currentStage=Object.keys(sermonStageMeta)[0]||'observacao',pulpitTimer=null,pulpitAutoScroll=null,pulpitSeconds=0,pulpitFontSize=28;
 const activeRecordWords=()=>kindWords(sermonLibrary.find(item=>item.id===activeSermonId));
+/** Guarda a versão que está saindo e marca quando o esboço mudou. */
+function trackOutline(record,data){
+  const before=record.data.sermonOutlineHtml||'',after=data.sermonOutlineHtml||'';
+  if(before===after||sanitizeOutlineHtml(before)===after)return false;
+  outlineVersions.capture(record.id,{html:before,at:record.data.sermonOutlineUpdatedAt||record.updatedAt},after);
+  return true;
+}
+/** Exclusão definitiva: as versões do esboço vão junto. */
+function forgetTrashedVersions(before){
+  const kept=new Set([...sermonLibrary,...sermonTrash].map(item=>item.id)),gone=before.map(item=>item?.id).filter(id=>typeof id==='string'&&!kept.has(id));
+  if(gone.length)outlineVersions.forget(gone);
+}
 function saveSermon() {
   if(isAppOfflineReadOnly())return;
   if(!activeSermonId||activeSermonId!==sermonDataOwnerId||!sermonData||typeof sermonData!=='object')return;
   refreshRelatedQuestionLinks();
   const record=sermonLibrary.find(item=>item.id===activeSermonId);
   if(!record)return;
+  if(trackOutline(record,sermonData))sermonData.sermonOutlineUpdatedAt=new Date().toISOString();
   const title=String(sermonData.sermonTitle||record.title||'Serm\u00e3o sem t\u00edtulo').slice(0,100);
   const keys=Object.keys(sermonData);
   if(record.title===title && keys.length===Object.keys(record.data).length &&
@@ -3833,6 +3854,24 @@ function saveOutlineEditor(editor,immediate=false){
   if(immediate)saveSermon();
   else outlineSaveTimer=setTimeout(()=>{outlineSaveTimer=0;saveSermon()},250);
 }
+function replaceOutline(html){
+  const record=sermonLibrary.find(item=>item.id===activeSermonId);
+  if(!record||isAppOfflineReadOnly())return false;
+  outlineVersions.capture(record.id,{html:record.data.sermonOutlineHtml||'',at:record.data.sermonOutlineUpdatedAt||record.updatedAt},html,{force:true});
+  sermonData.sermonOutlineHtml=html;sermonData.sermonOutlineText=outlineText(html);
+  saveSermon();refreshSermonPanes(['sermonOutlineHtml']);refreshOutlineTimes();
+}
+function flushOutlineEditor(){if(outlineSaveTimer){clearTimeout(outlineSaveTimer);outlineSaveTimer=0;saveSermon()}}
+function showOutlineVersions(){
+  flushOutlineEditor();
+  const id=activeSermonId;if(!id)return;
+  void openOutlineVersions({load:()=>outlineVersions.list(id),current:sermonData.sermonOutlineHtml,sanitize:sanitizeOutlineHtml,canRestore:()=>!isAppOfflineReadOnly(),restore:version=>{
+    if(activeSermonId!==id)return false;
+    const previous=sermonData.sermonOutlineHtml||'';
+    if(replaceOutline(version.html)===false)return false;
+    showAppToast(`Esboço de ${outlineVersionLabel(version.at)} recuperado.`,{durationMs:8000,actionLabel:'Desfazer',onAction:()=>{if(activeSermonId===id){flushOutlineEditor();replaceOutline(previous)}}});
+  }});
+}
 // O bloco entra depois do parágrafo em que o cursor estava, num passo só do Desfazer.
 function insertIllustration(reading,range,item){
   if(!reading.isConnected)reading=document.querySelector('.pulpit-reading');
@@ -3874,7 +3913,7 @@ function addIllustrationButton(toolbar,reading){
   };
   toolbar.append(button);
 }
-function renderPulpit(targetRoot=stageRoot){const root=targetRoot;ensurePulpitRecordFields();if(!Object.prototype.hasOwnProperty.call(sermonData,'sermonOutlineText'))sermonData.sermonOutlineText=initialOutlineDraft();if(!sermonData.sermonOutlineHtml)sermonData.sermonOutlineHtml=markdownOutlineHtml(sermonData.sermonOutlineText);const html=sanitizeOutlineHtml(sermonData.sermonOutlineHtml);root.innerHTML=`<div class="pulpit-editor-toolbar" role="toolbar" aria-label="Ferramentas de edi&#231;&#227;o do esbo&#231;o"><div class="toolbar-group" role="group" aria-label="Formata&#231;&#227;o em linha"><button type="button" data-command="bold" title="Negrito" aria-label="Negrito" aria-pressed="false"><b>B</b></button><button type="button" data-command="italic" title="It&#225;lico" aria-label="It&#225;lico" aria-pressed="false"><i>I</i></button><button type="button" data-command="underline" title="Sublinhar" aria-label="Sublinhar" aria-pressed="false"><u>U</u></button><button type="button" data-command="strikeThrough" title="Tachado" aria-label="Tachado" aria-pressed="false"><s>S</s></button></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group pulpit-block-tools" role="group" aria-label="Blocos e listas"><button type="button" data-command="formatBlock" data-value="h1" title="Aplicar título" aria-label="Aplicar título"><strong>H</strong></button><button type="button" data-command="formatBlock" data-value="blockquote" title="Formatar como cita&ccedil;&atilde;o" aria-label="Formatar como cita&ccedil;&atilde;o"><span aria-hidden="true">❝</span></button><button type="button" data-command="insertUnorderedList" title="Lista com marcadores" aria-label="Lista com marcadores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg></button><button type="button" data-command="insertOrderedList" title="Lista numerada" aria-label="Lista numerada"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 5h1v3M4 11c0-1 2-1 2 0 0 .7-2 1-2 2h2M4 17c0-1 2-1 2 0 0 .5-.4.8-1 .9.6.1 1 .4 1 1 0 1-2 1-2 0"/></svg></button><button type="button" data-command="indent" title="Aumentar recuo" aria-label="Aumentar recuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h9M11 9h9M11 15h9M11 19h9M4 8l4 4-4 4"/></svg></button><button type="button" data-command="outdent" title="Diminuir recuo" aria-label="Diminuir recuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h9M11 9h9M11 15h9M11 19h9M8 8l-4 4 4 4"/></svg></button><button type="button" data-command="insertHorizontalRule" title="Inserir linha divis&oacute;ria" aria-label="Inserir linha divis&oacute;ria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M7 7h10M7 17h10"/></svg></button></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group" role="group" aria-label="Cores do texto"><label class="outline-color-control" title="Cor do texto" aria-label="Cor do texto"><span>A</span><input type="color" id="outline-text-color" value="#26332a" aria-label="Cor do texto"></label><label class="outline-highlight-control" title="Cor do realce" aria-label="Cor do realce"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg><input type="color" id="outline-highlight-color" value="#ffe793" aria-label="Cor do realce"></label></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group" role="group" aria-label="Alinhamento"><button type="button" data-command="justifyLeft" title="Alinhar &agrave; esquerda" aria-label="Alinhar &agrave; esquerda" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h11M4 14h16M4 18h11"/></svg></button><button type="button" data-command="justifyCenter" title="Centralizar" aria-label="Centralizar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button><button type="button" data-command="justifyRight" title="Alinhar &agrave; direita" aria-label="Alinhar &agrave; direita" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 10h11M4 14h16M9 18h11"/></svg></button></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group" role="group" aria-label="Hist&oacute;rico e limpeza"><button type="button" data-command="undo" title="Desfazer" aria-label="Desfazer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 7 7v2"/></svg></button><button type="button" data-command="redo" title="Refazer" aria-label="Refazer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a7 7 0 0 0-7 7v2"/></svg></button><button type="button" id="outline-clear-format" title="Limpar formata&#231;&#227;o" aria-label="Limpar formata&#231;&#227;o"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 7-7 8 8-4 4H8zM9 10l7 8m1-11 3 3M4 21h16"/></svg></button></div></div><div class="pulpit-editor-layout"><article class="pulpit-reading" id="pulpit-reading" data-reader-theme="paper" contenteditable="true" role="textbox" aria-label="Esbo&#231;o ${activeRecordWords().of}" aria-multiline="true" data-placeholder="Escreva aqui o esbo&#231;o ${activeRecordWords().of}">${html}</article></div><footer class="outline-statusbar" aria-label="Estat?sticas e zoom do esbo?o"><div class="outline-metrics"><output data-outline-words aria-live="off"></output><output data-outline-time aria-live="off"></output></div><label class="outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="100" data-outline-zoom aria-label="Zoom do esbo?o em porcentagem"><output data-outline-zoom-value>100%</output></label></footer>`;const reading=root.querySelector('#pulpit-reading'),toolbar=root.querySelector('.pulpit-editor-toolbar'),updateToolbarState=()=>toolbar.querySelectorAll('[data-command][aria-pressed]').forEach(button=>{try{button.setAttribute('aria-pressed',String(document.queryCommandState(button.dataset.command)))}catch{button.setAttribute('aria-pressed','false')}});linkifyBibleReferences(reading);reading.addEventListener('click',event=>{const link=event.target.closest('.pulpit-bible-reference');if(!link)return;event.preventDefault();event.stopPropagation();openOutlineReferenceInserter(link.dataset.bibleReference,reading,link)});reading.addEventListener('input',event=>{saveOutlineEditor(reading);if(!event.isComposing){linkifyOutlineAtCaret(reading);saveOutlineEditor(reading)}});reading.addEventListener('blur',()=>{saveOutlineEditor(reading,true);linkifyBibleReferences(reading)});reading.addEventListener('keyup',updateToolbarState);reading.addEventListener('mouseup',updateToolbarState);toolbar.querySelectorAll('[data-command]').forEach(button=>{button.onmousedown=event=>event.preventDefault();button.onclick=()=>{reading.focus();if(button.dataset.command==='foreColor'||button.dataset.command==='hiliteColor')document.execCommand('styleWithCSS',false,true);document.execCommand(button.dataset.command,false,button.dataset.command==='hiliteColor'?toolbar.querySelector('#outline-highlight-color').value:(button.dataset.value||null));saveOutlineEditor(reading);updateToolbarState()}});toolbar.querySelector('#outline-text-color').oninput=event=>{toolbar.style.setProperty('--outline-color',event.target.value);reading.focus();document.execCommand('styleWithCSS',false,true);document.execCommand('foreColor',false,event.target.value);saveOutlineEditor(reading)};toolbar.querySelector('#outline-highlight-color').oninput=event=>{toolbar.style.setProperty('--highlight-color',event.target.value);reading.focus();document.execCommand('styleWithCSS',false,true);document.execCommand('hiliteColor',false,event.target.value);saveOutlineEditor(reading)};toolbar.querySelector('#outline-clear-format').onclick=()=>{reading.focus();document.execCommand('removeFormat',false,null);document.execCommand('formatBlock',false,'p');saveOutlineEditor(reading)};enableOutlineMarkdown(reading);addIllustrationButton(toolbar,reading);mountOutlineChrome(root,toolbar,reading);initMobileToolbarCategories(toolbar,['Texto','Blocos','Cor','Alinhar','Mais'],'below');}
+function renderPulpit(targetRoot=stageRoot){const root=targetRoot;ensurePulpitRecordFields();if(!Object.prototype.hasOwnProperty.call(sermonData,'sermonOutlineText'))sermonData.sermonOutlineText=initialOutlineDraft();if(!sermonData.sermonOutlineHtml)sermonData.sermonOutlineHtml=markdownOutlineHtml(sermonData.sermonOutlineText);const html=sanitizeOutlineHtml(sermonData.sermonOutlineHtml);root.innerHTML=`<div class="pulpit-editor-toolbar" role="toolbar" aria-label="Ferramentas de edi&#231;&#227;o do esbo&#231;o"><div class="toolbar-group" role="group" aria-label="Formata&#231;&#227;o em linha"><button type="button" data-command="bold" title="Negrito" aria-label="Negrito" aria-pressed="false"><b>B</b></button><button type="button" data-command="italic" title="It&#225;lico" aria-label="It&#225;lico" aria-pressed="false"><i>I</i></button><button type="button" data-command="underline" title="Sublinhar" aria-label="Sublinhar" aria-pressed="false"><u>U</u></button><button type="button" data-command="strikeThrough" title="Tachado" aria-label="Tachado" aria-pressed="false"><s>S</s></button></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group pulpit-block-tools" role="group" aria-label="Blocos e listas"><button type="button" data-command="formatBlock" data-value="h1" title="Aplicar título" aria-label="Aplicar título"><strong>H</strong></button><button type="button" data-command="formatBlock" data-value="blockquote" title="Formatar como cita&ccedil;&atilde;o" aria-label="Formatar como cita&ccedil;&atilde;o"><span aria-hidden="true">❝</span></button><button type="button" data-command="insertUnorderedList" title="Lista com marcadores" aria-label="Lista com marcadores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg></button><button type="button" data-command="insertOrderedList" title="Lista numerada" aria-label="Lista numerada"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 5h1v3M4 11c0-1 2-1 2 0 0 .7-2 1-2 2h2M4 17c0-1 2-1 2 0 0 .5-.4.8-1 .9.6.1 1 .4 1 1 0 1-2 1-2 0"/></svg></button><button type="button" data-command="indent" title="Aumentar recuo" aria-label="Aumentar recuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h9M11 9h9M11 15h9M11 19h9M4 8l4 4-4 4"/></svg></button><button type="button" data-command="outdent" title="Diminuir recuo" aria-label="Diminuir recuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h9M11 9h9M11 15h9M11 19h9M8 8l-4 4 4 4"/></svg></button><button type="button" data-command="insertHorizontalRule" title="Inserir linha divis&oacute;ria" aria-label="Inserir linha divis&oacute;ria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M7 7h10M7 17h10"/></svg></button></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group" role="group" aria-label="Cores do texto"><label class="outline-color-control" title="Cor do texto" aria-label="Cor do texto"><span>A</span><input type="color" id="outline-text-color" value="#26332a" aria-label="Cor do texto"></label><label class="outline-highlight-control" title="Cor do realce" aria-label="Cor do realce"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg><input type="color" id="outline-highlight-color" value="#ffe793" aria-label="Cor do realce"></label></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group" role="group" aria-label="Alinhamento"><button type="button" data-command="justifyLeft" title="Alinhar &agrave; esquerda" aria-label="Alinhar &agrave; esquerda" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h11M4 14h16M4 18h11"/></svg></button><button type="button" data-command="justifyCenter" title="Centralizar" aria-label="Centralizar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button><button type="button" data-command="justifyRight" title="Alinhar &agrave; direita" aria-label="Alinhar &agrave; direita" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 10h11M4 14h16M9 18h11"/></svg></button></div><span class="pulpit-toolbar-divider" aria-hidden="true"></span><div class="toolbar-group" role="group" aria-label="Hist&oacute;rico e limpeza"><button type="button" data-command="undo" title="Desfazer" aria-label="Desfazer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 7 7v2"/></svg></button><button type="button" data-command="redo" title="Refazer" aria-label="Refazer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a7 7 0 0 0-7 7v2"/></svg></button><button type="button" data-outline-versions title="Versões anteriores" aria-label="Versões anteriores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 3.8v4.6h4.6M12 7.5V12l3 2"/></svg></button><button type="button" id="outline-clear-format" title="Limpar formata&#231;&#227;o" aria-label="Limpar formata&#231;&#227;o"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 7-7 8 8-4 4H8zM9 10l7 8m1-11 3 3M4 21h16"/></svg></button></div></div><div class="pulpit-editor-layout"><article class="pulpit-reading" id="pulpit-reading" data-reader-theme="paper" contenteditable="true" role="textbox" aria-label="Esbo&#231;o ${activeRecordWords().of}" aria-multiline="true" data-placeholder="Escreva aqui o esbo&#231;o ${activeRecordWords().of}">${html}</article></div><footer class="outline-statusbar" aria-label="Estat?sticas e zoom do esbo?o"><div class="outline-metrics"><output data-outline-words aria-live="off"></output><output data-outline-time aria-live="off"></output></div><label class="outline-zoom">Zoom <input type="range" min="50" max="200" step="5" value="100" data-outline-zoom aria-label="Zoom do esbo?o em porcentagem"><output data-outline-zoom-value>100%</output></label></footer>`;const reading=root.querySelector('#pulpit-reading'),toolbar=root.querySelector('.pulpit-editor-toolbar'),updateToolbarState=()=>toolbar.querySelectorAll('[data-command][aria-pressed]').forEach(button=>{try{button.setAttribute('aria-pressed',String(document.queryCommandState(button.dataset.command)))}catch{button.setAttribute('aria-pressed','false')}});linkifyBibleReferences(reading);reading.addEventListener('click',event=>{const link=event.target.closest('.pulpit-bible-reference');if(!link)return;event.preventDefault();event.stopPropagation();openOutlineReferenceInserter(link.dataset.bibleReference,reading,link)});reading.addEventListener('input',event=>{saveOutlineEditor(reading);if(!event.isComposing){linkifyOutlineAtCaret(reading);saveOutlineEditor(reading)}});reading.addEventListener('blur',()=>{saveOutlineEditor(reading,true);linkifyBibleReferences(reading)});reading.addEventListener('keyup',updateToolbarState);reading.addEventListener('mouseup',updateToolbarState);toolbar.querySelectorAll('[data-command]').forEach(button=>{button.onmousedown=event=>event.preventDefault();button.onclick=()=>{reading.focus();if(button.dataset.command==='foreColor'||button.dataset.command==='hiliteColor')document.execCommand('styleWithCSS',false,true);document.execCommand(button.dataset.command,false,button.dataset.command==='hiliteColor'?toolbar.querySelector('#outline-highlight-color').value:(button.dataset.value||null));saveOutlineEditor(reading);updateToolbarState()}});toolbar.querySelector('#outline-text-color').oninput=event=>{toolbar.style.setProperty('--outline-color',event.target.value);reading.focus();document.execCommand('styleWithCSS',false,true);document.execCommand('foreColor',false,event.target.value);saveOutlineEditor(reading)};toolbar.querySelector('#outline-highlight-color').oninput=event=>{toolbar.style.setProperty('--highlight-color',event.target.value);reading.focus();document.execCommand('styleWithCSS',false,true);document.execCommand('hiliteColor',false,event.target.value);saveOutlineEditor(reading)};toolbar.querySelector('#outline-clear-format').onclick=()=>{reading.focus();document.execCommand('removeFormat',false,null);document.execCommand('formatBlock',false,'p');saveOutlineEditor(reading)};toolbar.querySelector('[data-outline-versions]').onclick=showOutlineVersions;enableOutlineMarkdown(reading);addIllustrationButton(toolbar,reading);mountOutlineChrome(root,toolbar,reading);initMobileToolbarCategories(toolbar,['Texto','Blocos','Cor','Alinhar','Mais'],'below');}
 let activePulpitViewerCleanup=null;
 // Mantém a tela acesa enquanto o púlpito está aberto e visível.
 let pulpitWakeLock=null,pulpitWakeWanted=false;
@@ -4076,7 +4115,7 @@ function refreshPreachingPlaces(){
 /** Campos de local e data do sermão aberto: sugerem locais, avisam repetição e guardam a pregação anterior. */
 function bindPreachingInputs(root){
   const open=document.createElement('button');open.type='button';open.className='record-history';
-  open.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4M3.5 4v4.4h4.4M12 7.5V12l3 2"/></svg>';
+  open.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg>';
   open.onclick=()=>openPreachingHistory(activeSermonId);root.append(open);
   root.querySelectorAll('[data-pulpit-record="form_locais"]').forEach(input=>{
     input.addEventListener('focus',refreshPreachingPlaces);
@@ -4124,8 +4163,6 @@ function openPreachingHistory(id){
     dialog=document.createElement('dialog');dialog.id='preaching-dialog';dialog.className='sermon-properties-dialog preaching-dialog';dialog.setAttribute('aria-labelledby','preaching-dialog-title');
     dialog.innerHTML='<header><h2 id="preaching-dialog-title"></h2><button type="button" class="dialog-close" aria-label="Fechar">&times;</button></header><section class="preaching-panel" data-preaching-panel></section>';
     dialog.querySelector('.dialog-close').onclick=()=>dialog.close();
-    // O aviso com “Desfazer” não some junto com a janela.
-    dialog.addEventListener('close',()=>{const toast=dialog.querySelector('#app-toast');if(toast)document.body.append(toast)});
     document.body.append(dialog);
   }
   dialog.querySelector('h2').textContent=record.title||kindWords(record).untitled;
@@ -4334,6 +4371,8 @@ function showAppToast(message,{actionLabel='',onAction=null,durationMs=4200}={})
   }
   // Com uma janela aberta, só o que está dentro dela aparece e recebe toques.
   const host=[...document.querySelectorAll('dialog:modal')].at(-1)||document.body;if(toast.parentElement!==host)host.append(toast);
+  // Se a janela fechar em seguida, o aviso continua na tela. O evento close vem depois; quem remove a janela nele já não leva o aviso.
+  if(host!==document.body){const watch=new MutationObserver(()=>{if(toast.parentElement===host&&!host.open)document.body.append(toast);if(toast.parentElement!==host)watch.disconnect()});watch.observe(host,{attributes:true,attributeFilter:['open']})}
   const msgEl=toast.querySelector('.app-toast-message');
   const actionBtn=toast.querySelector('.app-toast-action');
   msgEl.textContent=message;
@@ -12228,6 +12267,7 @@ const cloudStorage=createCloudStorage({
     const wasSignedIn=!!cloudSession;
     cloudSession=session;
     if(!session)androidApp?.signedOut();
+    else if(!wasSignedIn)void outlineVersions.start(session.user.id);
     renderAccountProfile(session?.user||null,true);
     const recovering=cloudStorage.state().passwordRecovery||authMode==='new-password';
     if(session&&!wasSignedIn&&!recovering){
@@ -12243,7 +12283,8 @@ const cloudStorage=createCloudStorage({
     cloudConnectButton.hidden=!!session||configured;
     if(!session)updateAuthGate(configured?'signed-out':'not-configured');
   },
-  sanitizeStorageValue:sanitizeSermonLibraryValue
+  sanitizeStorageValue:sanitizeSermonLibraryValue,
+  beforeSignOut:()=>outlineVersions.clear()
 });
 ensureSyncStatusChips();
 syncLastSyncedAt=cloudStorage.state().lastSyncedAt;
@@ -12252,6 +12293,7 @@ else if(isBrowserOfflineNow())setSyncUIState('offline',{lastSyncedAt:syncLastSyn
 window.addEventListener('offline',()=>{
   setSyncUIState('offline',{lastSyncedAt:cloudStorage.state().lastSyncedAt});
 });
+window.addEventListener('online',()=>void outlineVersions.flush());
 window.addEventListener('online',()=>{
   if(!cloudSession&&cloudStorage.state().configured){
     setSyncUIState('syncing');
@@ -12532,7 +12574,7 @@ function refreshSermonPanes(changed){
   if(changed.some(name=>PREACHING_FIELDS.includes(name))){preachingBaseline=preachingFields(sermonData);refreshPreachingViews()}
   const outline=changed.includes('sermonOutlineHtml');
   if(outline){for(const editor of document.querySelectorAll('.pulpit-reading'))setEditorKeepingCaret(editor,sermonData.sermonOutlineHtml||'');window._updatePulpitViewerOutline?.(sanitizeOutlineHtml(sermonData.sermonOutlineHtml))}
-  const rest=changed.filter(name=>!['sermonTitle','sermonOutlineHtml','sermonOutlineText',...PREACHING_FIELDS].includes(name));
+  const rest=changed.filter(name=>!['sermonTitle','sermonOutlineHtml','sermonOutlineText','sermonOutlineUpdatedAt',...PREACHING_FIELDS].includes(name));
   if(!rest.length)return;
   const stage=currentStage,root=stageRoot;
   for(const pane of (typeof dockPanes==='undefined'?[]:dockPanes||[]).filter(item=>item.view==='stage'&&!['esboco','pulpito','sermon-properties'].includes(item.stage))){
@@ -12603,7 +12645,8 @@ window.addEventListener('teleios:cloud-update',event=>{
   if(updatedKey===sermonLibraryKey){
     const incoming=readSermonStorage(sermonLibraryKey);
     if(Array.isArray(incoming)){
-      const prevActive=sermonLibrary.find(item=>item.id===activeSermonId);
+      const prevActive=sermonLibrary.find(item=>item.id===activeSermonId),previous=new Map(sermonLibrary.map(item=>[item.id,item]));
+      for(const item of incoming){const known=item?.data&&previous.get(item.id);if(known?.data&&(!isSharedId(item.id)||sharing.canEdit('sermon',item.id)))trackOutline(known,item.data)}
       sermonLibrary=incoming.filter(item=>item&&typeof item.id==='string'&&item.data&&typeof item.data==='object'&&!isPristineExampleSermon(item));
       const activeRecord=sermonLibrary.find(item=>item.id===activeSermonId);
       if(activeRecord&&sermonDataOwnerId===activeRecord.id){

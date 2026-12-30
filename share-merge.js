@@ -6,7 +6,7 @@ export const same = (a, b) => a === b || stable(a) === stable(b);
 const isPlain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 /** Pares de posições iguais entre duas listas de trechos (maior subsequência comum). */
-function matches(a, b) {
+export function matches(a, b) {
   let start = 0, endA = a.length, endB = b.length;
   const head = [], tail = [];
   while (start < endA && start < endB && a[start] === b[start]) head.push([start, start++]);
