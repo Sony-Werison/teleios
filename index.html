@@ -56,7 +56,7 @@
   <title>T&#233;leios</title>
   <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
-  <link rel="stylesheet" href="./style.css?v=20261230-53">
+  <link rel="stylesheet" href="./style.css?v=20261230-56">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -185,9 +185,19 @@
     })();
   </script>
   <main id="auth-gate" class="auth-gate" aria-labelledby="auth-gate-title" data-loading="true" aria-busy="true">
+    <div class="auth-brand"><svg class="auth-brand-icon" viewBox="0 0 876 768" aria-hidden="true"><path class="auth-brand-seed" fill-rule="evenodd" d="M215 553C284 555 323 571 320 608C318 629 301 650 289 664C289 681 299 676 298 695C296 721 250 738 196 739C112 739 59 706 61 663C64 598 132 557 215 553ZM236 569C265 582 300 591 298 632C307 624 307 609 305 602C298 579 268 568 236 569Z"/><path d="M328 325L345 296L354 333C351 355 350 380 351 409C358 451 373 504 374 574C374 619 350 663 323 660C342 628 345 576 345 531C345 435 334 382 328 325Z"/><path d="M37 29C211 59 321 148 345 296L345 334L332 345L328 325C324 290 295 247 280 248C288 282 309 309 303 347C306 361 282 373 275 372C105 363 -5 236 37 29Z"/><path d="M345 296C393 192 449 142 577 129C647 125 676 133 721 122C778 109 816 75 847 31C844 176 800 412 519 409C484 411 464 410 436 405C402 398 371 369 374 348C378 293 437 246 505 210C433 214 336 264 351 409L342 385L336 330Z"/></svg><span>Téleios</span></div>
+    <button type="button" class="icon-button theme-button auth-theme" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button>
+    <aside class="auth-story">
+      <div class="auth-story-lead">
+        <p class="auth-story-title">Da leitura<br>do texto<br><em>ao púlpito.</em></p>
+        <p class="auth-story-text">Leia, anote, estude o original e prepare seus sermões em um só lugar.</p>
+      </div>
+      <figure class="auth-verse">
+        <div class="auth-interlinear"><span><b lang="grc">ἵνα</b><i>para que</i></span><span><b lang="grc">παραστήσωμεν</b><i>apresentemos</i></span><span><b lang="grc">πάντα</b><i>todo</i></span><span><b lang="grc">ἄνθρωπον</b><i>homem</i></span><span class="is-name"><b lang="grc">τέλειον</b><i>maduro</i></span><span><b lang="grc">ἐν</b><i>em</i></span><span><b lang="grc">Χριστῷ</b><i>Cristo</i></span></div>
+        <figcaption>Colossenses 1.28. <span lang="grc">Τέλειος</span>, téleios: completo, maduro.</figcaption>
+      </figure>
+    </aside>
     <section class="auth-card">
-      <img class="auth-brand-icon" src="./assets/teleios-icon.png" alt="">
-      <p class="auth-eyebrow">TÉLEIOS</p>
       <h1 id="auth-gate-title">Carregando sua biblioteca…</h1>
       <p class="auth-description">Aguarde enquanto verificamos sua sessão.</p>
       <div class="auth-provider-buttons">
@@ -195,14 +205,20 @@
       </div>
       <div class="auth-divider"><span>ou entre com e-mail</span></div>
       <form id="auth-email-form" class="auth-email-form">
-        <label for="auth-email">E-mail</label>
-        <input id="auth-email" name="email" type="email" autocomplete="email" required placeholder="voce@exemplo.com">
-        <label for="auth-password">Senha</label>
-        <input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="6" placeholder="Sua senha">
-        <button id="auth-email-submit" class="auth-email-submit" type="submit">Entrar</button>
+        <div class="auth-field">
+          <label for="auth-email">E-mail</label>
+          <input id="auth-email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required placeholder="voce@exemplo.com">
+        </div>
+        <div class="auth-field auth-password-field">
+          <label for="auth-password">Senha</label>
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required minlength="6" placeholder="Sua senha">
+          <button type="button" id="auth-password-reveal" class="auth-password-reveal" aria-pressed="false" aria-label="Mostrar senha" title="Mostrar senha"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="auth-reveal-slash" d="m4 4 16 16"/></svg></button>
+          <button type="button" id="auth-mode-recovery" class="auth-link" data-auth-mode="recovery">Esqueci minha senha</button>
+        </div>
+        <button id="auth-email-submit" class="auth-email-submit" type="submit"><span>Entrar</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
       </form>
-      <div class="auth-email-links"><button type="button" data-auth-mode="signup">Criar conta</button><button type="button" data-auth-mode="recovery">Esqueci minha senha</button></div>
       <p id="auth-gate-status" class="auth-gate-status" role="status" aria-live="polite">Verificando sua sessão…</p>
+      <div class="auth-email-links"><button type="button" id="auth-mode-switch" class="auth-link" data-auth-mode="signup"><span>Ainda não tem conta?</span> <strong>Criar conta</strong></button></div>
     </section>
   </main>
   <header class="app-header">
@@ -730,6 +746,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261230-53"></script>
+  <script type="module" src="./app.bundle.js?v=20261230-56"></script>
 </body>
 </html>
