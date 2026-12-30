@@ -56,10 +56,78 @@
   <title>T&#233;leios</title>
   <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
-  <link rel="stylesheet" href="./style.css?v=20261230-48">
+  <link rel="stylesheet" href="./style.css?v=20261230-49">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
+  <!-- Abertura: a semente brota até formar o logotipo e, com a biblioteca pronta, o broto pousa no logo da tela. -->
+  <div id="app-splash" class="app-splash" aria-hidden="true">
+    <div class="app-splash-stage">
+      <div class="app-splash-mark">
+        <svg class="app-splash-seed" viewBox="0 0 876 768"><path fill-rule="evenodd" d="M215 553C284 555 323 571 320 608C318 629 301 650 289 664C289 681 299 676 298 695C296 721 250 738 196 739C112 739 59 706 61 663C64 598 132 557 215 553ZM236 569C265 582 300 591 298 632C307 624 307 609 305 602C298 579 268 568 236 569Z"/></svg>
+        <div class="app-splash-plant">
+          <svg class="app-splash-stem" viewBox="0 0 876 768"><path d="M328 325L345 296L354 333C351 355 350 380 351 409C358 451 373 504 374 574C374 619 350 663 323 660C342 628 345 576 345 531C345 435 334 382 328 325Z"/></svg>
+          <svg class="app-splash-leaf is-left" viewBox="0 0 876 768"><path d="M37 29C211 59 321 148 345 296L345 334L332 345L328 325C324 290 295 247 280 248C288 282 309 309 303 347C306 361 282 373 275 372C105 363 -5 236 37 29Z"/></svg>
+          <svg class="app-splash-leaf is-right" viewBox="0 0 876 768"><path d="M345 296C393 192 449 142 577 129C647 125 676 133 721 122C778 109 816 75 847 31C844 176 800 412 519 409C484 411 464 410 436 405C402 398 371 369 374 348C378 293 437 246 505 210C433 214 336 264 351 409L342 385L336 330Z"/></svg>
+        </div>
+      </div>
+      <p class="app-splash-name">Téleios</p>
+      <p class="app-splash-wait">Carregando sua biblioteca…</p>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const splash = document.getElementById('app-splash'), body = document.body;
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // O broto cresce uma vez por abertura do app; ao recarregar a página ele já aparece crescido.
+      // Se a restauração dos dados recarrega a página no meio da abertura, a animação continua de onde parou.
+      const key = 'teleios-splash', remember = value => { try { sessionStorage.setItem(key, value); } catch {} };
+      let saved = null, reloading = false;
+      try { saved = sessionStorage.getItem(key); } catch {}
+      const grown = calm || saved === 'done', elapsed = Math.max(0, Date.now() - Number(saved || Date.now())) || 0;
+      if (!grown) { remember(String(Date.now() - elapsed)); splash.style.setProperty('--elapsed', elapsed + 'ms'); }
+      addEventListener('teleios:reloading', () => { reloading = true; });
+      splash.classList.toggle('is-grown', grown);
+      body.classList.add('splash-active');
+      const started = performance.now(), hold = grown ? 0 : 1650 - elapsed;
+      let leaving = false;
+      const visibleLogo = () => [...document.querySelectorAll('.auth-brand-icon, .brand-mark img, .library-brand-icon, .brand-nav-trigger img')].find(image => {
+        const box = image.getBoundingClientRect();
+        if (!box.width || box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth) return false;
+        const x = box.left + box.width / 2, y = box.top + box.height / 2;
+        const top = document.elementsFromPoint(x, y).find(node => !splash.contains(node));
+        return !!top && (top === image || top.contains(image) || !!image.parentElement?.contains(top));
+      });
+      const leave = () => {
+        if (leaving || reloading) return;
+        // O login pode terminar enquanto a abertura espera; nesse caso ela continua até os dados chegarem.
+        if (body.classList.contains('auth-pending')) return;
+        leaving = true;
+        remember('done');
+        observer.disconnect();
+        const logo = grown ? null : visibleLogo();
+        body.classList.remove('splash-active');
+        splash.classList.add('is-leaving');
+        let done = false;
+        const finish = () => { if (done) return; done = true; splash.remove(); };
+        if (logo) {
+          // object-fit: contain — o desenho ocupa a maior área 876×768 dentro da imagem.
+          const mark = splash.querySelector('.app-splash-mark'), from = mark.getBoundingClientRect(), to = logo.getBoundingClientRect(), css = getComputedStyle(logo);
+          const inner = side => parseFloat(css['padding' + side]) + parseFloat(css['border' + side + 'Width']);
+          const width = to.width - inner('Left') - inner('Right'), height = to.height - inner('Top') - inner('Bottom');
+          const scale = Math.min(width / from.width, height / from.height);
+          const x = to.left + to.width / 2 - from.left - from.width / 2, y = to.top + to.height / 2 - from.top - from.height / 2;
+          // O logo da tela só aparece quando o broto está chegando.
+          logo.animate([{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }], { duration: 620 });
+          mark.animate([{ transform: 'none' }, { transform: `translate(${x}px, ${y}px) scale(${scale})` }], { duration: 620, easing: 'cubic-bezier(0.5, 0, 0.12, 1)', fill: 'forwards' }).finished.then(finish, finish);
+        }
+        setTimeout(finish, logo ? 900 : 320);
+      };
+      const check = () => { if (!body.classList.contains('auth-pending')) setTimeout(leave, Math.max(0, hold - (performance.now() - started))); };
+      const observer = new MutationObserver(check);
+      observer.observe(body, { attributes: true, attributeFilter: ['class'] });
+    })();
+  </script>
   <main id="auth-gate" class="auth-gate" aria-labelledby="auth-gate-title" data-loading="true" aria-busy="true">
     <section class="auth-card">
       <img class="auth-brand-icon" src="./assets/teleios-icon.png" alt="">
@@ -580,6 +648,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261230-48"></script>
+  <script type="module" src="./app.bundle.js?v=20261230-49"></script>
 </body>
 </html>
