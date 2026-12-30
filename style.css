@@ -20088,7 +20088,7 @@ body.splash-active #home-screen :is(*, *::before, *::after) { animation-play-sta
 }
 
 /* App Android: lembretes nas Configurações; instalar não faz sentido dentro do app. */
-.android-app [data-install-app] { display: none !important; }
+:is(.android-app, .windows-app) [data-install-app] { display: none !important; }
 .teleios-android-reminders .teleios-focus-settings-row { margin-top: 12px; }
 .teleios-android-reminders .teleios-focus-settings-row > div { flex: 1; min-width: 0; }
 .teleios-android-reminders input[type="time"] { width: auto; min-width: 92px; min-height: 40px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--foreground); font: inherit; font-size: 14px; }

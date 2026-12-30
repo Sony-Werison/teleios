@@ -69,7 +69,7 @@
         openApp.href = 'teleios://auth?' + code;
         openApp.hidden = false;
         title.textContent = 'Login concluído';
-        message.textContent = 'Se o Téleios não abrir sozinho, toque no botão.';
+        message.textContent = 'Se o Téleios não abrir sozinho, use o botão. Depois você pode fechar esta janela.';
         window.location.href = openApp.href;
         return;
       }
