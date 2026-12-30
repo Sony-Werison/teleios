@@ -2586,20 +2586,20 @@ export function createBookshelfController({
             const datalistId = `bs-hero-tags-list-${book.id}`;
             return `
               <div class="bs-hero-tags" aria-label="Tags do livro">
-                ${bookTags.map(tag => `
+                ${bookTags.length ? `<div class="bs-hero-tag-row" data-bs-hero-tag-row>${bookTags.map(tag => `
                   <span class="bs-tag-pill">
                     <button type="button" class="bs-tag-pill-label" data-bs-jump-tag="${escapeHtml(tag)}" title="Ver prateleira da tag ${escapeHtml(tag)}"># ${escapeHtml(tag)}</button>
                     <button type="button" class="bs-tag-pill-remove" data-bs-hero-tag-remove="${escapeHtml(tag)}" aria-label="Remover tag ${escapeHtml(tag)}" title="Remover">×</button>
                   </span>
-                `).join('')}
+                `).join('')}</div>` : ''}
                 ${isHeroTagEditorOpen ? `
                   <span class="bs-hero-tag-editor">
-                    <input type="text" class="bs-hero-tag-input" data-bs-hero-tag-input list="${escapeHtml(datalistId)}" maxlength="40" placeholder="Nova tag (Enter)">
+                    <input type="text" class="bs-hero-tag-input" data-bs-hero-tag-input list="${escapeHtml(datalistId)}" maxlength="40" placeholder="Nova tag" aria-label="Nova tag" enterkeyhint="done">
                     <datalist id="${escapeHtml(datalistId)}">
                       ${allLibraryTags.filter(t => !bookTags.some(bt => bt.toLowerCase() === t.toLowerCase())).map(t => `<option value="${escapeHtml(t)}">`).join('')}
                     </datalist>
-                    <button type="button" class="bs-hero-tag-confirm" data-bs-hero-tag-submit>Adicionar</button>
-                    <button type="button" class="bs-hero-tag-cancel" data-bs-hero-tag-toggle aria-label="Fechar editor de tags">×</button>
+                    <button type="button" class="bs-hero-tag-confirm" data-bs-hero-tag-submit aria-label="Adicionar tag" title="Adicionar (Enter)"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></button>
+                    <button type="button" class="bs-hero-tag-cancel" data-bs-hero-tag-toggle aria-label="Fechar editor de tags" title="Fechar (Esc)"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
                   </span>
                 ` : `
                   <button type="button" class="bs-hero-tag-add-btn" aria-label="Adicionar tag" data-bs-hero-tag-toggle>+ Tag</button>
@@ -2726,6 +2726,29 @@ export function createBookshelfController({
       mountInlineFieldPad(book, key);
     }
     if (!canEdit(book)) lockDetail(main);
+    mountTagRow(main, book.id);
+  }
+
+  // As tags ficam em uma linha que rola para o lado; a última aparece enquanto se adiciona outra.
+  let tagScroll = { bookId: null, left: 0 };
+  function mountTagRow(main, bookId) {
+    const row = main.querySelector('[data-bs-hero-tag-row]');
+    if (!row) return;
+    const update = () => {
+      const rest = row.scrollWidth - row.clientWidth - row.scrollLeft;
+      row.classList.toggle('has-more-left', row.scrollLeft > 2);
+      row.classList.toggle('has-more-right', rest > 2);
+    };
+    row.scrollLeft = isHeroTagEditorOpen ? row.scrollWidth : tagScroll.bookId === bookId ? tagScroll.left : 0;
+    tagScroll = { bookId, left: row.scrollLeft };
+    row.addEventListener('scroll', () => { tagScroll = { bookId, left: row.scrollLeft }; update(); }, { passive: true });
+    row.addEventListener('wheel', event => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || row.scrollWidth <= row.clientWidth) return;
+      event.preventDefault();
+      row.scrollLeft += event.deltaY;
+    }, { passive: false });
+    new ResizeObserver(update).observe(row);
+    update();
   }
 
   // Livro recebido só para leitura: os textos podem ser lidos e copiados, mas não alterados.
