@@ -97,6 +97,12 @@ async function close({app, browser}) {
   // O site publicado.
   run = await start('https://sony-werison.github.io/teleios/'); ({page} = run);
   await page.locator('#auth-gate').waitFor({state: 'visible', timeout: 30000}); await wait(3000); shot('site-publicado.png');
+  // O site publicado reconhece o app: o login sai com verificador, em vez de tentar abrir o Google na própria janela.
+  await page.evaluate(() => { window.enviou = []; const send = window.TeleiosWindows.postMessage; window.TeleiosWindows.postMessage = text => { window.enviou.push(JSON.parse(text)); send(text); }; });
+  await page.locator('#auth-gate [data-auth-provider="google"]').click();
+  await page.waitForFunction(() => window.enviou.some(item => item.type === 'auth' && item.url.includes('code_challenge=')), null, {timeout: 15000});
+  await until(() => browsers() > 0, 'abrir o navegador'); await wait(4000); shot('login-no-navegador.png');
+  step('no site publicado, o login do Google sai preparado para voltar ao app');
   await close(run); step('abre o Téleios publicado');
   console.log('teste do app Windows: ok');
   process.exit(0);
