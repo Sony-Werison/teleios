@@ -26,17 +26,15 @@ const PIN_GROUPS = [
   { type: 'prayer', label: 'Oração' }, { type: 'action', label: 'Ações rápidas' }
 ];
 const MAX_RESULTS = 40;
-const DEFAULT_AUTOS = ['next-sermon', 'recent-passage', 'recent-sermon', 'active-plans', 'recent-book'];
 const AUTOS = new Map(AUTO_SHORTCUTS.map(item => [item.id, item]));
 
-export const defaultShortcuts = () => DEFAULT_AUTOS.map(auto => ({ kind: 'auto', auto }));
 /** Quantos itens o cartão automático mostra. */
 export const shortcutLimit = item => AUTOS.get(item.auto)?.grouped ? item.limit || DEFAULT_GROUP : Infinity;
 const withLimit = (auto, limit) => ({ kind: 'auto', auto, ...(AUTOS.get(auto).grouped && Number.isInteger(limit) && limit >= 1 && limit <= MAX_GROUP && limit !== DEFAULT_GROUP ? { limit } : {}) });
 export const shortcutId = item => item.kind === 'auto' ? `auto:${item.auto}` : `pin:${item.type}:${item.ref}`;
 
 export function normalizeShortcuts(value) {
-  if (!Array.isArray(value?.items)) return defaultShortcuts();
+  if (!Array.isArray(value?.items)) return [];
   const seen = new Set(), result = [];
   for (const raw of value.items) {
     let item = null;
@@ -50,7 +48,7 @@ export function normalizeShortcuts(value) {
 }
 
 export function readShortcuts(storage = localStorage) {
-  try { return normalizeShortcuts(JSON.parse(storage.getItem(HOME_SHORTCUTS_KEY))); } catch { return defaultShortcuts(); }
+  try { return normalizeShortcuts(JSON.parse(storage.getItem(HOME_SHORTCUTS_KEY))); } catch { return []; }
 }
 export function saveShortcuts(items, storage = localStorage) {
   storage.setItem(HOME_SHORTCUTS_KEY, JSON.stringify({ version: 1, items: normalizeShortcuts({ items }) }));
@@ -96,6 +94,7 @@ const ICONS = {
  */
 export function createHomeShortcuts({ escapeHtml: esc, section, getCards, describe, searchItems, isReadOnly, showToast, onChange }) {
   const list = section.querySelector('[data-home-resume-list]');
+  const edit = section.querySelector('[data-home-shortcuts-edit]');
   let cards = [], panel = null, drawn = '';
 
   const action = item => item.action ? `<button type="button" class="home-resume-action" data-shortcut-action aria-label="${esc(item.action.label)}">${esc(item.action.label)} →</button>` : '';
@@ -103,12 +102,14 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
 
   function render() {
     cards = getCards().filter(card => card.items.length);
-    const room = readShortcuts().length < MAX_SHORTCUTS;
+    const total = readShortcuts().length, room = total < MAX_SHORTCUTS;
     // Sem mudança visível, os cartões (e a lista aberta) ficam como estão.
-    const next = JSON.stringify([room, cards]);
+    const next = JSON.stringify([total, cards]);
     if (next === drawn) return;
     drawn = next;
     closePanel();
+    // Sem atalhos, o espaço vazio é a única ação.
+    edit.hidden = !total;
     list.dataset.count = cards.length + (room ? 1 : 0);
     list.innerHTML = cards.map((card, index) => {
       const [lead, ...more] = card.items;
@@ -196,7 +197,7 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
       dialog.innerHTML = `<div class="app-modal-card rp-modal-card">${head('Seus atalhos')}
         ${rows ? `<ol class="shortcut-list">${rows}</ol>` : ''}
         ${items.length < MAX_SHORTCUTS ? `<button type="button" class="home-resume-add" data-editor-add><span aria-hidden="true">+</span>Adicionar atalho</button>` : ''}
-        <div class="shortcut-editor-foot"><span data-editor-count>${items.length} de ${MAX_SHORTCUTS}</span><button type="button" data-editor-reset>Restaurar padrão</button></div></div>`;
+        <div class="shortcut-editor-foot"><span data-editor-count>${items.length} de ${MAX_SHORTCUTS}</span></div></div>`;
     }
 
     const free = type => pins.list.filter(pin => pin.type === type && !has({ kind: 'pin', ...pin }));
@@ -247,7 +248,6 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
       const button = event.target.closest('button');
       if (!button) return;
       if (button.matches('[data-editor-close]')) dialog.close();
-      else if (button.matches('[data-editor-reset]')) { update(defaultShortcuts()); $('reset')?.focus(); }
       else if (button.matches('[data-editor-add]')) { show('add'); dialog.querySelector('[aria-pressed="true"]').focus(); }
       else if (button.matches('[data-editor-back]') && group) { const { type } = group; group = null; drawAdd(); dialog.querySelector(`[data-group="${type}"]`)?.focus(); }
       else if (button.matches('[data-editor-back]')) { show('list'); (dialog.querySelector('[data-editor-add]') || $('close')).focus(); }
@@ -274,14 +274,14 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
       dialog.querySelector(`[data-limit="${auto}"]`)?.focus();
     });
     // O cartão que abriu a janela é redesenhado a cada mudança, então o foco volta para o atual.
-    dialog.addEventListener('close', () => { dialog.remove(); (startView === 'add' && list.querySelector('[data-shortcut-new]') || section.querySelector('[data-home-shortcuts-edit]')).focus({ preventScroll: true }); });
+    dialog.addEventListener('close', () => { dialog.remove(); ((startView === 'add' || edit.hidden) && list.querySelector('[data-shortcut-new]') || edit).focus({ preventScroll: true }); });
     show(view);
     document.body.append(dialog);
     dialog.showModal();
   }
 
   list.addEventListener('click', onClick);
-  section.querySelector('[data-home-shortcuts-edit]').addEventListener('click', () => openEditor('list'));
+  edit.addEventListener('click', () => openEditor('list'));
   window.addEventListener('resize', () => closePanel());
   return { render, closePanel, isPanelOpen: () => Boolean(panel) };
 }

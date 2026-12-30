@@ -16,7 +16,7 @@ const LIB='canvas-biblico-sermon-library-v1';
   const context=await browser.newContext({serviceWorkers:'block',locale:'pt-BR',viewport:{width:1280,height:800}});
   const day=offset=>{const date=new Date();date.setDate(date.getDate()+offset);return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`};
   const sermons=[{id:'s1',title:'A esperança viva',updatedAt:'2026-01-02T00:00:00Z',data:{sermonTitle:'A esperança viva',form_dataPregacao:day(3)}},{id:'s2',title:'O bom pastor',updatedAt:'2026-01-01T00:00:00Z',data:{sermonTitle:'O bom pastor'}}];
-  let rows=[{storage_key:LIB,value:JSON.stringify(sermons)}];
+  let rows=[{storage_key:LIB,value:JSON.stringify(sermons)},{storage_key:'canvas-biblico-home-shortcuts-v1',value:JSON.stringify({version:1,items:[{kind:'auto',auto:'next-sermon'}]})}];
   await context.route('**/*',route=>{
    const url=route.request().url();if(url.startsWith(base))return route.continue();
    if(url.includes('/rest/v1/')){if(route.request().method()==='GET')return route.fulfill({json:rows});for(const row of [].concat(route.request().postDataJSON()||[]))rows=[...rows.filter(item=>item.storage_key!==row.storage_key),row];return route.fulfill({json:[]})}

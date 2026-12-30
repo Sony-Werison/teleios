@@ -4,14 +4,13 @@ const path=require('node:path');
 const {buildSync}=require('esbuild');
 const {outputFiles}=buildSync({entryPoints:[path.join(__dirname,'..','home-shortcuts.js')],bundle:true,format:'cjs',platform:'node',write:false});
 const loaded={exports:{}};new Function('module','exports','require',outputFiles[0].text)(loaded,loaded.exports,require);
-const {readShortcuts,saveShortcuts,defaultShortcuts,rememberRecent,readRecents,sortByRecent,shortcutLimit,HOME_SHORTCUTS_KEY}=loaded.exports;
+const {readShortcuts,saveShortcuts,rememberRecent,readRecents,sortByRecent,shortcutLimit,HOME_SHORTCUTS_KEY}=loaded.exports;
 const memory=()=>{const map=new Map();return {getItem:key=>map.get(key)??null,setItem:(key,value)=>map.set(key,String(value))}};
 
-test('sem escolha salva, ficam os atalhos padrão; lista vazia é uma escolha',()=>{
+test('sem escolha salva, a tela inicial começa sem atalhos',()=>{
  const storage=memory();
- assert.deepEqual(readShortcuts(storage),defaultShortcuts());
- storage.setItem(HOME_SHORTCUTS_KEY,'{quebrado');assert.deepEqual(readShortcuts(storage),defaultShortcuts());
- saveShortcuts([],storage);assert.deepEqual(readShortcuts(storage),[]);
+ assert.deepEqual(readShortcuts(storage),[]);
+ storage.setItem(HOME_SHORTCUTS_KEY,'{quebrado');assert.deepEqual(readShortcuts(storage),[]);
 });
 test('guarda até 8 atalhos, sem repetidos nem tipos desconhecidos',()=>{
  const storage=memory(),pins=Array.from({length:12},(_,index)=>({kind:'pin',type:'plan',ref:'p'+index,title:'Plano '+index}));

@@ -10,6 +10,7 @@ const server=http.createServer(async(req,res)=>{try{const name=decodeURIComponen
 const day=offset=>{const date=new Date();date.setDate(date.getDate()+offset);return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`};
 const stamp='2026-01-01T00:00:00Z',sermon=(id,title,offset,place='')=>({id,title,updatedAt:stamp,data:{sermonTitle:title,form_dataPregacao:offset===null?'':day(offset),form_locais:place}});
 const data={
+ 'canvas-biblico-home-shortcuts-v1':{version:1,items:['next-sermon','recent-passage','recent-sermon','active-plans','recent-book'].map(auto=>({kind:'auto',auto}))},
  'canvas-biblico-sermon-library-v1':[sermon('s1','A esperança viva',3,'Igreja Exemplo'),sermon('s2','O bom pastor',10,'Congregação Exemplo'),sermon('s3','Graça suficiente',24),sermon('s4','Meditação de Natal',-5),sermon('s5','A parábola do semeador',null)],
  'canvas-biblico-reading-plans-v1':[{id:'p1',name:'Leitura do seminário',range:'Mt 1-Jo 21',completed:['mt-1'],createdAt:stamp},{id:'p2',name:'Salmos em família',range:'Sl 1-150',completed:[],createdAt:stamp}],
  'canvas-biblico-bookshelf-v1':[{id:'b1',title:'O peregrino',author:'John Bunyan',status:'reading',updatedAt:stamp},{id:'b2',title:'Confissões',author:'Agostinho',status:'read',updatedAt:stamp}],
@@ -49,7 +50,7 @@ const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',ver
   await page.evaluate(()=>{const key='canvas-biblico-sermon-library-v1';localStorage.setItem(key,JSON.stringify(window.before));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}))});
   await page.keyboard.press('Escape');await panel.waitFor({state:'detached'});
 
-  // Padrão: várias pregações marcadas ficam no mesmo cartão, que expande.
+  // Várias pregações marcadas ficam no mesmo cartão, que expande.
   assert.deepEqual(await cards.locator('.home-resume-title').allTextContents(),['A esperança viva','O bom pastor','Leitura do seminário','O peregrino']);
   await cards.first().locator('[data-shortcut-more]').click();
   assert.deepEqual(await panel.locator('.home-resume-title').allTextContents(),['A esperança viva','O bom pastor','Graça suficiente']);
@@ -131,9 +132,14 @@ const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',ver
   }
   await page.setViewportSize({width:390,height:844});await page.locator('[data-home-shortcuts-edit]').click();await page.waitForTimeout(200);await shot('celular-personalizar');
   while(await editor.locator('[data-remove]').count())await editor.locator('[data-remove]').first().click();
-  await editor.locator('[data-editor-close]').click();assert.equal(await cards.count(),0);await slot.click();await limit('recent-book').selectOption('1');await editor.locator('[data-add-auto="recent-book"]').click();await closed();
+  await editor.locator('[data-editor-close]').click();assert.equal(await cards.count(),0);
+  assert.ok(await page.locator('[data-home-shortcuts-edit]').isHidden(),'sem atalhos, só o espaço de adicionar aparece');await page.waitForTimeout(200);await shot('celular-sem-atalhos');await slot.click();await limit('recent-book').selectOption('1');await editor.locator('[data-add-auto="recent-book"]').click();await closed();
   assert.equal(await cards.count(),1);assert.equal(await cards.locator('[data-shortcut-more]').count(),0,'a quantidade escolhida antes de adicionar vale');await slot.click();await page.waitForTimeout(200);await shot('celular-adicionar');await editor.locator('[data-tab="pin"]').click();await shot('celular-adicionar-tipo');await editor.locator('[data-group="sermon"]').click();await shot('celular-adicionar-item');await editor.locator('[data-editor-close]').click();await closed();
-  await page.locator('[data-home-shortcuts-edit]').click();await editor.locator('[data-editor-reset]').click();await editor.locator('[data-editor-close]').click();await page.waitForTimeout(200);await shot('celular-espaco-vazio');await page.evaluate(()=>document.body.classList.remove('dark-theme'));await page.waitForTimeout(200);await shot('celular-claro');
+  // Quem nunca escolheu atalhos começa sem nenhum.
+  rows=rows.filter(row=>row.storage_key!=='canvas-biblico-home-shortcuts-v1');await page.evaluate(()=>localStorage.removeItem('canvas-biblico-home-shortcuts-v1'));
+  await page.reload();await slot.waitFor();assert.equal(await cards.count(),0);
+  await page.setViewportSize({width:1280,height:800});await page.waitForTimeout(700);await shot('computador-sem-atalhos');await page.setViewportSize({width:390,height:844});
+  await page.waitForTimeout(200);await shot('celular-inicio-vazio');await page.evaluate(()=>document.body.classList.remove('dark-theme'));await page.waitForTimeout(200);await shot('celular-claro');
   assert.deepEqual(errors,[]);console.log('PASS: atalhos automáticos, manuais, agrupados e personalização');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close()});
