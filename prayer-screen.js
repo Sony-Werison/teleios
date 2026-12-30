@@ -1,5 +1,5 @@
 // Tela de oração: sessão do dia, pessoas e motivos, respostas e histórico.
-import { createPrayerStore, progressOf, prayables, activeMotives, isInboxGroup, isMandatory, isResolved, daysUntil, dayKey } from './prayer.js';
+import { createPrayerStore, progressOf, prayables, activeMotives, isInboxGroup, isMandatory, isResolved, daysUntil, dayKey, cardRows, packSections, elapsedText, pickMemory } from './prayer.js';
 import { isSharedId } from './cloud-codec.js';
 import { mergeText } from './share-merge.js';
 
@@ -25,7 +25,8 @@ const ICONS = {
   prayer: svg(PRAYER_ICON, 28),
   share: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M18 8v6m-3-3h6"/>'),
   prev: svg('<path d="m15 18-6-6 6-6"/>'),
-  next: svg('<path d="m9 18 6-6-6-6"/>')
+  next: svg('<path d="m9 18 6-6-6-6"/>'),
+  down: svg('<path d="m6 9 6 6 6-6"/>')
 };
 const SIZES = [1, 3, 5, 7, 10, 15, 20, 30, 50];
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
@@ -36,6 +37,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   const store = createPrayerStore();
   let screen = null, tab = 'today', query = '', category = 'all';
   let month = dayKey().slice(0, 7), selectedDay = dayKey(), adding = null, focusMode = false, wakeLock = null, renderedDay = '';
+  let columns = 1, doneOpen = false, settling = new Set();
   let guide = [], step = 0, swipe = null, menu = null, stale = false, expanded = new Set(), seen = { byItem: new Map(), streak: 0 };
   const todayGroups = () => store.today({ peek: isReadOnly() });
   const esc = value => escapeHtml(String(value ?? ''));
@@ -99,7 +101,11 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       swipe.held = event.timeStamp - swipe.at > 600;
       if (focusMode && Math.abs(x) > 48 && Math.abs(x) > Math.abs(y) * 1.5) moveGuide(x < 0 ? 1 : -1);
     });
-    window.addEventListener('resize', () => { closeMenu(); if (!screen.hidden) markLongNotes(); });
+    window.addEventListener('resize', () => {
+      closeMenu();
+      if (screen.hidden) return;
+      if (focusMode) fitGuide(); else if (columns !== countColumns()) refresh(); else markLongNotes();
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || screen.hidden) return;
       if (focusMode) void keepAwake();
@@ -128,12 +134,35 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     stale = false;
     closeMenu();
     seen = store.insights();
+    columns = countColumns();
     main.innerHTML = focusMode ? guideMarkup() : `${headMarkup()}${{ today: todayMarkup, list: listTabMarkup, answered: answeredMarkup, history: historyMarkup }[tab]()}`;
     screen.classList.toggle('is-focus', focusMode);
-    if (focusMode) { paintAura(); main.querySelector('.pr-guide-scroll').scrollTop = guideTop; }
+    if (focusMode) { paintAura(); fitGuide(); main.querySelector('.pr-guide-scroll').scrollTop = guideTop; }
     markLongNotes();
     screen.scrollTop = top;
-    if (focused) main.querySelector(`[data-pr-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    // Quem acabou de ser lembrado pode ter ido para o grupo recolhido.
+    if (focused) (main.querySelector(`[data-pr-key="${CSS.escape(focused)}"]`) || focused.startsWith('pray-') && main.querySelector('[data-pr-key="done"]') || null)?.focus({ preventScroll: true });
+  }
+
+  // Até três cartões por linha, cada um com pelo menos 290px.
+  function countColumns() {
+    const main = screen.querySelector('[data-pr-main]'), style = getComputedStyle(main), width = main.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return Math.max(1, Math.min(3, Math.floor((width + 12) / 302)));
+  }
+  // A grade tem seis partes, que se dividem por igual entre um, dois ou três cartões.
+  const spanStyle = count => columns > 1 ? ` style="grid-column:span ${6 / count}"` : '';
+  const spansFor = count => cardRows(count, columns).flatMap(size => Array(size).fill(spanStyle(size)));
+
+  // Com pouco conteúdo, o texto da oração guiada cresce até ocupar bem a tela.
+  function fitGuide() {
+    const body = screen.querySelector('.pr-guide-body:not(.is-end)');
+    if (!body) return;
+    const room = body.closest('.pr-guide-scroll').clientHeight * .8;
+    const tall = () => { const first = body.firstElementChild.getBoundingClientRect(), last = body.lastElementChild.getBoundingClientRect(); return last.bottom - first.top; };
+    for (let size = body.clientWidth >= 700 ? 1.8 : 1.6; size >= 1; size -= .1) {
+      body.style.setProperty('--fit', size.toFixed(1));
+      if (tall() <= room) return;
+    }
   }
 
   // "Ver mais" só aparece onde a anotação foi mesmo cortada, o que depende da largura do cartão.
@@ -204,22 +233,24 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   }
   const titleMarkup = item => `${item.emoji ? `<span aria-hidden="true">${esc(item.emoji)}</span> ` : ''}${esc(item.title)}`;
 
-  function reasonMarkup(item, { categoryId = '', swapId = '', list = false } = {}) {
+  function reasonMarkup(item, { categoryId = '', swapId = '', list = false, span = '' } = {}) {
     const from = !item.personId && !listedUnderOwner(item) || !isSharedId(item.id) ? badge(item) : '', when = list ? prayedText(item) : '';
-    const meta = `${categoryMarkup(categoryId)}${from}${dueMarkup(item)}${when ? `<span class="pr-when">${when}</span>` : ''}`;
-    return `<div class="pr-reason${!list && item.cycleDone ? ' is-prayed' : ''}">
+    const prayed = !list && item.cycleDone;
+    // Na aba Hoje, o que já foi orado encolhe para uma linha.
+    const meta = prayed ? '' : `${categoryMarkup(categoryId)}${from}${dueMarkup(item)}${when ? `<span class="pr-when">${when}</span>` : ''}`;
+    return `<div class="pr-reason${prayed ? ' is-prayed' : ''}"${span}>
       ${list ? answerCheckMarkup(item) : checkMarkup(item)}
       <div class="pr-reason-main">
         <button type="button" class="pr-reason-body" data-pr="edit" data-id="${esc(item.id)}" aria-label="${canEdit(item) ? 'Editar' : 'Ver'} motivo: ${esc(item.title)}"><span class="pr-reason-title">${titleMarkup(item)}${item.starred ? `<span class="pr-daily" role="img" aria-label="Todos os dias" title="Todos os dias">${ICONS.star}</span>` : ''}</span></button>
-        ${notesMarkup(item)}
+        ${prayed ? '' : notesMarkup(item)}
         ${meta ? `<div class="pr-meta">${meta}</div>` : ''}
       </div>
       ${menuButton(swapId ? 'reason-today' : list ? 'reason-list' : 'reason', item.id, `Opções de ${item.title}`)}
     </div>`;
   }
 
-  function personMarkup(group, { daily = false, motives = activeMotives(group), list = false } = {}) {
-    return `<article class="pr-card">
+  function personMarkup(group, { daily = false, motives = activeMotives(group), list = false, span = '' } = {}) {
+    return `<article class="pr-card"${span}>
       <header class="pr-person">
         ${daily && !motives.length ? checkMarkup(group.person) : ''}
         <button type="button" class="pr-person-name" data-pr="edit" data-id="${esc(group.id)}" aria-label="${canEdit(group.person) ? 'Editar' : 'Ver'} pessoa: ${esc(group.title)}"><strong>${esc(group.title)}</strong>${daily ? categoryMarkup(group.categoryId) : ''}${listedUnderOwner(group) ? '' : badge(group.person)}</button>
@@ -227,7 +258,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         ${menuButton(daily && !isMandatory(group) ? 'person-today' : 'person', group.id, `Opções de ${group.title}`)}
       </header>
       ${group.person.notes ? `<div class="pr-person-notes">${notesMarkup(group.person)}</div>` : ''}
-      ${motives.map(item => reasonMarkup(item, { list })).join('')}
+      ${motives.length ? `<div class="pr-motives">${motives.map(item => reasonMarkup(item, { list })).join('')}</div>` : ''}
       ${adding === group.id ? `<form class="pr-inline-add" data-pr-form="add" data-id="${esc(group.id)}"><input name="title" maxlength="300" autocomplete="off" aria-label="Novo motivo para ${esc(group.title)}" placeholder="Pelo que vamos orar?" required><button type="submit" class="rp-primary-btn rp-btn-sm">Adicionar</button><button type="button" class="pr-icon" data-pr="cancel-add" aria-label="Cancelar">${ICONS.close}</button></form>` : ''}
     </article>`;
   }
@@ -238,15 +269,40 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   };
   const streakText = () => seen.streak > 1 ? `${seen.streak} dias seguidos` : '';
 
+  const isPrayed = group => { const { done, total } = progressOf([group]); return done === total; };
+  function todayCards(groups) {
+    const spans = spansFor(groups.length);
+    return `<div class="pr-grid pr-day-cards">${groups.map((group, index) => group.person ? personMarkup(group, { daily: true, span: spans[index] }) : `<article class="pr-card"${spans[index]}>${reasonMarkup(group.motives[0], { categoryId: group.categoryId, swapId: isMandatory(group) ? '' : group.id })}</article>`).join('')}</div>`;
+  }
+  function doneMarkup(groups) {
+    if (!groups.length) return '';
+    return `<section class="pr-done"><button type="button" class="pr-done-toggle" data-pr="toggle-done" data-pr-key="done" aria-expanded="${doneOpen}"><span class="pr-event">${ICONS.check}</span><strong>Já orados</strong><span class="pr-done-names">${groups.map(group => esc(group.title)).join(', ')}</span>${ICONS.down}</button>${doneOpen ? todayCards(groups) : ''}</section>`;
+  }
+  function memoryMarkup() {
+    const item = pickMemory(store.items());
+    if (!item) return '';
+    const person = store.items().find(entry => entry.id === item.personId)?.title;
+    return `<button type="button" class="pr-memory" data-pr="memory" data-id="${esc(item.id)}" data-pr-key="memory"><span class="pr-memory-when">${ICONS.answered}Há ${elapsedText(dayKey(item.resolvedAt), dayKey())}, Deus respondeu</span><strong>${titleMarkup(item)}${person ? ` <span>${esc(person)}</span>` : ''}</strong>${item.answer ? `<span class="pr-memory-text">${esc(item.answer)}</span>` : ''}</button>`;
+  }
+  // O cartão completo espera um instante antes de se recolher: dá para ver a marca e desfazer um toque errado.
+  function togglePrayed(id, item) {
+    const group = item?.cycleDone ? null : todayGroups().find(entry => prayables(entry).some(target => target.id === id));
+    if (group && !doneOpen) settling.add(group.id);
+    if (!mutate(() => store.apply([id], item?.cycleDone ? 'unpray' : 'pray'))) { settling.clear(); return; }
+    if (group) setTimeout(() => { if (settling.delete(group.id) && tab === 'today' && !focusMode) refresh(); }, 900);
+  }
+
   function todayMarkup() {
     if (!store.items().length) return firstUseMarkup();
     const groups = todayGroups();
     if (!groups.length) {
-      return inboxNotice() + (allPrayed().some(group => prayables(group).length)
+      return inboxNotice() + memoryMarkup() + (allPrayed().some(group => prayables(group).length)
         ? emptyMarkup('Você orou por todos', 'Todas as pessoas e motivos deste ciclo já foram lembrados.', '<button type="button" class="rp-primary-btn" data-pr="reset">Começar novo ciclo</button>')
         : emptyMarkup('Nada para orar hoje', 'Adicione um motivo a uma categoria ou pessoa para ele entrar no sorteio diário.', '<button type="button" class="rp-primary-btn" data-pr="new-reason">Novo motivo</button>'));
     }
     const { done, total } = progressOf(groups), cycle = progressOf(allPrayed()), left = total - done;
+    const finished = groups.filter(group => isPrayed(group) && !settling.has(group.id)), open = groups.filter(group => !finished.includes(group));
+    if (!finished.length) doneOpen = false;
     const detail = [left ? `${left === 1 ? 'Falta' : 'Faltam'} ${left}` : 'Oração de hoje completa', streakText()].filter(Boolean).join(' · ');
     return `
       <section class="pr-today" aria-label="Oração de hoje">
@@ -255,7 +311,9 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         ${left ? `<button type="button" class="rp-primary-btn" data-pr="focus" data-pr-key="focus">${done ? 'Continuar' : 'Orar agora'}</button>` : `<span class="pr-today-done">${ICONS.check}</span>`}
       </section>
       ${inboxNotice()}
-      <div class="pr-grid">${groups.map(group => group.person ? personMarkup(group, { daily: true }) : `<article class="pr-card">${reasonMarkup(group.motives[0], { categoryId: group.categoryId, swapId: isMandatory(group) ? '' : group.id })}</article>`).join('')}</div>
+      ${open.length ? todayCards(open) : ''}
+      ${doneMarkup(finished)}
+      ${memoryMarkup()}
       <div class="pr-session-end">
         ${left ? finishButton() : ''}
         <span class="pr-cycle">Neste ciclo, ${cycle.done} de ${cycle.total} já foram lembrados.</span>
@@ -320,21 +378,33 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   function listMarkup() {
     const words = fold(query).split(/\s+/).filter(Boolean), term = words.length;
     const hit = (...texts) => { const all = fold(texts.join(' ')); return words.every(word => all.includes(word)); };
-    const groups = store.groups(), sections = [...store.categories(), { id: '', name: 'Sem categoria' }].map(section => {
+    const groups = store.groups(), sections = [...store.categories(), { id: '', name: 'Sem categoria' }].flatMap(section => {
       const people = [], singles = [];
-      if (!['all', 'starred'].includes(category) && category !== (section.id || 'none')) return '';
+      if (!['all', 'starred'].includes(category) && category !== (section.id || 'none')) return [];
       for (const group of groups.filter(entry => entry.categoryId === section.id)) {
         const personHit = group.person && hit(group.title, group.person.notes, section.name);
         const motives = activeMotives(group).filter(item => (category !== 'starred' || item.starred) && (personHit || hit(group.title, item.title, item.notes, group.person ? '' : section.name)));
         if (!group.person) singles.push(...motives);
-        else if (motives.length || (personHit && category !== 'starred')) people.push(personMarkup(group, { motives, list: true }));
+        else if (motives.length || (personHit && category !== 'starred')) people.push(span => personMarkup(group, { motives, list: true, span }));
       }
       const total = people.length + singles.length;
-      if (!total && (!section.id || term || category === 'starred')) return '';
-      const cards = `${people.join('')}${singles.length ? `<article class="pr-card pr-loose">${people.length ? '<header class="pr-person pr-others"><strong>Outros motivos</strong></header>' : ''}<div class="pr-loose-list">${singles.map(item => reasonMarkup(item, { list: true })).join('')}</div></article>` : ''}`;
-      return `<section class="pr-section"><div class="pr-section-head"${section.id ? ` data-color="${section.color}"` : ''}><h2>${esc(section.name)}</h2>${section.id ? badge(section, 'category') : ''}${section.id && !isOrphan(section.id) ? menuButton('category', section.id, `Opções da categoria ${section.name}`) : ''}</div>${total ? `<div class="pr-grid">${cards}</div>` : `<div class="rp-empty-inline"><p>Nenhum motivo nesta categoria. ${canAdd(section) ? `<button type="button" class="rp-link-btn" data-pr="new-reason" data-id="${esc(section.id)}">Adicionar</button>` : ''}</p></div>`}</section>`;
+      if (!total && (!section.id || term || category === 'starred')) return [];
+      // Até dois motivos soltos cabem em um cartão ao lado das pessoas; mais que isso ocupam uma linha só deles.
+      const beside = singles.length > 0 && people.length > 0 && singles.length <= 2, wide = singles.length > 0 && !beside;
+      const size = people.length ? wide ? columns : people.length + (beside ? 1 : 0) : singles.length;
+      const loose = span => {
+        const spans = wide ? spansFor(singles.length) : [];
+        return `<article class="pr-card pr-loose"${span}>${people.length ? '<header class="pr-person pr-others"><strong>Outros motivos</strong></header>' : ''}<div class="pr-loose-list">${singles.map((item, index) => reasonMarkup(item, { list: true, span: spans[index] || '' })).join('')}</div></article>`;
+      };
+      const cards = beside ? [...people, loose] : people, spans = spansFor(cards.length);
+      const body = `${cards.map((card, index) => card(spans[index])).join('')}${wide ? loose(spanStyle(1)) : ''}`;
+      return [{ size, markup: span => `<section class="pr-section"${span}><div class="pr-section-head"${section.id ? ` data-color="${section.color}"` : ''}><h2>${esc(section.name)}</h2>${section.id ? badge(section, 'category') : ''}${section.id && !isOrphan(section.id) ? menuButton('category', section.id, `Opções da categoria ${section.name}`) : ''}</div>${total ? `<div class="pr-grid">${body}</div>` : `<div class="rp-empty-inline"><p>Nenhum motivo nesta categoria. ${canAdd(section) ? `<button type="button" class="rp-link-btn" data-pr="new-reason" data-id="${esc(section.id)}">Adicionar</button>` : ''}</p></div>`}</section>` }];
+    });
+    if (!sections.length) return '<div class="rp-empty-inline"><p>Nada encontrado com esses filtros.</p></div>';
+    return packSections(sections.map(section => section.size), columns).map(row => {
+      const total = row.reduce((sum, entry) => sum + entry.size, 0);
+      return row.map(entry => sections[entry.index].markup(columns > 1 ? ` style="grid-column:span ${entry.size * 6 / total}"` : '')).join('');
     }).join('');
-    return sections || '<div class="rp-empty-inline"><p>Nada encontrado com esses filtros.</p></div>';
   }
 
   function answeredMarkup() {
@@ -342,13 +412,19 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const answered = items.filter(item => item.kind === 'reason' && isResolved(item)).sort((a, b) => b.resolvedAt.localeCompare(a.resolvedAt));
     if (!answered.length) return emptyMarkup('As respostas ficam guardadas aqui', 'Quando Deus responder a um motivo, marque-o como respondido e conte o que aconteceu.');
     for (const item of answered) { const key = dayKey(item.resolvedAt).slice(0, 7); months.set(key, [...(months.get(key) || []), item]); }
-    const card = item => {
-      const count = seen.byItem.get(item.id)?.count || 0;
-      return `<article class="pr-card pr-answer"><div><button type="button" class="pr-reason-body" data-pr="edit" data-id="${esc(item.id)}" aria-label="${canEdit(item) ? 'Editar' : 'Ver'} motivo: ${esc(item.title)}"><span class="pr-reason-title">${titleMarkup(item)}</span>${badge(item)}${people.has(item.personId) ? `<span class="pr-when">${esc(people.get(item.personId))}</span>` : ''}</button>${menuButton('answered', item.id, `Opções de ${item.title}`)}</div>
+    const moment = item => {
+      const count = seen.byItem.get(item.id)?.count || 0, day = dayKey(item.resolvedAt), asked = dayKey(item.createdAt || ''), wait = asked ? elapsedText(asked, day) : '';
+      const facts = [wait ? `Pedido em ${esc(formatDay(asked))}` : '', count ? `orado ${plural(count, 'vez', 'vezes')}` : ''].filter(Boolean).join(' · ');
+      return `<li class="pr-moment" data-answer="${esc(item.id)}"><time datetime="${day}" aria-label="Respondida em ${esc(formatDay(day))}"><strong>${Number(day.slice(8))}</strong>${esc(formatDay(day, { month: 'short' }).replace('.', ''))}</time>
+        <article class="pr-card pr-answer"><div class="pr-answer-main"><div class="pr-answer-head"><button type="button" class="pr-reason-body" data-pr="edit" data-id="${esc(item.id)}" aria-label="${canEdit(item) ? 'Editar' : 'Ver'} motivo: ${esc(item.title)}"><span class="pr-reason-title">${titleMarkup(item)}</span>${badge(item)}${people.has(item.personId) ? `<span class="pr-when">${esc(people.get(item.personId))}</span>` : ''}</button></div>
         ${item.answer ? `<p class="pr-answer-text">${esc(item.answer)}</p>` : canEdit(item) ? `<button type="button" class="rp-link-btn" data-pr="answer" data-id="${esc(item.id)}">Contar como foi</button>` : ''}
-        <p class="pr-when">Respondida em ${esc(formatDay(dayKey(item.resolvedAt)))}${count ? ` · orado ${plural(count, 'vez', 'vezes')}` : ''}</p></article>`;
+        ${facts ? `<p class="pr-when">${facts[0].toUpperCase()}${facts.slice(1)}</p>` : ''}</div>
+        ${wait ? `<p class="pr-wait"><strong>${wait === 'no mesmo dia' ? 'No mesmo dia' : wait}</strong><span>${wait === 'no mesmo dia' ? 'do pedido' : 'até a resposta'}</span></p>` : ''}
+        ${menuButton('answered', item.id, `Opções de ${item.title}`)}</article></li>`;
     };
-    return `<div class="pr-list">${[...months].map(([key, list]) => `<section class="pr-section"><div class="pr-section-head"><h2>${esc(formatDay(`${key}-01`, { month: 'long', year: 'numeric' }))}</h2></div><div class="pr-grid">${list.map(card).join('')}</div></section>`).join('')}</div>`;
+    const first = dayKey(answered.at(-1).resolvedAt);
+    return `<p class="pr-sub pr-timeline-sum">${plural(answered.length, 'resposta guardada', 'respostas guardadas')} desde ${esc(formatDay(first, { month: 'long', year: 'numeric' }))}</p>
+      <div class="pr-timeline">${[...months].map(([key, list]) => `<section><div class="pr-section-head"><h2>${esc(formatDay(`${key}-01`, { month: 'long', year: 'numeric' }))}</h2></div><ol>${list.map(moment).join('')}</ol></section>`).join('')}</div>`;
   }
 
   function historyMarkup() {
@@ -447,7 +523,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) screen.querySelector('.pr-guide-body').animate([{ opacity: 0, transform: `translateX(${delta * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .7, .3, 1)' });
   }
 
-  function setTab(id) { tab = id; adding = null; if (id === 'history') { month = dayKey().slice(0, 7); selectedDay = dayKey(); } render(); screen.scrollTop = 0; }
+  function setTab(id) { tab = id; adding = null; doneOpen = false; settling.clear(); if (id === 'history') { month = dayKey().slice(0, 7); selectedDay = dayKey(); } render(); screen.scrollTop = 0; }
 
   function onClick(event) {
     const button = event.target.closest('[data-pr]');
@@ -459,7 +535,9 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const { pr: action, id } = button.dataset, item = store.items().find(entry => entry.id === id);
     const actions = {
       tab: () => setTab(id),
-      pray: () => mutate(() => store.apply([id], item?.cycleDone ? 'unpray' : 'pray')),
+      pray: () => togglePrayed(id, item),
+      'toggle-done': () => { doneOpen = !doneOpen; render(); },
+      memory: () => { setTab('answered'); const moment = screen.querySelector(`[data-answer="${CSS.escape(id)}"]`); moment?.scrollIntoView({ block: 'center' }); moment?.querySelector('.pr-reason-body').focus({ preventScroll: true }); },
       star: () => mutate(() => store.apply([id], 'star')),
       resolve: () => item && openAnswerDialog(item),
       'answered-now': () => item && mutate(() => store.apply([id], 'resolve')) && answeredToast(id),

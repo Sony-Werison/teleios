@@ -114,6 +114,52 @@ export function progressOf(groups) {
   return { total: targets.length, done: targets.filter(item => item.cycleDone).length };
 }
 
+/** Quantos cartões vão em cada linha, sem deixar um sozinho no fim. */
+export function cardRows(count, columns) {
+  if (count <= columns) return count > 0 ? [count] : [];
+  const rows = Array(Math.floor(count / columns)).fill(columns), rest = count % columns;
+  if (rest === 1 && columns > 2) return [...rows.slice(0, -1), columns - 1, 2];
+  return rest ? [...rows, rest] : rows;
+}
+
+/** Junta na mesma linha as seções pequenas; uma que não cabe deixa a vaga para a próxima que couber. */
+export function packSections(sizes, columns) {
+  const waiting = sizes.map((size, index) => ({ index, size: Math.min(columns, Math.max(1, size)) })), rows = [];
+  while (waiting.length) {
+    const row = [waiting.shift()];
+    let free = columns - row[0].size;
+    for (let i = 0; i < waiting.length && free;) {
+      if (waiting[i].size > free) { i++; continue; }
+      free -= waiting[i].size;
+      row.push(...waiting.splice(i, 1));
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** Tempo entre dois dias em palavras: "12 dias", "4 meses", "1 ano e 2 meses". */
+export function elapsedText(from, to) {
+  const days = daysUntil(to, from);
+  if (!DATE_RE.test(from || '') || days === null || days < 0) return '';
+  if (!days) return 'no mesmo dia';
+  if (days < 60) return `${days} ${days === 1 ? 'dia' : 'dias'}`;
+  const [y1, m1, d1] = from.split('-').map(Number), [y2, m2, d2] = to.split('-').map(Number);
+  const months = (y2 - y1) * 12 + m2 - m1 - (d2 < d1 ? 1 : 0), years = Math.floor(months / 12), rest = months % 12;
+  const count = (value, one, many) => value ? `${value} ${value === 1 ? one : many}` : '';
+  return [count(years, 'ano', 'anos'), count(rest, 'mês', 'meses')].filter(Boolean).join(' e ');
+}
+
+const MEMORY_MIN_DAYS = 30;
+/** Uma resposta antiga para lembrar: sempre no aniversário dela e, nos outros dias, um em cada três. */
+export function pickMemory(items, today = dayKey()) {
+  const old = items.filter(item => item.kind === 'reason' && isResolved(item) && -daysUntil(dayKey(item.resolvedAt), today) >= MEMORY_MIN_DAYS).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const birthdays = old.filter(item => dayKey(item.resolvedAt).slice(5) === today.slice(5)), random = seededRandom(`memory-${today}`);
+  if (!birthdays.length && random() >= 1 / 3) return null;
+  const pool = birthdays.length ? birthdays : old, told = pool.filter(item => item.answer), from = told.length ? told : pool;
+  return from[Math.floor(random() * from.length)] || null;
+}
+
 export function createPrayerStore(storage = localStorage, clock = () => new Date()) {
   const read = (key, valid, fallback) => { try { const value = JSON.parse(storage.getItem(key)); return valid(value) ? value : fallback; } catch { return fallback; } };
   const write = (key, value) => storage.setItem(key, JSON.stringify(value));
