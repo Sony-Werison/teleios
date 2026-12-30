@@ -236,7 +236,7 @@ function formatFieldTextForMd(text, handwriting, emptyPlaceholder = '_(preencher
   const strokes = countHandwritingStrokes(handwriting);
   if (trimmed && strokes > 0) return `${trimmed} _(inclui manuscrito)_`;
   if (trimmed) return trimmed;
-  if (strokes > 0) return `_(manuscrito salvo · ${strokes} ${strokes === 1 ? 'traço' : 'traços'})_`;
+  if (strokes > 0) return '_(manuscrito salvo)_';
   return emptyPlaceholder;
 }
 
@@ -2196,7 +2196,9 @@ export function createBookshelfController({
   }
 
   // Traços que outra pessoa fez enquanto o quadro estava aberto entram junto com os daqui.
-  function saveFieldHandwriting(bookId, fieldKey, savedData) {
+  function saveFieldHandwriting(bookId, fieldKey, data) {
+    // Mesmo formato do que está salvo: uma diferença de arredondamento pareceria edição de outra pessoa e traria de volta o que foi apagado.
+    const savedData = normalizeHandwritingField(data);
     const known = knownStrokes.get(fieldKey);
     knownStrokes.set(fieldKey, savedData);
     return flushBookSave(bookId, current => {
@@ -2238,7 +2240,17 @@ export function createBookshelfController({
         title: 'Limpar traços deste campo?',
         message: 'Apenas o manuscrito deste campo será removido.',
         confirmLabel: 'Limpar',
-        onConfirm
+        onConfirm: () => {
+          onConfirm();
+          // O quadro pode ter sido trocado por uma atualização enquanto a pergunta estava aberta.
+          if (activeFieldPads.has(fieldKey) && activeFieldPads.get(fieldKey) !== pad) {
+            const current = getBooks().find(item => item.id === bookId);
+            const place = screen?.querySelector(`[data-bs-inline-hw="${CSS.escape(fieldKey)}"]`);
+            destroyFieldPad(fieldKey);
+            if (place) place.innerHTML = '';
+            mountInlineFieldPad(current, fieldKey);
+          }
+        }
       }),
       onSave: savedData => {
         scheduleSaveStatus('Salvando...');
@@ -2249,6 +2261,7 @@ export function createBookshelfController({
     });
     activeFieldPads.set(fieldKey, pad);
     host.append(pad.element);
+    pad.resize();
   }
 
   function swapFlowFieldBody(book, fieldKey, nextMode) {
@@ -2276,7 +2289,7 @@ export function createBookshelfController({
     const parts = [];
     if (trimmed) parts.push(escapeHtml(trimmed).replace(/\n/g, '<br>'));
     if (strokes > 0) {
-      const label = trimmed ? 'inclui manuscrito' : `${strokes} ${strokes === 1 ? 'traço manuscrito' : 'traços manuscritos'}`;
+      const label = trimmed ? 'inclui manuscrito' : 'ver manuscrito';
       parts.push(`<button type="button" class="rp-link-btn bs-preview-hw-jump" data-bs-tab="flow" data-bs-focus-field="${escapeHtml(fieldKey)}">${label} →</button>`);
     }
     return parts.length ? parts.join(' ') : '<em>(preencher)</em>';
@@ -2320,7 +2333,7 @@ export function createBookshelfController({
         ` : ''}
         ${legacyStrokes > 0 ? `
           <section class="bs-preview-chapter bs-preview-handwriting-note">
-            <span>Este livro possui <strong>${legacyStrokes} ${legacyStrokes === 1 ? 'traço manuscrito anterior' : 'traços manuscritos anteriores'}</strong> preservados.</span>
+            <span>Este livro possui <strong>um manuscrito anterior</strong> preservado.</span>
           </section>
         ` : ''}
       </article>
