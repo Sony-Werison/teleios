@@ -17,13 +17,13 @@ export const AUTO_SHORTCUTS = [
   { id: 'recent-book', type: 'book', label: 'Último livro aberto', hint: 'Os que você abriu há pouco', grouped: true },
   { id: 'reading-books', type: 'book', label: 'Livros que estou lendo', hint: 'Marcados como “Lendo”', grouped: true },
   { id: 'recent-notebook', type: 'notebook', label: 'Últimas anotações', hint: 'Capítulos anotados', grouped: true },
-  { id: 'prayer-today', type: 'prayer', label: 'Oração de hoje', hint: 'O andamento da lista do dia' }
+  { id: 'prayer-today', type: 'prayer', label: 'Oração de hoje', hint: 'Seus dias seguidos orando' }
 ];
 export const PIN_LABELS = { sermon: 'Sermão', plan: 'Plano de leitura', passage: 'Passagem', book: 'Livro', notebook: 'Caderno', chapter: 'Capítulo anotado', prayer: 'Oração', action: 'Ação rápida' };
 const PIN_GROUPS = [
   { type: 'plan', label: 'Planos de leitura' }, { type: 'sermon', label: 'Sermões e aulas' }, { type: 'book', label: 'Livros' },
   { type: 'passage', label: 'Passagens da Bíblia' }, { type: 'notebook', label: 'Cadernos' }, { type: 'chapter', label: 'Capítulos anotados' },
-  { type: 'prayer', label: 'Oração' }, { type: 'action', label: 'Ações rápidas' }
+  { type: 'prayer', label: 'Motivos de oração' }, { type: 'action', label: 'Ações rápidas' }
 ];
 const MAX_RESULTS = 40;
 const AUTOS = new Map(AUTO_SHORTCUTS.map(item => [item.id, item]));
@@ -81,24 +81,24 @@ export function sortByRecent(items, refs, refOf = item => item.id) {
 const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>';
 const ICONS = {
   next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 7 5 5-5 5"/></svg>',
-  up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14.5 5-5 5 5"/></svg>',
-  down: CHEVRON,
+  flame: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.6 2.5c.5 3.6-1.3 5.2-3 7.1-1.6 1.8-3.1 3.6-3.1 6.2a6.5 6.5 0 0 0 13 0c0-3-1.5-5.3-2.9-6.9-.2 1.6-.8 2.7-1.9 3.4.5-3.9-.4-7.6-2.1-9.8Z"/></svg>',
+  grip: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 7-5 5 5 5"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'
 };
 
 /**
- * Cada cartão recebido tem { type, kicker, items: [{ title, meta, open, action }] }.
+ * Cada cartão recebido tem { type, kicker, items: [{ title, meta, open, flame }] }.
  * Com mais de um item, o cartão abre uma lista por cima dele.
  */
-export function createHomeShortcuts({ escapeHtml: esc, section, getCards, describe, searchItems, isReadOnly, showToast, onChange }) {
+export function createHomeShortcuts({ escapeHtml: esc, section, getCards, typeIcon, describe, searchItems, isReadOnly, showToast, onChange }) {
   const list = section.querySelector('[data-home-resume-list]');
   const edit = section.querySelector('[data-home-shortcuts-edit]');
   let cards = [], panel = null, drawn = '';
 
-  const action = item => item.action ? `<button type="button" class="home-resume-action" data-shortcut-action aria-label="${esc(item.action.label)}">${esc(item.action.label)} →</button>` : '';
-  const heading = (title, meta) => `<strong class="home-resume-title">${esc(title)}</strong>${meta ? `<span class="home-resume-meta">${esc(meta)}</span>` : ''}`;
+  // A chama marca uma sequência de dias: acesa se hoje já conta.
+  const heading = (title, meta, flame) => `<strong class="home-resume-title">${esc(title)}${flame ? `<i class="home-resume-flame${flame === 'on' ? ' is-on' : ''}">${ICONS.flame}</i>` : ''}</strong>${meta ? `<span class="home-resume-meta">${esc(meta)}</span>` : ''}`;
 
   function render() {
     cards = getCards().filter(card => card.items.length);
@@ -114,8 +114,7 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
     list.innerHTML = cards.map((card, index) => {
       const [lead, ...more] = card.items;
       return `<div class="home-resume-item is-${card.type}${more.length ? ' has-more' : ''}" data-shortcut-card="${index}">
-        <button type="button" class="home-resume-main" data-shortcut-open="0"><span class="home-resume-kicker">${esc(card.kicker)}</span>${heading(lead.title, lead.meta)}</button>
-        ${action(lead)}
+        <button type="button" class="home-resume-main" data-shortcut-open="0"><span class="home-resume-kicker">${esc(card.kicker)}</span>${heading(lead.title, lead.meta, lead.flame)}</button>
         ${more.length ? `<button type="button" class="home-resume-more" data-shortcut-more aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(card.kicker)}: ver mais ${more.length}"><span>+${more.length}${CHEVRON}</span></button>` : ''}
       </div>`;
     }).join('') + (room ? '<button type="button" class="home-resume-add" data-shortcut-new><span aria-hidden="true">+</span>Adicionar atalho</button>' : '')
@@ -141,7 +140,7 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
     element.setAttribute('role', 'dialog');
     element.setAttribute('aria-label', card.label || card.kicker);
     element.innerHTML = `<div class="home-resume-panel-head"><span class="home-resume-kicker">${esc(card.label || card.kicker)}</span><button type="button" class="home-resume-more is-open" data-shortcut-collapse aria-label="Recolher"><span>${CHEVRON}</span></button></div>
-      <ul>${card.items.map((item, index) => `<li><button type="button" class="home-resume-main" data-shortcut-open="${index}">${heading(item.title, item.listMeta || item.meta)}</button>${action(item)}</li>`).join('')}</ul>`;
+      <ul>${card.items.map((item, index) => `<li><button type="button" class="home-resume-main" data-shortcut-open="${index}">${heading(item.title, item.listMeta || item.meta)}</button></li>`).join('')}</ul>`;
     document.body.append(element);
     element.addEventListener('click', onClick);
     element.addEventListener('toggle', event => { if (event.newState === 'closed' && panel?.element === element) closePanel(element.contains(document.activeElement)); });
@@ -164,61 +163,65 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
     if (target.matches('[data-shortcut-collapse]')) { closePanel(true); return; }
     const card = cards[Number(target.closest('[data-shortcut-card]')?.dataset.shortcutCard)];
     if (!card) return;
-    const opener = target.closest('li, [data-shortcut-card]').querySelector('[data-shortcut-open]');
-    const item = card.items[Number(opener.dataset.shortcutOpen)];
+    const item = card.items[Number(target.dataset.shortcutOpen)];
     closePanel();
-    if (target.matches('[data-shortcut-action]')) item.action.run(); else item.open();
+    item.open();
   }
 
   /** Uma tarefa por vez: "list" organiza os atalhos e "add" escolhe um novo. */
   function openEditor(startView) {
     if (isReadOnly()) { showToast('Conecte-se à internet para mudar seus atalhos.'); return; }
-    let items = readShortcuts(), view = startView, tab = 'auto', group = null, results = [];
-    const limits = {};
+    let items = readShortcuts(), view = startView, group = null, results = [];
     const pins = searchItems();
     const dialog = document.createElement('dialog');
     dialog.className = 'app-modal-dialog rp-modal-dialog shortcut-editor';
     dialog.setAttribute('aria-labelledby', 'shortcut-editor-title');
     const $ = name => dialog.querySelector(`[data-editor-${name}]`);
-    const dot = type => `<i class="shortcut-dot is-${type}" aria-hidden="true"></i>`;
+    const icon = type => `<i class="shortcut-icon is-${type}" aria-hidden="true">${typeIcon(type)}</i>`;
     const has = shortcut => items.some(item => shortcutId(item) === shortcutId(shortcut));
     const limitSelect = (auto, value) => AUTOS.get(auto).grouped ? `<select class="shortcut-limit" data-limit="${auto}" aria-label="${esc(AUTOS.get(auto).label)}: quantos itens mostrar">${Array.from({ length: MAX_GROUP }, (_, index) => `<option value="${index + 1}"${index + 1 === value ? ' selected' : ''}>${index ? `${index + 1} itens` : '1 item'}</option>`).join('')}</select>` : '';
-    const row = (type, title, data, hint = '', tag = '', after = '') => `<li><button type="button" class="shortcut-add" ${data}>${dot(type)}<span class="shortcut-text"><strong>${esc(title)}</strong>${hint ? `<small>${esc(hint)}</small>` : ''}</span>${tag}</button>${after}</li>`;
-    const head = (title, back = false) => `<div class="rp-modal-head">${back ? `<button type="button" class="rp-icon-btn" data-editor-back aria-label="Voltar">${ICONS.back}</button>` : ''}<h2 id="shortcut-editor-title">${title}</h2><button type="button" class="rp-icon-btn" data-editor-close aria-label="Fechar">${ICONS.close}</button></div>`;
+    const text = (title, hint) => `<span class="shortcut-text"><strong>${esc(title)}</strong>${hint ? `<small>${esc(hint)}</small>` : ''}</span>`;
+    const option = (type, title, data, hint) => `<li><button type="button" class="shortcut-option" ${data}>${icon(type)}${text(title, hint)}</button></li>`;
+    const frame = ({ title, note = '', back = false, body, foot = '' }) => {
+      dialog.innerHTML = `<div class="app-modal-card rp-modal-card"><div class="rp-modal-head">${back ? `<button type="button" class="rp-icon-btn" data-editor-back aria-label="Voltar">${ICONS.back}</button>` : ''}<div><h2 id="shortcut-editor-title">${title}</h2>${note}</div><button type="button" class="rp-icon-btn" data-editor-close aria-label="Fechar">${ICONS.close}</button></div>
+        <div class="shortcut-body">${body}</div>${foot}</div>`;
+    };
 
     function drawList() {
       const rows = items.map((item, index) => {
-        const info = describe(item), title = esc(info.title);
-        return `<li data-index="${index}">${dot(info.type)}<span class="shortcut-text"><strong>${title}</strong>${info.missing ? '<small>Item excluído, não aparece no início</small>' : ''}${item.kind === 'auto' ? limitSelect(item.auto, shortcutLimit(item)) : ''}</span>
-          <button type="button" data-move="-1" aria-label="Mover ${title} para cima"${index ? '' : ' disabled'}>${ICONS.up}</button>
-          <button type="button" data-move="1" aria-label="Mover ${title} para baixo"${index < items.length - 1 ? '' : ' disabled'}>${ICONS.down}</button>
-          <button type="button" data-remove aria-label="Remover ${title}">${ICONS.close}</button></li>`;
+        const info = describe(item), title = esc(info.title), hint = info.missing ? 'Item excluído, não aparece no início' : item.kind === 'auto' ? 'Automático' : PIN_LABELS[item.type];
+        return `<li data-index="${index}"><button type="button" class="shortcut-grip" data-grip aria-label="Mudar a posição de ${title}: arraste ou use as setas">${ICONS.grip}</button>${icon(info.type)}${text(info.title, hint)}
+          ${item.kind === 'auto' ? limitSelect(item.auto, shortcutLimit(item)) : ''}<button type="button" data-remove aria-label="Remover ${title}">${ICONS.close}</button></li>`;
       }).join('');
-      dialog.innerHTML = `<div class="app-modal-card rp-modal-card">${head('Seus atalhos')}
-        ${rows ? `<ol class="shortcut-list">${rows}</ol>` : ''}
-        ${items.length < MAX_SHORTCUTS ? `<button type="button" class="home-resume-add" data-editor-add><span aria-hidden="true">+</span>Adicionar atalho</button>` : ''}
-        <div class="shortcut-editor-foot"><span data-editor-count>${items.length} de ${MAX_SHORTCUTS}</span></div></div>`;
+      frame({
+        title: 'Seus atalhos',
+        note: `<p data-editor-count>${items.length} de ${MAX_SHORTCUTS}</p>`,
+        body: rows ? `<ol class="shortcut-list">${rows}</ol>` : '<p class="shortcut-empty">Nenhum atalho na tela inicial.</p>',
+        foot: `<div class="shortcut-editor-foot">${items.length < MAX_SHORTCUTS ? '<button type="button" class="shortcut-secondary" data-editor-add>Adicionar atalho</button>' : ''}<button type="button" class="rp-primary-btn" data-editor-done>Concluir</button></div>`
+      });
     }
 
     const free = type => pins.list.filter(pin => pin.type === type && !has({ kind: 'pin', ...pin }));
 
-    /** Automáticos, tipos de item ou, com um tipo escolhido, os itens dele. */
+    /** Automáticos e tipos de item na mesma tela; com um tipo escolhido, os itens dele. */
     function drawAdd() {
       if (group) {
         const passage = group.type === 'passage';
-        dialog.innerHTML = `<div class="app-modal-card rp-modal-card">${head(group.label, true)}
-          ${passage || free(group.type).length > 6 ? `<input type="search" data-editor-search autocomplete="off" aria-label="Buscar em ${esc(group.label)}" placeholder="${passage ? 'João 3 ou João 3:16' : 'Buscar'}">` : ''}
-          <ul class="shortcut-list" data-editor-options></ul></div>`;
+        frame({
+          title: group.label, back: true,
+          body: `${passage || free(group.type).length > 6 ? `<input type="search" data-editor-search autocomplete="off" aria-label="Buscar em ${esc(group.label)}" placeholder="${passage ? 'João 3 ou João 3:16' : 'Buscar'}">` : ''}<ul class="shortcut-options" data-editor-options></ul>`
+        });
         $('search')?.addEventListener('input', drawResults);
         drawResults();
         return;
       }
-      dialog.innerHTML = `<div class="app-modal-card rp-modal-card">${head('Adicionar atalho', startView === 'list')}
-        <div class="shortcut-tabs">${[['auto', 'Automático'], ['pin', 'Item específico']].map(([id, label]) => `<button type="button" data-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join('')}</div>
-        <ul class="shortcut-list" data-editor-options></ul></div>`;
-      $('options').innerHTML = tab === 'pin'
-        ? PIN_GROUPS.filter(({ type }) => type === 'passage' || free(type).length).map(({ type, label }) => row(type, label, `data-group="${type}"`, '', ICONS.next)).join('')
-        : AUTO_SHORTCUTS.filter(auto => !has({ kind: 'auto', auto: auto.id })).map(auto => row(auto.type, auto.label, `data-add-auto="${auto.id}"`, auto.hint, '', limitSelect(auto.id, limits[auto.id] || DEFAULT_GROUP))).join('') || '<li class="shortcut-empty">Todos os automáticos já estão na tela inicial.</li>';
+      const autos = AUTO_SHORTCUTS.filter(auto => !has({ kind: 'auto', auto: auto.id }));
+      const groups = PIN_GROUPS.filter(({ type }) => type === 'passage' || free(type).length);
+      frame({
+        title: 'Adicionar atalho', back: items.length > 0,
+        body: `${autos.length ? `<h3>Automáticos</h3><ul class="shortcut-options is-grid">${autos.map(auto => option(auto.type, auto.label, `data-add-auto="${auto.id}"`, auto.hint)).join('')}</ul>` : ''}
+          <h3>Item específico</h3><ul class="shortcut-options is-grid">${groups.map(({ type, label }) => option(type, label, `data-group="${type}"`)).join('')}</ul>`
+      });
     }
 
     function drawResults() {
@@ -227,7 +230,7 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
       const matches = free(group.type).filter(pin => { const target = normalizeSearchText(`${pin.title} ${pin.detail || ''}`); return words.every(word => target.includes(word)) && !typed.some(other => other.ref === pin.ref); });
       results = [...typed, ...matches].slice(0, MAX_RESULTS);
       const hidden = typed.length + matches.length - results.length;
-      $('options').innerHTML = results.map((pin, index) => row(pin.type, pin.title, `data-add-pin="${index}"`, pin.detail)).join('') + (hidden ? `<li class="shortcut-empty">Busque para ver ${hidden === 1 ? 'mais 1' : `os outros ${hidden}`}.</li>` : '')
+      $('options').innerHTML = results.map((pin, index) => option(pin.type, pin.title, `data-add-pin="${index}"`, pin.detail)).join('') + (hidden ? `<li class="shortcut-empty">Busque para ver ${hidden === 1 ? 'mais 1' : `os outros ${hidden}`}.</li>` : '')
         || `<li class="shortcut-empty">${query ? 'Nada encontrado.' : 'Digite a passagem.'}</li>`;
     }
 
@@ -238,43 +241,80 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, descri
       try { saveShortcuts(next); } catch { dialog.close(); showToast('Não há espaço neste navegador para salvar.'); return; }
       items = readShortcuts();
       onChange();
-      if (view === 'add' && startView === 'add') { dialog.close(); return; }
-      const added = view === 'add';
       show('list');
-      if (added) (dialog.querySelector('[data-editor-add]') || $('close')).focus();
+    }
+    /** Depois de adicionar, a lista mostra o novo atalho, com a quantidade dele. */
+    function add(shortcut) {
+      update([...items, shortcut]);
+      const added = dialog.querySelector(`[data-index="${items.length - 1}"]`);
+      added?.classList.add('is-new');
+      added?.scrollIntoView({ block: 'nearest' });
+      $('done')?.focus();
+    }
+    function move(from, to) {
+      if (to < 0 || to >= items.length) return;
+      const next = [...items];
+      next.splice(to, 0, ...next.splice(from, 1));
+      if (from !== to) update(next);
+      dialog.querySelector(`[data-index="${to}"] [data-grip]`)?.focus();
     }
 
     dialog.addEventListener('click', event => {
       const button = event.target.closest('button');
       if (!button) return;
-      if (button.matches('[data-editor-close]')) dialog.close();
-      else if (button.matches('[data-editor-add]')) { show('add'); dialog.querySelector('[aria-pressed="true"]').focus(); }
+      if (button.matches('[data-editor-close], [data-editor-done]')) dialog.close();
+      else if (button.matches('[data-editor-add]')) { show('add'); dialog.querySelector('.shortcut-option').focus(); }
       else if (button.matches('[data-editor-back]') && group) { const { type } = group; group = null; drawAdd(); dialog.querySelector(`[data-group="${type}"]`)?.focus(); }
-      else if (button.matches('[data-editor-back]')) { show('list'); (dialog.querySelector('[data-editor-add]') || $('close')).focus(); }
-      else if (button.dataset.tab) { tab = button.dataset.tab; drawAdd(); dialog.querySelector('[aria-pressed="true"]').focus(); }
+      else if (button.matches('[data-editor-back]')) { show('list'); ($('add') || $('done')).focus(); }
       else if (button.dataset.group) { group = PIN_GROUPS.find(item => item.type === button.dataset.group); drawAdd(); (dialog.querySelector('[data-add-pin]') || $('search') || $('back')).focus(); }
-      else if (button.dataset.addAuto) update([...items, withLimit(button.dataset.addAuto, limits[button.dataset.addAuto])]);
-      else if (button.dataset.addPin) { const { type, ref, title } = results[Number(button.dataset.addPin)]; update([...items, { kind: 'pin', type, ref, title }]); }
-      else {
-        const index = Number(button.closest('[data-index]')?.dataset.index), next = [...items];
-        const [moved] = next.splice(index, 1);
-        if (button.matches('[data-remove]')) { update(next); (dialog.querySelectorAll('[data-remove]')[Math.min(index, next.length - 1)] || dialog.querySelector('[data-editor-add]'))?.focus(); return; }
-        const step = Number(button.dataset.move);
-        next.splice(index + step, 0, moved);
-        update(next);
-        const target = dialog.querySelector(`[data-index="${index + step}"]`);
-        (target?.querySelector(`[data-move="${step}"]:not(:disabled)`) || target?.querySelector('[data-move]:not(:disabled)'))?.focus();
+      else if (button.dataset.addAuto) add(withLimit(button.dataset.addAuto));
+      else if (button.dataset.addPin) { const { type, ref, title } = results[Number(button.dataset.addPin)]; add({ kind: 'pin', type, ref, title }); }
+      else if (button.matches('[data-remove]')) {
+        const index = Number(button.closest('[data-index]').dataset.index);
+        update(items.filter((_, position) => position !== index));
+        (dialog.querySelectorAll('[data-remove]')[Math.min(index, items.length - 1)] || $('add'))?.focus();
       }
     });
     dialog.addEventListener('change', event => {
-      const auto = event.target.dataset.limit, limit = Number(event.target.value);
+      const auto = event.target.dataset.limit;
       if (!auto) return;
-      if (view === 'add') { limits[auto] = limit; return; }
-      update(items.map(item => item.auto === auto ? withLimit(auto, limit) : item));
+      update(items.map(item => item.auto === auto ? withLimit(auto, Number(event.target.value)) : item));
       dialog.querySelector(`[data-limit="${auto}"]`)?.focus();
     });
+    dialog.addEventListener('keydown', event => {
+      const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+      if (!step || !event.target.matches('[data-grip]')) return;
+      event.preventDefault();
+      const from = Number(event.target.closest('[data-index]').dataset.index);
+      move(from, from + step);
+    });
+    // Arrastar: a linha segue o dedo e as outras abrem espaço; a ordem só muda ao soltar.
+    dialog.addEventListener('pointerdown', event => {
+      const grip = event.target.closest('[data-grip]');
+      if (!grip || event.button) return;
+      event.preventDefault();
+      const line = grip.closest('li'), lines = [...line.parentElement.children], from = lines.indexOf(line);
+      const middles = lines.map(other => { const box = other.getBoundingClientRect(); return box.top + box.height / 2; }), height = line.offsetHeight;
+      let to = from;
+      line.classList.add('is-dragging');
+      const drag = moving => {
+        const shift = Math.max(middles[0] - middles[from], Math.min(middles.at(-1) - middles[from], moving.clientY - event.clientY)), middle = middles[from] + shift;
+        to = middles.filter((other, index) => index !== from && (index < from ? other < middle - height / 2 : other < middle + height / 2)).length;
+        lines.forEach((other, index) => { other.style.transform = other === line ? `translateY(${shift}px)` : index > from && index <= to ? `translateY(${-height}px)` : index < from && index >= to ? `translateY(${height}px)` : ''; });
+      };
+      const end = ended => {
+        grip.removeEventListener('pointermove', drag);
+        for (const type of ['pointerup', 'pointercancel']) grip.removeEventListener(type, end);
+        line.classList.remove('is-dragging');
+        for (const other of lines) other.style.transform = '';
+        if (line.isConnected) move(from, ended.type === 'pointerup' ? to : from);
+      };
+      grip.setPointerCapture(event.pointerId);
+      grip.addEventListener('pointermove', drag);
+      for (const type of ['pointerup', 'pointercancel']) grip.addEventListener(type, end);
+    });
     // O cartão que abriu a janela é redesenhado a cada mudança, então o foco volta para o atual.
-    dialog.addEventListener('close', () => { dialog.remove(); ((startView === 'add' || edit.hidden) && list.querySelector('[data-shortcut-new]') || edit).focus({ preventScroll: true }); });
+    dialog.addEventListener('close', () => { dialog.remove(); (edit.hidden && list.querySelector('[data-shortcut-new]') || edit).focus({ preventScroll: true }); });
     show(view);
     document.body.append(dialog);
     dialog.showModal();
