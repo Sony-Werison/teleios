@@ -14,7 +14,7 @@ A página e o app conversam por `window.TeleiosAndroid`, disponível apenas no e
 ## Gerar uma versão
 
 1. Aumente `versionCode` e `versionName` em `app/build.gradle.kts`.
-2. O workflow **App Android** testa no emulador e guarda o APK sem assinatura e as telas em um rascunho de release.
+2. O workflow **App Android** testa no emulador e guarda o APK sem assinatura e as telas nos artefatos da execução.
 3. Assine com a chave do app: `zipalign -p 4 teleios-sem-assinatura.apk alinhado.apk && apksigner sign --ks teleios.jks --out teleios.apk alinhado.apk`.
 
 A chave **não** fica no repositório, que é público. Sem ela, o Android não aceita atualizar o app já instalado: seria preciso desinstalar antes.

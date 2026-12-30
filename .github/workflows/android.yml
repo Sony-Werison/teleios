@@ -5,7 +5,7 @@ on:
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -41,10 +41,10 @@ jobs:
           profile: pixel_tablet
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: ./android/ci-test.sh
-      - name: Guardar o APK e as telas em um rascunho de versão
+      - name: Guardar o APK e as telas
         if: always()
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          cd android/out && zip -qr telas.zip shots testes.txt logcat.txt crash.txt || true
-          tag="android-rascunho-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --title "$tag" --notes "Rascunho gerado pelo teste. Não publicar." teleios-sem-assinatura.apk telas.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: teleios-android
+          path: android/out
+          retention-days: 14
