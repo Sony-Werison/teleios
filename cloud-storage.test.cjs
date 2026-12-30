@@ -7,7 +7,7 @@ function harness(rows,error=null,options={}){
  const localStorage=new Storage(),sessionStorage=new Storage(),writes=[],reads=[],timers=new Map(),events=[];let reloads=0,authCallback=null,realtimeCallback=null,channels=0,timerId=0,writeError=options.writeError||null;
  const records=new Map(rows.map(row=>[row.storage_key,{updated_at:'2026-01-01T00:00:00.000Z',...row}]));
  const client={from:()=>{
-  let fields='',keys=null,range=null;return {select(value){fields=value;return this},order(){return this},range(a,b){range=[a,b];return this},in(key,values){keys=values;return this},abortSignal(){
+  let fields='',keys=null,range=null;return {select(value){fields=value;return this},order(){return this},not(){return this},range(a,b){range=[a,b];return this},in(key,values){keys=values;return this},abortSignal(){
    reads.push({fields,keys,range});let data=[...records.values()].filter(row=>!keys||keys.includes(row.storage_key)).sort((a,b)=>a.storage_key.localeCompare(b.storage_key));if(range)data=data.slice(range[0],range[1]+1);
    return Promise.resolve({data:data.map(row=>Object.fromEntries(fields.split(',').map(key=>[key,row[key]]))),error});
   },upsert:async batch=>{writes.push(...batch);if(writeError)return {error:writeError};for(const row of batch)records.set(row.storage_key,row);return {error:null}}};

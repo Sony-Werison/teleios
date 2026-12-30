@@ -60,7 +60,7 @@ const seed = {
     const go = (page, target) => page.evaluate(name => { document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()); document.querySelector(`[data-home-target="${name}"], [data-nav-target="${name}"]`).click(); }, target);
     const outline = async (page, title = 'A esperança viva') => { await go(page, 'sermons'); await page.locator('[data-sermon-row] [data-open-sermon]', {hasText: title}).click(); await page.locator('.sermon-step[data-stage="esboco"], [data-stage="esboco"]').first().click(); const editor = page.locator('.pulpit-reading').first(); await editor.waitFor(); return editor; };
     const type = async (page, editor, after, text) => { await editor.getByText(after).click(); await page.keyboard.press('End'); await page.keyboard.type(text); };
-    const network = async (page, on) => { await page.context().setOffline(!on); };
+    const cut = route => route.abort('internetdisconnected'), network = async (page, on) => { if (on) await page.context().unroute(/supabase\.co/, cut); else await page.context().route(/supabase\.co/, cut); await page.context().setOffline(!on); };
     const synced = page => page.waitForFunction(() => !localStorage.getItem('teleios-pending-edits-v1') && document.querySelector('[data-sync-chip]').dataset.state === 'synced');
 
     // 1. Sem internet, com o app aberto: dá para continuar escrevendo
@@ -93,6 +93,8 @@ const seed = {
     await go(phone, 'sermons'); assert.equal(await phone.locator('#create-sermon').isDisabled(), false); await phone.locator('#create-sermon').click(); await phone.keyboard.type('Escrito na viagem'); await phone.keyboard.press('Enter'); await phone.waitForFunction(key => localStorage.getItem(key).includes('Escrito na viagem'), K.sermon);
     const created = await phone.evaluate(key => JSON.parse(localStorage.getItem(key)).find(item => !['s1', 's2'].includes(item.id))?.id, K.sermon); assert.ok(created, 'cria sermão sem internet');
     assert.deepEqual(db.as(ANA.id, "select value from public.user_app_state where value like '%aeroporto%'"), []);
+    const versions = () => db.as(ANA.id, "select value from public.user_app_state where storage_key like 'canvas-biblico-outline-version-v1:%'").map(row => row.value).join('');
+    assert.equal(versions().includes('Primeira parte</p>'), true, 'a mudança do computador guardou a versão anterior'); const before = versions().length;
 
     // 4. A internet volta: sincroniza sem recarregar nem tirar a pessoa da tela
     editor = await outline(phone); await phone.evaluate(() => { window.sameLoad = true; });
@@ -104,6 +106,8 @@ const seed = {
     await desk.waitForFunction(({key, id}) => JSON.parse(localStorage.getItem(key)).some(item => item.id === id), {key: K.sermon, id: created});
     assert.ok((await stored(desk, K.items)).some(item => item.title === 'Consulta de março'));
     assert.match(JSON.stringify(await stored(desk, K.notes)), /Nascer de novo pela água/);
+    for (let i = 0; i < 100 && versions().length === before; i++) await phone.waitForTimeout(100);
+    assert.ok(versions().length > before, 'as versões do esboço guardadas sem internet também sobem');
 
     // 5. Rede que cai sem o navegador perceber: guarda e envia sozinho quando ela volta
     backend.setOffline(ANA, true);

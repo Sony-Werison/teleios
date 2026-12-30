@@ -24,7 +24,7 @@ function device(server,disk,{online=true,expired=false,user='ana'}={}){
  if(user&&!disk.local.has(AUTH))disk.local.set(AUTH,JSON.stringify({user:{id:user}}));
  const failure=()=>({message:'TypeError: Failed to fetch'}),who=()=>JSON.parse(disk.local.get(AUTH)||'null')?.user;
  const client={
-  from:()=>{let fields,keys=null,range=[0,999];return {select(value){fields=value.split(',');return this},order(){return this},range(a,b){range=[a,b];return this},in(_,values){keys=values;return this},
+  from:()=>{let fields,keys=null,range=[0,999];return {select(value){fields=value.split(',');return this},order(){return this},not(){return this},range(a,b){range=[a,b];return this},in(_,values){keys=values;return this},
    async abortSignal(){await tick();if(!net.online)return {error:failure()};const data=[...server.rows.values()].filter(row=>row.user===who().id&&(!keys||keys.includes(row.storage_key))).sort((a,b)=>a.storage_key<b.storage_key?-1:1).slice(range[0],range[1]+1);return {data:data.map(row=>Object.fromEntries(fields.map(name=>[name,row[name]])))}},
    async upsert(batch){await tick();if(net.beforeUpsert){const run=net.beforeUpsert;net.beforeUpsert=null;run()}if(!net.online||net.failUpsert)return {error:failure()};for(const row of batch){server.writes++;server.put(row.user_id,row.storage_key,row.value,row.updated_at)}return {error:null}}}},
   channel:()=>({on(_,__,callback){net.realtime=callback;return this},subscribe(){return this}}),removeChannel(){},
