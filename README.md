@@ -56,6 +56,17 @@ Use `npm ci` para instalar as dependências e `npm run dev` para desenvolver na 
 
 O site também é publicado em [GitHub Pages](https://sony-werison.github.io/teleios/). O workflow incluído publica automaticamente cada atualização da branch `main`.
 
+### Publicações na Vercel
+
+A conta da Vercel é gratuita e permite 100 publicações por dia, somando o Téleios e o Elo. Por isso o `vercel.json` só publica pushes na `main` e em branches `previa/*`; os demais não geram publicação.
+
+Para testar uma mudança antes do merge, use uma destas opções (cada uma gasta uma publicação):
+
+- No [painel da Vercel](https://vercel.com/sony-werisons-projects/teleios/deployments), em **Deployments**, escolha **Create Deployment** e informe o nome da branch.
+- Envie a branch com o prefixo: `git push origin HEAD:previa/<nome>`. Cada novo push nela gera outra prévia; apague a branch depois do teste.
+
+Não troque essa regra pelo Ignored Build Step: builds cancelados por ele também contam no limite.
+
 
 O leitor integrado carrega traduções em português e capítulos pela [Free Use Bible API da AO Lab](https://bible.helloao.org/docs/pt/), sem chave de API. A disponibilidade das traduções depende do catálogo e das licenças de cada edição.
 
