@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="theme-color" content="#191919">
   <script>
+    // Login do Google iniciado no app Android: o navegador só devolve o código para o app, onde está o verificador.
+    if (!window.TeleiosAndroid && /Android/.test(navigator.userAgent) && /[?&]code=/.test(location.search) && !/[?&]relay=/.test(location.search) && !window.opener) location.replace('./auth-callback.html' + location.search + '&app=android');
+  </script>
+  <script>
     (() => {
       if (
         (/[?&](code|error|error_description)=/.test(window.location.search) ||

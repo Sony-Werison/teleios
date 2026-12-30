@@ -52,6 +52,8 @@ import {initFocusPomodoro,formatStudyDuration} from './focus-pomodoro.js';
 import {createReadingPlansController,syncReadingPlanNotebookLinks} from './reading-plans.js';
 import {createBookshelfController} from './bookshelf.js';
 import {createPrayerController,PRAYER_ICON} from './prayer-screen.js';
+import {isAndroidApp,connectAndroidApp,androidSend,androidOn} from './android-app.js';
+import {createPrayerStore,progressOf,prayables} from './prayer.js';
 import {createHomeShortcuts,readShortcuts,readRecents,rememberRecent,sortByRecent,AUTO_SHORTCUTS,PIN_LABELS,HOME_SHORTCUTS_KEY,RECENTS_KEY,shortcutLimit} from './home-shortcuts.js';
 import {LESSON_KIND,LESSON_PROFILE_ID,lessonOutline,isLesson,kindWords,countLabel,normalizeSeries,seriesItems,addToSeries,removeFromSeries,moveInSeries,sortSeriesByDate} from './sermon-series.js';
 const $ = id => document.getElementById(id);
@@ -11746,6 +11748,7 @@ function updateAuthGate(state,error){
 }
 const cloudStorage=createCloudStorage({
   sharing,
+  android:isAndroidApp?{send:androidSend,on:androidOn}:null,
   onStatus:(state,error)=>{
     const messages={'not-configured':'Informe a URL e a chave publicável do projeto Supabase.','signed-out':'Nuvem conectada. Entre com Google ou e-mail para sincronizar seus dados.','syncing':'Sincronizando seus dados…','synced':'Dados sincronizados com o Supabase.','error':'Não foi possível sincronizar agora. Verifique a conexão e as políticas do projeto.'};
     if(cloudStatus)cloudStatus.textContent=state==='error'&&error?.message?`${messages.error} (${error.message})`:messages[state]||messages['not-configured'];
@@ -11758,6 +11761,7 @@ const cloudStorage=createCloudStorage({
   onSession:session=>{
     const wasSignedIn=!!cloudSession;
     cloudSession=session;
+    if(!session)androidApp?.signedOut();
     renderAccountProfile(session?.user||null,true);
     const recovering=cloudStorage.state().passwordRecovery||authMode==='new-password';
     if(session&&!wasSignedIn&&!recovering){
@@ -12579,3 +12583,33 @@ function manageNotebook(action,dialog){
      replaceArrowInEditable(event.target, 'after');
    }, true);
  }
+
+// App Android: resumo do dia para os widgets e lembretes, e o que abrir quando a pessoa toca neles.
+const androidApp=isAndroidApp?connectAndroidApp({
+  settingsAnchor:document.querySelector('.teleios-startup-sound-settings'),
+  isReady:()=>!!cloudSession&&!isAuthGateOpen(),
+  getSnapshot(){
+    const groups=createPrayerStore().today({peek:true}),prayer=progressOf(groups);
+    const plans=getReadingPlansController().getPlanSummaries(),active=sortByRecent(plans.filter(plan=>!plan.done),readRecents('plan'))[0],next=active?.nextChapter;
+    return {
+      date:getHomeEpigraphDateKey(),
+      chaptersRead:plans.reduce((sum,plan)=>sum+plan.completed,0),
+      plan:active?{id:active.id,title:active.title,next:next?`${next.bookName} ${next.chapter}`:'',read:active.completed,total:active.total,pct:active.pct}:null,
+      prayer:{done:prayer.done,total:prayer.total,names:groups.filter(group=>prayables(group).some(item=>!item.cycleDone)).map(group=>group.title).slice(0,8)},
+      sermons:homeUpcomingSermons().slice(0,10).map(({id,title,iso,lesson,meta})=>({id,title,date:iso,lesson,meta}))
+    };
+  },
+  open({target,id}){
+    // O toque pode chegar com qualquer tela ou janela aberta.
+    for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog.id!=='structure-manager-dialog')dialog.close();
+    closeLibraryOverlays();
+    if(target==='read'||target==='plan'){
+      const plan=getReadingPlansController().getPlanSummaries().find(item=>item.id===id),item=plan&&homePlanItem(plan);
+      if(target==='read'&&item?.action)item.action.run();else if(item)item.open();else navigateToAppScreen('plans');
+    }else if(target==='sermon'){
+      const record=sermonLibrary.find(item=>item.id===id);
+      if(record)homeSermonItem(record).open();else navigateToAppScreen('sermons');
+    }else if(Object.hasOwn(HOME_ACTIONS,target)){hideHomeScreen();HOME_ACTIONS[target].open()}
+    else if(['home','prayer','plans','sermons','bible'].includes(target))navigateToAppScreen(target);
+  }
+}):null;

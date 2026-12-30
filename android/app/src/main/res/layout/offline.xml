@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:clickable="true"
+    android:gravity="center" android:orientation="vertical" android:padding="32dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sem conexão"
+        android:fontFamily="sans-serif-medium" android:textColor="#23694A" android:textSize="20sp" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center"
+        android:text="Confira a internet para abrir o Téleios." android:textColor="#7A877D" android:textSize="15sp" />
+    <Button android:id="@+id/retry" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20dp"
+        android:backgroundTint="#23694A" android:text="Tentar de novo" android:textAllCaps="false" android:textColor="#FFFFFF" />
+</LinearLayout>

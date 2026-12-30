@@ -1,0 +1,9 @@
+<resources>
+    <color name="background">#F5F6F3</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="ink">#1F2922</color>
+    <color name="muted">#556158</color>
+    <color name="line">#1F1F2922</color>
+    <color name="sprout">#23694A</color>
+    <color name="track">#DDE5DC</color>
+</resources>

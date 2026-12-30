@@ -1,0 +1,13 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/card" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_card" android:clipToOutline="true" android:gravity="center_vertical"
+    android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+    <TextView android:id="@+id/kicker" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:ellipsize="end" android:fontFamily="sans-serif-medium" android:maxLines="1" android:textColor="@color/sprout" android:textSize="12sp" />
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+        android:ellipsize="end" android:fontFamily="sans-serif-medium" android:maxLines="2" android:textColor="@color/ink" android:textSize="17sp" />
+    <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+        android:ellipsize="end" android:maxLines="1" android:textColor="@color/muted" android:textSize="13sp" />
+    <ProgressBar android:id="@+id/progress" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent"
+        android:layout_height="6dp" android:layout_marginTop="8dp" android:progressDrawable="@drawable/widget_progress" />
+</LinearLayout>
