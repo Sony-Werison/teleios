@@ -19066,16 +19066,16 @@ body.dark-theme .prayer-screen [data-color] { --cat-text: color-mix(in srgb, var
 
 .prayer-screen button.pr-icon { display: grid; flex: none; place-items: center; width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted-foreground); }
 .prayer-screen button.pr-icon[aria-expanded="true"] { background: var(--surface-muted); color: var(--foreground); }
-.prayer-screen button.pr-check { position: relative; display: grid; flex: none; place-items: center; width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: transparent; }
-.prayer-screen button.pr-check::before { content: ""; position: absolute; inset: 7px; border: 1.8px solid color-mix(in srgb, var(--foreground) 46%, transparent); border-radius: 50%; }
-.prayer-screen button.pr-check svg { position: relative; width: 13px; height: 13px; stroke-width: 3; }
-.prayer-screen button.pr-check.is-done { color: var(--pr-accent-text); }
-.prayer-screen button.pr-check.is-done::before { border-color: var(--pr-accent); background: var(--pr-accent); }
+.prayer-screen :is(button, span).pr-check { position: relative; display: grid; flex: none; place-items: center; width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: transparent; }
+.prayer-screen :is(button, span).pr-check::before { content: ""; position: absolute; inset: 7px; border: 1.8px solid color-mix(in srgb, var(--foreground) 46%, transparent); border-radius: 50%; }
+.prayer-screen :is(button, span).pr-check svg { position: relative; width: 13px; height: 13px; stroke-width: 3; }
+.prayer-screen :is(button, span).pr-check.is-done { color: var(--pr-accent-text); }
+.prayer-screen :is(button, span).pr-check.is-done::before { border-color: var(--pr-accent); background: var(--pr-accent); }
 @media (any-hover: hover) {
   .prayer-screen button.pr-icon:hover { background: var(--surface-muted); color: var(--foreground); }
-  .prayer-screen button.pr-check:hover { background: transparent; }
-  .prayer-screen button.pr-check:hover::before { border-color: var(--pr-accent); }
-  .prayer-screen button.pr-check.is-answer:hover::before { border-color: #3d8f61; background: color-mix(in srgb, #3d8f61 14%, transparent); }
+  .prayer-screen :is(button, span).pr-check:hover { background: transparent; }
+  .prayer-screen :is(button, span).pr-check:hover::before { border-color: var(--pr-accent); }
+  .prayer-screen :is(button, span).pr-check.is-answer:hover::before { border-color: #3d8f61; background: color-mix(in srgb, #3d8f61 14%, transparent); }
   .prayer-screen button.pr-person-name:hover, .prayer-screen button.pr-reason-body:hover { background: transparent; }
   .pr-person-name:hover strong, .pr-reason-body:hover .pr-reason-title { text-decoration: underline; text-underline-offset: 3px; }
 }
@@ -19091,7 +19091,9 @@ body.dark-theme .prayer-screen [data-color] { --cat-text: color-mix(in srgb, var
 .pr-today-done { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--pr-accent); color: var(--pr-accent-text); }
 .pr-notice { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 13px; }
 .prayer-screen .pr-notice .rp-link-btn, .prayer-screen .pr-answer > .rp-link-btn, .prayer-screen .rp-empty-inline .rp-link-btn { text-decoration: underline; text-underline-offset: 3px; }
-.pr-session-end { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; }
+.pr-session-end { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-block: 6px 4px; text-align: center; }
+.prayer-screen button.pr-finish { justify-content: center; gap: 9px; width: min(100%, 340px); min-height: 50px; padding-inline: 22px; border-radius: 12px; font-size: 15.5px; }
+.pr-finish svg { width: 20px; height: 20px; }
 .pr-cycle, .pr-when { color: var(--muted-foreground); font-size: 12.5px; }
 
 /* Cartões: os da mesma linha têm sempre a mesma altura; no máximo três por linha */
@@ -19220,7 +19222,14 @@ body:has(.prayer-screen.is-focus) #app-toast { bottom: calc(92px + env(safe-area
 .pr-guide-body li > div { display: grid; justify-items: start; gap: 4px; padding-top: 6px; }
 .pr-guide-title { font-size: 18px; line-height: 1.4; }
 .pr-guide-body li .pr-guide-notes { font-size: 14.5px; }
-.pr-guide-body li.is-prayed .pr-guide-title { color: var(--muted-foreground); }
+.prayer-screen button.pr-guide-answer { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; min-height: 48px; margin: 6px 0 0 -8px; padding: 0 14px 0 2px; border: 0; border-radius: 12px; background: transparent; color: var(--foreground); font-size: 16px; font-weight: 550; cursor: pointer; }
+.pr-thanks { color: #2f7d4f; font-size: 14.5px; font-weight: 600; }
+body.dark-theme .pr-thanks { color: #8fd0a8; }
+.prayer-screen :is(button, span).pr-check.is-answer.is-done { color: #fff; }
+.prayer-screen :is(button, span).pr-check.is-answer.is-done::before { border-color: #3d8f61; background: #3d8f61; }
+.pr-guide-body.is-end .pr-finish { margin-top: 14px; }
+.pr-guide-links { display: flex; gap: 20px; }
+.pr-guide-links button { min-height: 44px; }
 .pr-guide-actions { position: sticky; bottom: 0; display: flex; justify-content: center; gap: 10px; padding: 12px 0 max(20px, env(safe-area-inset-bottom)); background: var(--background); }
 .prayer-screen .pr-guide-actions button { min-height: 48px; padding-inline: 20px; border-radius: 12px; font-size: 15px; }
 .prayer-screen .pr-guide-actions .rp-primary-btn { flex: 1; max-width: 300px; }
@@ -19237,11 +19246,6 @@ body:has(.prayer-screen.is-focus) #app-toast { bottom: calc(92px + env(safe-area
 .pr-notes-head .rp-link-btn { min-height: 28px; padding: 0; font-size: 12.5px; }
 .pr-sizes { display: flex; flex-wrap: wrap; gap: 8px; }
 .pr-sizes button.pr-filter { justify-content: center; min-width: 48px; height: 40px; font-size: 14px; }
-.pr-or { display: flex; align-items: center; gap: 10px; color: var(--muted-foreground); font-size: 12px; }
-.pr-or::before, .pr-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-.pr-file { position: relative; }
-.pr-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.pr-file:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 @media (max-width: 720px) { .pr-history { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
 @media (max-width: 640px) {
@@ -19548,8 +19552,6 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .sermon-library-main > .rp-head-row > div:not(.rp-head-actions) { min-width: 0; }
   .sermon-library-main > .rp-head-row h1 { overflow: hidden; margin: 0 !important; font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
   .sermon-library-main > .rp-head-row button { min-height: 32px !important; height: 32px; padding-inline: 9px; font-size: 12px; }
-  /* As abas já dizem onde a pessoa está; o título fica só para leitores de tela. */
-  .pr-head h1 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .rp-detail-nav .bs-save-status { display: none; }
   .bookshelf-screen .rp-detail-nav-actions { display: flex; }
   .library-header, .sermon-library-main > :is(.rp-head-row, .rp-detail-nav) { transition: transform .18s ease; }

@@ -26,9 +26,7 @@ Em **Séries**, agrupe sermões e aulas, defina a ordem e acrescente itens que j
 
 ## Oração
 
-A tela **Oração** reúne pessoas e motivos por categoria. Em **Hoje**, o app escolhe quem lembrar no dia: motivos marcados como "todos os dias" entram sempre, depois os prazos mais próximos e um sorteio equilibrado entre as categorias. Quem já foi lembrado só volta ao sorteio quando você começa um novo ciclo. Motivos respondidos e o histórico ficam guardados.
-
-**Importar do Elo** copia categorias, pessoas, motivos e histórico do aplicativo Elo, com o login do Elo ou com o arquivo de Configurações > Exportar dados > JSON. Nada é alterado no Elo, a senha não é guardada e repetir a importação não duplica registros.
+A tela **Oração** reúne pessoas e motivos por categoria. Em **Hoje**, o app escolhe quem lembrar no dia: motivos marcados como "todos os dias" entram sempre, depois os prazos mais próximos e um sorteio equilibrado entre as categorias. Quem já foi lembrado só volta ao sorteio quando você começa um novo ciclo. Uma pessoa sem motivo cadastrado conta como um motivo. Em **Orar agora**, um item por vez, o círculo marca o motivo como respondido; ele continua na sessão atual, para agradecer, e no fim um botão marca todos como orados. Motivos respondidos e o histórico ficam guardados.
 
 ## Compartilhamento
 

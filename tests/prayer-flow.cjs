@@ -1,4 +1,4 @@
-// Módulo de oração em Chromium, com conta, nuvem e Elo simulados. Nomes fictícios.
+// Módulo de oração em Chromium, com conta e nuvem simuladas. Nomes fictícios.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
@@ -8,25 +8,19 @@ const root=path.resolve(__dirname,'..'),shots=process.env.SHOTS;
 const mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.svg':'image/svg+xml'};
 const server=http.createServer(async(req,res)=>{try{const name=decodeURIComponent(new URL(req.url,'http://local.test').pathname),file=path.resolve(root,'.'+(name==='/'?'/index.html':name));if(!file.startsWith(root+path.sep))throw new Error();const body=await fs.readFile(file);res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');res.end(body)}catch{res.writeHead(404);res.end()}});
 const month=new Date().toISOString().slice(0,7);
-const collections=[{id:'c1',kind:'prayer',name:'Família'},{id:'c2',kind:'prayer',name:'Igreja'},{id:'c3',kind:'prayer',name:'Entrada',is_inbox:true}];
-const reason=(id,title,collection_id,extra={})=>({id,kind:'reason',title,collection_id,updated_at:'2026-01-01T00:00:00Z',...extra}),person=(id,title,collection_id)=>({id,kind:'person',title,collection_id,updated_at:'2026-01-01T00:00:00Z'});
-const items=[person('p1','Marina Exemplo','c1'),reason('r1','Recuperação da cirurgia','c1',{parent_id:'p1',starred:true,notes:'Consulta de retorno marcada para o mês que vem.'}),reason('r2','Paciência com os filhos','c1',{parent_id:'p1'}),person('p2','Otávio Exemplo','c2'),reason('r3','Novo emprego','c2',{parent_id:'p2',due_date:month+'-28'}),reason('r4','Construção do templo','c2'),reason('r5','Viagem missionária','c2',{completed:true,resolved_at:'2026-02-01T00:00:00Z'}),reason('r6','Anotar o pedido do vizinho','c3',{inbox:true})];
-const elo={collections,items,settings:[{id:'s',prayer_session_size:5}],prayer_history:[{id:'h1',item_id:'r2',title_snapshot:'Paciência com os filhos',person_snapshot:'Marina Exemplo',action:'pray',prayed_on:month+'-01',created_at:month+'-01T10:00:00Z'}]};
+const at='2026-01-01T00:00:00Z',categories=[{id:'c1',name:'Família',updatedAt:at},{id:'c2',name:'Igreja',updatedAt:at}];
+const reason=(id,title,categoryId,extra={})=>({id,kind:'reason',title,categoryId,personId:'',notes:'',dueDate:'',starred:false,cycleDone:false,prayedAt:'',resolvedAt:'',updatedAt:at,...extra}),person=(id,title,categoryId)=>({id,kind:'person',title,categoryId,updatedAt:at});
+const items=[person('p1','Marina Exemplo','c1'),reason('r1','Recuperação da cirurgia','c1',{personId:'p1',starred:true,notes:'Consulta de retorno marcada para o mês que vem.'}),reason('r2','Paciência com os filhos','c1',{personId:'p1'}),person('p2','Otávio Exemplo','c2'),reason('r3','Novo emprego','c2',{personId:'p2',dueDate:month+'-28'}),reason('r4','Construção do templo','c2'),reason('r5','Viagem missionária','c2',{resolvedAt:'2026-02-01T00:00:00Z'}),reason('r6','Anotar o pedido do vizinho','')];
+const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-categories-v1':categories,'canvas-biblico-prayer-history-v1':{[month]:[{d:month+'-01',a:'pray',i:'r2',t:'Paciência com os filhos',p:'Marina Exemplo'}]}};
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const base='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{});
  try{
   const context=await browser.newContext({serviceWorkers:'block',locale:'pt-BR',viewport:{width:1280,height:800},deviceScaleFactor:shots?2:1});
-  let rows=[],eloWrites=0;const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'};
+  let rows=[];
   await context.route('**/*',route=>{
    const request=route.request(),url=request.url();if(url.startsWith(base))return route.continue();
-   if(url.includes('jzvzngexvgfxgrlbmdht')){
-    if(request.method()==='OPTIONS')return route.fulfill({headers:cors,body:''});
-    if(url.includes('/token')){const ok=request.postDataJSON().password==='senha-de-teste';return route.fulfill(ok?{headers:cors,json:{access_token:'a.'+Buffer.from('{"sub":"elo","exp":4102444800}').toString('base64url')+'.c',refresh_token:'r',expires_in:3600,token_type:'bearer',user:{id:'elo'}}}:{status:400,headers:cors,json:{code:'invalid_credentials',msg:'Invalid login credentials'}})}
-    const table=url.match(/rest\/v1\/(\w+)/)?.[1];if(table&&request.method()!=='GET')eloWrites++;
-    return route.fulfill({headers:cors,json:table?elo[table]:{}});
-   }
    if(url.includes('/rest/v1/')){if(request.method()==='GET')return route.fulfill({json:rows});for(const row of [].concat(request.postDataJSON()||[]))rows=[...rows.filter(item=>item.storage_key!==row.storage_key),row];return route.fulfill({json:[]})}
    if(url.includes('/auth/v1/user'))return route.fulfill({json:{id:'test-user',email:'test@example.invalid'}});
    return route.abort();
@@ -40,23 +34,19 @@ const elo={collections,items,settings:[{id:'s',prayer_session_size:5}],prayer_hi
   await home.waitFor({state:'visible'});await page.waitForFunction(()=>history.state?.teleios?.screen==='home');
   await page.locator('[data-home-target="prayer"]').click();await screen.waitFor({state:'visible'});await shot('01-vazio');
 
-  // Importação pelo login do Elo
-  const more=async(anchor,action)=>{await screen.locator(`[data-pr-key="${anchor}"]`).click();await screen.locator(`.pr-menu [data-pr="${action}"]`).click()};
-  await screen.locator('.rp-empty-state [data-pr="import"]').click();const dialog=page.locator('.pr-dialog');await shot('02-importar');
-  await dialog.locator('[name="email"]').fill('test@example.invalid');await dialog.locator('[name="password"]').fill('errada');await dialog.locator('[type="submit"]').click();
-  await dialog.getByText('E-mail ou senha do Elo incorretos.').waitFor();
-  await dialog.locator('[name="password"]').fill('senha-de-teste');await dialog.locator('[type="submit"]').click();
-  await page.getByText('2 categorias, 2 pessoas, 6 motivos (1 respondido) e 1 registro de histórico.').waitFor();await shot('03-confirmar');
-  await page.locator('#app-confirm-dialog button[value="confirm"]').click();await page.getByText('Importação concluída: 8 itens novos.').waitFor();
-  assert.equal(await page.locator('.pr-dialog').count(),0);
-  assert.ok(!await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}).includes('senha-de-teste')));assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(key=>key.includes('elo-import'))),false);
+  // A tela vazia convida a criar; depois entram os dados fictícios
+  const dialog=page.locator('.pr-dialog');
+  await screen.locator('.rp-empty-state [data-pr="new-person"]').click();await dialog.locator('[aria-label="Fechar"]').click();
+  await page.evaluate(seed=>{for(const [key,value] of Object.entries(seed))localStorage.setItem(key,JSON.stringify(value))},seed);
+  await screen.locator('.pr-tabs [data-id="list"]').click();
+  await screen.locator('[data-pr-key="menu-head-"]').click();assert.equal(await screen.locator('.pr-menu').getByText('Elo').count(),0);await page.keyboard.press('Escape');
   await fits();await shot('04-motivos');
-
-  // O arquivo exportado leva aos mesmos registros
-  await more('menu-head-','import');
-  await dialog.locator('[type="file"]').setInputFiles({name:'x.json',mimeType:'application/json',buffer:Buffer.from('{}')});await dialog.getByText('Este arquivo não é uma exportação do Elo.').waitFor();
-  await dialog.locator('[type="file"]').setInputFiles({name:'elo-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(elo))});
-  await page.locator('#app-confirm-dialog button[value="confirm"]').click();await page.getByText('Tudo já estava no Téleios.').waitFor();
+  // Pessoa sem motivo conta como um motivo, no total e na categoria
+  const total=key=>screen.locator(`[data-pr-key="${key}"] span`).innerText();
+  assert.deepEqual([await total('tab-list'),await total('filter-all'),await total('filter-c1')],['5','5','2']);
+  await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));items.push({id:'p3',kind:'person',title:'Sem Motivo',categoryId:'c1'});localStorage.setItem(key,JSON.stringify(items))});
+  await screen.locator('[data-pr-key="filter-all"]').click();assert.deepEqual([await total('tab-list'),await total('filter-all'),await total('filter-c1')],['6','6','3']);
+  await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));localStorage.setItem(key,JSON.stringify(items.filter(item=>item.id!=='p3')))});await screen.locator('[data-pr-key="filter-all"]').click();
 
   // Busca sem acento e filtro
   await screen.locator('[data-pr-search]').fill('cirurgia');assert.equal(await screen.locator('.pr-reason').count(),1);await screen.locator('[data-pr-search]').fill('');
@@ -84,9 +74,19 @@ const elo={collections,items,settings:[{id:'s',prayer_session_size:5}],prayer_hi
   await screen.locator('[data-pr-key="focus"]').click();await shot('06-foco');assert.equal(await screen.locator('.library-header').isVisible(),false);
   const step=screen.locator('.pr-step-count');assert.equal(await step.innerText(),'1/3');
   await page.keyboard.press('ArrowRight');assert.equal(await step.innerText(),'2/3');await screen.locator('[data-pr="guide-prev"]').click();
-  await screen.locator('[data-pr="guide-pray"]').click();assert.equal(await step.innerText(),'2/3');await screen.locator('[data-pr="guide-next"]').click();await screen.locator('[data-pr="guide-next"]').click();
-  await screen.getByText('Você chegou ao fim').waitFor();await screen.locator('[data-pr="guide-pending"]').click();assert.equal(await step.innerText(),'2/3','volta ao primeiro que faltou');
+  assert.equal(await screen.locator('.pr-guide [data-pr="pray"]').count(),0,'a oração guiada não marca como orado');
+  // O círculo marca a resposta, e o motivo continua até o fim da sessão
+  await screen.locator('[data-pr-key="guide-answer-r2"]').click();assert.ok((await stored('r2')).resolvedAt);await screen.getByText('Agradeça a Deus').waitFor();
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'guide-answer-r2');await shot('06-respondida');
+  await screen.locator('[data-pr-key="guide-answer-r2"]').click();assert.equal((await stored('r2')).resolvedAt,'');
+  let single=false;for(const count of ['1/3','2/3','3/3']){assert.equal(await step.innerText(),count);if(await screen.locator('.pr-guide-answer').count()){single=true;await screen.locator('.pr-guide-answer').click();await screen.getByText('Agradeça a Deus').waitFor();assert.equal(await step.innerText(),count,'o respondido continua na sessão')}await screen.locator('[data-pr="guide-next"]').click()}
+  assert.ok(single);await screen.getByText('Você chegou ao fim').waitFor();await shot('06-fim');
   await page.goBack();assert.ok(await screen.locator('.library-header').isVisible(),'Voltar sai da oração guiada');assert.ok(await screen.isVisible());
+  assert.equal(await screen.getByText('Construção do templo').count(),0,'depois da sessão, o respondido sai da lista');await screen.getByText('1 de 3 orados',{exact:true}).waitFor();
+  await screen.locator('[data-pr-key="focus"]').click();for(let i=0;i<2;i++)await screen.locator('[data-pr="guide-next"]').click();
+  await screen.locator('[data-pr="guide-finish"]').click();await screen.getByText('Oração de hoje completa').waitFor();assert.ok(await screen.locator('.library-header').isVisible());assert.ok((await stored('r3')).cycleDone);
+  await page.locator('.app-toast-action').click();await screen.getByText('1 de 3 orados',{exact:true}).waitFor();
+  await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));items.find(item=>item.id==='r4').resolvedAt='';localStorage.setItem(key,JSON.stringify(items))});await screen.locator('.pr-tabs [data-id="today"]').click();
   await screen.locator('[data-pr="finish"]').click();await screen.getByText('Oração de hoje completa').waitFor();
 
   // Adicionar pela pessoa, responder, desfazer e editar
@@ -119,8 +119,9 @@ const elo={collections,items,settings:[{id:'s',prayer_session_size:5}],prayer_hi
   // Celular e tema escuro
   await page.setViewportSize({width:375,height:740});await page.evaluate(()=>document.body.classList.add('dark-theme'));
   await page.goBack();await screen.waitFor({state:'visible'});
+  assert.ok(await screen.locator('#prayer-title').evaluate(title=>title.getBoundingClientRect().width>40),'o título aparece no celular');
   for(const id of ['today','list','answered','history']){await screen.locator(`.pr-tabs [data-id="${id}"]`).click();await fits();await shot('12-celular-'+id)}
   await page.evaluate(()=>document.body.classList.remove('dark-theme'));await page.goBack();await home.waitFor({state:'visible'});await shot('13-celular-inicio');
-  assert.equal(eloWrites,0,'nada é gravado no Elo');assert.deepEqual(errors,[]);console.log('PASS: oração, importação do Elo, histórico e navegação');
+  assert.deepEqual(errors,[]);console.log('PASS: oração, oração guiada, histórico e navegação');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close()});
