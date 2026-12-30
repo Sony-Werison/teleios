@@ -1,4 +1,4 @@
-// Regras e dados do módulo de oração, trazidos do Elo.
+// Regras e dados do módulo de oração.
 // "Orado" vale para o ciclo atual; "respondido" encerra o motivo.
 import { isSharedId } from './cloud-codec.js';
 
@@ -209,15 +209,21 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   function saveSession(ids, size = sessionSize()) { write(PRAYER_KEYS.session, { date: dayKey(clock()), size, ids }); }
   const groups = () => buildGroups(items(), categories());
 
+  // Respondidos hoje guardam a vaga: responder não traz outro motivo para a lista do dia.
+  const answeredToday = all => {
+    const stored = settings(), ids = new Set(stored.date === dayKey(clock()) ? stored.ids : []);
+    return all.filter(group => ids.has(group.id) && !isInboxGroup(group) && !prayables(group).length).map(group => group.id);
+  };
+
   /** Sessão de hoje; peek não grava, para a tela inicial poder consultar. */
   function today({ peek = false } = {}) {
     const all = groups(), date = dayKey(clock()), size = sessionSize();
     const stored = settings(), current = stored.date === date ? sessionGroups(all, stored) : [];
-    // Vagas abertas por um item novo, importado ou excluído são preenchidas no mesmo dia.
-    const missing = size - current.length, taken = new Set(current.map(group => group.id));
+    // Vagas abertas por um item novo ou excluído são preenchidas no mesmo dia.
+    const answered = answeredToday(all), missing = size - current.length - (current.length ? answered.length : 0), taken = new Set(current.map(group => group.id));
     const extra = missing > 0 ? generateSession(all.filter(group => !taken.has(group.id)), { date, size: missing }) : [];
     const result = [...current, ...extra];
-    if (extra.length && !peek) saveSession(result.map(group => group.id), size);
+    if (extra.length && !peek) saveSession([...result.map(group => group.id), ...answered], size);
     return result;
   }
 
@@ -229,7 +235,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     const current = today().map(group => group.id);
     const candidates = generateSession(groups().filter(group => !current.includes(group.id)), { date: dayKey(clock()), size: 1, seed: `swap-${Date.now()}` });
     if (!candidates.length) return false;
-    saveSession(current.map(other => other === id ? candidates[0].id : other));
+    saveSession([...current.map(other => other === id ? candidates[0].id : other), ...answeredToday(groups())]);
     return true;
   }
 
@@ -237,41 +243,6 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     const at = stamp();
     write(PRAYER_KEYS.items, items().map(item => !isResolved(item) && item.cycleDone ? { ...item, cycleDone: false, prayedAt: '', updatedAt: at } : item));
     reshuffle();
-  }
-
-  /** Junta dados importados: acrescenta o que falta e só troca o que é mais antigo aqui. */
-  function merge(incoming) {
-    const time = item => Date.parse(item.updatedAt || '') || 0;
-    const mergeList = (current, next) => {
-      const map = new Map(current.map(item => [item.id, item]));
-      let added = 0, updated = 0;
-      for (const item of next) {
-        const existing = map.get(item.id);
-        if (!existing) added++;
-        else if (time(item) > time(existing)) updated++;
-        else continue;
-        // Campos que só existem aqui, como o relato da resposta, sobrevivem à importação.
-        map.set(item.id, { ...existing, ...item });
-      }
-      return { list: [...map.values()], added, updated };
-    };
-    const nextItems = mergeList(items(), incoming.items), nextCategories = mergeList(list(PRAYER_KEYS.categories), incoming.categories), days = { ...history() };
-    const identity = event => [event.d, event.a, event.i, event.t].join('|');
-    for (const [month, events] of Object.entries(incoming.history || {})) {
-      const seen = new Set((days[month] || []).map(identity));
-      days[month] = [...(days[month] || []), ...events.filter(event => !seen.has(identity(event)))];
-    }
-    const before = Object.values(PRAYER_KEYS).map(key => [key, storage.getItem(key)]);
-    try {
-      write(PRAYER_KEYS.categories, nextCategories.list);
-      write(PRAYER_KEYS.items, nextItems.list);
-      write(PRAYER_KEYS.history, days);
-      if (incoming.sessionSize && !settings().size) saveSession([], incoming.sessionSize);
-    } catch {
-      for (const [key, value] of before) { if (value === null) storage.removeItem(key); else storage.setItem(key, value); }
-      throw new Error('Não há espaço suficiente neste navegador. Nada foi alterado.');
-    }
-    return { added: nextItems.added, updated: nextItems.updated };
   }
 
   /** Resumo do histórico: vezes e último dia por motivo, e dias seguidos com oração. */
@@ -292,5 +263,5 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     return { byItem, streak };
   }
 
-  return { insights, items, categories, history, groups, today, sessionSize, apply, saveItem, removeItem, saveCategory, removeCategory, saveSession, reshuffle, swap, resetCycle, merge };
+  return { insights, items, categories, history, groups, today, sessionSize, apply, saveItem, removeItem, saveCategory, removeCategory, saveSession, reshuffle, swap, resetCycle };
 }

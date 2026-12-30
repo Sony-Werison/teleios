@@ -53,6 +53,11 @@ const books = [
       await openShelf();
       const field = page.locator('[data-bs-read-chapters]');
 
+      // As capas de frente têm proporção de livro em qualquer tela.
+      const covers = await page.locator('.bs-front-cover').evaluateAll(items => items.map(item => item.offsetWidth / item.offsetHeight));
+      assert.equal(covers.length, 3); for (const ratio of covers) assert.ok(ratio > 0.64 && ratio < 0.76, `capa com proporção ${ratio}`);
+      await shot('capas');
+
       // Na ficha, o campo de capítulos só existe para o livro parcialmente lido.
       await page.locator('[data-bs-open-book="b1"]').first().click();
       assert.equal(await field.isVisible(), false);
