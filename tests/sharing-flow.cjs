@@ -157,11 +157,11 @@ const seed = {
     // 6. Oração: uma categoria para colaborar
     await go(ana, 'prayer'); await ana.locator('[data-pr="tab"][data-id="list"]').click();
     await ana.locator('[data-pr-key="menu-category-fam"]').click(); await ana.locator('.pr-menu [data-pr="share-category"]').click(); await invite(ana, BETO.email, 'edit');
-    await acceptAll(beto); await go(beto, 'prayer'); await beto.locator('[data-pr="tab"][data-id="list"]').click();
-    await beto.locator('.pr-section', {hasText: 'Família'}).getByText('Saúde').waitFor();
+    await ana.locator('.pr-folder-open', {hasText: 'Família'}).click(); await acceptAll(beto); await go(beto, 'prayer'); await beto.locator('[data-pr="tab"][data-id="list"]').click(); await beto.locator('.pr-folder-open', {hasText: 'Família'}).click();
+    await beto.locator('.pr-list').getByText('Saúde').waitFor();
     assert.equal(await beto.getByText('Motivo reservado').count(), 0);
     await beto.locator('[aria-label="Adicionar motivo para: Mãe"]').click(); await beto.locator('.pr-inline-add input').fill('Consulta de março'); await beto.keyboard.press('Enter');
-    await ana.locator('.pr-section', {hasText: 'Família'}).getByText('Consulta de março').waitFor(); await shot(ana, '09-oracao'); await shot(beto, '10-oracao-de-quem-recebeu');
+    await ana.locator('.pr-list').getByText('Consulta de março').waitFor(); await shot(ana, '09-oracao'); await shot(beto, '10-oracao-de-quem-recebeu');
     // Marcar como orado é de cada um
     await beto.locator('.pr-reason', {hasText: 'Saúde'}).locator('[data-pr="menu"]').click(); await beto.locator('.pr-menu [data-pr="pray"]').click(); await beto.waitForTimeout(1200);
     assert.equal(Boolean((await stored(ana, K.items)).find(item => item.id === 'saude').cycleDone), false);

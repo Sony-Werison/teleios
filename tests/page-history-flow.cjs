@@ -14,6 +14,7 @@ const data={
  'canvas-biblico-reading-plans-v1':[{id:'p1',name:'Salmos em família',range:'Sl 1-150',completed:[],createdAt:stamp}],
  'canvas-biblico-bookshelf-v1':[{id:'b1',title:'O peregrino',author:'John Bunyan',status:'reading',updatedAt:stamp}],
  'canvas-biblico-prayer-items-v1':[{id:'m1',kind:'reason',title:'Saúde da família',categoryId:'c1',updatedAt:stamp}],
+ 'canvas-biblico-prayer-session-v1':{configured:true},
  'canvas-biblico-prayer-categories-v1':[{id:'c1',name:'Família',updatedAt:stamp}]
 };
 (async()=>{

@@ -44,6 +44,10 @@ Cada motivo guarda novidades com data em `updates`, à parte das anotações. **
 
 Quando o prazo de um motivo passa, a aba **Hoje** pergunta se Deus respondeu, se é para mudar a data ou continuar sem prazo. A pergunta aparece uma por vez e só para quem pode editar o motivo.
 
+Na primeira vez, a aba **Hoje** pergunta como montar a sessão: pedidos sorteados entre todos, sorteados só em algumas categorias ou sempre as mesmas pessoas. **Mudar**, abaixo de **Orar agora**, reabre a escolha. Ela fica em `canvas-biblico-prayer-session-v1` (`mode`, `size`, `categoryIds`, `personIds`, `configured`). Os motivos das pessoas escolhidas voltam a ficar pendentes a cada dia, pela mesma regra dos de "todos os dias". Com categorias, o novo ciclo recomeça só nelas.
+
+A aba **Motivos** mostra uma pasta por categoria, mais **Todos os dias** e **Sem categoria** quando há algo nelas. A busca nas pastas alcança todas; dentro de uma, só ela.
+
 Em **Hoje**, quem já foi orado se recolhe em **Já orados**. **Respondidas** é uma linha do tempo com o tempo entre o pedido e a resposta; uma resposta com mais de 30 dias reaparece em **Hoje** no aniversário dela e em cerca de um a cada três dias.
 
 ## Compartilhamento
