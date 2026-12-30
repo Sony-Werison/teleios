@@ -1011,7 +1011,7 @@ export function createReadingPlansController({
 
     main.innerHTML = `
       <div class="rp-detail-nav">
-        <button type="button" class="rp-link-btn rp-back-link" data-rp-back>${ICONS.back}<span><span class="label-extra">Todos os </span><span class="label-main">planos</span></span></button>
+        <button type="button" class="rp-back-btn" data-rp-back><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg><span><span class="label-extra">Voltar para os </span><span class="label-main">planos</span></span></button>
         <div class="rp-detail-nav-actions">
           <button type="button" class="rp-secondary-btn rp-btn-sm" ${shareAttributes(plan)} aria-label="${share?.label(plan.id) || 'Compartilhar'}">${ICONS.share}<span class="label-extra">${isReceived(plan) ? 'Compartilhado' : 'Compartilhar'}</span></button>
           ${canEdit(plan) ? `<button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-edit-plan="${escapeHtml(plan.id)}">${ICONS.edit}<span>Editar</span></button>
