@@ -503,6 +503,7 @@ export function initFocusPomodoro({
   let ytStatusText = '';
   let ytLoading = false;
   let ytPendingPlay = false;
+  let ytCancelledLoad = false;
   let panelHideTimer = 0;
 
   // Active session tracker (strictly while timer/stopwatch is running)
@@ -937,6 +938,7 @@ export function initFocusPomodoro({
   function loadAndControlTrack(track, shouldPlay, { skipRender = false } = {}) {
     if (!track) return;
     ytPendingPlay = shouldPlay;
+    ytCancelledLoad = false;
     ytStatusText = shouldPlay ? 'Carregando áudio…' : '';
     if (isOpen) {
       if (skipRender && activeTab === 'timer') updateMiniPlayerDom();
@@ -1015,6 +1017,12 @@ export function initFocusPomodoro({
             onStateChange: event => {
               if (!window.YT?.PlayerState) return;
               if (event.data === window.YT.PlayerState.PLAYING) {
+                // Parado enquanto ainda carregava: o YouTube pode começar a tocar depois do pedido de pausa.
+                if (ytCancelledLoad) {
+                  ytCancelledLoad = false;
+                  try { ytPlayer.pauseVideo(); } catch {}
+                  return;
+                }
                 ytPlaying = true;
                 ytStatusText = '';
               } else if (event.data === window.YT.PlayerState.PAUSED) {
@@ -1045,8 +1053,8 @@ export function initFocusPomodoro({
       });
   }
 
-  function pauseYouTubeIfNeeded() {
-    if (currentPreset().keepMusicWhenPaused) return;
+  function stopYouTube() {
+    if (ytPendingPlay && !ytPlaying) ytCancelledLoad = true;
     ytPendingPlay = false;
     if (ytPlayer && ytPlayerReady) {
       try { ytPlayer.pauseVideo(); } catch {}
@@ -1056,6 +1064,12 @@ export function initFocusPomodoro({
     }
     if (ytStatusText === 'Carregando áudio…') ytStatusText = '';
     if (isOpen && activeTab === 'timer') updateMiniPlayerDom();
+  }
+
+  // "Continuar música mesmo quando pausado" vale só para a pausa; ao encerrar, a música sempre para.
+  function pauseYouTubeIfNeeded() {
+    if (currentPreset().keepMusicWhenPaused) return;
+    stopYouTube();
   }
 
   function startYouTubeIfConfigured() {
@@ -1074,11 +1088,7 @@ export function initFocusPomodoro({
       return;
     }
     if (ytPlaying || ytPendingPlay) {
-      ytPendingPlay = false;
-      try { ytPlayer?.pauseVideo(); } catch {}
-      ytPlaying = false;
-      if (ytStatusText === 'Carregando áudio…') ytStatusText = '';
-      updateMiniPlayerDom();
+      stopYouTube();
     } else {
       loadAndControlTrack(track, true);
     }
@@ -1108,7 +1118,8 @@ export function initFocusPomodoro({
     }
   }
 
-  function switchPhase(nextPhase, { fromCompletion = false, autoStart = null } = {}) {
+  function switchPhase(nextPhase, { fromCompletion = false, autoStart = null, ended = false } = {}) {
+    const timerEnded = ended || running;
     flushStudyLog();
     if (!fromCompletion) clearAlertNotice();
     if (isStopwatch()) {
@@ -1124,7 +1135,8 @@ export function initFocusPomodoro({
         ensureInterval();
       } else {
         stopInterval();
-        pauseYouTubeIfNeeded();
+        if (timerEnded) stopYouTube();
+        else pauseYouTubeIfNeeded();
       }
       updateFab();
       if (isOpen) renderPanel();
@@ -1150,7 +1162,8 @@ export function initFocusPomodoro({
       if (!manual && phase === 'focus') startYouTubeIfConfigured();
     } else {
       stopInterval();
-      pauseYouTubeIfNeeded();
+      if (timerEnded) stopYouTube();
+      else pauseYouTubeIfNeeded();
     }
     updateFab();
     if (isOpen) renderPanel();
@@ -1171,7 +1184,7 @@ export function initFocusPomodoro({
           : `Todos os ${targetCycles} ciclos concluídos! Sessão finalizada.`;
         setAlertNotice(msg, 'done');
         notify(msg);
-        switchPhase('focus', { fromCompletion: true, autoStart: false });
+        switchPhase('focus', { fromCompletion: true, autoStart: false, ended: true });
         return;
       }
       const next = getNextBreakPhase(preset, completedFocusCycles);
@@ -1291,7 +1304,7 @@ export function initFocusPomodoro({
       remainingSec = phaseTotalSec;
     }
     preAlertFired = false;
-    pauseYouTubeIfNeeded();
+    stopYouTube();
     updateLiveTimerDom();
   }
 
