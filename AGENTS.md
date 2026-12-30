@@ -24,3 +24,8 @@ Estas referências orientam decisões visuais; não substituem requisitos espec�
 - Preserve arquivos de interface, código, JSON e CSS em UTF-8. Em Windows, evite passar texto com acentos por pipes do PowerShell para processos que usem a página de código local; prefira `apply_patch` ou gravação explícita com `utf8`.
 - Ao gerar ou editar conteúdo com acentos, valide o texto lido de volta do arquivo (e não apenas sua aparência no terminal, que pode usar outra codificação).
 - Não substitua letras acentuadas nem símbolos por `?` ou pelo caractere de substituição `�`. Um ponto de interrogação literal só deve aparecer quando fizer parte intencional do texto.
+
+## Prévias na Vercel
+
+- Pushes em branches de trabalho não geram prévia, para poupar o limite diário de publicações. Não informe um link de prévia sem conferir que ele existe.
+- Quando a pessoa quiser testar antes do merge, siga "Publicações na Vercel" no `README.md`.
