@@ -53,6 +53,8 @@ const SHORTCUTS = [
   ['Em todo o app', [
     [['Ctrl', 'K'], 'Abrir a busca rápida'],
     [['?'], 'Ver este guia'],
+    [['Alt', '←'], 'Página anterior (na Bíblia, capítulo anterior)'],
+    [['Alt', '→'], 'Próxima página (na Bíblia, próximo capítulo)'],
     [['Esc'], 'Fechar janela, painel ou seleção']
   ]],
   ['Leitor bíblico', [

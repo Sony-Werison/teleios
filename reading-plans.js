@@ -1096,6 +1096,7 @@ export function createReadingPlansController({
   function render() {
     openCardMenuId = null;
     if (!screen) return;
+    if (!screen.hidden) syncNav('plans');
     const main = screen.querySelector('[data-rp-main]');
     if (!main) return;
     if (activePlanId) {
@@ -1397,5 +1398,5 @@ export function createReadingPlansController({
     renderPreservingScroll(key ? `[data-rp-toggle-ch="${CSS.escape(key)}"]` : '');
   }
 
-  return { open, close, render, refresh, getSummaryStats, openPlanById, getPlanSummaries };
+  return { open, close, render, refresh, getSummaryStats, openPlanById, getActivePlanId: () => activePlanId || '', getPlanSummaries };
 }
