@@ -20401,3 +20401,14 @@ body.dark-theme .bs-drag-ghost:is(.series-item, .series-sequence-item) { backgro
   .series-path > :not(strong) { display: none; }
   .series-item { padding-inline: 8px 4px; }
 }
+
+/* Página anterior e próxima: só no computador; celulares e tablets já têm o gesto de voltar. */
+.page-history { display:none; }
+@media (hover:hover) and (pointer:fine) and (min-width:601px) {
+  .page-history { display:flex;align-items:center;flex:0 0 auto;gap:2px; }
+  .library-header .page-history { margin-left:-6px; }
+  .app-header-left .page-history { margin-left:-8px; }
+  .page-history .icon-button { width:32px;min-width:32px;height:32px;min-height:32px;padding:0; }
+  .page-history svg { width:18px;height:18px; }
+  .page-history button:disabled { opacity:.35;cursor:default; }
+}

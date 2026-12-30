@@ -85,7 +85,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); buttons.at((at + (event.key === 'ArrowDown' ? 1 : -1)) % buttons.length).focus(); }
         return;
       }
-      if (focusMode && ['ArrowRight', 'ArrowLeft'].includes(event.key)) { moveGuide(event.key === 'ArrowRight' ? 1 : -1); return; }
+      if (focusMode && !event.altKey && ['ArrowRight', 'ArrowLeft'].includes(event.key)) { moveGuide(event.key === 'ArrowRight' ? 1 : -1); return; }
       if (event.key !== 'Escape') return;
       if (adding) { adding = null; render(); } else if (focusMode) setFocus(false);
     });
@@ -122,6 +122,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   // Redesenha mantendo a rolagem e o foco do teclado no mesmo controle.
   function render() {
     if (!screen) return;
+    if (!screen.hidden) syncNav('prayer');
     const main = screen.querySelector('[data-pr-main]'), top = screen.scrollTop, guideTop = main.querySelector('.pr-guide-scroll')?.scrollTop || 0, focused = main.contains(document.activeElement) ? document.activeElement.dataset.prKey : '';
     renderedDay = dayKey();
     stale = false;
@@ -636,7 +637,6 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     screen.hidden = false;
     document.body.classList.add('prayer-open');
     render();
-    syncNav('prayer');
   }
 
   function close() {
@@ -674,5 +674,5 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     return { days: streak, today };
   }
 
-  return { open, close, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats, getStreak };
+  return { open, close, isGuided: () => focusMode, setGuided: setFocus, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats, getStreak };
 }

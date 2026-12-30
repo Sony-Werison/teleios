@@ -2761,6 +2761,7 @@ export function createBookshelfController({
 
   function render() {
     if (!screen) return;
+    if (!screen.hidden) syncNav('books');
     destroyHandwritingPad();
     readingPanel = finishedField = null;
     const main = screen.querySelector('[data-bs-main]');
@@ -3336,5 +3337,5 @@ export function createBookshelfController({
     return true;
   }
 
-  return { open, close, render, refresh, preloadCovers, getSummaryStats, openBookById, getBookSummaries };
+  return { open, close, render, refresh, preloadCovers, getSummaryStats, openBookById, getActiveBookId: () => activeBookId || '', getBookSummaries };
 }

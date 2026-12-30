@@ -3998,6 +3998,7 @@ function preachingCountdownMarkup(iso){const days=daysUntilDate(iso);return days
 function setLibraryKind(kind){sermonLibraryKind=kind;sermonLibraryPage=0;renderSermonLibrary()}
 function seriesPositionLabel(item){const series=seriesOf(item);if(!series)return '';const items=seriesItems(sermonLibrary,series.id);return `${seriesPathLabel(series)} · ${items.findIndex(entry=>entry.id===item.id)+1} de ${items.length}`}
 function renderSermonLibrary(){
+  scheduleAppHistory();
   const list=document.querySelector('#sermon-library-list');if(!list)return;if(seriesSorting){seriesSorting='stale';return}
   pruneSermonTrash(true);
   const pageSize=libraryPageSize(),rawQuery=list.querySelector('#sermon-library-search')?.value||'',query=normalizeSearchText(rawQuery),monthStart=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth(),1),monthEnd=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+1,1);
@@ -5158,7 +5159,7 @@ function ensureHomeScreen(){
   `;
   const brandSlot=screen.querySelector('[data-home-brand-slot]');
   if(brandSlot){
-    brandSlot.replaceWith(createBrandNavSwitcher({menuId:'home-brand-nav-menu',variant:'corner-arc'}));
+    brandSlot.replaceWith(createBrandNavSwitcher({menuId:'home-brand-nav-menu',variant:'corner-arc'}),createPageHistoryButtons());
   }
   const actions=screen.querySelector('.home-header-actions');
   if(actions){
@@ -5362,39 +5363,96 @@ function showHomeScreen(){
   syncUnifiedHeaderActiveNav('home');
   window._focusPomodoro?.syncVisibility?.();
 }
-// Botão Voltar do navegador e do celular: cada tela aberta vira uma entrada.
-let appHistoryTimer=0,appHistoryReady=false;
+// Histórico de telas: cada página aberta vira uma entrada, usada pelos botões do cabeçalho e pelo Voltar do navegador e do celular.
+let appHistoryTimer=0,appHistoryReady=false,appHistoryIndex=0,appHistoryTrail=[],appHistoryExpected=null,appHistoryRestoring=false,appHistoryPaused=false;
+const APP_HISTORY_TRAIL_KEY='teleios-history';
 function currentAppLocation(){
   if(document.body.classList.contains('sermon-editor-mode')&&activeSermonId)return {screen:'editor',sermonId:activeSermonId};
-  return {screen:getActiveAppScreen()};
+  const screen=getActiveAppScreen(),item=screen==='books'?bookshelfController?.getActiveBookId():screen==='plans'?readingPlansController?.getActivePlanId():screen==='prayer'?(prayerController?.isGuided()?'guided':''):screen==='sermons'&&sermonLibraryView==='series'?currentFolder()?.id:'';
+  return item?{screen,item}:{screen};
 }
 function isAuthGateOpen(){return document.body.classList.contains('auth-pending')||document.body.classList.contains('auth-required')}
-function sameAppLocation(a,b){return a?.screen===b?.screen&&(a?.sermonId||'')===(b?.sermonId||'')}
+function sameAppLocation(a,b){return Boolean(a&&b)&&a.screen===b.screen&&(a.sermonId||'')===(b.sermonId||'')&&(a.item||'')===(b.item||'')}
+// Da ficha do livro para a estante, da subpasta para a pasta: subir um nível não é abrir outra página.
+function isAppLocationAbove(next,current){
+  if(!current?.item||next.screen!==current.screen||next.item===current.item)return false;
+  return !next.item||(next.screen==='sermons'&&seriesPath(sermonSeries,folderById(current.item)).some(folder=>folder.id===next.item));
+}
 // Ao trocar de tela o app fecha uma e abre outra em sequência; só o destino conta.
 function scheduleAppHistory(){clearTimeout(appHistoryTimer);appHistoryTimer=setTimeout(recordAppHistory,0)}
 function recordAppHistory(){
-  if(isAuthGateOpen())return;
-  const next=currentAppLocation(),current=history.state?.teleios;
-  if(appHistoryReady&&sameAppLocation(current,next))return;
-  history[appHistoryReady?'pushState':'replaceState']({teleios:next},'');
-  appHistoryReady=true;
+  if(isAuthGateOpen()||appHistoryPaused||appHistoryExpected!==null)return;
+  const next=currentAppLocation(),current=history.state?.teleios,restoring=appHistoryRestoring;
+  appHistoryRestoring=false;
+  if(!appHistoryReady&&current){
+    appHistoryIndex=history.state.index||0;
+    try{appHistoryTrail=JSON.parse(sessionStorage.getItem(APP_HISTORY_TRAIL_KEY))||[]}catch{}
+  }
+  if(!appHistoryReady||!sameAppLocation(current,next)){
+    const up=appHistoryReady&&isAppLocationAbove(next,current);
+    if(up&&!restoring&&sameAppLocation(appHistoryTrail[appHistoryIndex-1],next)){appHistoryExpected=appHistoryIndex-1;history.back();return}
+    const replace=!appHistoryReady||!current||restoring||up;
+    if(!replace)appHistoryTrail.length=++appHistoryIndex;
+    appHistoryTrail[appHistoryIndex]=next;
+    history[replace?'replaceState':'pushState']({teleios:next,index:appHistoryIndex},'');
+    appHistoryReady=true;
+    try{sessionStorage.setItem(APP_HISTORY_TRAIL_KEY,JSON.stringify(appHistoryTrail))}catch{}
+  }
+  syncPageHistoryButtons();
 }
 // A primeira tela só vale como ponto de partida depois que o login é liberado.
 const authGateObserver=new MutationObserver(()=>{if(isAuthGateOpen())return;authGateObserver.disconnect();scheduleAppHistory()});
 authGateObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
+function restoreAppLocation(target,here){
+  const {screen,item=''}=target;
+  if(screen==='editor'){
+    const record=sermonLibrary.find(entry=>entry.id===target.sermonId);
+    if(record){closeLibraryOverlays();openSermon(record)}else navigateToAppScreen('sermons');
+    return;
+  }
+  if(screen==='bible'){hideHomeScreen();openStandaloneBible(false);return}
+  if(screen==='sermons'&&item&&folderById(item)&&!(sermonLibraryView==='series'&&openSeriesId===item)){hideHomeScreen();showSeries(item);return}
+  if(screen!==here.screen)navigateToAppScreen(screen);
+  if((currentAppLocation().item||'')===item)return;
+  if(screen==='books')getBookshelfController().openBookById(item);
+  else if(screen==='plans')getReadingPlansController().openPlanById(item);
+  else if(screen==='prayer')getPrayerController().setGuided(item==='guided');
+  else if(screen==='sermons')openFolder('');
+}
 window.addEventListener('popstate',event=>{
   const target=event.state?.teleios;if(!target||!appHistoryReady)return;
-  const here=currentAppLocation(),stay=()=>history.pushState({teleios:here},'');
+  const from=appHistoryIndex;appHistoryIndex=event.state.index||0;
+  const settled=appHistoryExpected===appHistoryIndex;appHistoryExpected=null;
+  if(settled){scheduleAppHistory();return}
+  // Com algo aberto por cima, voltar só fecha o que está aberto e o histórico retorna ao ponto em que estava.
+  const stay=()=>{if(from===appHistoryIndex)return;appHistoryExpected=from;history.go(from-appHistoryIndex)};
   if(homeShortcuts?.isPanelOpen()){homeShortcuts.closePanel();stay();return}
   const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
   if(dialog){if(dialog.id==='structure-manager-dialog')void requestCloseStructureManager();else dialog.close();stay();return}
-  const back=[...document.querySelectorAll('[data-rp-back],[data-bs-back],[data-pr-back],[data-series-up]')].find(button=>button.getClientRects().length);
-  if(back){back.click();stay();return}
-  if(target.screen==='editor'){
-    const record=sermonLibrary.find(item=>item.id===target.sermonId);
-    if(record){closeLibraryOverlays();openSermon(record)}else navigateToAppScreen('sermons');
-  }else if(target.screen==='bible'){hideHomeScreen();openStandaloneBible(false)}
-  else navigateToAppScreen(target.screen);
+  const here=currentAppLocation();
+  if(!sameAppLocation(here,target))restoreAppLocation(target,here);
+  appHistoryRestoring=true;scheduleAppHistory();
+});
+const PAGE_HISTORY_BUTTONS=[[-1,'Página anterior','m15 18-6-6 6-6'],[1,'Próxima página','m9 18 6-6-6-6']];
+function createPageHistoryButtons(){
+  const group=document.createElement('div');
+  group.className='page-history';group.setAttribute('role','group');group.setAttribute('aria-label','Páginas visitadas');
+  group.innerHTML=PAGE_HISTORY_BUTTONS.map(([step,label,path])=>`<button type="button" class="icon-button" data-page-history="${step}" aria-label="${label}" title="${label}" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`).join('');
+  group.addEventListener('click',event=>{const button=event.target.closest('[data-page-history]');if(button)history.go(Number(button.dataset.pageHistory))});
+  return group;
+}
+function syncPageHistoryButtons(){
+  for(const [step,label] of PAGE_HISTORY_BUTTONS){
+    const index=appHistoryIndex+step,enabled=index>=0&&index<appHistoryTrail.length,screen=appHistoryTrail[index]?.screen;
+    const name=screen==='home'?'Início':screen==='editor'?'Editor':ALL_NAV_ITEMS.find(item=>item.id===screen)?.label;
+    document.querySelectorAll(`[data-page-history="${step}"]`).forEach(button=>{button.disabled=!enabled;button.title=enabled&&name?`${label}: ${name}`:label});
+  }
+}
+// Alt+setas, como no navegador. No leitor da Bíblia elas trocam de capítulo; no Mac, Option+seta move o cursor no texto.
+document.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||!event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||!['ArrowLeft','ArrowRight'].includes(event.key)||/Mac/.test(navigator.platform)||isAuthGateOpen())return;
+  event.preventDefault();
+  if(!event.repeat)history.go(event.key==='ArrowLeft'?-1:1);
 });
 function getActiveAppScreen(){
   if(document.body.classList.contains('home-screen-open'))return 'home';
@@ -5864,6 +5922,8 @@ function attachUnifiedHeaderToOverlay(screen,menuId){
   const switcher=createBrandNavSwitcher({menuId});
   if(brand)brand.replaceWith(switcher);
   else header.prepend(switcher);
+  switcher.after(createPageHistoryButtons());
+  syncPageHistoryButtons();
   const actions=header.querySelector('.library-header-actions');
   if(actions){
     actions.append(createUnifiedUtilitiesFragment());
@@ -10435,7 +10495,9 @@ async function openBibleSearchLibrary(){
       scrollSelectedVerseIntoView(passageRoot,match.verse);
     }
   };
-  if(!offlineBibles.length)offlineBibles=await readOfflineBibles();
+  // Enquanto as Bíblias carregam, a tela de baixo aparece por um instante e não conta como página visitada.
+  appHistoryPaused=true;
+  try{if(!offlineBibles.length)offlineBibles=await readOfflineBibles()}finally{appHistoryPaused=false}
   populateBibleSearchVersions(screen,screen._bibleSearchContext.getActiveVersion?.());
   populateBibleSearchBooks(screen,'');
   updateBibleSearchHelpers(screen);
@@ -12478,11 +12540,13 @@ function manageNotebook(action,dialog){
        itemIds:{bible:'open-library-bible',search:'open-library-search'},
        variant:'corner-arc'
      }));
+     libHeader.querySelector('.brand-nav-wrap').after(createPageHistoryButtons());
    }
    const appHeader=document.querySelector('header.app-header');
    const appBrand=appHeader?.querySelector('.brand');
    if(appHeader&&appBrand){
      appBrand.replaceWith(createBrandNavSwitcher({menuId:'app-brand-nav-menu'}));
+     appHeader.querySelector('.brand-nav-wrap').after(createPageHistoryButtons());
    }
    syncUnifiedHeaderActiveNav();
  }
