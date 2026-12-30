@@ -58,7 +58,7 @@ jobs:
           Start-Process "$env:LOCALAPPDATA\Programs\Teleios\Desinstalar.exe" /S -Wait
           Start-Sleep 5
           foreach ($path in "$env:LOCALAPPDATA\Programs\Teleios", 'HKCU:\Software\Classes\teleios', "$([Environment]::GetFolderPath('Programs'))\Téleios.lnk") { if (Test-Path $path) { throw "Sobrou $path" } }
-          if (!(Test-Path "$env:LOCALAPPDATA\Teleios")) { throw 'Os dados deveriam continuar' }
+          if (!(Test-Path "$env:LOCALAPPDATA\Teleios\janela.json")) { throw 'Os dados deveriam continuar' }
           "::notice title=App Windows::atualiza por cima e desinstala sem deixar restos"
       - uses: actions/upload-artifact@v4
         if: always()

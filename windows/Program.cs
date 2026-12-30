@@ -13,17 +13,20 @@ namespace Teleios
 {
     static class Program
     {
-        // Só os testes trocam o endereço, e só por um servidor do próprio computador.
-        static readonly string TestUrl = LocalTestUrl();
-        public static readonly Uri Base = new Uri(TestUrl ?? "https://sony-werison.github.io/teleios/");
+        const string Published = "https://sony-werison.github.io/teleios/";
+        // Só os testes usam: um servidor do próprio computador ou o site publicado, com dados à parte e controle pelo Playwright.
+        static readonly string TestUrl = ReadTestUrl();
+        public static readonly Uri Base = new Uri(TestUrl ?? Published);
+        public static readonly string TestArguments = TestUrl == null ? "" : " --remote-debugging-port=9222";
         public static readonly string DataFolder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), TestUrl == null ? "Teleios" : "Teleios-teste");
 
         static readonly string Instance = (TestUrl == null ? "Teleios-" : "Teleios-teste-") + WindowsIdentity.GetCurrent().User.Value + "-" + Process.GetCurrentProcess().SessionId;
 
-        static string LocalTestUrl()
+        static string ReadTestUrl()
         {
             var value = Environment.GetEnvironmentVariable("TELEIOS_TESTE_URL");
+            if (value == Published) return value;
             return Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "http" && uri.Host == "localhost" ? uri.AbsoluteUri : null;
         }
 

@@ -15,9 +15,7 @@ const step = text => console.log(`::notice title=App Windows::${text}`);
 const shot = name => ps(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(shots, name)}')`);
 
 async function start(url) {
-  const env = {...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222'};
-  if (url) env.TELEIOS_TESTE_URL = url;
-  const app = spawn(exe, [], {env, stdio: 'ignore'});
+  const app = spawn(exe, [], {env: {...process.env, TELEIOS_TESTE_URL: url}, stdio: 'ignore'});
   let browser;
   await until(async () => { try { return browser = await chromium.connectOverCDP('http://127.0.0.1:9222'); } catch { return false; } }, 'abrir o app', 60000);
   await until(() => browser.contexts()[0]?.pages().some(page => /^http/.test(page.url())), 'carregar a página');
@@ -94,9 +92,8 @@ async function close({app, browser}) {
   await page.reload().catch(() => {}); await wait(2000); shot('sem-conexao.png');
   await close(run);
 
-  // O site publicado, sem nada de teste.
-  run = await start(); ({page} = run);
-  assert.equal(page.url(), 'https://sony-werison.github.io/teleios/');
+  // O site publicado.
+  run = await start('https://sony-werison.github.io/teleios/'); ({page} = run);
   await page.locator('#auth-gate').waitFor({state: 'visible', timeout: 30000}); await wait(3000); shot('site-publicado.png');
   await close(run); step('abre o Téleios publicado');
   console.log('teste do app Windows: ok');

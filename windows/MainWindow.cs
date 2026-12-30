@@ -61,7 +61,7 @@ namespace Teleios
             try
             {
                 // O som da abertura toca junto com o broto, sem esperar um clique.
-                var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required", "pt-BR");
+                var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required" + Program.TestArguments, "pt-BR");
                 var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.DataFolder, "WebView2"), options);
                 await web.EnsureCoreWebView2Async(environment);
                 var core = web.CoreWebView2;
