@@ -85,6 +85,8 @@ async function close({app, browser}) {
   assert.equal(saved.Dark, true); assert.equal(saved.Maximized, true);
 
   run = await start(url); ({page} = run);
+  // A página pode recarregar uma vez ao trazer os dados da conta.
+  await page.locator('#home-screen').waitFor({state: 'visible', timeout: 30000}); await wait(3000);
   assert.equal(await page.evaluate(() => localStorage.getItem('teste-ao-fechar')), 'sim'); step('o que a página grava ao fechar continua lá');
 
   // Sem conexão.
