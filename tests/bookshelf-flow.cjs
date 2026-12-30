@@ -90,6 +90,8 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       await panel.locator('[data-reading-total]').fill('16'); await panel.locator('[data-reading-total]').press('Enter');
       assert.equal(await panel.locator('[data-reading-tile]').count(), 16); assert.equal(await summary.textContent(), '4 de 16 capítulos · 25%');
 
+      const boxes = await page.locator('.bs-hero-fields :is(select, .bs-date-mode-switch, .bs-hero-tag-add-btn)').evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+      if (device !== 'celular') assert.ok(boxes[1].right < boxes[2].left && Math.abs(boxes[0].top - boxes[2].top) < 12, 'Encerramento e Tags lado a lado, sem se sobrepor');
       // Encerramento: só o mês ou o dia completo. O início antigo fica guardado, sem aparecer.
       assert.equal(await panel.getByText('Apêndice').count(), 0); assert.equal(await page.locator('.bs-hero').getByText('Início').count(), 0);
       const finished = page.locator('[data-bs-hero-finished] input'), precision = mode => page.locator(`[data-bs-hero-finished] [data-bs-finished-mode="${mode}"]`).click();

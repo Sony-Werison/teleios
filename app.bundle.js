@@ -1561,7 +1561,7 @@ Cumprimento`,centerSubtitle:"ANTIGO E NOVO TESTAMENTO",layoutMode:"center",nodeS
                     <button type="button" class="bs-hero-tag-cancel" data-bs-hero-tag-toggle aria-label="Fechar editor de tags">\xD7</button>
                   </span>
                 `:`
-                  <button type="button" class="bs-hero-tag-add-btn" data-bs-hero-tag-toggle>+ ${nt.length?"Tag":"Adicionar tag"}</button>
+                  <button type="button" class="bs-hero-tag-add-btn" aria-label="Adicionar tag" data-bs-hero-tag-toggle>+ Tag</button>
                 `}
               </div>
             `})()}

@@ -2525,7 +2525,7 @@ export function createBookshelfController({
                     <button type="button" class="bs-hero-tag-cancel" data-bs-hero-tag-toggle aria-label="Fechar editor de tags">×</button>
                   </span>
                 ` : `
-                  <button type="button" class="bs-hero-tag-add-btn" data-bs-hero-tag-toggle>+ ${bookTags.length ? 'Tag' : 'Adicionar tag'}</button>
+                  <button type="button" class="bs-hero-tag-add-btn" aria-label="Adicionar tag" data-bs-hero-tag-toggle>+ Tag</button>
                 `}
               </div>
             `;
