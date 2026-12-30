@@ -1,4 +1,6 @@
 // Junção de edições simultâneas: compara a última versão comum com a minha e a da outra pessoa.
+import { PREACHING_FIELDS, mergePreachings } from './preachings.js';
+
 export const stable = value => Array.isArray(value) ? `[${value.map(item => stable(item ?? null)).join(',')}]`
   : value && typeof value === 'object' ? `{${Object.keys(value).filter(key => value[key] !== undefined).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(',')}}`
     : JSON.stringify(value) ?? 'null';
@@ -107,6 +109,7 @@ function mergeList(base, mine, theirs) {
 
 // Identificadores, cores, datas e códigos valem inteiros; só texto escrito é juntado por trecho.
 const isAtomic = (key, mine, theirs) => STRUCTURAL.test(key) && !/note|text|html|title/i.test(key) || !/[\s<]/.test(mine + theirs) && /[\d:#_]/.test(mine + theirs);
+const localDay = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 export function merge3(base, mine, theirs, key = '') {
   if (same(mine, theirs) || same(theirs, base)) return mine;
   if (same(mine, base)) return theirs;
@@ -119,7 +122,7 @@ export function merge3(base, mine, theirs, key = '') {
       const value = merge3(before[name], mine[name], theirs[name], name);
       if (value !== undefined) out[name] = value;
     }
-    return out;
+    return PREACHING_FIELDS.some(name => name in out) ? mergePreachings(before, mine, theirs, out, merge3, localDay()) : out;
   }
   // Um lado apagou e o outro editou: a edição fica. Sem versão comum, vale a do servidor.
   if (mine === undefined || theirs === undefined) return mine ?? theirs;

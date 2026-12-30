@@ -155,3 +155,12 @@ test('junção: cadernos abertos diferentes não se misturam, e códigos ficam i
  assert.equal(out.activeStudyNotebookId,'n2');assert.equal(out.chapterNote,'Dois meu');assert.deepEqual(out.studyNotebooks.map(item=>item.content.chapterNote),['Um dele','Dois meu']);
  assert.deepEqual(merge('canvas-biblico-x',{date:'2026-01-02',color:'#112233',ref:'Jo 3:16'},{date:'2026-01-05',color:'#112299',ref:'Jo 4:16'},{date:'2026-03-02',color:'#992233',ref:'Jo 3:18'}),{date:'2026-01-05',color:'#112299',ref:'Jo 4:16'});
 });
+test('pregações registradas em cada aparelho ficam as duas no histórico',async()=>{
+ const {desk,phone}=await pair();
+ await phone.go(false);
+ phone.edit(LIBRARY,list=>{Object.assign(list.find(item=>item.id==='a').data,{form_dataPregacao:'2026-03-01',form_locais:'Capela Norte',preachingId:'p1'})});
+ desk.edit(LIBRARY,list=>{Object.assign(list.find(item=>item.id==='a').data,{form_dataPregacao:'2026-03-08',form_locais:'Igreja do Sul',preachingId:'p2'})});await desk.app.flush();
+ await phone.go(true);await phone.app.flush();await desk.app.sync();
+ const of=target=>{const {data}=target.read(LIBRARY).find(item=>item.id==='a');return [[data.form_dataPregacao,data.form_locais],...data.preachings.map(item=>[item.date,item.place])].sort()};
+ assert.deepEqual(of(phone),[['2026-03-01','Capela Norte'],['2026-03-08','Igreja do Sul']]);assert.deepEqual(of(desk),of(phone));
+});
