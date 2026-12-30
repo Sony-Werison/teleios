@@ -19617,7 +19617,7 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .passage-title-chapter { flex: none; }
   #stage-bible-pane #translation-badge { flex: none; gap: 0; margin-left: -5px !important; padding-inline: 9px !important; }
   #stage-bible-pane .chapter-note-reference-indicator { flex: 0 0 30px !important; width: 30px !important; min-width: 30px !important; }
-  #stage-bible-pane .passage-heading .reader-notebook-select { flex: 0 1000 104px !important; width: 104px !important; min-width: 52px !important; margin-left: auto; padding-inline: 9px 20px !important; }
+  #stage-bible-pane .passage-heading .reader-notebook-select { flex: 0 1000000 104px !important; width: 104px !important; min-width: 52px !important; margin-left: auto; padding-inline: 9px 20px !important; }
   /* Ferramentas, zoom e troca de capítulo na mesma linha, cada um com o seu espaço */
   #stage-bible-pane { --reader-nav: 42px; --reader-zoom: 74px; }
   #stage-bible-pane .passage-reader > .scripture-quick-tools.pulpit-editor-toolbar {
