@@ -12184,6 +12184,13 @@ if(startupSoundToggle){
   const key='teleios-startup-sound';
   try{startupSoundToggle.checked=localStorage.getItem(key)!=='off'}catch{}
   startupSoundToggle.addEventListener('change',()=>{try{localStorage.setItem(key,startupSoundToggle.checked?'on':'off')}catch{}});
+  const lastNote=$('setting-startup-sound-last'),lastTexts={
+    blocked:'Na última abertura, este navegador bloqueou o som. Ele costuma liberar depois de um toque ou com o Téleios instalado.',
+    touch:'Na última abertura, este navegador só liberou o som depois do seu primeiro toque. Com o Téleios instalado, ele costuma tocar sozinho.',
+    late:'Na última abertura, o som demorou a carregar e ficou de fora.',
+    missing:'Na última abertura, o arquivo de som não carregou. Confira a conexão e recarregue a página.',
+    played:'Na última abertura, o som tocou. Se você não ouviu, confira o volume de mídia do aparelho.'};
+  if(lastNote)new MutationObserver(()=>{if(!cloudDialog.open)return;let last=null;try{last=localStorage.getItem('teleios-startup-sound-last')}catch{}lastNote.textContent=lastTexts[last]||'';lastNote.hidden=!lastTexts[last]}).observe(cloudDialog,{attributes:true,attributeFilter:['open']});
   let sample=null;
   startupSoundPlay?.addEventListener('click',()=>{sample=sample||new Audio('./assets/teleios-abertura.mp3');sample.currentTime=0;sample.play().catch(()=>{})});
 }

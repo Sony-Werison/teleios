@@ -59,7 +59,13 @@ const sermons=JSON.stringify([{id:'s1',title:'A esperança viva',updatedAt:'2026
   {const {context,log,gone}=await open({options:{viewport:{width:390,height:844},isMobile:true,hasTouch:true}});await gone();assert.ok((await log()).at(-1).flew);await context.close()}
   // Som: silêncio enquanto o navegador não libera; um toque durante a abertura libera.
   // evaluate() conta como gesto no Chromium, então aqui só se espera.
-  {const {context,page}=await open();await new Promise(resolve=>setTimeout(resolve,3500));assert.deepEqual(await page.evaluate(()=>window.played),[],'bloqueado: nada toca, nem atrasado');await context.close()}
+  {const {context,page}=await open();await new Promise(resolve=>setTimeout(resolve,3500));assert.deepEqual(await page.evaluate(()=>window.played),[],'bloqueado: nada toca sozinho');assert.equal(await page.evaluate(()=>localStorage.getItem('teleios-startup-sound-last')),'blocked');await context.close()}
+  // Bloqueado: o primeiro toque depois da abertura responde com as notas do pouso, uma vez só.
+  {const {context,page,errors}=await open({options:{viewport:{width:1100,height:800},hasTouch:true}});await new Promise(resolve=>setTimeout(resolve,3500));await page.touchscreen.tap(600,790);await page.waitForTimeout(500);await page.touchscreen.tap(600,790);await page.waitForTimeout(300);
+   assert.deepEqual((await page.evaluate(()=>window.played)).map(item=>item.from),[3]);
+   await page.evaluate(()=>document.getElementById('cloud-account-dialog').showModal());assert.match(await page.locator('#setting-startup-sound-last').innerText(),/primeiro toque/);
+   if(process.env.SHOTS)await page.locator('.teleios-startup-sound-settings').screenshot({path:path.join(process.env.SHOTS,'som-diagnostico.png')});
+   assert.deepEqual(errors,[]);await context.close()}
   {const {context,page,gone}=await open({cloudDelay:2500});await page.mouse.click(300,300);await gone();const played=await page.evaluate(()=>window.played);assert.equal(played.length,2,JSON.stringify([played,await page.evaluate(()=>sessionStorage.log)]));assert.ok(played[0].from>0&&played[0].from<2.2);assert.equal(played[1].from,3);await context.close()}
   // Liberado (app instalado): toca o broto e o pouso; desligado nas configurações, não toca.
   await browser.close();browser=await launch('no-user-gesture-required');

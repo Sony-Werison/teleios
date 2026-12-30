@@ -56,7 +56,7 @@
   <title>T&#233;leios</title>
   <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
-  <link rel="stylesheet" href="./style.css?v=20261230-52">
+  <link rel="stylesheet" href="./style.css?v=20261230-53">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -99,38 +99,51 @@
       const started = performance.now(), hold = grown ? 0 : 1650 - elapsed;
       let leaving = false;
       // Som da abertura, no compasso da animação: 0 a 2,9 s acompanha o broto; a partir de 3 s, o pouso no logo.
-      // O navegador pode exigir um toque antes de liberar o áudio. Sem ele a abertura segue em silêncio, nunca atrasada.
+      // O navegador pode exigir um toque antes de liberar o áudio. Nesse caso a abertura segue em silêncio e o primeiro
+      // toque, em até 15 s, responde só com as notas do pouso. O resultado fica guardado para as Configurações explicarem.
       // Com "reduzir movimento" (que o Android liga junto com "remover animações") só a animação sai de cena:
       // o som toca inteiro, sem segurar a entrada no app.
       let sound = null, wanted = opening;
       try { wanted = wanted && localStorage.getItem('teleios-startup-sound') !== 'off'; } catch {}
       if (wanted) try {
         const audio = new AudioContext(), sprout = audio.createGain(), landing = audio.createGain();
-        try { navigator.audioSession.type = 'ambient'; } catch {}
         sprout.connect(audio.destination); landing.connect(audio.destination);
-        let clip = null, sprouting = false;
+        let clip = null, sprouting = false, waiting = false, failed = false;
+        const gestures = ['pointerup', 'touchend', 'click', 'keydown'];
+        const report = result => { try { localStorage.setItem('teleios-startup-sound-last', result); } catch {} };
         const start = (output, when, from, length) => { const source = audio.createBufferSource(); source.buffer = clip; source.connect(output); source.start(when, from, length); };
         const grow = () => {
           const at = (performance.now() - started + elapsed) / 1000;
           if (!clip || sprouting || (leaving && !calm) || reloading || audio.state !== 'running' || document.hidden || at > 2.2) return;
           sprouting = true;
+          report('played');
           sprout.gain.setValueAtTime(at > 0.24 ? 0 : 1, audio.currentTime);
           sprout.gain.linearRampToValueAtTime(1, audio.currentTime + 0.03);
           start(sprout, 0, at, 2.9 - at);
           if (calm) { sprout.gain.setTargetAtTime(0, audio.currentTime + Math.max(0.05, 1.95 - at), 0.12); start(landing, audio.currentTime + Math.max(0, 1.95 - at), 3, 2.2); }
         };
-        const unlock = () => audio.resume().then(grow, () => {});
+        const close = seconds => setTimeout(() => audio.close().catch(() => {}), seconds * 1000);
+        const quit = seconds => { waiting = false; for (const type of gestures) document.removeEventListener(type, unlock, true); close(seconds); };
+        const answer = () => {
+          grow();
+          if (!waiting || sprouting || !clip || audio.state !== 'running') return;
+          start(landing, 0, 3, 2.2);
+          report('touch');
+          quit(3);
+        };
+        const unlock = () => { audio.resume().then(answer, () => {}); };
         const hush = seconds => { sprout.gain.cancelScheduledValues(audio.currentTime); sprout.gain.setTargetAtTime(0, audio.currentTime, seconds); };
-        audio.onstatechange = grow;
-        for (const type of ['pointerup', 'keydown']) document.addEventListener(type, unlock, true);
-        fetch('./assets/teleios-abertura.mp3').then(response => response.ok ? response.arrayBuffer() : Promise.reject()).then(data => audio.decodeAudioData(data)).then(decoded => { clip = decoded; unlock(); }).catch(() => {});
+        audio.onstatechange = answer;
+        unlock();
+        for (const type of gestures) document.addEventListener(type, unlock, true);
+        fetch('./assets/teleios-abertura.mp3').then(response => response.ok ? response.arrayBuffer() : Promise.reject()).then(data => audio.decodeAudioData(data)).then(decoded => { clip = decoded; unlock(); }).catch(() => { failed = true; });
         addEventListener('teleios:reloading', () => { hush(0.02); landing.gain.setTargetAtTime(0, audio.currentTime, 0.02); });
         sound = { land() {
-          if (calm) { setTimeout(() => audio.close().catch(() => {}), 6000); return; }
-          for (const type of ['pointerup', 'keydown']) document.removeEventListener(type, unlock, true);
-          const ready = clip && audio.state === 'running' && !document.hidden;
-          if (ready) { hush(0.12); start(landing, audio.currentTime + 0.39, 3, 2.2); }
-          setTimeout(() => audio.close().catch(() => {}), ready ? 3000 : 0);
+          if (calm && sprouting) { quit(6); return; }
+          if (!calm && clip && audio.state === 'running' && !document.hidden) { hush(0.12); start(landing, audio.currentTime + 0.39, 3, 2.2); report('played'); quit(3); return; }
+          report(failed ? 'missing' : audio.state === 'running' ? 'late' : 'blocked');
+          waiting = true;
+          setTimeout(() => { if (waiting) quit(0); }, 15000);
         } };
       } catch {}
       const visibleLogo = () => [...document.querySelectorAll('.auth-brand-icon, .brand-mark img, .library-brand-icon, .brand-nav-trigger img')].find(image => {
@@ -297,6 +310,7 @@
           <div>
             <h3>Som de abertura</h3>
             <p>Toca junto com a animação do broto quando o aparelho permite. Vale só para este aparelho.</p>
+            <p id="setting-startup-sound-last" hidden></p>
           </div>
           <button type="button" id="setting-startup-sound-play">Ouvir</button>
           <label class="teleios-switch" aria-label="Tocar som de abertura">
@@ -716,6 +730,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261230-52"></script>
+  <script type="module" src="./app.bundle.js?v=20261230-53"></script>
 </body>
 </html>
