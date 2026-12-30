@@ -73,20 +73,21 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   await screen.getByText('1 de 4 orados',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'pray-r2','o foco continua no mesmo motivo');
   await screen.locator('[data-pr-key="focus"]').click();await shot('06-foco');assert.equal(await screen.locator('.library-header').isVisible(),false);
   const step=screen.locator('.pr-step-count');assert.equal(await step.innerText(),'1/3');
-  await page.keyboard.press('ArrowRight');assert.equal(await step.innerText(),'2/3');await screen.locator('[data-pr="guide-prev"]').click();
-  assert.equal(await screen.locator('.pr-guide [data-pr="pray"]').count(),0,'a oração guiada não marca como orado');
-  // O círculo marca a resposta, e o motivo continua até o fim da sessão
-  await screen.locator('[data-pr-key="guide-answer-r2"]').click();assert.ok((await stored('r2')).resolvedAt);await screen.getByText('Agradeça a Deus').waitFor();
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'guide-answer-r2');await shot('06-respondida');
-  await screen.locator('[data-pr-key="guide-answer-r2"]').click();assert.equal((await stored('r2')).resolvedAt,'');
-  let single=false;for(const count of ['1/3','2/3','3/3']){assert.equal(await step.innerText(),count);if(await screen.locator('.pr-guide-answer').count()){single=true;await screen.locator('.pr-guide-answer').click();await screen.getByText('Agradeça a Deus').waitFor();assert.equal(await step.innerText(),count,'o respondido continua na sessão')}await screen.locator('[data-pr="guide-next"]').click()}
-  assert.ok(single);await screen.getByText('Você chegou ao fim').waitFor();await shot('06-fim');
+  // Como nos stories: toque à direita avança, à esquerda volta, e arrastar também funciona
+  const tap=async at=>{const {width,height}=page.viewportSize();await page.mouse.click(width*at,height*.8)},drag=async(from,to)=>{const {width,height}=page.viewportSize();await page.mouse.move(width*from,height*.5);await page.mouse.down();await page.mouse.move(width*to,height*.5,{steps:4});await page.mouse.up()};
+  await screen.getByText('Toque à direita para avançar').waitFor();await tap(.1);assert.equal(await step.innerText(),'1/3','no primeiro, a esquerda não faz nada');
+  await page.keyboard.press('ArrowRight');assert.equal(await step.innerText(),'2/3');assert.equal(await screen.locator('.pr-guide-hint').count(),0,'a dica some depois do primeiro passo');
+  await tap(.1);assert.equal(await step.innerText(),'1/3');await tap(.9);assert.equal(await step.innerText(),'2/3');
+  await drag(.4,.8);assert.equal(await step.innerText(),'1/3');await drag(.8,.4);assert.equal(await step.innerText(),'2/3','arrastar avança um só passo');await drag(.1,.3);assert.equal(await step.innerText(),'1/3');
+  assert.equal(await screen.locator('.pr-guide [data-pr="pray"], .pr-guide .pr-check').count(),0,'a oração guiada não marca como orado nem como respondida');
+  await page.evaluate(()=>document.body.classList.add('dark-theme'));await page.mouse.move(900,500);await page.waitForTimeout(300);assert.equal(await screen.locator('.pr-zone.is-next').evaluate(zone=>getComputedStyle(zone).backgroundColor),'rgba(0, 0, 0, 0)','a área de toque não aparece sobre o texto');await page.evaluate(()=>document.body.classList.remove('dark-theme'));
+  for(const count of ['1/3','2/3','3/3']){assert.equal(await step.innerText(),count);await shot('06-passo-'+count[0]);await tap(.6)}
+  await screen.getByText('Você chegou ao fim').waitFor();await shot('06-fim');await tap(.1);assert.equal(await step.innerText(),'3/3','do fim também se volta');await tap(.9);
   await page.goBack();assert.ok(await screen.locator('.library-header').isVisible(),'Voltar sai da oração guiada');assert.ok(await screen.isVisible());
-  assert.equal(await screen.getByText('Construção do templo').count(),0,'depois da sessão, o respondido sai da lista');await screen.getByText('1 de 3 orados',{exact:true}).waitFor();
-  await screen.locator('[data-pr-key="focus"]').click();for(let i=0;i<2;i++)await screen.locator('[data-pr="guide-next"]').click();
+  await screen.getByText('1 de 4 orados',{exact:true}).waitFor();
+  await screen.locator('[data-pr-key="focus"]').click();while(await step.innerText())await tap(.9);
   await screen.locator('[data-pr="guide-finish"]').click();await screen.getByText('Oração de hoje completa').waitFor();assert.ok(await screen.locator('.library-header').isVisible());assert.ok((await stored('r3')).cycleDone);
-  await page.locator('.app-toast-action').click();await screen.getByText('1 de 3 orados',{exact:true}).waitFor();
-  await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));items.find(item=>item.id==='r4').resolvedAt='';localStorage.setItem(key,JSON.stringify(items))});await screen.locator('.pr-tabs [data-id="today"]').click();
+  await page.locator('.app-toast-action').click();await screen.getByText('1 de 4 orados',{exact:true}).waitFor();
   await screen.locator('[data-pr="finish"]').click();await screen.getByText('Oração de hoje completa').waitFor();
 
   // Adicionar pela pessoa, responder, desfazer e editar

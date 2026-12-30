@@ -36,7 +36,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   const store = createPrayerStore();
   let screen = null, tab = 'today', query = '', category = 'all';
   let month = dayKey().slice(0, 7), selectedDay = dayKey(), adding = null, focusMode = false, wakeLock = null, renderedDay = '';
-  let guide = [], step = 0, menu = null, stale = false, expanded = new Set(), thanks = new Set(), seen = { byItem: new Map(), streak: 0 };
+  let guide = [], step = 0, swipe = null, menu = null, stale = false, expanded = new Set(), seen = { byItem: new Map(), streak: 0 };
   const todayGroups = () => store.today({ peek: isReadOnly() });
   const esc = value => escapeHtml(String(value ?? ''));
 
@@ -65,6 +65,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         </header>
         <main class="sermon-library-main bookshelf-main prayer-main" data-pr-main></main>
       </div>`;
+    // Fica fora do conteúdo redesenhado, para a luz passar de um motivo ao outro sem recomeçar.
+    screen.insertAdjacentHTML('afterbegin', '<div class="pr-aura" aria-hidden="true"><div><i></i><i></i><i></i></div></div>');
     document.body.append(screen);
     attachHeader(screen, 'prayer-header-nav');
     screen.addEventListener('click', onClick);
@@ -88,6 +90,15 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       if (adding) { adding = null; render(); } else if (focusMode) setFocus(false);
     });
     screen.addEventListener('scroll', () => closeMenu(), { passive: true });
+    screen.addEventListener('pointerdown', event => { swipe = focusMode && event.isPrimary ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : null; });
+    screen.addEventListener('pointercancel', () => { swipe = null; });
+    screen.addEventListener('pointerup', event => {
+      if (!swipe || !event.isPrimary) return;
+      const x = event.clientX - swipe.x, y = event.clientY - swipe.y;
+      swipe.moved = Math.hypot(x, y) > 12;
+      swipe.held = event.timeStamp - swipe.at > 600;
+      if (focusMode && Math.abs(x) > 48 && Math.abs(x) > Math.abs(y) * 1.5) moveGuide(x < 0 ? 1 : -1);
+    });
     window.addEventListener('resize', () => { closeMenu(); if (!screen.hidden) markLongNotes(); });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || screen.hidden) return;
@@ -111,13 +122,14 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   // Redesenha mantendo a rolagem e o foco do teclado no mesmo controle.
   function render() {
     if (!screen) return;
-    const main = screen.querySelector('[data-pr-main]'), top = screen.scrollTop, focused = main.contains(document.activeElement) ? document.activeElement.dataset.prKey : '';
+    const main = screen.querySelector('[data-pr-main]'), top = screen.scrollTop, guideTop = main.querySelector('.pr-guide-scroll')?.scrollTop || 0, focused = main.contains(document.activeElement) ? document.activeElement.dataset.prKey : '';
     renderedDay = dayKey();
     stale = false;
     closeMenu();
     seen = store.insights();
     main.innerHTML = focusMode ? guideMarkup() : `${headMarkup()}${{ today: todayMarkup, list: listTabMarkup, answered: answeredMarkup, history: historyMarkup }[tab]()}`;
     screen.classList.toggle('is-focus', focusMode);
+    if (focusMode) { paintAura(); main.querySelector('.pr-guide-scroll').scrollTop = guideTop; }
     markLongNotes();
     screen.scrollTop = top;
     if (focused) main.querySelector(`[data-pr-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
@@ -250,15 +262,17 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   }
 
   // Um passo por pessoa ou motivo, com a tela livre de todo o resto.
-  // O que foi respondido agora continua na sessão, para agradecer.
-  const guideMotives = group => group.motives.filter(item => !isResolved(item) || thanks.has(item.id));
-  const guideGroups = () => guide.map(id => store.groups().find(group => group.id === id)).filter(group => group && (group.person || guideMotives(group).length));
-  function guideAnswer(item, single) {
-    const answered = isResolved(item);
-    if (!canEdit(item)) return '';
-    return `<button type="button" class="${single ? 'pr-guide-answer' : 'pr-check is-answer'}${answered ? ' is-done' : ''}" data-pr="guide-answer" data-id="${esc(item.id)}" data-pr-key="guide-answer-${esc(item.id)}" aria-pressed="${answered}" ${single ? '' : `aria-label="Respondida: ${esc(item.title)}" title="${answered ? 'Desmarcar resposta' : 'Marcar como respondida'}"`}>${single ? `<span class="pr-check is-answer${answered ? ' is-done' : ''}">${ICONS.check}</span><span>${answered ? 'Respondida' : 'Marcar como respondida'}</span>` : ICONS.check}</button>`;
+  const guideGroups = () => guide.map(id => store.groups().find(group => group.id === id)).filter(group => group && (group.person || activeMotives(group).length));
+  // O fundo leva a cor da categoria e gira um pouco a cada passo.
+  function paintAura() {
+    const aura = screen.querySelector('.pr-aura'), color = store.categories().find(entry => entry.id === guideGroups()[step]?.categoryId)?.color;
+    if (color === undefined) delete aura.dataset.color; else aura.dataset.color = color;
+    aura.style.setProperty('--turn', step);
   }
-  const thanksMarkup = (item, single) => isResolved(item) ? `<span class="pr-thanks" role="status">${single ? '' : 'Respondida! '}Agradeça a Deus por isso.</span>` : '';
+  const HINT_KEY = 'teleios-prayer-guide-hint';
+  const hintSeen = () => { try { return Boolean(localStorage.getItem(HINT_KEY)); } catch { return true; } };
+  // Como nos stories: a parte esquerda da tela volta e o resto avança.
+  const zone = (action, label, icon) => `<button type="button" class="pr-zone is-${action}" data-pr="guide-${action}" data-pr-key="guide-${action}" aria-label="${label}"><span>${icon}</span></button>`;
   function guideMarkup() {
     const groups = guideGroups();
     step = Math.min(step, groups.length);
@@ -266,21 +280,24 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const bar = `<div class="pr-guide-top"><button type="button" class="pr-icon" data-pr="focus" data-pr-back aria-label="Sair da oração guiada" title="Sair">${ICONS.close}</button>
       <div class="pr-steps" role="img" aria-label="${group ? `Passo ${step + 1} de ${groups.length}` : 'Fim'}">${groups.map((entry, index) => `<i class="${index === step ? 'is-current' : index < step ? 'is-done' : ''}"></i>`).join('')}</div>
       <span class="pr-step-count">${group ? `${step + 1}/${groups.length}` : ''}</span></div>`;
-    if (!group) return `<div class="pr-guide">${bar}<div class="pr-guide-body is-end"><span class="rp-empty-icon">${ICONS.prayer}</span><h1 id="prayer-title" tabindex="-1">${left ? 'Você chegou ao fim' : 'Oração de hoje completa'}</h1><p>${left ? 'Você passou por todos os motivos de hoje.' : streakText() || 'Que Deus responda conforme a vontade dele.'}</p>
+    if (!group) return `<div class="pr-guide" tabindex="-1">${bar}<div class="pr-guide-scroll"><div class="pr-guide-page"><div class="pr-guide-body is-end"><span class="rp-empty-icon">${ICONS.prayer}</span><h1 id="prayer-title" tabindex="-1">${left ? 'Você chegou ao fim' : 'Oração de hoje completa'}</h1><p>${left ? 'Você passou por todos os motivos de hoje.' : streakText() || 'Que Deus responda conforme a vontade dele.'}</p>
         ${left ? finishButton('guide-finish', 'guide-main') : '<button type="button" class="rp-primary-btn pr-finish" data-pr="focus" data-pr-key="guide-main">Concluir</button>'}
-        <div class="pr-guide-links"><button type="button" class="rp-link-btn" data-pr="guide-prev" data-pr-key="guide-prev">Voltar</button>${left ? '<button type="button" class="rp-link-btn" data-pr="focus">Sair sem marcar</button>' : ''}</div></div></div>`;
-    const motives = guideMotives(group), single = !group.person, main = single ? motives[0] : group.person;
-    return `<div class="pr-guide">${bar}
-      <div class="pr-guide-body">
-        ${categoryMarkup(group.categoryId)}
-        <h1 id="prayer-title" tabindex="-1">${titleMarkup(main)}</h1>
-        ${main.notes ? `<p class="pr-guide-notes">${esc(main.notes)}</p>` : ''}
-        ${single ? `<p class="pr-meta">${dueMarkup(main)}${lastPrayed(main) ? `<span class="pr-when">${lastPrayed(main)}</span>` : ''}</p>${guideAnswer(main, true)}${thanksMarkup(main, true)}` : motives.length ? `<ul>${motives.map(item => `<li>${guideAnswer(item)}<div><span class="pr-guide-title">${titleMarkup(item)}</span>${thanksMarkup(item)}${item.notes ? `<p class="pr-guide-notes">${esc(item.notes)}</p>` : ''}${dueMarkup(item)}</div></li>`).join('')}</ul>` : ''}
-      </div>
-      <div class="pr-guide-actions">
-        <button type="button" class="rp-secondary-btn" data-pr="guide-prev" data-pr-key="guide-prev"${step ? '' : ' disabled'}>Voltar</button>
-        <button type="button" class="rp-primary-btn" data-pr="guide-next" data-pr-key="guide-main">${step === groups.length - 1 ? 'Terminar' : 'Próximo'}</button>
-      </div></div>`;
+        ${left ? '<button type="button" class="rp-link-btn pr-guide-leave" data-pr="focus">Sair sem marcar</button>' : ''}</div>${groups.length ? zone('prev', 'Voltar', ICONS.prev) : ''}</div></div></div>`;
+    const motives = activeMotives(group), single = !group.person, main = single ? motives[0] : group.person;
+    const meta = single ? `${dueMarkup(main)}${lastPrayed(main) ? `<span class="pr-when">${lastPrayed(main)}</span>` : ''}` : '';
+    const short = !main.notes && (single || !motives.length) && main.title.length <= 60;
+    return `<div class="pr-guide" tabindex="-1">${bar}
+      <div class="pr-guide-scroll"><div class="pr-guide-page">
+        <div class="pr-guide-body${short ? ' is-short' : ''}">
+          ${categoryMarkup(group.categoryId)}
+          <h1 id="prayer-title" tabindex="-1">${titleMarkup(main)}</h1>
+          ${main.notes ? `<p class="pr-guide-notes">${esc(main.notes)}</p>` : ''}
+          ${meta ? `<p class="pr-meta">${meta}</p>` : ''}
+          ${!single && motives.length ? `<ul>${motives.map(item => `<li><span class="pr-guide-title">${titleMarkup(item)}</span>${item.notes ? `<p class="pr-guide-notes">${esc(item.notes)}</p>` : ''}${dueMarkup(item)}</li>`).join('')}</ul>` : ''}
+        </div>
+        ${hintSeen() ? '' : '<p class="pr-guide-hint">Toque à direita para avançar e à esquerda para voltar</p>'}
+        ${step ? zone('prev', 'Voltar', ICONS.prev) : ''}${zone('next', step === groups.length - 1 ? 'Terminar' : 'Próximo', ICONS.next)}
+      </div></div></div>`;
   }
 
   const matchesFilter = item => category === 'all' || (category === 'starred' ? item.starred : (item.categoryId || 'none') === category);
@@ -404,7 +421,6 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     focusMode = active;
     if (active) {
       const groups = todayGroups();
-      thanks = new Set();
       guide = groups.map(group => group.id);
       step = Math.max(0, groups.findIndex(group => prayables(group).some(item => !item.cycleDone)));
       void keepAwake();
@@ -420,10 +436,14 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     return true;
   }
   function moveGuide(delta) {
-    step = Math.min(guideGroups().length, Math.max(0, step + delta));
+    const next = Math.min(guideGroups().length, Math.max(0, step + delta));
+    if (next === step) return;
+    step = next;
+    try { localStorage.setItem(HINT_KEY, '1'); } catch { /* Sem espaço, a dica só aparece de novo. */ }
     render();
-    screen.scrollTop = 0;
+    screen.querySelector('.pr-guide-scroll').scrollTop = 0;
     screen.querySelector('#prayer-title')?.focus({ preventScroll: true });
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) screen.querySelector('.pr-guide-body').animate([{ opacity: 0, transform: `translateX(${delta * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .7, .3, 1)' });
   }
 
   function setTab(id) { tab = id; adding = null; if (id === 'history') { month = dayKey().slice(0, 7); selectedDay = dayKey(); } render(); screen.scrollTop = 0; }
@@ -431,6 +451,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   function onClick(event) {
     const button = event.target.closest('[data-pr]');
     if (!button) { closeMenu(); return; }
+    // Arrastar já mudou o passo, e segurar a tela não é um toque.
+    if (event.detail && button.matches('.pr-zone') && (swipe?.moved || swipe?.held)) return;
     if (button.dataset.pr === 'menu') { openMenu(button); return; }
     closeMenu();
     const { pr: action, id } = button.dataset, item = store.items().find(entry => entry.id === id);
@@ -450,11 +472,6 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       filter: () => { category = id; render(); },
       'guide-prev': () => moveGuide(-1),
       'guide-next': () => moveGuide(1),
-      'guide-answer': () => {
-        if (!item) return;
-        thanks.add(id);
-        mutate(() => store.apply([id], isResolved(item) ? 'reopen' : 'resolve'));
-      },
       reopen: () => mutate(() => store.apply([id], 'reopen'), 'O motivo voltou para a lista.'),
       edit: () => item && openItemDialog(item),
       add: () => { adding = id; render(); screen.querySelector('.pr-inline-add input')?.focus(); },
