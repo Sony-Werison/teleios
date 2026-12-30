@@ -1,4 +1,9 @@
 import { merge3, same } from './share-merge.js';
+import { isAndroidApp, androidSend, androidOn } from './android-app.js';
+
+// O app Android lê o botão da S Pen direto do sistema, inclusive com a ponta encostada, o que o navegador não informa.
+let nativePenErase = false;
+androidOn('pen', message => { nativePenErase = message.erase === true; });
 
 const PREFS_KEY = 'canvas-biblico-handwriting-prefs-v1';
 const PREFS_VERSION = 2;
@@ -581,6 +586,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   let activeCaptured = false;
   let tempEraserActive = false;
   let tempEraserFromDown = false;
+  let inkPreviewOn = false;
   let tempEraserEndedMidDrag = false;
   let hoverEraserArmed = false;
   let hoverEraserArmedAt = 0;
@@ -1266,6 +1272,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
         const len = Math.hypot(end[0] - start[0], end[1] - start[1]);
         if (len < HOLD_SNAP_MIN_LENGTH) return;
         snappedCurrentStroke = true;
+        sendInkPreview(false);
         const avgP = activeStroke.points.reduce((s, pt) => s + (pt[2] ?? 0.5), 0) / activeStroke.points.length;
         const pressure = round2(Math.max(0.25, Math.min(0.95, avgP)));
         activeStroke.points = [
@@ -1279,8 +1286,21 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     }
   }
 
+  // No app Android, a caneta também é desenhada por cima da página enquanto o traço não chega aqui.
+  function sendInkPreview(on) {
+    if (!isAndroidApp) return;
+    if (!on) { if (inkPreviewOn) androidSend('ink', { on: false }); inkPreviewOn = false; return; }
+    const rect = canvas.getBoundingClientRect();
+    inkPreviewOn = true;
+    androidSend('ink', {
+      on: true, rect: [rect.left, rect.top, rect.right, embedded ? rect.bottom + 40 : rect.bottom], viewport: window.innerWidth,
+      color: resolveColor(activeStroke.color, isDarkTheme()), width: activeStroke.width, nib: activeStroke.nib
+    });
+  }
+
   function isPenEraserButtons(event) {
     if (event.pointerType !== 'pen') return false;
+    if (nativePenErase) return true;
     const buttons = Number(event.buttons) || 0;
     return ((buttons & 32) !== 0) || ((buttons & 2) !== 0);
   }
@@ -1529,6 +1549,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       points: [[x, y, p]],
     };
     renderActiveStroke();
+    if (event.pointerType === 'pen' && prefs.tool === 'pen') sendInkPreview(true);
   }
 
   function handlePointerMove(event) {
@@ -1570,6 +1591,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       const sideBtnHeld = isPenEraserButtons(event) || samples.some(s => isPenEraserButtons(s));
       if (sideBtnHeld && !tempEraserActive) {
         clearHoldSnap();
+        sendInkPreview(false);
         snappedCurrentStroke = false;
         if (activeStroke) {
           const elapsed = performance.now() - strokeStartTime;
@@ -1663,6 +1685,8 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     }
     activeCaptured = false;
     activePointerId = null;
+    nativePenErase = false;
+    sendInkPreview(false);
     snappedCurrentStroke = false;
     const wasTempEraser = tempEraserActive || tempEraserFromDown || tempEraserEndedMidDrag;
     tempEraserActive = false;

@@ -23,9 +23,12 @@
       border: 1px solid #d9dfd6;
       border-radius: 14px;
     }
+    [hidden] { display: none; }
     h1 { margin: 0 0 8px; font-size: 18px; }
     p { margin: 0; font-size: 14px; line-height: 1.5; color: #556158; }
-    button {
+    a, button {
+      display: inline-block;
+      text-decoration: none;
       margin-top: 16px;
       padding: 9px 16px;
       border: 0;
@@ -42,6 +45,7 @@
   <main>
     <h1 id="title">Concluindo login…</h1>
     <p id="message">Aguarde enquanto enviamos sua sessão de volta para o Téleios.</p>
+    <a id="open-app" hidden>Voltar ao Téleios</a>
     <button id="close" type="button" hidden>Fechar janela</button>
   </main>
   <script>
@@ -57,6 +61,18 @@
       const message = document.getElementById('message');
       const closeButton = document.getElementById('close');
       closeButton.addEventListener('click', () => window.close());
+
+      if (searchParams.get('app') === 'android') {
+        const code = new URLSearchParams();
+        for (const key of ['code', 'sb_flow_id']) if (searchParams.get(key)) code.set(key, searchParams.get(key));
+        const openApp = document.getElementById('open-app');
+        openApp.href = 'teleios://auth?' + code;
+        openApp.hidden = false;
+        title.textContent = 'Login concluído';
+        message.textContent = 'Se o Téleios não abrir sozinho, toque no botão.';
+        window.location.href = openApp.href;
+        return;
+      }
 
       let delivered = false;
       if (window.opener && !window.opener.closed) {
