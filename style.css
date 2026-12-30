@@ -13668,10 +13668,7 @@ body.dark-theme .home-section-label {
   gap: clamp(8px, 1.2vh, 12px);
 }
 .home-resume-list:is([data-count="1"], [data-count="2"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.home-resume-list:is([data-count="3"], [data-count="5"], [data-count="6"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@media (min-width: 641px) and (max-width: 860px) {
-  .home-resume-list[data-count] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
+.home-resume-list[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .home-resume-item {
   position: relative;
   display: flex;
@@ -13691,20 +13688,20 @@ body.dark-theme .home-section-label {
   white-space: normal;
   transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.18s ease;
 }
-:is(.home-resume-item, .home-resume-panel, .shortcut-dot) { --resume-accent: #1f8f54; }
-:is(.home-resume-item, .home-resume-panel, .shortcut-dot).is-passage { --resume-accent: #c93b42; }
-:is(.home-resume-item, .home-resume-panel, .shortcut-dot):is(.is-notebook, .is-chapter) { --resume-accent: #b3560b; }
-:is(.home-resume-item, .home-resume-panel, .shortcut-dot).is-plan { --resume-accent: #1a7fc4; }
-:is(.home-resume-item, .home-resume-panel, .shortcut-dot).is-book { --resume-accent: #4348c4; }
-:is(.home-resume-item, .home-resume-panel, .shortcut-dot).is-prayer { --resume-accent: #8a3ab9; }
-:is(.home-resume-item, .home-resume-panel, .shortcut-dot).is-action { --resume-accent: var(--muted-foreground); }
-body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-dot) { --resume-accent: #4ade80; }
-body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-dot).is-passage { --resume-accent: #f87171; }
-body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-dot):is(.is-notebook, .is-chapter) { --resume-accent: #fb923c; }
-body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-dot).is-plan { --resume-accent: #5cc0f7; }
-body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-dot).is-book { --resume-accent: #8c97ff; }
-body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-dot).is-prayer { --resume-accent: #cf86fa; }
-body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-dot).is-action { --resume-accent: #b4bcb6; }
+:is(.home-resume-item, .home-resume-panel, .shortcut-icon) { --resume-accent: #1f8f54; }
+:is(.home-resume-item, .home-resume-panel, .shortcut-icon).is-passage { --resume-accent: #c93b42; }
+:is(.home-resume-item, .home-resume-panel, .shortcut-icon):is(.is-notebook, .is-chapter) { --resume-accent: #b3560b; }
+:is(.home-resume-item, .home-resume-panel, .shortcut-icon).is-plan { --resume-accent: #1a7fc4; }
+:is(.home-resume-item, .home-resume-panel, .shortcut-icon).is-book { --resume-accent: #4348c4; }
+:is(.home-resume-item, .home-resume-panel, .shortcut-icon).is-prayer { --resume-accent: #8a3ab9; }
+:is(.home-resume-item, .home-resume-panel, .shortcut-icon).is-action { --resume-accent: var(--muted-foreground); }
+body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-icon) { --resume-accent: #4ade80; }
+body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-icon).is-passage { --resume-accent: #f87171; }
+body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-icon):is(.is-notebook, .is-chapter) { --resume-accent: #fb923c; }
+body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-icon).is-plan { --resume-accent: #5cc0f7; }
+body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-icon).is-book { --resume-accent: #8c97ff; }
+body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-icon).is-prayer { --resume-accent: #cf86fa; }
+body.dark-theme :is(.home-resume-item, .home-resume-panel, .shortcut-icon).is-action { --resume-accent: #b4bcb6; }
 .home-resume-main,
 body.dark-theme .home-resume-main {
   display: flex;
@@ -13723,36 +13720,6 @@ body.dark-theme .home-resume-main {
   color: inherit;
   text-align: left;
   white-space: normal;
-}
-.home-resume-action,
-body.dark-theme .home-resume-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  align-self: stretch;
-  min-height: 28px;
-  padding: 4px clamp(14px, 1.8vw, 18px) 9px;
-  border: 0 !important;
-  border-top: 1px solid color-mix(in srgb, var(--foreground) 7%, transparent) !important;
-  border-radius: 0;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--resume-accent);
-  font-size: 11.5px;
-  font-weight: 650;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-  transition: opacity 0.16s ease, color 0.16s ease;
-}
-@media (any-hover: hover) {
-  .home-resume-action:hover:not(:disabled),
-  body.dark-theme .home-resume-action:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--resume-accent) 10%, transparent) !important;
-    color: var(--resume-accent);
-  }
 }
 body.dark-theme .home-resume-item {
   background: rgba(22, 26, 24, 0.64);
@@ -13802,12 +13769,16 @@ body.dark-theme .home-resume-meta {
 }
 .home-resume-kicker,
 .home-resume-meta { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-resume-item:has(.home-resume-action) .home-resume-main { padding-bottom: 6px; }
 .home-resume-item.has-more .home-resume-kicker { padding-right: 34px; }
 .home-resume-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .home-resume-head .home-resume-edit,
 body.dark-theme .home-resume-head .home-resume-edit { min-height: 28px; margin-right: -8px; padding: 2px 8px; border: 0 !important; border-radius: 7px; background: transparent !important; box-shadow: none !important; color: color-mix(in srgb, var(--foreground) 72%, var(--muted-foreground)); font-size: 12px; font-weight: 600; }
 .home-resume-empty { grid-column: 1 / -1; margin: 0; padding: 10px 0; color: var(--muted-foreground); font-size: 13px; }
+
+/* Sequência de dias em oração */
+.home-resume-flame { display: inline-flex; margin-right: 5px; vertical-align: -2px; color: var(--muted-foreground); }
+.home-resume-flame.is-on { color: #f08a24; }
+.home-resume-flame svg { width: 16px; height: 16px; fill: currentColor; }
 
 /* Vários itens no mesmo atalho: o contador abre a lista por cima do cartão */
 .home-resume-more,
@@ -13824,7 +13795,6 @@ body.dark-theme .home-resume-more { position: absolute; top: 0; right: 0; displa
 .home-resume-panel li + li { border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent); }
 .home-resume-panel .home-resume-main { flex: 1 1 0; justify-content: center; min-height: 48px; padding: 6px 10px; border-radius: 8px; gap: 1px; }
 .home-resume-panel .home-resume-title { font-size: 14px; }
-.home-resume-panel .home-resume-action { flex: none; align-self: center; max-width: 45%; min-height: 40px; padding: 4px 10px; border: 0 !important; border-radius: 8px; }
 @media (max-width: 640px) {
   /* No celular o contador desce para a última linha e não disputa espaço com o rótulo */
   .home-resume-item.has-more .home-resume-kicker { padding-right: 0; }
@@ -13839,49 +13809,67 @@ body.dark-theme .home-resume-more { position: absolute; top: 0; right: 0; displa
 }
 
 /* Escolha dos atalhos */
-.shortcut-editor.rp-modal-dialog { max-width: 420px; }
-.shortcut-editor .rp-modal-head { gap: 8px; }
-.shortcut-editor .rp-modal-head h2 { flex: 1; font-size: 18px; }
+.shortcut-editor.rp-modal-dialog { max-width: 540px; padding: 0; overflow: hidden; }
+.shortcut-editor .rp-modal-card { margin: 0; display: flex; flex-direction: column; gap: 0; max-height: min(720px, calc(100dvh - 32px)); padding: 0; overflow: hidden; }
+.shortcut-editor .rp-modal-head { flex: none; gap: 10px; min-height: 40px; padding: 14px 14px 12px 20px; border-bottom: 1px solid var(--border); }
+.shortcut-editor .rp-modal-head:has([data-editor-back]) { padding-left: 12px; }
+.shortcut-editor .rp-modal-head > div { flex: 1; min-width: 0; }
+.shortcut-editor .rp-modal-head h2 { font-size: 18px; line-height: 1.3; }
+.shortcut-editor .rp-modal-head p { margin: 1px 0 0; color: var(--muted-foreground); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .shortcut-editor .rp-modal-head .rp-icon-btn,
 body.dark-theme .shortcut-editor .rp-modal-head .rp-icon-btn { border-color: transparent !important; }
-.shortcut-editor input[type="search"] { box-sizing: border-box; width: 100%; min-height: 38px; }
-.shortcut-list { margin: 0; padding: 0; list-style: none; }
-.shortcut-list li[data-index] { display: flex; align-items: center; min-height: 40px; }
-.shortcut-list .shortcut-add,
-body.dark-theme .shortcut-list .shortcut-add { display: flex; align-items: center; width: 100%; min-height: 40px; padding: 5px 8px 5px 5px; border: 0 !important; border-radius: 8px; background: transparent !important; box-shadow: none !important; color: var(--foreground); text-align: left; white-space: normal; }
-.shortcut-list li[data-index] button,
-body.dark-theme .shortcut-list li[data-index] button { display: grid; flex: none; place-items: center; width: 34px; min-width: 0; height: 38px; min-height: 0; padding: 0; border: 0 !important; border-radius: 8px; background: transparent !important; box-shadow: none !important; color: var(--muted-foreground); }
-.shortcut-list li[data-index] button:disabled { opacity: 0.25; }
-.shortcut-dot { flex: none; width: 8px; height: 8px; margin: 0 12px 0 3px; border-radius: 50%; background: var(--resume-accent); }
-.shortcut-text { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; }
-.shortcut-text strong { overflow: hidden; font-size: 14px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
-.shortcut-text small { color: var(--muted-foreground); font-size: 12px; font-weight: 400; line-height: 1.3; }
-.shortcut-editor svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.shortcut-empty { padding: 10px 0; color: var(--muted-foreground); font-size: 13px; }
-.shortcut-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
-.shortcut-tabs button,
-body.dark-theme .shortcut-tabs button { flex: 1; min-height: 32px; padding: 4px 8px; border: 0 !important; border-radius: 8px; background: transparent !important; box-shadow: none !important; color: var(--muted-foreground); font-size: 13px; font-weight: 550; }
-.shortcut-tabs button[aria-pressed="true"],
-body.dark-theme .shortcut-tabs button[aria-pressed="true"] { background: color-mix(in srgb, var(--foreground) 11%, var(--surface)) !important; color: var(--foreground); }
-.shortcut-editor .home-resume-add { min-height: 44px; }
-.shortcut-editor-foot { display: flex; align-items: center; justify-content: space-between; color: var(--muted-foreground); font-size: 12.5px; }
-.shortcut-editor-foot button,
-body.dark-theme .shortcut-editor-foot button { min-height: 32px; margin-right: -8px; padding: 4px 8px; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--muted-foreground); font-size: 12.5px; font-weight: 500; }
-/* Quantos itens o atalho automático junta */
-.shortcut-list li:has(> .shortcut-limit) { display: flex; align-items: center; }
-.shortcut-list li > .shortcut-add { flex: 1 1 0; min-width: 0; }
-.shortcut-list .shortcut-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shortcut-list .shortcut-add > svg { flex: none; color: var(--muted-foreground); }
-.shortcut-list .shortcut-limit,
-body.dark-theme .shortcut-list .shortcut-limit { flex: none; width: auto; min-width: 0; height: 34px; min-height: 0; padding: 0 22px 0 8px; appearance: none; border: 0 !important; border-radius: 8px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 9.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 4px center / 15px !important; box-shadow: none !important; color: var(--muted-foreground); font-size: 12.5px; }
-.shortcut-list .shortcut-limit option { background: var(--surface); color: var(--foreground); }
-.shortcut-list .shortcut-text .shortcut-limit { align-self: flex-start; height: 26px; margin: -2px 0 0 -8px; }
-.shortcut-list .shortcut-limit:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.shortcut-editor svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.shortcut-body { flex: 0 1 auto; min-height: 0; padding: 8px 20px 16px; overflow-y: auto; overscroll-behavior: contain; }
+.shortcut-body h3 { margin: 12px 0 8px; color: var(--muted-foreground); font-size: 12.5px; font-weight: 600; }
+.shortcut-body h3 ~ h3 { margin-top: 20px; }
+.shortcut-body input[type="search"] { box-sizing: border-box; width: 100%; min-height: 40px; margin: 8px 0 6px; }
+.shortcut-empty { margin: 0; padding: 14px 0; color: var(--muted-foreground); font-size: 13px; }
+.shortcut-icon { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: color-mix(in srgb, var(--resume-accent) 14%, transparent); color: var(--resume-accent); }
+.shortcut-text { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; }
+.shortcut-text strong { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.shortcut-text small { overflow: hidden; color: var(--muted-foreground); font-size: 12px; font-weight: 400; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.shortcut-list, .shortcut-options { margin: 0; padding: 0; list-style: none; }
+
+.shortcut-list li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; margin: 0 -8px; padding: 0 0 0 2px; border-radius: 10px; transition: transform 0.16s ease; }
+.shortcut-list li + li::before { position: absolute; top: 0; right: 8px; left: 82px; height: 1px; background: color-mix(in srgb, var(--foreground) 9%, transparent); content: ""; }
+.shortcut-list li.is-dragging { z-index: 1; background: color-mix(in srgb, var(--foreground) 8%, var(--surface)); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28); transition: none; }
+.shortcut-list li:is(.is-dragging, .is-dragging + li)::before { opacity: 0; }
+.shortcut-list li.is-new { animation: shortcut-new 1.6s ease-out; }
+@keyframes shortcut-new { from { background: color-mix(in srgb, var(--primary) 26%, transparent); } }
+.shortcut-list button,
+body.dark-theme .shortcut-list button { display: grid; flex: none; place-items: center; width: 36px; min-width: 0; height: 40px; min-height: 0; padding: 0; border: 0 !important; border-radius: 8px; background: transparent !important; box-shadow: none !important; color: var(--muted-foreground); }
+.shortcut-list button.shortcut-grip { width: 28px; margin-right: -6px; cursor: grab; touch-action: none; }
+.shortcut-list .is-dragging .shortcut-grip { cursor: grabbing; }
+.shortcut-grip svg { stroke-width: 2.6; }
+.shortcut-list li > [data-remove] { margin-left: -6px; }
+.shortcut-limit,
+body.dark-theme .shortcut-limit { flex: none; width: auto; min-width: 0; height: 32px; min-height: 0; padding: 0 26px 0 10px; appearance: none; border: 1px solid var(--border-strong) !important; border-radius: 8px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 9.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 7px center / 15px !important; box-shadow: none !important; color: var(--foreground); font-size: 12.5px; }
+.shortcut-limit option { background: var(--surface); color: var(--foreground); }
+
+.shortcut-options.is-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.shortcut-option,
+body.dark-theme .shortcut-option { display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; min-height: 52px; padding: 8px; border: 0 !important; border-radius: 10px; background: transparent !important; box-shadow: none !important; color: var(--foreground); text-align: left; white-space: normal; }
+.shortcut-options.is-grid .shortcut-option,
+body.dark-theme .shortcut-options.is-grid .shortcut-option { padding: 9px 12px 9px 10px; border: 1px solid var(--border) !important; background: color-mix(in srgb, var(--foreground) 3%, transparent) !important; }
+.shortcut-options:not(.is-grid) { margin: 0 -8px; }
+.shortcut-editor-foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
+.shortcut-secondary,
+body.dark-theme .shortcut-secondary { min-height: 38px; padding: 6px 14px; border: 1px solid var(--border-strong) !important; border-radius: 9px; background: transparent !important; box-shadow: none !important; color: var(--foreground); font-size: 13px; font-weight: 600; }
+.shortcut-editor :is(button, select):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (any-hover: hover) {
-  .shortcut-list .shortcut-limit:hover,
-  .shortcut-list .shortcut-add:hover,
-  .shortcut-list li[data-index] button:not(:disabled):hover { background-color: color-mix(in srgb, var(--foreground) 7%, transparent) !important; color: var(--foreground); }
-  .shortcut-editor-foot button:hover { color: var(--foreground); }
+  .shortcut-editor :is(.shortcut-option, .shortcut-secondary, .shortcut-list button):hover,
+  body.dark-theme .shortcut-editor :is(.shortcut-option, .shortcut-secondary, .shortcut-list button):hover { background: color-mix(in srgb, var(--foreground) 8%, transparent) !important; color: var(--foreground); }
+}
+@media (max-width: 480px) {
+  .shortcut-body { padding-inline: 14px; }
+  .shortcut-editor-foot { padding-inline: 14px; }
+  .shortcut-editor-foot > button { flex: 1; }
+  .shortcut-list li { gap: 10px; }
+  .shortcut-list strong { white-space: normal; }
+  .shortcut-list li:has(.shortcut-limit) small { display: none; }
+  .shortcut-options.is-grid small { display: none; }
+  .shortcut-options.is-grid .shortcut-option { gap: 9px; }
+  .shortcut-options.is-grid strong { font-size: 13px; white-space: normal; }
 }
 
 /* Espaço vazio para um novo atalho, como o da estante */
@@ -13891,6 +13879,30 @@ body.dark-theme .home-resume-add { display: flex; align-items: center; justify-c
 @media (any-hover: hover) {
   .home-resume-add:hover,
   body.dark-theme .home-resume-add:hover:not(:disabled) { border-color: color-mix(in srgb, var(--foreground) 52%, transparent) !important; background: color-mix(in srgb, var(--foreground) 7%, transparent) !important; color: var(--foreground); }
+}
+/* Quatro cartões por linha no tablet: o contador fica embaixo, longe do rótulo */
+@media (min-width: 641px) and (max-width: 1000px) {
+  .home-resume-main, body.dark-theme .home-resume-main { padding-inline: 11px; }
+  .home-resume-item.has-more .home-resume-kicker { padding-right: 0; }
+  .home-resume-item .home-resume-kicker { font-size: 10.5px; letter-spacing: -0.01em; }
+  .home-resume-item.has-more .home-resume-meta { padding-right: 44px; }
+  .home-screen .home-resume-item .home-resume-more { top: auto; bottom: 0; place-items: end; padding: 0 8px 8px 0; }
+}
+/* Tablet em pé: conteúdo centralizado, em blocos com espaços iguais entre si */
+@media (min-width: 641px) and (min-height: 900px) and (orientation: portrait) {
+  .home-main { position: relative; justify-content: space-evenly; padding-bottom: 52px; }
+  .home-hero { align-items: center; align-self: center; width: 100%; max-width: 680px; text-align: center; }
+  .home-greeting { font-size: clamp(2.6rem, 6vw, 3.4rem); }
+  .home-date { font-size: 14.5px; }
+  .home-epigraph p { font-size: clamp(18px, 2.4vw, 21px); line-height: 1.5; text-wrap: balance; }
+  .home-epigraph-footer, .home-fav-notice { justify-content: center; }
+  .home-icon-dock { flex-wrap: nowrap; gap: 0; padding-top: 0; }
+  .home-screen button.home-dock-item { flex: 1 1 0; width: auto; max-width: 140px; }
+  .home-dock-orb { width: clamp(64px, 9vw, 84px); height: clamp(64px, 9vw, 84px); }
+  .home-dock-glyph svg { width: 32px; height: 32px; }
+  .home-dock-label { font-size: 15px; }
+  .home-resume-item, .home-resume-list > .home-resume-add { min-height: 92px; }
+  .library-footer.home-footer { position: absolute; right: 24px; bottom: 14px; left: 24px; margin: 0; }
 }
 @media (max-width: 640px) {
   .shortcut-editor input[type="search"] { font-size: 16px; }
@@ -14367,12 +14379,6 @@ body.dark-theme .home-art-credit a:focus-visible {
   body.dark-theme .home-resume-main {
     padding: 8px 11px;
     gap: 2px;
-  }
-  .home-resume-action,
-  body.dark-theme .home-resume-action {
-    min-height: 24px;
-    padding: 3px 11px 6px;
-    font-size: 10.5px;
   }
   .home-resume-kicker {
     font-size: 9.5px;
@@ -19634,7 +19640,7 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .home-hero > .home-date { font-size: 10.5px; line-height: 14px; }
   .home-hero > .home-greeting { font-size: 18px; line-height: 36px; }
   /* Início enxuto: a data já está no celular, e cada atalho mostra só o que é e o nome */
-  .home-hero > .home-date, .home-verse-topic, .home-screen .home-resume-item :is(.home-resume-meta, .home-resume-action), .home-footer .sync-status-chip[data-state="synced"] { display: none; }
+  .home-hero > .home-date, .home-verse-topic, .home-screen .home-resume-item .home-resume-meta, .home-footer .sync-status-chip[data-state="synced"] { display: none; }
   .home-fav-notice { flex-wrap: nowrap; justify-content: space-between; border-top: 0; }
   .home-resume-item, .home-resume-list > .home-resume-add { min-height: 50px; }
   .home-resume-item { flex-direction: row; align-items: stretch; }
