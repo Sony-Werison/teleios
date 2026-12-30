@@ -15,7 +15,7 @@ const server = http.createServer(async (req, res) => {
 const KEY = 'canvas-biblico-bookshelf-v1', at = '2026-01-02T00:00:00.000Z';
 const chapter = (id, title, ...sections) => ({id, title, argument: `Argumento de ${title}`, sections: sections.map(name => ({id: name, name, argument: `Sobre ${name}`}))});
 const books = [
-  {id: 'b1', title: 'O peregrino', author: 'John Bunyan', pages: 400, isbn: '9788573256789', year: 1678, publisher: 'Mundo Cristão', status: 'reading', summary: {theme: '', thesis: '', chapters: [chapter('c1', 'A cidade', 's1', 's2'), chapter('c2', 'A porta estreita', 's3'), chapter('c3', 'O vale')]}, createdAt: at, updatedAt: at},
+  {id: 'b1', title: 'O peregrino', author: 'John Bunyan', pages: 400, isbn: '9788573256789', year: 1678, publisher: 'Mundo Cristão', status: 'reading', startedAt: '2025-12-01', summary: {theme: '', thesis: '', chapters: [chapter('c1', 'A cidade', 's1', 's2'), chapter('c2', 'A porta estreita', 's3'), chapter('c3', 'O vale')]}, createdAt: at, updatedAt: at},
   {id: 'b2', title: 'Confissões', author: 'Agostinho', status: 'read', finishedAt: '2025-08', rating: 5, createdAt: at, updatedAt: at},
   {id: 'b3', title: 'As institutas', author: 'João Calvino', status: 'want', createdAt: at, updatedAt: at}
 ];
@@ -89,6 +89,19 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       assert.equal((await stored('b1')).readChapters, '1–3, 7, Conclusão');
       await panel.locator('[data-reading-total]').fill('16'); await panel.locator('[data-reading-total]').press('Enter');
       assert.equal(await panel.locator('[data-reading-tile]').count(), 16); assert.equal(await summary.textContent(), '4 de 16 capítulos · 25%');
+
+      const boxes = await page.locator('.bs-hero-fields :is(select, .bs-date-mode-switch, .bs-hero-tag-add-btn)').evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+      if (device !== 'celular') assert.ok(boxes[1].right < boxes[2].left && Math.abs(boxes[0].top - boxes[2].top) < 12, 'Encerramento e Tags lado a lado, sem se sobrepor');
+      // Encerramento: só o mês ou o dia completo. O início antigo fica guardado, sem aparecer.
+      assert.equal(await panel.getByText('Apêndice').count(), 0); assert.equal(await page.locator('.bs-hero').getByText('Início').count(), 0);
+      const finished = page.locator('[data-bs-hero-finished] input'), precision = mode => page.locator(`[data-bs-hero-finished] [data-bs-finished-mode="${mode}"]`).click();
+      await finished.fill('2025-11-20'); await finished.blur(); assert.equal((await stored('b1')).finishedAt, '2025-11-20');
+      await precision('month'); assert.equal((await stored('b1')).finishedAt, '2025-11');
+      await precision('date'); assert.equal(await finished.inputValue(), '2025-11-20');
+      await precision('month'); await finished.fill('2025-10'); await finished.blur();
+      await precision('date'); assert.equal((await stored('b1')).finishedAt, '2025-10', 'o mês continua salvo até um dia ser escolhido');
+      await finished.fill('2025-10-05'); await finished.blur();
+      assert.equal((await stored('b1')).finishedAt, '2025-10-05'); assert.equal((await stored('b1')).startedAt, '2025-12-01');
       await page.waitForTimeout(3000); await page.mouse.move(2, 2); await shot('ficha');
 
       // Páginas: régua escolhe o intervalo, os números ajustam e o botão marca.
@@ -99,6 +112,7 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       assert.ok(Math.abs(from - 200) <= 2 && Math.abs(to - 300) <= 2, `${from} a ${to}`); assert.equal((await stored('b1')).readPages, undefined);
       await panel.locator('[data-reading-from]').fill('1'); await panel.locator('[data-reading-to]').fill('119'); await panel.locator('[data-reading-step="to"][data-by="1"]').click(); await panel.locator('[data-reading-add]').click();
       await panel.locator('[data-reading-from]').fill('260'); await panel.locator('[data-reading-to]').fill('200'); await panel.locator('[data-reading-to]').press('Enter');
+      assert.equal(await page.evaluate(() => document.activeElement.matches('input')), false, 'nenhum campo fica em destaque');
       assert.equal((await stored('b1')).readPages, '1–120, 200–260'); assert.equal(await summary.textContent(), '181 de 400 páginas · 45%');
       await shot('paginas');
       await panel.locator('[data-reading-remove="200-260"]').click(); assert.equal((await stored('b1')).readPages, '1–120');
@@ -169,9 +183,11 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       const dialog = page.locator('.bs-modal-dialog'), reading = dialog.locator('[data-bs-modal-reading]');
       assert.equal(await reading.isVisible(), false);
       await dialog.locator('[name="status"]').selectOption('partial'); await reading.locator('[data-reading-to]').fill('5'); await shot('edicao');
+      assert.equal(await dialog.locator('[name="startedAt"]').count(), 0); await dialog.locator('.bs-more-details summary').click();
+      await dialog.locator('[data-bs-finished-mode="month"]').click(); await dialog.locator('[name="finishedAt"]').fill('2025-09'); await shot('edicao-detalhes');
       // O intervalo preenchido vale mesmo sem tocar em "Marcar como lido".
       await dialog.locator('[type="submit"]').click(); await dialog.waitFor({state: 'detached'});
-      assert.equal((await stored('b3')).readChapters, '1–5'); assert.equal((await stored('b3')).status, 'partial');
+      assert.equal((await stored('b3')).readChapters, '1–5'); assert.equal((await stored('b3')).status, 'partial'); assert.equal((await stored('b3')).finishedAt, '2025-09');
 
       await page.locator('[data-bs-group]').selectOption('none'); await page.locator('[data-bs-view="covers"]').click();
 

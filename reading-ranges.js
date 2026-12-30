@@ -1,7 +1,7 @@
 // Registro do que já foi lido de um livro, por capítulos ou páginas.
 // Guarda texto simples ("1–3, 7, Conclusão"), o mesmo formato de antes.
 
-const NAMED_CHAPTERS = ['Introdução', 'Conclusão', 'Apêndice'];
+const NAMED_CHAPTERS = ['Introdução', 'Conclusão'];
 const DEFAULT_CHAPTER_TILES = 12, MAX_CHAPTERS = 300, MAX_PAGES = 20000;
 const UNITS = {
   chapters: { label: 'Capítulos', one: 'capítulo lido', many: 'capítulos lidos', of: 'capítulos', max: MAX_CHAPTERS },
@@ -106,8 +106,9 @@ export function createReadingRanges({ value = {}, escapeHtml, readOnly = false, 
   function register() {
     const from = toCount(draft.from || nextUnread(), limit()), to = toCount(draft.to, limit()) || from;
     if (!from) return;
+    // Depois de marcar, nenhum campo fica em destaque (e o teclado do celular fecha).
+    if (element.contains(document.activeElement)) document.activeElement.blur();
     mark(Math.min(from, to), Math.max(from, to));
-    element.querySelector('[data-reading-to]')?.focus();
   }
   function nextUnread() {
     const { ranges } = parsed(), next = ranges.length && ranges[0][0] === 1 ? ranges[0][1] + 1 : 1;
