@@ -38,6 +38,14 @@ A pregação principal (a próxima marcada ou, sem nenhuma, a última feita) con
 
 A tela **Oração** reúne pessoas e motivos por categoria. Em **Hoje**, o app escolhe quem lembrar no dia: motivos marcados como "todos os dias" entram sempre, depois os prazos mais próximos e um sorteio equilibrado entre as categorias. Quem já foi lembrado só volta ao sorteio quando você começa um novo ciclo. Uma pessoa sem motivo cadastrado conta como um motivo. Em **Orar agora**, um item por vez, o círculo marca o motivo como respondido; ele continua na sessão atual, para agradecer, e no fim um botão marca todos como orados. Motivos respondidos e o histórico ficam guardados.
 
+Um motivo de "todos os dias" volta a ficar pendente a cada dia. Isso é calculado na leitura (`items()` em `prayer.js`), sem gravar nada na virada do dia, para não disputar com uma oração marcada em outro aparelho.
+
+Cada motivo guarda novidades com data em `updates`, à parte das anotações. **Ver a história** mostra o pedido, as novidades e a resposta em ordem. Cada novidade tem o seu `id`, então as que foram escritas em dois aparelhos sem internet se somam na volta.
+
+Quando o prazo de um motivo passa, a aba **Hoje** pergunta se Deus respondeu, se é para mudar a data ou continuar sem prazo. A pergunta aparece uma por vez e só para quem pode editar o motivo.
+
+Em **Hoje**, quem já foi orado se recolhe em **Já orados**. **Respondidas** é uma linha do tempo com o tempo entre o pedido e a resposta; uma resposta com mais de 30 dias reaparece em **Hoje** no aniversário dela e em cerca de um a cada três dias.
+
 ## Compartilhamento
 
 Sermões, cadernos, planos, livros e orações podem ser compartilhados com outra conta, um item por vez (menu **⋯ > Compartilhar**) ou por inteiro (botão de compartilhar no cabeçalho do módulo ou **Compartilhar tudo**, que inclui o que for criado depois). Em Oração, também dá para compartilhar uma categoria ou uma pessoa com os motivos dela.

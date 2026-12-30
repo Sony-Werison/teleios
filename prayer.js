@@ -27,6 +27,10 @@ export function daysUntil(target, today = dayKey()) {
 }
 
 export const isResolved = item => Boolean(item.resolvedAt);
+/** Novidades de um motivo, da mais antiga para a mais recente. */
+export const updatesOf = item => (Array.isArray(item?.updates) ? item.updates : []).filter(entry => isPlain(entry) && entry.id && entry.text)
+  .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.createdAt).localeCompare(String(b.createdAt)));
+export const isOverdue = (item, today = dayKey()) => item.kind === 'reason' && !isResolved(item) && daysUntil(item.dueDate, today) < 0;
 const isStarred = item => item.kind === 'reason' && Boolean(item.starred);
 
 /** Cada pessoa reúne seus motivos; um motivo sem pessoa forma um grupo sozinho. */
@@ -114,11 +118,60 @@ export function progressOf(groups) {
   return { total: targets.length, done: targets.filter(item => item.cycleDone).length };
 }
 
+/** Quantos cartões vão em cada linha, sem deixar um sozinho no fim. */
+export function cardRows(count, columns) {
+  if (count <= columns) return count > 0 ? [count] : [];
+  const rows = Array(Math.floor(count / columns)).fill(columns), rest = count % columns;
+  if (rest === 1 && columns > 2) return [...rows.slice(0, -1), columns - 1, 2];
+  return rest ? [...rows, rest] : rows;
+}
+
+/** Junta na mesma linha as seções pequenas; uma que não cabe deixa a vaga para a próxima que couber. */
+export function packSections(sizes, columns) {
+  const waiting = sizes.map((size, index) => ({ index, size: Math.min(columns, Math.max(1, size)) })), rows = [];
+  while (waiting.length) {
+    const row = [waiting.shift()];
+    let free = columns - row[0].size;
+    for (let i = 0; i < waiting.length && free;) {
+      if (waiting[i].size > free) { i++; continue; }
+      free -= waiting[i].size;
+      row.push(...waiting.splice(i, 1));
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** Tempo entre dois dias em palavras: "12 dias", "4 meses", "1 ano e 2 meses". */
+export function elapsedText(from, to) {
+  const days = daysUntil(to, from);
+  if (!DATE_RE.test(from || '') || days === null || days < 0) return '';
+  if (!days) return 'no mesmo dia';
+  if (days < 60) return `${days} ${days === 1 ? 'dia' : 'dias'}`;
+  const [y1, m1, d1] = from.split('-').map(Number), [y2, m2, d2] = to.split('-').map(Number);
+  const months = (y2 - y1) * 12 + m2 - m1 - (d2 < d1 ? 1 : 0), years = Math.floor(months / 12), rest = months % 12;
+  const count = (value, one, many) => value ? `${value} ${value === 1 ? one : many}` : '';
+  return [count(years, 'ano', 'anos'), count(rest, 'mês', 'meses')].filter(Boolean).join(' e ');
+}
+
+const MEMORY_MIN_DAYS = 30;
+/** Uma resposta antiga para lembrar: sempre no aniversário dela e, nos outros dias, um em cada três. */
+export function pickMemory(items, today = dayKey()) {
+  const old = items.filter(item => item.kind === 'reason' && isResolved(item) && -daysUntil(dayKey(item.resolvedAt), today) >= MEMORY_MIN_DAYS).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const birthdays = old.filter(item => dayKey(item.resolvedAt).slice(5) === today.slice(5)), random = seededRandom(`memory-${today}`);
+  if (!birthdays.length && random() >= 1 / 3) return null;
+  const pool = birthdays.length ? birthdays : old, told = pool.filter(item => item.answer), from = told.length ? told : pool;
+  return from[Math.floor(random() * from.length)] || null;
+}
+
 export function createPrayerStore(storage = localStorage, clock = () => new Date()) {
   const read = (key, valid, fallback) => { try { const value = JSON.parse(storage.getItem(key)); return valid(value) ? value : fallback; } catch { return fallback; } };
   const write = (key, value) => storage.setItem(key, JSON.stringify(value));
   const list = key => read(key, Array.isArray, []).filter(item => isPlain(item) && item.id);
-  const items = () => list(PRAYER_KEYS.items);
+  // O motivo diário vale só no dia em que foi orado. Isso é calculado ao ler, sem gravar:
+  // a virada do dia não disputa com uma oração marcada em outro aparelho.
+  const stored = () => list(PRAYER_KEYS.items);
+  const items = () => { const today = dayKey(clock()); return stored().map(item => isStarred(item) && item.cycleDone && dayKey(item.prayedAt || '') !== today ? { ...item, cycleDone: false } : item); };
   // A cor segue a ordem de criação: renomear ou criar outra categoria não muda as anteriores.
   const categories = () => [list(PRAYER_KEYS.categories)].flatMap(all => [...all.filter(item => !isSharedId(item.id)), ...all.filter(item => isSharedId(item.id))]).map((item, index) => ({ ...item, color: index % CATEGORY_COLORS })).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
   const history = () => read(PRAYER_KEYS.history, isPlain, {});
@@ -141,7 +194,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   }
 
   function apply(ids, action, { answer = '' } = {}) {
-    const wanted = new Set(ids), all = items(), at = stamp(), changed = [];
+    const wanted = new Set(ids), all = stored(), current = new Map(items().map(item => [item.id, item])), at = stamp(), changed = [];
     const applies = {
       pray: item => !isResolved(item) && !item.cycleDone,
       unpray: item => !isResolved(item) && item.cycleDone,
@@ -157,7 +210,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
       star: item => ({ starred: !item.starred })
     }[action];
     const next = all.map(item => {
-      if (!wanted.has(item.id) || !applies(item)) return item;
+      if (!wanted.has(item.id) || !applies(current.get(item.id))) return item;
       changed.push(item);
       return { ...item, ...patch(item), updatedAt: at };
     });
@@ -168,7 +221,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   }
 
   function saveItem(input) {
-    const all = items(), existing = all.find(item => item.id === input.id), at = stamp();
+    const all = stored(), existing = all.find(item => item.id === input.id), at = stamp();
     // Dentro de uma categoria ou pessoa recebida, o motivo novo já nasce de quem a compartilhou.
     const owner = [input.personId, input.categoryId].find(isSharedId)?.split('~')[1], id = existing?.id || (owner ? `s~${owner}~i:${newId()}` : newId());
     const item = {
@@ -186,7 +239,28 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     return item;
   }
 
-  function removeItem(id) { write(PRAYER_KEYS.items, items().filter(item => item.id !== id && item.personId !== id)); }
+  function removeItem(id) { write(PRAYER_KEYS.items, stored().filter(item => item.id !== id && item.personId !== id)); }
+
+  function changeUpdates(itemId, change) {
+    const item = stored().find(entry => entry.id === itemId && entry.kind === 'reason');
+    if (!item) throw new Error('Este motivo não está mais na sua lista.');
+    saveItem({ id: itemId, updates: change(updatesOf(item)) });
+  }
+  /** Registra uma novidade com data; com id, corrige uma que já existe. */
+  function saveUpdate(itemId, { id = '', date, text }) {
+    const clean = String(text || '').trim().slice(0, 10000);
+    if (!clean) throw new Error('Escreva a novidade.');
+    if (!DATE_RE.test(date || '') || daysUntil(date, dayKey(clock())) > 0) throw new Error('Escolha uma data até hoje.');
+    changeUpdates(itemId, all => {
+      if (!id) return [...all, { id: newId(), date, text: clean, createdAt: stamp() }];
+      if (!all.some(entry => entry.id === id)) throw new Error('Esta novidade não está mais na história.');
+      return all.map(entry => entry.id === id ? { ...entry, date, text: clean } : entry);
+    });
+  }
+  function removeUpdate(itemId, id) { changeUpdates(itemId, all => all.filter(entry => entry.id !== id)); }
+
+  /** Motivos com o prazo vencido, à espera de uma decisão. */
+  const overdue = () => items().filter(item => isOverdue(item, dayKey(clock()))).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || byTitle(a, b));
 
   function saveCategory({ id, name }) {
     const all = list(PRAYER_KEYS.categories), clean = String(name || '').trim().slice(0, 100), at = stamp();
@@ -201,7 +275,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   // Excluir a categoria preserva pessoas e motivos, que ficam sem categoria.
   function removeCategory(id) {
     const at = stamp();
-    write(PRAYER_KEYS.items, items().map(item => item.categoryId === id ? { ...item, categoryId: '', updatedAt: at } : item));
+    write(PRAYER_KEYS.items, stored().map(item => item.categoryId === id ? { ...item, categoryId: '', updatedAt: at } : item));
     write(PRAYER_KEYS.categories, list(PRAYER_KEYS.categories).filter(item => item.id !== id));
   }
 
@@ -241,7 +315,7 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
 
   function resetCycle() {
     const at = stamp();
-    write(PRAYER_KEYS.items, items().map(item => !isResolved(item) && item.cycleDone ? { ...item, cycleDone: false, prayedAt: '', updatedAt: at } : item));
+    write(PRAYER_KEYS.items, stored().map(item => !isResolved(item) && item.cycleDone ? { ...item, cycleDone: false, prayedAt: '', updatedAt: at } : item));
     reshuffle();
   }
 
@@ -264,5 +338,5 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     return { byItem, streak, today };
   }
 
-  return { insights, items, categories, history, groups, today, sessionSize, apply, saveItem, removeItem, saveCategory, removeCategory, saveSession, reshuffle, swap, resetCycle };
+  return { insights, items, categories, history, groups, today, sessionSize, apply, saveItem, removeItem, saveUpdate, removeUpdate, overdue, saveCategory, removeCategory, saveSession, reshuffle, swap, resetCycle };
 }

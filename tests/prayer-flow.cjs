@@ -48,6 +48,11 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   await screen.locator('[data-pr-key="filter-all"]').click();assert.deepEqual([await total('tab-list'),await total('filter-all'),await total('filter-c1')],['6','6','3']);
   await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));localStorage.setItem(key,JSON.stringify(items.filter(item=>item.id!=='p3')))});await screen.locator('[data-pr-key="filter-all"]').click();
 
+  // Nenhuma linha de cartões deixa sobra à direita, com três, duas ou uma coluna
+  const gaps=()=>page.evaluate(()=>{const list=document.querySelector('[data-pr-list]'),right=list.getBoundingClientRect().right,rows={};for(const card of list.querySelectorAll('.pr-card, .rp-empty-inline')){const box=card.getBoundingClientRect();rows[Math.round(box.top)]=Math.max(rows[Math.round(box.top)]||0,box.right)}return Object.values(rows).filter(edge=>right-edge>2).length});
+  for(const width of [1280,820,375]){await page.setViewportSize({width,height:800});await page.waitForTimeout(100);assert.equal(await gaps(),0,'sem sobra em '+width);await fits()}
+  await page.setViewportSize({width:1280,height:800});await page.waitForTimeout(100);
+
   // Busca sem acento e filtro
   await screen.locator('[data-pr-search]').fill('cirurgia');assert.equal(await screen.locator('.pr-reason').count(),1);await screen.locator('[data-pr-search]').fill('');
   await screen.locator('[data-pr-key="filter-starred"]').click();assert.equal(await screen.locator('.pr-reason').count(),1);await screen.locator('[data-pr-key="filter-all"]').click();
@@ -90,7 +95,14 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   await page.locator('.app-toast-action').click();await screen.getByText('1 de 4 orados',{exact:true}).waitFor();
   await screen.locator('[data-pr="finish"]').click();await screen.getByText('Oração de hoje completa').waitFor();
 
+  const done=screen.locator('[data-pr-key="done"]');
+  // Um cartão completo espera um instante e se recolhe; desmarcar traz de volta
+  await page.locator('.app-toast-action').click();await screen.locator('[data-pr-key="pray-r3"]').click();await done.waitFor();assert.equal(await screen.locator('[data-pr-key="pray-r3"]').count(),0);
+  await done.click();await screen.locator('.pr-done [data-pr-key="pray-r3"]').click();assert.equal(await done.count(),0);assert.equal(await screen.locator('.pr-card').count(),3);await screen.locator('[data-pr="finish"]').click();
+
   // Adicionar pela pessoa, responder, desfazer e editar
+  // Quem já foi orado fica recolhido e abre com um toque
+  assert.equal(await screen.locator('.pr-card').count(),0);assert.equal(await done.getAttribute('aria-expanded'),'false');await done.click();assert.equal(await screen.locator('.pr-done .pr-card').count(),3);
   await screen.locator('[data-pr-key="add-p2"]').click();await screen.locator('.pr-inline-add input').fill('Estudos <b>');await page.keyboard.press('Enter');await screen.getByText('Estudos <b>').waitFor();
   await page.keyboard.press('Escape');assert.equal(await screen.locator('.pr-inline-add').count(),0);
   const answers=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).find(item=>item.id==='r4'));
