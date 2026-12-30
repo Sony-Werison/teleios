@@ -18108,6 +18108,7 @@ body.dark-theme .bookshelf-screen button.bs-spine-btn {
   gap: 3px;
   padding: 6px 2px;
   box-sizing: border-box;
+  text-shadow: var(--spine-halo, none);
   pointer-events: none;
   z-index: 2;
   overflow: hidden;
@@ -18226,6 +18227,130 @@ body.dark-theme .bookshelf-screen button.bs-spine-btn {
   background: var(--spine-accent, #d2b47c);
   opacity: 0.95;
   flex: 0 0 auto;
+}
+
+/* Personalizar lombada */
+.bs-spine-dialog {
+  max-width: 460px;
+}
+.bs-spine-help {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.bs-spine-editor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 7vw, 40px);
+}
+.bs-spine-stage {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.bs-spine-stage:not(.is-ready) {
+  display: grid;
+  place-items: center;
+  width: 200px;
+  height: 300px;
+  padding: 16px;
+  box-sizing: border-box;
+  background: var(--surface-muted);
+}
+.bs-spine-stage.is-ready {
+  cursor: pointer;
+}
+.bs-spine-stage img {
+  display: block;
+  width: auto;
+  height: min(44dvh, 340px);
+  max-width: 100%;
+  -webkit-touch-callout: none;
+}
+.bs-spine-loading {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
+.bs-spine-dialog button.bs-spine-frame,
+body.dark-theme .bs-spine-dialog button.bs-spine-frame {
+  position: absolute;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 3px;
+  background: transparent !important;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 0 999px rgba(0, 0, 0, 0.5);
+  cursor: grab;
+  touch-action: none;
+}
+.bs-spine-dialog button.bs-spine-frame[hidden] {
+  display: none;
+}
+.bs-spine-dialog button.bs-spine-frame:active {
+  cursor: grabbing;
+}
+.bs-spine-dialog button.bs-spine-frame:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -5px;
+}
+.bs-spine-result {
+  flex: 0 0 auto;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.bs-spine-result figcaption {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.bs-spine-preview {
+  position: relative;
+  width: var(--spine-w);
+  height: var(--spine-h);
+  overflow: hidden;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--spine-bg, var(--surface-muted));
+  box-shadow: 4px 4px 12px -2px rgba(0, 0, 0, 0.35);
+}
+.bs-spine-preview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 16%, transparent 45%, transparent 78%, rgba(0, 0, 0, 0.22) 100%);
+  pointer-events: none;
+}
+.bs-spine-preview:not([style*="--spine-title-color"]) .bs-spine-label {
+  visibility: hidden;
+}
+.bs-spine-zoom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.bs-spine-zoom input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  accent-color: var(--primary);
+}
+.bs-spine-reset {
+  margin-right: auto;
 }
 
 /* Front-facing covers on wooden shelf */
