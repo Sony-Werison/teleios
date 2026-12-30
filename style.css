@@ -9386,6 +9386,40 @@ body.dark-theme .brand-nav-arc-ring {
   background: rgba(145, 181, 155, 0.06);
 }
 
+/* Com o seletor aberto, uma luz respira em volta do broto e uma onda fina se abre a partir dele. */
+.brand-nav-arc-ring { --sprout-glow: 47, 150, 92; }
+body.dark-theme .brand-nav-arc-ring { --sprout-glow: 132, 226, 164; }
+.brand-nav-arc-ring::before,
+.brand-nav-arc-ring::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0;
+}
+.brand-nav-arc-ring::before {
+  inset: -24px;
+  background: radial-gradient(circle, rgba(var(--sprout-glow), 0.4) 26%, rgba(var(--sprout-glow), 0.16) 48%, transparent 70%);
+}
+.brand-nav-arc-ring::after {
+  inset: 0;
+  border: 1.5px solid rgba(var(--sprout-glow), 0.6);
+}
+.brand-nav-wrap.is-open .brand-nav-arc-ring::before { animation: sprout-breathe 3.6s ease-in-out 0.25s infinite both; }
+.brand-nav-wrap.is-open .brand-nav-arc-ring::after { animation: sprout-wave 3.6s cubic-bezier(0.2, 0.6, 0.35, 1) 0.25s infinite both; }
+@keyframes sprout-breathe {
+  0%, 100% { opacity: 0.25; transform: scale(0.86); }
+  45% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes sprout-wave {
+  0%, 18% { opacity: 0; transform: scale(0.68); }
+  38% { opacity: 0.8; }
+  85%, 100% { opacity: 0; transform: scale(1.5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-nav-wrap.is-open .brand-nav-arc-ring::before { animation: none; opacity: 0.6; }
+  .brand-nav-wrap.is-open .brand-nav-arc-ring::after { animation: none; }
+}
+
 .brand-nav-wrap.is-corner-arc .brand-nav-arc-menu > button[data-nav-target] {
   --btn-cos: 0;
   --btn-sin: 1;
