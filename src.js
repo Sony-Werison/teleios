@@ -55,7 +55,8 @@ import {createPrayerController,PRAYER_ICON} from './prayer-screen.js';
 import {isAndroidApp,isNativeApp,connectAndroidApp,androidSend,androidOn} from './android-app.js';
 import {createPrayerStore,progressOf,prayables,PRAYER_KEYS} from './prayer.js';
 import {createHomeShortcuts,readShortcuts,readRecents,rememberRecent,sortByRecent,AUTO_SHORTCUTS,PIN_LABELS,HOME_SHORTCUTS_KEY,RECENTS_KEY,shortcutLimit} from './home-shortcuts.js';
-import {LESSON_KIND,LESSON_PROFILE_ID,lessonOutline,isLesson,kindWords,countLabel,normalizeSeries,seriesItems,addToSeries,removeFromSeries,moveInSeries,kindOf,seriesFitsKind,setSeriesSequence,sortByDate} from './sermon-series.js';
+import {LESSON_KIND,LESSON_PROFILE_ID,lessonOutline,isLesson,kindWords,countLabel,normalizeSeries,seriesItems,addToSeries,removeFromSeries,moveInSeries,kindOf,seriesFitsKind,setSeriesSequence,sortByDate,seriesChildren,seriesPath,seriesTree,moveSeriesTo,setSeriesOrder} from './sermon-series.js';
+import {startSort} from './drag-sort.js';
 const $ = id => document.getElementById(id);
 const board = $('board'), status = $('status');
 const diagramStorageKey = 'canvas-biblico-web-v1';
@@ -3995,9 +3996,9 @@ function daysUntilDate(iso,now=new Date()){const match=String(iso||'').match(/^(
 function preachingCountdownLabel(iso){const days=daysUntilDate(iso);if(days===null||days<0)return '';return days===0?'hoje':days===1?'amanhã':`em ${days} dias`}
 function preachingCountdownMarkup(iso){const days=daysUntilDate(iso);return days===null||days<0||days>30?'':`<span class="preaching-countdown${days<=7?' is-soon':''}">${preachingCountdownLabel(iso)}</span>`}
 function setLibraryKind(kind){sermonLibraryKind=kind;sermonLibraryPage=0;renderSermonLibrary()}
-function seriesPositionLabel(item){const series=seriesOf(item);if(!series)return '';const items=seriesItems(sermonLibrary,series.id);return `${series.name} · ${items.findIndex(entry=>entry.id===item.id)+1} de ${items.length}`}
+function seriesPositionLabel(item){const series=seriesOf(item);if(!series)return '';const items=seriesItems(sermonLibrary,series.id);return `${seriesPathLabel(series)} · ${items.findIndex(entry=>entry.id===item.id)+1} de ${items.length}`}
 function renderSermonLibrary(){
-  const list=document.querySelector('#sermon-library-list');if(!list)return;
+  const list=document.querySelector('#sermon-library-list');if(!list)return;if(seriesSorting){seriesSorting='stale';return}
   pruneSermonTrash(true);
   const pageSize=libraryPageSize(),rawQuery=list.querySelector('#sermon-library-search')?.value||'',query=normalizeSearchText(rawQuery),monthStart=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth(),1),monthEnd=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+1,1);
   const isTrash=sermonLibraryView==='trash',trashCount=sermonTrash.filter(item=>kindOf(item)===sermonLibraryKind).length,words=kindWords({kind:sermonLibraryKind}),kindPlural=sermonLibraryKind?'aulas':'serm\u00f5es';
@@ -4016,7 +4017,7 @@ function renderSermonLibrary(){
     return String(item?.data?.h_texto||item?.data?.texto||'').trim();
   };
   const matchesQuery=item=>kindOf(item)===sermonLibraryKind&&matchesText(item);
-  const matchesText=item=>!query||normalizeSearchText(`${item.title||''} ${seriesOf(item)?.name||''} ${sermonPassagesSummary(item)} ${item.data?.h_texto||item.data?.texto||''} ${item.data?.form_locais||''}`).includes(query);
+  const matchesText=item=>!query||normalizeSearchText(`${item.title||''} ${seriesOf(item)?seriesPathLabel(seriesOf(item)):''} ${sermonPassagesSummary(item)} ${item.data?.h_texto||item.data?.texto||''} ${item.data?.form_locais||''}`).includes(query);
   let records;
   if(isTrash){
     records=sermonTrash.filter(matchesQuery).sort((a,b)=>Date.parse(b.deletedAt)-Date.parse(a.deletedAt));
@@ -4050,7 +4051,7 @@ function renderSermonLibrary(){
     }
   }else if(!sermonLibrary.some(item=>kindOf(item)===sermonLibraryKind)&&!query&&sermonLibraryView==='table'){content=`<div class="sermon-library-empty"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19v15H6.5A2.5 2.5 0 0 0 4 21.5v-15Z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H19M9 8.5h6M9 12h4"/></svg></span><h2>${sermonLibraryKind?'Nenhuma aula ainda':'Nenhum serm\u00e3o ainda'}</h2><p>${sermonLibraryKind?'Crie uma aula para reunir passagem, esbo\u00e7o e apresenta\u00e7\u00e3o.':'Crie um serm\u00e3o para reunir passagem, diagrama, esbo\u00e7o e p\u00falpito.'}</p><button type="button" class="primary" data-library-create>Criar ${words.noun}</button></div>`}else if(sermonLibraryView==='series'){content=seriesViewMarkup({openButton,matchesText,query,otherKindButton})}else if(!records.length&&sermonLibraryView!=='calendar'){content=`<div class="sermon-library-empty"><h2>Nada encontrado</h2><p>Nada em ${kindPlural} corresponde a “${esc(rawQuery)}”. Busque por nome, série, passagem ou local.</p><div class="library-empty-actions">${otherKindButton}<button type="button" data-library-clear-search>Limpar busca</button></div></div>`}else if(sermonLibraryView==='calendar'){const todayIso=getHomeEpigraphDateKey(),firstWeekday=monthStart.getDay(),daysInMonth=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+1,0).getDate(),monthRecords=records.filter(item=>{const date=normalizePreachingDateIso(item.data?.form_dataPregacao);return date&&new Date(`${date}T12:00:00`)>=monthStart&&new Date(`${date}T12:00:00`)<monthEnd}),cells=Array.from({length:Math.ceil((firstWeekday+daysInMonth)/7)*7},(_,index)=>{const day=index-firstWeekday+1;if(day<1||day>daysInMonth)return '<div class="library-calendar-day is-empty" aria-hidden="true"></div>';const date=`${sermonLibraryMonth.getFullYear()}-${String(sermonLibraryMonth.getMonth()+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`,entries=monthRecords.filter(item=>normalizePreachingDateIso(item.data?.form_dataPregacao)===date);return `<div class="library-calendar-day${date===todayIso?' is-today':''}"><button type="button" class="library-calendar-add" data-library-create-date="${date}" aria-label="Criar ${words.noun} para ${isoToBrDate(date)}" title="Criar ${words.noun} nesta data"><span class="library-calendar-day-number"${date===todayIso?' aria-current="date"':''}>${day}</span><span class="library-calendar-plus" aria-hidden="true">+</span></button>${entries.map(item=>{const label=item.title||kindWords(item).untitled,place=String(item.data?.form_locais||'').trim(),tipParts=[label,`${isLesson(item)?'Aula':'Prega\u00e7\u00e3o'}: ${isoToBrDate(date)}`];if(place)tipParts.push(place);return `<button type="button" data-open-sermon="${esc(item.id)}" title="${esc(tipParts.join(' \u00b7 '))}"><span class="library-calendar-event-title">${esc(label)}</span>${place?`<span class="library-calendar-event-location">${esc(place)}</span>`:''}</button>`}).join('')}</div>`}).join(''),calendarCountLabel=`${monthRecords.length?countLabel(monthRecords):`0 ${kindPlural}`} neste m\u00eas${monthRecords.length!==records.length?` \u00b7 ${records.length} no total`:''}`;content=`<div class="library-calendar"><div class="library-calendar-weekdays">${['Dom','Seg','Ter','Qua','Qui','Sex','S\u00e1b'].map(day=>`<span>${day}</span>`).join('')}</div><div class="library-calendar-grid">${cells}</div>${monthRecords.length?'':'<p class="library-calendar-empty">Nada marcado neste m\u00eas.</p>'}</div><div class="library-pagination library-calendar-footer"><div class="library-pagination-summary"><span class="library-table-count">${calendarCountLabel}</span></div></div>`}else{const visible=records.slice(sermonLibraryPage*pageSize,(sermonLibraryPage+1)*pageSize);content=`<div class="library-table-scroll"><table class="library-table" data-mobile-sort-col="${esc(sermonLibrarySort)}"><thead><tr>${sortHeader('title','Nome')}${sortHeader('location','Local')}${sortHeader('preachingDate','Data')}${sortHeader('updatedAt','Modificado em')}<th aria-label="A\u00e7\u00f5es"></th></tr></thead><tbody>${visible.map((item,index)=>{const location=esc(item.data?.form_locais||'\u2014'),preachingIso=normalizePreachingDateIso(item.data?.form_dataPregacao),preachingDate=preachingIso?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(`${preachingIso}T12:00:00`)):'\u2014',updated=item.updatedAt?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(item.updatedAt)):'Agora';return `<tr data-sermon-row><td>${openButton(item)}</td><td>${location}</td><td class="library-date-cell">${preachingDate}${preachingCountdownMarkup(preachingIso)}</td><td class="library-date-cell">${updated}</td><td class="library-actions-cell">${renderSermonRowMenu(item,index)}</td></tr>`}).join('')}</tbody></table></div><nav class="library-pagination" aria-label="Pagina\u00e7\u00e3o da biblioteca"><div class="library-pagination-summary"><span>${rangeLabel}</span></div><div class="library-pagination-controls"><button type="button" data-library-page="prev" ${sermonLibraryPage===0?'disabled':''} aria-label="P\u00e1gina anterior">&lsaquo;</button><span>P\u00e1gina ${sermonLibraryPage+1} de ${totalPages}</span><button type="button" data-library-page="next" ${sermonLibraryPage>=totalPages-1?'disabled':''} aria-label="Pr\u00f3xima p\u00e1gina">&rsaquo;</button></div></nav>`}
   const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(sermonLibraryMonth).replace(/^./,ch=>ch.toLocaleUpperCase('pt-BR'));
-  list.innerHTML=`${noticeMarkup}<div class="library-table-toolbar"><label class="library-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="sermon-library-search" type="search" placeholder="${isTrash?'Buscar na lixeira\u2026':`Buscar ${kindPlural}\u2026`}" aria-label="${isTrash?'Buscar na lixeira':`Buscar ${kindPlural}`}" value="${esc(rawQuery)}"></label>${sermonLibraryView==='series'?'<button type="button" class="library-new-series" data-series-create>+ Nova série</button>':''}${sermonLibraryView!=='table'?'':`<label class="library-sort-label">Ordenar por<select id="sermon-library-sort"><option value="preachingDate">Data</option><option value="updatedAt">Modificado</option><option value="title">Nome</option><option value="location">Local</option></select></label><button type="button" class="library-sort-direction" id="library-sort-direction" aria-label="${sermonLibraryDirection==='asc'?'Ordem crescente':'Ordem decrescente'}">${sermonLibraryDirection==='asc'?'\u2191':'\u2193'}</button>`}${sermonLibraryView==='calendar'?`<div class="library-month-nav"><button type="button" data-library-month="prev" aria-label="M\u00eas anterior">&lsaquo;</button><strong>${monthLabel}</strong><button type="button" data-library-month="next" aria-label="Pr\u00f3ximo m\u00eas">&rsaquo;</button><button type="button" class="library-month-today" data-library-today>Hoje</button></div>`:''}<div class="library-view-switch" role="group" aria-label="Visualiza\u00e7\u00e3o da biblioteca"><button type="button" data-library-view="table" class="${sermonLibraryView==='table'?'active':''}">Tabela</button><button type="button" data-library-view="series" class="${sermonLibraryView==='series'?'active':''}">S\u00e9ries</button><button type="button" data-library-view="calendar" class="${sermonLibraryView==='calendar'?'active':''}">Calend\u00e1rio</button><button type="button" data-library-view="trash" class="${sermonLibraryView==='trash'?'active':''}">Lixeira${trashCount?` <span class="library-view-badge">${trashCount}</span>`:''}</button></div></div>${content}`;
+  list.innerHTML=`${noticeMarkup}<div class="library-table-toolbar"><label class="library-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="sermon-library-search" type="search" placeholder="${isTrash?'Buscar na lixeira\u2026':`Buscar ${kindPlural}\u2026`}" aria-label="${isTrash?'Buscar na lixeira':`Buscar ${kindPlural}`}" value="${esc(rawQuery)}"></label>${sermonLibraryView==='series'?`<button type="button" class="library-new-series" data-series-create>${currentFolder()&&!query?'+ Subpasta':'+ Nova série'}</button>`:''}${sermonLibraryView!=='table'?'':`<label class="library-sort-label">Ordenar por<select id="sermon-library-sort"><option value="preachingDate">Data</option><option value="updatedAt">Modificado</option><option value="title">Nome</option><option value="location">Local</option></select></label><button type="button" class="library-sort-direction" id="library-sort-direction" aria-label="${sermonLibraryDirection==='asc'?'Ordem crescente':'Ordem decrescente'}">${sermonLibraryDirection==='asc'?'\u2191':'\u2193'}</button>`}${sermonLibraryView==='calendar'?`<div class="library-month-nav"><button type="button" data-library-month="prev" aria-label="M\u00eas anterior">&lsaquo;</button><strong>${monthLabel}</strong><button type="button" data-library-month="next" aria-label="Pr\u00f3ximo m\u00eas">&rsaquo;</button><button type="button" class="library-month-today" data-library-today>Hoje</button></div>`:''}<div class="library-view-switch" role="group" aria-label="Visualiza\u00e7\u00e3o da biblioteca"><button type="button" data-library-view="table" class="${sermonLibraryView==='table'?'active':''}">Tabela</button><button type="button" data-library-view="series" class="${sermonLibraryView==='series'?'active':''}">S\u00e9ries</button><button type="button" data-library-view="calendar" class="${sermonLibraryView==='calendar'?'active':''}">Calend\u00e1rio</button><button type="button" data-library-view="trash" class="${sermonLibraryView==='trash'?'active':''}">Lixeira${trashCount?` <span class="library-view-badge">${trashCount}</span>`:''}</button></div></div>${content}`;
   bindSermonRowMenus(list);
   const sortSelect=list.querySelector('#sermon-library-sort');
   if(sortSelect){sortSelect.value=sermonLibrarySort;sortSelect.onchange=e=>{sermonLibrarySort=e.target.value;sermonLibraryPage=0;renderSermonLibrary()}}
@@ -4208,9 +4209,35 @@ function renderSermonRowMenu(item,index,position=null) {
     </div>`;
 }
 
-const collapsedSeries=new Set(['sem-serie']);
+// Pasta aberta na visualização de séries ('' é o início) e trava para nada redesenhar a lista no meio de um arraste.
+let openSeriesId='',seriesSorting=false;
+const folderById=id=>sermonSeries.find(item=>item.id===id)||null;
+const folderNoun=series=>series?.parentId?'subpasta':'série';
+const foldersIn=(parentId,kind=sermonLibraryKind)=>seriesChildren(sermonSeries,parentId).filter(series=>seriesFitsKind(sermonLibrary,series,kind,sermonSeries));
+function seriesPathLabel(series){return seriesPath(sermonSeries,series).map(item=>item.name).join(' › ')}
+function folderCountLabel(series){
+  const inside=seriesTree(sermonSeries,series),ids=new Set(inside.map(item=>item.id)),items=sermonLibrary.filter(item=>ids.has(item.seriesId)),folders=inside.length-1;
+  return [folders?`${folders} ${folders===1?'subpasta':'subpastas'}`:'',items.length?countLabel(items):''].filter(Boolean).join(' · ')||'Vazia';
+}
+function currentFolder(){
+  const series=folderById(openSeriesId);
+  if(series&&seriesFitsKind(sermonLibrary,series,sermonLibraryKind,sermonSeries))return series;
+  openSeriesId='';return null;
+}
+// O que é criado com uma pasta aberta na tela nasce dentro dela.
+function openFolderFor(kind){return sermonLibraryView==='series'&&kind===sermonLibraryKind&&document.body.classList.contains('sermon-library-open')?currentFolder()?.id||'':''}
+function openFolder(id){
+  openSeriesId=id;
+  const search=document.querySelector('#sermon-library-search');if(search)search.value='';
+  renderSermonLibrary();
+  document.querySelector('#sermon-library-screen').scrollTop=0;
+}
+function folderOptions(folders,selectedId,depth=0){
+  return folders.map(series=>`<option value="${escapeHtml(series.id)}" ${series.id===selectedId?'selected':''}>${'\u00a0\u00a0\u00a0'.repeat(depth)}${escapeHtml(series.name)}</option>${folderOptions(seriesChildren(sermonSeries,series.id),selectedId,depth+1)}`).join('');
+}
 function seriesOptionsMarkup(selectedId='',kind='') {
-  return `<option value="">Sem série</option>${sermonSeries.filter(series=>series.id===selectedId||seriesFitsKind(sermonLibrary,series,kind)).map(series=>`<option value="${escapeHtml(series.id)}" ${series.id===selectedId?'selected':''}>${escapeHtml(series.name)}</option>`).join('')}`;
+  const root=seriesPath(sermonSeries,folderById(selectedId))[0];
+  return `<option value="">Sem série</option>${folderOptions(seriesChildren(sermonSeries).filter(series=>series===root||seriesFitsKind(sermonLibrary,series,kind,sermonSeries)),selectedId)}`;
 }
 function saveSermonLibraryOrganization() {
   try{
@@ -4225,22 +4252,22 @@ function changeLibraryOrganization(change) {
   renderSermonLibrary();
   return true;
 }
-function createSeriesRecord(name,kind=sermonLibraryKind) {
-  const now=new Date().toISOString(),series={id:globalThis.crypto?.randomUUID?.()||String(Date.now()),name:name.trim().slice(0,80),kind,createdAt:now,updatedAt:now};
-  sermonSeries.unshift(series);
+function createSeriesRecord(name,kind=sermonLibraryKind,parentId='') {
+  const now=new Date().toISOString(),series={id:globalThis.crypto?.randomUUID?.()||String(Date.now()),name:name.trim().slice(0,80),kind,...(parentId?{parentId}:{}),createdAt:now,updatedAt:now};
+  if(parentId)sermonSeries.push(series);else sermonSeries.unshift(series);
   return series;
 }
 function showSeries(seriesId) {
-  collapsedSeries.delete(seriesId);
-  const series=sermonSeries.find(item=>item.id===seriesId);
-  sermonLibraryView='series';
-  if(series&&!seriesFitsKind(sermonLibrary,series,sermonLibraryKind))sermonLibraryKind=sermonLibraryKind?'':LESSON_KIND;
+  const series=folderById(seriesId);
+  sermonLibraryView='series';openSeriesId=seriesId;
+  if(series&&!seriesFitsKind(sermonLibrary,series,sermonLibraryKind,sermonSeries))sermonLibraryKind=sermonLibraryKind?'':LESSON_KIND;
+  const search=document.querySelector('#sermon-library-search');if(search)search.value='';
   showSermonLibrary();
-  document.querySelector(`[data-series-block="${CSS.escape(seriesId)}"]`)?.scrollIntoView({block:'start'});
 }
-function openNewSeriesDialog() {
-  openAppPromptDialog({title:'Nova série',label:'Nome da série',placeholder:'Ex.: Cartas de João',confirmLabel:'Criar',maxLength:80,onConfirm:name=>{
-    let series;if(changeLibraryOrganization(()=>{series=createSeriesRecord(name)})&&sermonLibrary.some(item=>kindOf(item)===sermonLibraryKind))openSeriesItemsDialog(series);
+function openNewSeriesDialog(parentId='') {
+  const parent=folderById(parentId);
+  openAppPromptDialog({title:parent?'Nova subpasta':'Nova série',message:parent?`Dentro de “${seriesPathLabel(parent)}”`:'',label:parent?'Nome da subpasta':'Nome da série',placeholder:parent?'Ex.: Parte 1':'Ex.: Cartas de João',confirmLabel:'Criar',maxLength:80,onConfirm:name=>{
+    let series;if(changeLibraryOrganization(()=>{series=createSeriesRecord(name,sermonLibraryKind,folderById(parentId)?parentId:'')}))openFolder(series.id);
   }});
 }
 function ensureSeriesDialog(markup) {
@@ -4276,7 +4303,7 @@ function openSeriesPicker(record) {
 function openSeriesItemsDialog(series) {
   const kind=sermonLibraryKind,candidates=sermonLibrary.filter(item=>kindOf(item)===kind&&item.seriesId!==series.id).sort((a,b)=>Boolean(seriesOf(a))-Boolean(seriesOf(b))||(a.title||'').localeCompare(b.title||'','pt-BR'));
   if(!candidates.length){showAppToast(kind?'Todas as aulas já fazem parte desta série.':'Todos os sermões já fazem parte desta série.');return}
-  const dialog=ensureSeriesDialog(`<h2 id="library-series-dialog-title"></h2><p>Escolha o que entra na série. Depois você define a sequência.</p><input type="search" class="library-series-filter" placeholder="Buscar…" aria-label="Buscar ${kind?'aulas':'sermões'}"><div class="library-series-choices">${candidates.map(item=>`<label><input type="checkbox" name="item" value="${escapeHtml(item.id)}"><span><strong>${escapeHtml(item.title||kindWords(item).untitled)}</strong><small>${escapeHtml([isoToBrDate(normalizePreachingDateIso(item.data?.form_dataPregacao))||'Sem data',seriesOf(item)?`em ${seriesOf(item).name}`:''].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div><footer><button type="button" class="quiet-button" data-series-cancel>Cancelar</button><button type="submit" class="primary">Adicionar</button></footer>`);
+  const dialog=ensureSeriesDialog(`<h2 id="library-series-dialog-title"></h2><p>Escolha o que entra na série. Depois você define a sequência.</p><input type="search" class="library-series-filter" placeholder="Buscar…" aria-label="Buscar ${kind?'aulas':'sermões'}"><div class="library-series-choices">${candidates.map(item=>`<label><input type="checkbox" name="item" value="${escapeHtml(item.id)}"><span><strong>${escapeHtml(item.title||kindWords(item).untitled)}</strong><small>${escapeHtml([isoToBrDate(normalizePreachingDateIso(item.data?.form_dataPregacao))||'Sem data',seriesOf(item)?`em ${seriesPathLabel(seriesOf(item))}`:''].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div><footer><button type="button" class="quiet-button" data-series-cancel>Cancelar</button><button type="submit" class="primary">Adicionar</button></footer>`);
   dialog.querySelector('h2').textContent=`Adicionar a “${series.name}”`;
   const form=dialog.querySelector('form'),submit=form.querySelector('[type=submit]'),filter=form.querySelector('.library-series-filter');
   const checked=()=>[...form.querySelectorAll('[name=item]:checked')].map(input=>input.value);
@@ -4286,15 +4313,14 @@ function openSeriesItemsDialog(series) {
   filter.onkeydown=event=>{if(event.key==='Enter')event.preventDefault()};
   form.onsubmit=()=>{const ids=new Set(checked());const saved=changeLibraryOrganization(()=>{
     addToSeries(sermonLibrary,candidates.map(item=>sermonLibrary.find(entry=>entry.id===item.id)).filter(item=>item&&ids.has(item.id)),series.id);
-    collapsedSeries.delete(series.id);
   });if(saved&&seriesItems(sermonLibrary,series.id).length>1)openSeriesSequenceDialog(series.id)};
 }
 function openSeriesSequenceDialog(seriesId) {
-  const series=sermonSeries.find(item=>item.id===seriesId),items=seriesItems(sermonLibrary,seriesId);
+  const series=folderById(seriesId),items=seriesItems(sermonLibrary,seriesId);
   if(!series)return;
   const dateOf=item=>normalizePreachingDateIso(item.data?.form_dataPregacao),arrow=up=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${up?'m6 15 6-6 6 6':'m6 9 6 6 6-6'}"/></svg>`;
-  const row=item=>{const title=escapeHtml(item.title||kindWords(item).untitled);return `<li data-sequence-id="${escapeHtml(item.id)}"><span class="series-sequence-handle" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg></span><b></b><span class="series-sequence-name"><strong>${title}</strong><small>${escapeHtml(isoToBrDate(dateOf(item))||'Sem data')}</small></span><button type="button" data-sequence-step="-1" aria-label="Subir ${title}">${arrow(true)}</button><button type="button" data-sequence-step="1" aria-label="Descer ${title}">${arrow(false)}</button></li>`};
-  const dialog=ensureSeriesDialog(`<h2 id="library-series-dialog-title"></h2><p>Arraste ou use as setas. O número 1 vem primeiro.</p><ol class="series-sequence">${items.map(row).join('')}</ol><footer><button type="button" class="quiet-button series-sequence-date" data-sequence-date>Ordenar por data</button><button type="button" class="quiet-button" data-series-cancel>Cancelar</button><button type="submit" class="primary">Salvar</button></footer>`);
+  const row=item=>{const title=escapeHtml(item.title||kindWords(item).untitled);return `<li class="series-sequence-item" data-sequence-id="${escapeHtml(item.id)}"><span class="series-sequence-handle" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg></span><b></b><span class="series-sequence-name"><strong>${title}</strong><small>${escapeHtml(isoToBrDate(dateOf(item))||'Sem data')}</small></span><button type="button" data-sequence-step="-1" aria-label="Subir ${title}">${arrow(true)}</button><button type="button" data-sequence-step="1" aria-label="Descer ${title}">${arrow(false)}</button></li>`};
+  const dialog=ensureSeriesDialog(`<h2 id="library-series-dialog-title"></h2><p>Arraste ou use as setas. O número 1 vem primeiro.</p><div class="series-sequence-scroll"><ol class="series-sequence">${items.map(row).join('')}</ol></div><footer><button type="button" class="quiet-button series-sequence-date" data-sequence-date>Ordenar por data</button><button type="button" class="quiet-button" data-series-cancel>Cancelar</button><button type="submit" class="primary">Salvar</button></footer>`);
   dialog.querySelector('h2').textContent=`Sequência de “${series.name}”`;
   const list=dialog.querySelector('ol'),rows=()=>[...list.children];
   const sync=()=>rows().forEach((entry,index,all)=>{
@@ -4312,52 +4338,121 @@ function openSeriesSequenceDialog(seriesId) {
   };
   list.onpointerdown=event=>{
     const entry=event.target.closest('li');
-    if(!entry||event.button||event.target.closest('button')||(event.pointerType!=='mouse'&&!event.target.closest('.series-sequence-handle')))return;
-    event.preventDefault();list.setPointerCapture(event.pointerId);entry.classList.add('is-dragging');
-    list.onpointermove=move=>{
-      const box=list.getBoundingClientRect();
-      if(move.clientY<box.top+24)list.scrollTop-=8;else if(move.clientY>box.bottom-24)list.scrollTop+=8;
-      const after=rows().find(other=>{if(other===entry)return false;const rect=other.getBoundingClientRect();return move.clientY<rect.top+rect.height/2});
-      if(after?after!==entry.nextElementSibling:entry!==list.lastElementChild){if(after)after.before(entry);else list.append(entry);sync()}
-    };
-    list.onpointerup=list.onpointercancel=()=>{entry.classList.remove('is-dragging');list.onpointermove=list.onpointerup=list.onpointercancel=null};
+    if(!entry||event.button||event.target.closest('button')||(event.pointerType!=='mouse'&&!event.target.closest('.series-sequence-handle'))||list.classList.contains('is-sorting'))return;
+    event.preventDefault();
+    startSort({event,item:entry,stage:list,lists:[list],scroller:list.parentElement,ghostHost:dialog,onSort:ghost=>{sync();ghost.querySelector('b').textContent=entry.querySelector('b').textContent},onEnd:sync});
   };
   dialog.querySelector('[data-sequence-date]').onclick=()=>{const byId=new Map(rows().map(entry=>[entry.dataset.sequenceId,entry]));list.append(...sortByDate(items,dateOf).map(item=>byId.get(item.id)));sync()};
   dialog.querySelector('form').onsubmit=()=>{const ids=rows().map(entry=>entry.dataset.sequenceId);changeLibraryOrganization(()=>setSeriesSequence(sermonLibrary,seriesId,ids))};
 }
+const seriesGripMarkup=(name,ordered)=>`<button type="button" class="series-grip" data-series-grip aria-label="Mover ${name}. Arraste${ordered?' ou use as setas para cima e para baixo':' para uma pasta'}" title="Arraste para mover"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg></button>`;
+function folderMenuMarkup(series,menuId,place=null) {
+  const id=escapeHtml(series.id),noun=folderNoun(series),name=escapeHtml(series.name),count=seriesItems(sermonLibrary,series.id).length;
+  const actions=[['new',`${kindWords({kind:sermonLibraryKind}).new} aqui`],['add',sermonLibraryKind?'Adicionar aulas':'Adicionar sermões'],['folder','Nova subpasta'],...(count>1?[['sequence','Definir sequência']]:[]),...(place?[['up','Mover para cima',place.first],['down','Mover para baixo',place.last]]:[]),['move','Mover para…'],['rename',`Renomear ${noun}`]];
+  return `<button type="button" class="library-delete" popovertarget="${menuId}" aria-label="Opções da ${noun} ${name}" title="Opções da ${noun}">⋯</button><div id="${menuId}" class="library-row-menu" popover role="group" aria-label="Opções da ${noun} ${name}">${actions.map(([action,label,disabled])=>`<button type="button" data-series-action="${action}" data-series-id="${id}" ${disabled?'disabled':''}>${label}</button>`).join('')}<button type="button" class="library-menu-danger" data-series-action="delete" data-series-id="${id}">Excluir ${noun}</button></div>`;
+}
 function seriesViewMarkup({openButton,matchesText,query,otherKindButton}) {
-  const words=kindWords({kind:sermonLibraryKind}),kindSeries=sermonSeries.filter(series=>seriesFitsKind(sermonLibrary,series,sermonLibraryKind)),esc=escapeHtml;let menuIndex=0;
+  const esc=escapeHtml,folder=query?null:currentFolder(),kindPlural=sermonLibraryKind?'aulas':'sermões';let menuIndex=0;
   const dateOf=item=>normalizePreachingDateIso(item.data?.form_dataPregacao);
-  const row=(item,index,items,ordered)=>{const iso=dateOf(item);return `<li class="series-item"><span class="series-item-number" aria-hidden="true">${ordered?index+1:''}</span>${openButton(item,ordered)}<span class="series-item-date">${iso?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(`${iso}T12:00:00`)):''}${preachingCountdownMarkup(iso)}</span>${renderSermonRowMenu(item,'s'+menuIndex++,ordered?{first:index===0,last:index===items.length-1}:null)}</li>`};
-  const block=(id,name,items,ordered)=>{
-    const shown=items.map((item,index)=>[item,index]).filter(([item])=>matchesText(item));
-    if(query&&!shown.length&&!(ordered&&query&&normalizeSearchText(name).includes(query)))return '';
-    const open=Boolean(query)||!collapsedSeries.has(id),menuId='series-options-'+menuIndex++;
-    return `<section class="series-block" data-series-block="${esc(id)}"><header><button type="button" class="series-toggle" data-series-toggle="${esc(id)}" aria-expanded="${open}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><strong>${esc(name)}</strong><small>${items.length?countLabel(items):'Vazia'}</small></button>${ordered&&items.length>1?`<button type="button" class="series-sequence-button" data-series-action="sequence" data-series-id="${esc(id)}" aria-label="Definir a sequência da série ${esc(name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14m0 0-3-3m3 3 3-3M17 19V5m0 0-3 3m3-3 3 3"/></svg><span>Sequência</span></button>`:''}${ordered?`<button type="button" class="library-delete" popovertarget="${menuId}" aria-label="Opções da série ${esc(name)}" title="Opções da série">⋯</button><div id="${menuId}" class="library-row-menu" popover role="group" aria-label="Opções da série ${esc(name)}">${[['add',sermonLibraryKind?'Adicionar aulas':'Adicionar sermões'],['new',`${words.new} na série`],...(items.length>1?[['sequence','Definir sequência']]:[]),['rename','Renomear série']].map(([action,label])=>`<button type="button" data-series-action="${action}" data-series-id="${esc(id)}">${label}</button>`).join('')}<button type="button" class="library-menu-danger" data-series-action="delete" data-series-id="${esc(id)}">Excluir série</button></div>`:''}</header>${open?(shown.length?`<ol>${shown.map(([item,index])=>row(item,index,items,ordered)).join('')}</ol>`:`<div class="series-empty"><span>Esta série ainda está vazia.</span><button type="button" data-series-action="add" data-series-id="${esc(id)}">${sermonLibraryKind?'Adicionar aulas':'Adicionar sermões'}</button></div>`):''}</section>`;
-  };
-  const loose=sermonLibrary.filter(item=>kindOf(item)===sermonLibraryKind&&!seriesOf(item)).sort((a,b)=>dateOf(b).localeCompare(dateOf(a)));
-  const blocks=kindSeries.map(series=>block(series.id,series.name,seriesItems(sermonLibrary,series.id),true)).join('')+(loose.length?block('sem-serie','Sem série',loose,false):'');
-  if(!kindSeries.length&&!query)return `<div class="sermon-library-empty"><h2>Nenhuma série de ${sermonLibraryKind?'aulas':'sermões'} ainda</h2><p>Reúna ${sermonLibraryKind?'aulas':'sermões'} do mesmo tema ou livro e defina a sequência em que vai ${sermonLibraryKind?'ensinar':'pregar'}.</p><button type="button" class="primary" data-series-create>Criar primeira série</button></div>`;
-  return blocks?`<div class="series-list">${blocks}</div>`:`<div class="sermon-library-empty"><h2>Nada encontrado</h2><p>Tente buscar com outro termo.</p><div class="library-empty-actions">${otherKindButton}<button type="button" data-library-clear-search>Limpar busca</button></div></div>`;
+  const folderRow=(series,index,all)=>`<li class="series-item series-folder" data-series-folder="${esc(series.id)}">${query?'':seriesGripMarkup(esc(series.name),true)}<button type="button" class="library-row-open series-folder-open" data-series-open="${esc(series.id)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><strong>${esc(query?seriesPathLabel(series):series.name)}</strong><small>${folderCountLabel(series)}</small></button>${folderMenuMarkup(series,'series-options-'+menuIndex++,query?null:{first:index===0,last:index===all.length-1})}</li>`;
+  const itemRow=(item,index,all)=>{const iso=dateOf(item);return `<li class="series-item" data-series-record-row="${esc(item.id)}">${query||(!folder&&!folders.length)?'':seriesGripMarkup(esc(item.title||kindWords(item).untitled),Boolean(folder))}${folder?`<span class="series-item-number" aria-hidden="true">${index+1}</span>`:''}${openButton(item,!query)}<span class="series-item-date">${iso?new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium'}).format(new Date(`${iso}T12:00:00`)):''}${preachingCountdownMarkup(iso)}</span>${renderSermonRowMenu(item,'s'+menuIndex++,folder?{first:index===0,last:index===all.length-1}:null)}</li>`};
+  const ofKind=item=>kindOf(item)===sermonLibraryKind,byDate=(a,b)=>dateOf(b).localeCompare(dateOf(a));
+  const folders=query?sermonSeries.filter(series=>seriesFitsKind(sermonLibrary,series,sermonLibraryKind,sermonSeries)&&normalizeSearchText(series.name).includes(query)):foldersIn(folder?.id||'');
+  const items=query?sermonLibrary.filter(item=>ofKind(item)&&matchesText(item)).sort(byDate):folder?seriesItems(sermonLibrary,folder.id):sermonLibrary.filter(item=>ofKind(item)&&!seriesOf(item)).sort(byDate);
+  if(query&&!folders.length&&!items.length)return `<div class="sermon-library-empty"><h2>Nada encontrado</h2><p>Tente buscar com outro termo.</p><div class="library-empty-actions">${otherKindButton}<button type="button" data-library-clear-search>Limpar busca</button></div></div>`;
+  if(!query&&!folder&&!folders.length)return `<div class="sermon-library-empty"><h2>Nenhuma série de ${kindPlural} ainda</h2><p>Reúna ${kindPlural} do mesmo tema ou livro e defina a sequência em que vai ${sermonLibraryKind?'ensinar':'pregar'}.</p><button type="button" class="primary" data-series-create>Criar primeira série</button></div>`;
+  let header='';
+  if(folder){
+    const above=seriesPath(sermonSeries,folder).slice(0,-1),parent=above.at(-1),upLabel=parent?parent.name:'Séries';
+    header=`<header><button type="button" class="series-up" data-series-up data-series-drop="${esc(parent?.id||'')}" aria-label="Voltar para ${esc(upLabel)}" title="Voltar para ${esc(upLabel)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><nav class="series-path" aria-label="Pasta aberta">${[{id:'',name:'Séries'},...above].map(series=>`<button type="button" data-series-open="${esc(series.id)}" data-series-drop="${esc(series.id)}">${esc(series.name)}</button><span aria-hidden="true">›</span>`).join('')}<strong aria-current="page">${esc(folder.name)}</strong></nav><small class="series-count">${folderCountLabel(folder)}</small>${items.length>1?`<button type="button" class="series-sequence-button" data-series-action="sequence" data-series-id="${esc(folder.id)}" aria-label="Definir a sequência da ${folderNoun(folder)} ${esc(folder.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14m0 0-3-3m3 3 3-3M17 19V5m0 0-3 3m3-3 3 3"/></svg><span>Sequência</span></button>`:''}${folderMenuMarkup(folder,'series-options-'+menuIndex++)}</header>`;
+  }
+  const empty=folder&&!folders.length&&!items.length?`<div class="series-empty"><span>Esta ${folderNoun(folder)} ainda está vazia.</span><button type="button" data-series-action="new" data-series-id="${esc(folder.id)}">${kindWords({kind:sermonLibraryKind}).new}</button><button type="button" data-series-action="add" data-series-id="${esc(folder.id)}">${sermonLibraryKind?'Adicionar aulas':'Adicionar sermões'}</button></div>`:'';
+  return `<div class="series-list"><section class="series-block">${header}${folders.length?`<ol class="series-folders">${folders.map(folderRow).join('')}</ol>`:''}${!query&&!folder&&items.length?'<h2 class="series-loose">Sem série</h2>':''}${items.length?`<ol class="series-records">${items.map(itemRow).join('')}</ol>`:''}${empty}</section></div>`;
+}
+function openFolderMoveDialog(series) {
+  const inside=seriesTree(sermonSeries,series),options=(folders,depth)=>folders.filter(item=>!inside.includes(item)).map(item=>`<option value="${escapeHtml(item.id)}" ${item.id===series.parentId?'selected':''}>${'\u00a0\u00a0\u00a0'.repeat(depth)}${escapeHtml(item.name)}</option>${options(seriesChildren(sermonSeries,item.id),depth+1)}`).join('');
+  const dialog=ensureSeriesDialog(`<h2 id="library-series-dialog-title"></h2><label class="app-prompt-field"><span>Dentro de</span><select name="parent"><option value="">Séries (início)</option>${options(foldersIn(''),1)}</select></label><footer><button type="button" class="quiet-button" data-series-cancel>Cancelar</button><button type="submit" class="primary">Mover</button></footer>`);
+  dialog.querySelector('h2').textContent=`Mover “${series.name}”`;
+  dialog.querySelector('form').onsubmit=event=>{const parentId=event.target.elements.parent.value;if(parentId!==(series.parentId||''))moveFolderInto(series.id,parentId)};
+}
+function moveFolderInto(id,parentId) {
+  const before=sermonSeries.map(item=>item.id),from=folderById(id)?.parentId||'';let moved=false;
+  if(!changeLibraryOrganization(()=>{const series=folderById(id);moved=Boolean(series)&&moveSeriesTo(sermonSeries,series,parentId);if(moved)series.updatedAt=new Date().toISOString()})||!moved)return;
+  showAppToast(parentId?`Foi para “${folderById(parentId).name}”.`:'Foi para o início das séries.',{actionLabel:'Desfazer',onAction:()=>changeLibraryOrganization(()=>{const series=folderById(id);if(series&&moveSeriesTo(sermonSeries,series,from)){series.updatedAt=new Date().toISOString();setSeriesOrder(sermonSeries,before)}})});
+}
+function moveRecordInto(id,seriesId) {
+  const find=()=>sermonLibrary.find(item=>item.id===id),from=seriesOf(find())?.id||'',before=from?seriesItems(sermonLibrary,from).map(item=>item.id):[];
+  const put=target=>{const record=find();if(!record)return;if(target&&folderById(target))addToSeries(sermonLibrary,[record],target);else removeFromSeries(record)};
+  if(!changeLibraryOrganization(()=>put(seriesId)))return;
+  showAppToast(seriesId?`Foi para “${folderById(seriesId).name}”.`:'Saiu da série.',{actionLabel:'Desfazer',onAction:()=>changeLibraryOrganization(()=>{put(from);if(from)setSeriesSequence(sermonLibrary,from,before)})});
+}
+function bindSeriesDrag(list) {
+  const screen=document.querySelector('#sermon-library-screen');
+  const idsOf=(group,name)=>[...group.children].map(row=>row.dataset[name]);
+  list.querySelectorAll('.series-folders,.series-records').forEach(group=>{
+    const isFolders=group.matches('.series-folders'),ordered=isFolders||Boolean(openSeriesId);
+    const saveOrder=()=>{const ids=idsOf(group,isFolders?'seriesFolder':'seriesRecordRow'),folderId=openSeriesId;return changeLibraryOrganization(()=>{if(isFolders)setSeriesOrder(sermonSeries,ids);else setSeriesSequence(sermonLibrary,folderId,ids)})};
+    // Com o mouse, a linha toda arrasta; com o dedo, só a alça, para a tela continuar rolando.
+    group.onpointerdown=event=>{
+      const row=event.target.closest('li'),grip=event.target.closest('[data-series-grip]');
+      if(!row||event.button||seriesSorting||!row.querySelector('[data-series-grip]:not(:disabled)')||event.target.closest('.library-delete,.library-row-menu')||(event.pointerType!=='mouse'&&!grip))return;
+      event.preventDefault();seriesSorting=true;
+      startSort({event,item:row,stage:group,lists:[group],scroller:screen,ghostHost:screen,reorder:ordered,
+        dropInto:(x,y)=>{
+          const target=document.elementFromPoint(x,y)?.closest('[data-series-drop],[data-series-folder]');
+          if(!target||target===row||!list.contains(target))return null;
+          if(isFolders&&target.matches('[data-series-folder]')){const box=target.getBoundingClientRect(),part=(y-box.top)/box.height;if(part<0.25||part>0.75)return null}
+          return target;
+        },
+        onSort:ghost=>group.querySelectorAll('.series-item-number').forEach((number,index)=>{number.textContent=index+1;if(number.closest('li')===row)ghost.querySelector('.series-item-number').textContent=index+1}),
+        onEnd:(moved,top,into)=>{
+          const stale=seriesSorting==='stale';seriesSorting=false;
+          // Foi só um clique: redesenhar agora engoliria a abertura do item.
+          if(top===null){if(stale)setTimeout(renderSermonLibrary);return}
+          if(into){const target=into.dataset.seriesDrop??into.dataset.seriesFolder;if(isFolders)moveFolderInto(row.dataset.seriesFolder,target);else moveRecordInto(row.dataset.seriesRecordRow,target)}
+          else if(moved)saveOrder();
+          renderSermonLibrary();
+        }});
+    };
+    group.onkeydown=event=>{
+      const grip=event.target.closest('[data-series-grip]'),step={ArrowUp:-1,ArrowDown:1}[event.key];
+      if(!grip||!step||!ordered||seriesSorting)return;
+      event.preventDefault();
+      const row=grip.closest('li'),index=[...group.children].indexOf(row),other=group.children[index+step];if(!other)return;
+      if(step<0)other.before(row);else other.after(row);
+      if(!saveOrder())renderSermonLibrary();
+      list.querySelector(`${isFolders?'.series-folders':'.series-records'} li:nth-child(${index+step+1}) [data-series-grip]`)?.focus();
+    };
+  });
 }
 function bindSeriesView(list) {
-  list.querySelectorAll('[data-series-create]').forEach(button=>button.onclick=openNewSeriesDialog);
-  list.querySelectorAll('[data-series-toggle]').forEach(button=>button.onclick=()=>{
-    const id=button.dataset.seriesToggle;
-    if(button.getAttribute('aria-expanded')==='true')collapsedSeries.add(id);else collapsedSeries.delete(id);
-    renderSermonLibrary();list.querySelector(`[data-series-toggle="${CSS.escape(id)}"]`)?.focus();
-  });
+  list.querySelectorAll('[data-series-create]').forEach(button=>button.onclick=()=>openNewSeriesDialog(list.querySelector('#sermon-library-search').value.trim()?'':openSeriesId));
+  list.querySelectorAll('[data-series-open]').forEach(button=>button.onclick=()=>openFolder(button.dataset.seriesOpen));
+  list.querySelectorAll('[data-series-up]').forEach(button=>button.onclick=()=>openFolder(button.dataset.seriesDrop));
+  bindSeriesDrag(list);
   list.querySelectorAll('[data-series-action]').forEach(button=>button.onclick=()=>{
-    const series=sermonSeries.find(item=>item.id===button.dataset.seriesId),action=button.dataset.seriesAction;
+    const series=folderById(button.dataset.seriesId),action=button.dataset.seriesAction,noun=folderNoun(series);
     if(!series)return;
     if(action==='add')openSeriesItemsDialog(series);
     else if(action==='new')createSermon('',{kind:sermonLibraryKind,seriesId:series.id});
+    else if(action==='folder')openNewSeriesDialog(series.id);
     else if(action==='sequence')openSeriesSequenceDialog(series.id);
-    else if(action==='rename')openAppPromptDialog({title:'Renomear série',label:'Nome da série',initialValue:series.name,maxLength:80,onConfirm:name=>changeLibraryOrganization(()=>{const current=sermonSeries.find(item=>item.id===series.id);if(current){current.name=name;current.updatedAt=new Date().toISOString()}})});
-    else if(action==='delete')openAppConfirmDialog({title:`Excluir a série “${series.name}”?`,message:'Os sermões e aulas dela continuam na biblioteca.',confirmLabel:'Excluir série',onConfirm:()=>changeLibraryOrganization(()=>{
-      seriesItems(sermonLibrary,series.id).forEach(removeFromSeries);
-      sermonSeries=sermonSeries.filter(item=>item.id!==series.id);
-    })});
+    else if(action==='move')openFolderMoveDialog(series);
+    else if(action==='up'||action==='down'){
+      const ids=foldersIn(series.parentId||'').map(item=>item.id),from=ids.indexOf(series.id);
+      ids.splice(from+(action==='up'?-1:1),0,...ids.splice(from,1));changeLibraryOrganization(()=>setSeriesOrder(sermonSeries,ids));
+    }
+    else if(action==='rename')openAppPromptDialog({title:`Renomear ${noun}`,label:`Nome da ${noun}`,initialValue:series.name,maxLength:80,onConfirm:name=>changeLibraryOrganization(()=>{const current=folderById(series.id);if(current){current.name=name;current.updatedAt=new Date().toISOString()}})});
+    else if(action==='delete'){
+      const parent=folderById(series.parentId);
+      openAppConfirmDialog({title:`Excluir a ${noun} “${series.name}”?`,message:parent?`O que está nela passa para “${parent.name}”.`:`Os sermões e aulas dela continuam na biblioteca.${seriesChildren(sermonSeries,series.id).length?' As subpastas viram séries.':''}`,confirmLabel:`Excluir ${noun}`,onConfirm:()=>changeLibraryOrganization(()=>{
+        const items=seriesItems(sermonLibrary,series.id);
+        if(parent)addToSeries(sermonLibrary,items,parent.id);else items.forEach(removeFromSeries);
+        seriesChildren(sermonSeries,series.id).forEach(child=>{if(parent)child.parentId=parent.id;else delete child.parentId});
+        sermonSeries=sermonSeries.filter(item=>item.id!==series.id);
+        if(openSeriesId===series.id)openSeriesId=parent?.id||'';
+      })});
+    }
   });
 }
 function bindSeriesRowActions(list) {
@@ -5293,7 +5388,7 @@ window.addEventListener('popstate',event=>{
   if(homeShortcuts?.isPanelOpen()){homeShortcuts.closePanel();stay();return}
   const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
   if(dialog){if(dialog.id==='structure-manager-dialog')void requestCloseStructureManager();else dialog.close();stay();return}
-  const back=[...document.querySelectorAll('[data-rp-back],[data-bs-back],[data-pr-back]')].find(button=>button.getClientRects().length);
+  const back=[...document.querySelectorAll('[data-rp-back],[data-bs-back],[data-pr-back],[data-series-up]')].find(button=>button.getClientRects().length);
   if(back){back.click();stay();return}
   if(target.screen==='editor'){
     const record=sermonLibrary.find(item=>item.id===target.sermonId);
@@ -5869,7 +5964,7 @@ function createSermonWithTitle(rawTitle,preachingDate='',{kind='',seriesId=''}={
   try{localStorage.setItem(sermonLibraryKey,JSON.stringify(sermonLibrary))}catch{}
   openSermon(record);
 }
-function createSermon(preachingDate='',{kind='',seriesId=''}={}) {
+function createSermon(preachingDate='',{kind='',seriesId=openFolderFor(kind)}={}) {
   const options=seriesOptionsMarkup(seriesId,kind);
   openAppPromptDialog({
     title:kindWords({kind}).new,
@@ -11508,7 +11603,7 @@ function setAuthMode(mode){
   modeSwitch.querySelector('span').textContent=mode==='signin'?'Ainda não tem conta?':recovery?'Lembrou a senha?':'Já tem uma conta?';modeSwitch.querySelector('strong').textContent=mode==='signin'?'Criar conta':'Entrar';
   $('auth-mode-recovery').hidden=mode!=='signin';authEmailLinks.hidden=newPassword;
 }
-const OFFLINE_DISABLED_SELECTOR='#create-sermon,[data-series-create],[data-series-action],[data-series-pick],[data-series-move],[data-convert-kind],[data-notebook-manage],#save-footnote,#cloud-profile-save,#cloud-password-save,[data-sermon-delete],#clear-scripture-chapter,#library-structure-link';
+const OFFLINE_DISABLED_SELECTOR='#create-sermon,[data-series-create],[data-series-action],[data-series-pick],[data-series-move],[data-series-grip],[data-convert-kind],[data-notebook-manage],#save-footnote,#cloud-profile-save,#cloud-password-save,[data-sermon-delete],#clear-scripture-chapter,#library-structure-link';
 const OFFLINE_READONLY_SELECTOR='.sermon-stage input,.sermon-stage textarea,.pulpit-record-fields input,.pulpit-record-fields textarea';
 let syncUIState='idle',syncLastSyncedAt=null,syncSyncedCollapseTimer=0,syncHintTimer=0,offlineMutationObserver=null;
 function isBrowserOfflineNow(){return typeof navigator!=='undefined'&&navigator.onLine===false}
@@ -11909,7 +12004,7 @@ function quickSearchItems(){
     ...[HOME_NAV_ITEM,...ALL_NAV_ITEMS].map(item=>({group:'Ir para',suggested:true,title:item.label,detail:item.description,icon:item.icon,run:()=>navigateToAppScreen(item.id)})),
     {group:'Ações',suggested:true,title:'Novo sermão',keywords:'criar adicionar',icon:plus,run:()=>createSermon()},
     {group:'Ações',title:'Nova aula',keywords:'criar adicionar',icon:plus,run:()=>createSermon('',{kind:LESSON_KIND})},
-    ...sermonSeries.map(series=>({group:'Séries',title:series.name,detail:countLabel(seriesItems(sermonLibrary,series.id)),icon:nav.sermons.icon,run:()=>showSeries(series.id)})),
+    ...sermonSeries.map(series=>({group:'Séries',title:series.name,detail:[seriesPathLabel(series).split(' › ').slice(0,-1).join(' › '),folderCountLabel(series)].filter(Boolean).join(' · '),icon:nav.sermons.icon,run:()=>showSeries(series.id)})),
     {group:'Ações',suggested:true,title:dark?'Ativar modo claro':'Ativar modo escuro',keywords:'tema noite cor',icon:gear,run:()=>applyTheme(!dark)},
     {group:'Ações',title:'Compartilhamentos',keywords:'compartilhar convite colaborar pessoas',icon:gear,run:()=>shareUI.openCenter()},
     {group:'Ações',title:'Configurações',keywords:'conta perfil senha backup preferências',icon:gear,run:()=>openCloudAccountDialog()},
