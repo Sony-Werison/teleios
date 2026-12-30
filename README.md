@@ -48,6 +48,10 @@ No **Reverso** do painel do original, cada palavra da tradução aparece com a h
 
 A numeração hebraica é convertida para a das traduções (títulos dos salmos, Joel, Malaquias etc.) em `original-versification.js`. Para refazer as tabelas, veja `scripts/alignment/README.md`.
 
+## O que já tenho sobre este texto
+
+Ao abrir uma passagem no leitor, um aviso acima do texto mostra quantos sermões, aulas, anotações e livros já tratam dela ou a citam. O toque abre o painel com a lista. Entram o texto base, as passagens e o esboço de cada sermão ou aula, as anotações de todos os cadernos e os resumos da Estante. Tudo do capítulo aparece; o que toca nos versículos abertos vem primeiro. A busca fica em `passage-studies.js`, que reconhece referências escritas por extenso ou abreviadas (`Jo 3:16, 18; 4:2`).
+
 ## Desenvolvimento
 
 `npm run test:app` valida navegação, busca rápida, biblioteca, backup, oração e compartilhamento em Chromium com serviços simulados. Os testes de compartilhamento aplicam a migração em um PostgreSQL temporário e são pulados quando ele não está instalado.
