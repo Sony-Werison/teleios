@@ -118,6 +118,11 @@ const fakeBridge = () => {
     await routes(phone); const tab = await phone.newPage();
     await tab.goto(base + '/?code=xyz&extra=1', {waitUntil: 'commit', timeout: 8000}); await tab.locator('#open-app').waitFor();
     assert.equal(await tab.locator('#open-app').getAttribute('href'), 'teleios://auth?code=xyz');
+    // Em tablets, o navegador abre em "versão para computador" e não se identifica como Android.
+    const tablet = await browser.newContext({serviceWorkers: 'block', userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'});
+    await routes(tablet); const wide = await tablet.newPage();
+    await wide.goto(base + '/?code=xyz', {waitUntil: 'commit', timeout: 8000}); await wide.locator('#open-app').waitFor({timeout: 8000});
+    assert.equal(await wide.locator('#open-app').getAttribute('href'), 'teleios://auth?code=xyz');
     await tab.goto(base + '/'); await tab.locator('#auth-gate').waitFor();
     assert.equal(await tab.locator('.teleios-android-reminders').count(), 0, 'nada do app no navegador');
     console.log('android-app-flow: ok');
