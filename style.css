@@ -17240,8 +17240,8 @@ body.dark-theme .bs-date-mode-switch {
   background: #171716;
   border-color: rgba(255, 255, 255, 0.1);
 }
-.bs-modal-card .bs-date-mode-switch button,
-body.dark-theme .bs-modal-card .bs-date-mode-switch button {
+:is(.bs-modal-card, .bs-hero) .bs-date-mode-switch button,
+body.dark-theme :is(.bs-modal-card, .bs-hero) .bs-date-mode-switch button {
   min-height: 20px;
   padding: 2px 7px;
   border: 0;
@@ -17254,13 +17254,13 @@ body.dark-theme .bs-modal-card .bs-date-mode-switch button {
   white-space: nowrap;
   cursor: pointer;
 }
-.bs-modal-card .bs-date-mode-switch button.is-active,
-body.dark-theme .bs-modal-card .bs-date-mode-switch button.is-active {
+:is(.bs-modal-card, .bs-hero) .bs-date-mode-switch button.is-active,
+body.dark-theme :is(.bs-modal-card, .bs-hero) .bs-date-mode-switch button.is-active {
   background: var(--surface) !important;
   color: var(--foreground);
   font-weight: 650;
 }
-body.dark-theme .bs-modal-card .bs-date-mode-switch button.is-active {
+body.dark-theme :is(.bs-modal-card, .bs-hero) .bs-date-mode-switch button.is-active {
   background: #30302f !important;
   color: #f4f4f1;
 }
@@ -20108,10 +20108,22 @@ body.splash-active #home-screen :is(*, *::before, *::after) { animation-play-sta
 .bs-hero-meta a:hover { text-decoration: underline; }
 .bs-hero-notes { margin: 2px 0 0; }
 .bs-field-title { color: var(--muted-foreground); font-size: 12px; font-weight: 600; line-height: 1.3; }
-.bs-hero-fields { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 12px 28px; align-self: end; }
+.bs-hero-fields { display: flex; flex-wrap: wrap; gap: 12px 28px; align-self: end; }
+.bs-hero-field.is-tags { flex: 1 1 110px; }
 .bs-hero-field, .bs-hero-field.bs-inline-select { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 5px; }
 .bs-hero-field .bs-rating-control, .bs-hero-field .bs-hero-tags { min-height: 34px; margin: 0; }
 .bs-hero-field .bs-rating-control { margin-left: -5px; }
+.bs-hero-finished { width: 164px; }
+@media (min-width: 641px) and (max-width: 900px) {
+  .bs-hero-fields { column-gap: 14px; }
+  .bs-hero-finished { width: 150px; }
+  .bs-hero-field.is-tags { flex-basis: 96px; }
+}
+.bs-hero-finished .bs-field-label-row { width: 100%; height: 16px; }
+.bs-hero-finished .bs-field-label-row label { color: var(--muted-foreground); font-size: 12px; }
+.bs-hero-finished input { box-sizing: border-box; width: 100%; height: 34px; min-height: 34px; padding: 0 9px 0 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-muted); color: var(--foreground); font-size: 13px; font-weight: 600; }
+body.dark-theme .bs-hero-finished input { border-color: rgba(255, 255, 255, 0.13); background: #262625; color-scheme: dark; }
+.bookshelf-screen .bs-hero-finished input:focus, .bs-reading input[type="number"]:focus { outline: none; border-color: color-mix(in srgb, #77a889 70%, var(--border)) !important; box-shadow: none; }
 .bs-hero-reading { grid-column: 1 / -1; padding-top: 16px; border-top: 1px solid var(--border); }
 .bs-hero-reading[hidden] { display: none; }
 
@@ -20208,10 +20220,13 @@ body.dark-theme .bs-drag-ghost.bs-section-row { background: #2a2a28; }
 @media (max-width: 640px) {
   .bs-hero { gap: 12px; align-items: start; }
   .bs-hero > .bs-cover-lg { grid-row: 1; }
-  .bs-hero-fields { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; width: 100%; gap: 10px 14px; }
+  .bs-hero-fields { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; width: 100%; gap: 10px 14px; }
   .bs-hero-field.bs-inline-select > span { display: block; }
   .bs-hero-field.bs-inline-select select { width: 100%; height: 36px; min-height: 36px; font-size: 14px; }
   .bs-hero-field.is-tags { grid-column: 1 / -1; }
+  .bs-hero-finished { grid-column: 1 / -1; width: 100%; }
+  .bs-hero-finished .bs-field-label-row { height: auto; }
+  .bs-hero-finished input { height: 38px; min-height: 38px; font-size: 16px; }
   .bookshelf-screen .bs-hero-field button.bs-rating-star, body.dark-theme .bookshelf-screen .bs-hero-field button.bs-rating-star { width: 30px; min-height: 36px; font-size: 20px; }
   .bs-hero-reading { width: 100%; padding-top: 12px; }
   .bs-reading-total { margin-left: 0; }
