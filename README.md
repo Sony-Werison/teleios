@@ -73,7 +73,7 @@ A numeração hebraica é convertida para a das traduções (títulos dos salmos
 
 ## O que já tenho sobre este texto
 
-Ao abrir uma passagem no leitor, um aviso acima do texto mostra quantos sermões, aulas, anotações e livros já tratam dela ou a citam. O toque abre o painel com a lista. Entram o texto base, as passagens e o esboço de cada sermão ou aula, as anotações de todos os cadernos e os resumos da Estante. Tudo do capítulo aparece; o que toca nos versículos abertos vem primeiro. A busca fica em `passage-studies.js`, que reconhece referências escritas por extenso ou abreviadas (`Jo 3:16, 18; 4:2`).
+Ao abrir uma passagem no leitor, um botão no cabeçalho mostra quantos sermões, aulas, anotações e livros já tratam dela ou a citam. As anotações do caderno aberto não contam, porque já estão no texto. O toque abre o painel com a lista. Entram o texto base, as passagens e o esboço de cada sermão ou aula, as anotações de todos os cadernos e os resumos da Estante. Tudo do capítulo aparece; o que toca nos versículos abertos vem primeiro. A busca fica em `passage-studies.js`, que reconhece referências escritas por extenso ou abreviadas (`Jo 3:16, 18; 4:2`).
 
 ## Desenvolvimento
 

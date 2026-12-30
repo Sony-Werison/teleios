@@ -11023,7 +11023,8 @@ function attachPassageStudies(root,{passageRoot,source,cache,passage,notebooks})
       // O sermão aberto agora não entra na própria lista.
       const openId=standaloneBibleWorkspace?'':activePassageSermonId;
       const books=readSermonStorage(SHARE_LIST_KEYS.book);
-      return collectPassageStudies({target,sermons:sermonLibrary.filter(record=>record?.id!==openId),chapters:passageStudyChapters(source,cache()),books:Array.isArray(books)?books.filter(book=>book?.id):[],bookNumber:bibleBookNumber,hasHandwriting:value=>countHandwritingStrokes(value)>0});
+      return collectPassageStudies({target,sermons:sermonLibrary.filter(record=>record?.id!==openId),chapters:passageStudyChapters(source,cache()),books:Array.isArray(books)?books.filter(book=>book?.id):[],bookNumber:bibleBookNumber,hasHandwriting:value=>countHandwritingStrokes(value)>0,
+        openNotebook:{source,id:passage()?.id,profileId:cache()[passage()?.id]?.activeStudyNotebookId||'study-default'}});
     },
     actions:{
       openRecord:record=>{openSermon(record)},

@@ -51,6 +51,14 @@ test('anotações: junta versões e notas ligadas, e acha citações em outros c
   assert.equal(found.notes[0].places.length,3);
   assert.equal(m.studiesSummary(found),'5 anotações');
 });
+test('o caderno aberto não conta no próprio capítulo, mas conta quando cita de outro',()=>{
+  const main={profileId:'a',name:'Caderno principal',content:{chapterNote:'Resumo',notes:{16:[{text:'Amor'}]},handwriting:{strokes:[1]}}};
+  const chapters=[chapter('nvi:jo:3',43,3,[main,{profileId:'b',name:'Lectio divina',content:{notes:{2:'Fariseu'}}}]),chapter('ara:jo:3',43,3,[main]),
+    chapter('nvi:rm:5',45,5,[{...main,content:{notes:{8:'Ligar com Jo 3:16'}}}])];
+  const open=profileId=>collect({chapters,hasHandwriting:Boolean,openNotebook:{source:'main',id:'nvi:jo:3',profileId}}).notes.map(note=>`${note.notebook} ${note.kind} ${m.verseLabel(note.verses)}`);
+  assert.deepEqual(open('a'),['Lectio divina verse 2','Caderno principal verse 8']);
+  assert.deepEqual(open('b'),['Caderno principal verse 16','Caderno principal chapter ','Caderno principal handwriting ','Caderno principal verse 8']);
+});
 test('livros entram pelo que foi escrito no resumo',()=>{
   const found=collect({books:[{id:'l1',title:'A cruz',summary:{chapters:[{argument:'Base em João 3:16',sections:[]}]}},{id:'l2',title:'Outro',notes:'Rm 8'}]});
   assert.deepEqual(found.books.map(item=>item.book.id),['l1']);
