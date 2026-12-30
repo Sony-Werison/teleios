@@ -103,7 +103,24 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       assert.equal(await panel.locator('[data-reading-tile]').count(), 16); assert.equal(await summary.textContent(), '4 de 16 capítulos · 25%');
 
       const boxes = await page.locator('.bs-hero-fields :is(select, .bs-date-mode-switch, .bs-hero-tag-add-btn)').evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
-      if (device !== 'celular') assert.ok(boxes[1].right < boxes[2].left && Math.abs(boxes[0].top - boxes[2].top) < 12, 'Encerramento e Tags lado a lado, sem se sobrepor');
+      if (device === 'computador') assert.ok(boxes[1].right < boxes[2].left && Math.abs(boxes[0].top - boxes[2].top) < 12, 'Encerramento e Tags lado a lado, sem se sobrepor');
+      // Tags: abrir o campo, adicionar várias e fechar não muda a altura da ficha nem cria outra linha.
+      {
+        const fields = page.locator('.bs-hero-fields'), before = await fields.evaluate(node => node.offsetHeight), input = page.locator('[data-bs-hero-tag-input]'), row = page.locator('[data-bs-hero-tag-row]');
+        const oneLine = async step => {
+          assert.equal(await fields.evaluate(node => node.offsetHeight), before, `a ficha não cresce: ${step}`);
+          const place = await page.locator('.bs-hero-tags').evaluate(node => ({inside: [...node.children].every(item => item.getBoundingClientRect().right <= innerWidth && item.getBoundingClientRect().right <= node.getBoundingClientRect().right + 1), centers: [...node.children].map(item => { const box = item.getBoundingClientRect(); return box.top + box.height / 2; })}));
+          assert.ok(place.inside, `cabe na linha: ${step}`); assert.ok(Math.max(...place.centers) - Math.min(...place.centers) < 2, `mesma linha: ${step}`);
+        };
+        await page.locator('[data-bs-hero-tag-toggle]').click(); await oneLine('campo aberto');
+        await input.fill('seminário'); await input.press('Enter'); await oneLine('uma tag'); await shot('tag-adicionando');
+        for (const tag of ['teologia', 'clássicos da literatura cristã', 'para reler']) { await input.fill(tag); await page.locator('[data-bs-hero-tag-submit]').click(); }
+        await oneLine('várias tags'); assert.ok(await row.evaluate(node => node.scrollWidth - node.clientWidth - node.scrollLeft < 2), 'a última tag fica à vista'); await shot('tag-varias-campo');
+        await input.press('Escape'); await oneLine('campo fechado'); await shot('tag-varias');
+        assert.deepEqual((await stored('b1')).tags, ['seminário', 'teologia', 'clássicos da literatura cristã', 'para reler']);
+        while (await page.locator('[data-bs-hero-tag-remove]').count()) await page.locator('[data-bs-hero-tag-remove]').last().click();
+        await oneLine('sem tags');
+      }
       // Encerramento: só o mês ou o dia completo. O início antigo fica guardado, sem aparecer.
       assert.equal(await panel.getByText('Apêndice').count(), 0); assert.equal(await page.locator('.bs-hero').getByText('Início').count(), 0);
       const finished = page.locator('[data-bs-hero-finished] input'), precision = mode => page.locator(`[data-bs-hero-finished] [data-bs-finished-mode="${mode}"]`).click();
