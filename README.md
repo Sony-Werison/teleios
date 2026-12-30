@@ -34,6 +34,12 @@ A pregação principal (a próxima marcada ou, sem nenhuma, a última feita) con
 
 **Estante > Adicionar livro** consulta Google Books, Apple Books e Open Library (e BrasilAPI para ISBN). Na Vercel, a consulta passa pelas funções em `api/`, que usam o mesmo código do `server.mjs`; no GitHub Pages, que não tem servidor, o navegador consulta os catálogos direto. O Google Books recusa consultas sem chave: para incluí-lo, crie a variável `GOOGLE_BOOKS_API_KEY` no projeto da Vercel. Sem ela, os outros catálogos respondem.
 
+## Anotações dos livros
+
+Na ficha de cada livro, a aba **Anotações** tem um campo geral e seções criadas pela pessoa: o próximo capítulo (sugerido pelo Fluxo de resumo), o dia de hoje ou um título livre. Cada uma aceita texto e escrita à mão, pode ser recolhida e muda de lugar pela alça. Uma nota nova começa no formato usado por último naquele aparelho. O texto entra na busca rápida e em "O que já tenho sobre este texto"; **Visualizar** mostra as anotações depois do resumo.
+
+O campo geral usa `typedNotes` e `handwriting` do livro, onde já estavam as anotações antigas; as seções ficam em `noteSections` (`book-notes.js`).
+
 ## Oração
 
 A tela **Oração** reúne pessoas e motivos por categoria. Em **Hoje**, o app escolhe quem lembrar no dia: motivos marcados como "todos os dias" entram sempre, depois os prazos mais próximos e um sorteio equilibrado entre as categorias. Quem já foi lembrado só volta ao sorteio quando você começa um novo ciclo. Uma pessoa sem motivo cadastrado conta como um motivo. Em **Orar agora**, um item por vez, o círculo marca o motivo como respondido; ele continua na sessão atual, para agradecer, e no fim um botão marca todos como orados. Motivos respondidos e o histórico ficam guardados.

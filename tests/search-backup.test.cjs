@@ -26,6 +26,7 @@ test('anotações do caderno: capítulo, versículos e notas ligadas uma vez só
 test('anotações do livro: resumo, capítulos, seções e observações',()=>{
  const notes=bookAnnotations({notes:'Edição antiga',summary:{theme:'Jornada',chapters:[{id:'a',title:'Capítulo 1',argument:''},{id:'b',title:'A porta',argument:'Estreita',sections:[{id:'s',name:'',argument:'Boa vontade'}]}]}});
  assert.deepEqual(notes.map(note=>[note.key,note.label,note.text]),[['theme','Tema do livro','Jornada'],['ch:b','A porta','Estreita'],['sec:b:s','A porta, seção','Boa vontade'],['notes','Observações','Edição antiga']]);
+ assert.deepEqual(bookAnnotations({typedNotes:'Geral',noteSections:[{id:'n1',title:'Dia 1',text:'Fardo'},{id:'n2',title:'',text:''}]}).map(note=>[note.key,note.label,note.text]),[['general','Anotações gerais','Geral'],['note:n1','Dia 1','Fardo']]);
  assert.deepEqual(bookAnnotations({id:'x'}),[]);
 });
 test('busca nas anotações acha, explica o trecho e prefere palavras juntas',()=>{
