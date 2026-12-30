@@ -6,6 +6,7 @@ import {
 } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
 import { rememberRecent } from './home-shortcuts.js';
+import { searchBookMetadata } from './book-catalog.mjs';
 
 export const BOOKSHELF_STORAGE_KEY = 'canvas-biblico-bookshelf-v1';
 
@@ -493,6 +494,20 @@ function isAllowListedCoverProxyUrl(raw) {
     );
   } catch {
     return false;
+  }
+}
+
+// O servidor responde primeiro; onde ele não existe (GitHub Pages) ou falha, o navegador consulta os catálogos.
+async function lookupBooks(query, signal) {
+  try {
+    const res = await fetch(`/api/book-search?q=${encodeURIComponent(query)}`, { signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const data = await searchBookMetadata(query, { enrich: false });
+    signal.throwIfAborted();
+    return data;
   }
 }
 
@@ -2773,12 +2788,7 @@ export function createBookshelfController({
       resultsBox.hidden = false;
       resultsBox.innerHTML = '<div class="bs-lookup-empty">Buscando livro e metadados...</div>';
       try {
-        const res = await fetch(`/api/book-search?q=${encodeURIComponent(q)}`, { signal: lookupController.signal });
-        const data = await res.json();
-        if (!res.ok) {
-          resultsBox.innerHTML = `<div class="bs-lookup-empty is-error">${escapeHtml(data?.error || 'Não foi possível buscar agora.')}</div>`;
-          return;
-        }
+        const data = await lookupBooks(q, lookupController.signal);
         const items = Array.isArray(data?.results) ? data.results : [];
         if (!items.length) {
           resultsBox.innerHTML = '<div class="bs-lookup-empty">Nenhum resultado relevante encontrado. Preencha manualmente abaixo.</div>';
@@ -2819,7 +2829,7 @@ export function createBookshelfController({
         });
       } catch (err) {
         if (err?.name === 'AbortError') return;
-        resultsBox.innerHTML = '<div class="bs-lookup-empty is-error">Sem conexão com o catálogo no momento. Preencha manualmente abaixo.</div>';
+        resultsBox.innerHTML = `<div class="bs-lookup-empty is-error">${navigator.onLine === false ? 'Você está sem internet.' : 'Os catálogos de livros não responderam agora. Tente de novo em instantes.'} Se preferir, preencha manualmente abaixo.</div>`;
       } finally {
         lookupBtn.disabled = false;
       }

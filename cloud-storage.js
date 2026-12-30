@@ -46,12 +46,16 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     }catch{return null}
   };
   let wire=new Map(),revisions=new Map(),retryCount=0,retryAt=0,retryBlocked=false,channelUserId=null,flushPromise=null,inFlight=new Map();
+  // Último estado da conta por chave lógica, envios desta aba e atualizações adiadas (ver applyRealtime).
+  let settled=new Map(),sent=new Map(),deferred=new Map(),deferTimer=0;
   let broadcast=null,releaseLease=null,electionTimer=0,realtimeGeneration=0;
   const revision=value=>{const time=Date.parse(value);return Number.isFinite(time)?new Date(time).toISOString():value};
   const cacheKey=()=>`teleios-cloud-cache-v2:${readConfig().url}:${session?.user?.id}`;
   const saveCache=()=>{try{sessionStorage.setItem(cacheKey(),JSON.stringify([...wire].map(([key,value])=>[key,value,revisions.get(key)])))}catch{/* A full read remains the safe fallback when cache storage is unavailable. */}};
   const loadCache=()=>{try{const rows=JSON.parse(sessionStorage.getItem(cacheKey())||'[]');wire=new Map(rows.map(([key,value])=>[key,value]));revisions=new Map(rows.map(([key,,version])=>[key,revision(version)]))}catch{wire=new Map();revisions=new Map()}};
 
+  const settle=()=>{try{settled=decodeCloudRows(wire)}catch{/* Coleção ainda incompleta: vale o último estado inteiro. */}};
+  const forgetAccount=()=>{wire=new Map();revisions=new Map();queued.clear();settled=new Map();sent=new Map();deferred.clear();clearTimeout(deferTimer)};
   const isBrowserOffline=()=>typeof navigator!=='undefined'&&navigator.onLine===false;
   const readLastSync=()=>{try{const raw=native.get.call(localStorage,LAST_SYNC_KEY);const parsed=raw?JSON.parse(raw):null;return parsed?.at||null}catch{return null}};
   const writeLastSync=(at=new Date().toISOString())=>{try{native.set.call(localStorage,LAST_SYNC_KEY,JSON.stringify({url:readConfig().url,userId:session?.user?.id||'',at}))}catch{}return at};
@@ -65,9 +69,10 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     flushPromise=(async()=>{
       try{
         const updated_at=new Date().toISOString(),writes=batch.map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at}));
+        for(const key of batch.map(([key])=>key))sent.set(key,[...(sent.get(key)||[]).slice(-49),revision(updated_at)]);
         if(writes.length){const {error}=await client.from(TABLE).upsert(writes,{onConflict:'user_id,storage_key'});if(error)throw error}
         for(const [key,value] of batch){wire.set(key,value);revisions.set(key,updated_at)}
-        writeLastSync(updated_at);saveCache();retryCount=0;retryAt=0;onStatus('synced');return true;
+        settle();writeLastSync(updated_at);saveCache();retryCount=0;retryAt=0;onStatus('synced');return true;
       }catch(error){
         for(const [key,value] of batch)if(!queued.has(key))queued.set(key,value);
         retryCount++;
@@ -116,7 +121,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     // Never restore a partial collection if a concurrent change or response
     // limit omitted a requested record.
     for(const key of changed)if(!next.has(key))throw new Error('Dados incompletos recebidos da nuvem. Tente sincronizar novamente.');
-    const logical=decodeCloudRows(next);wire=next;revisions=versions;saveCache();return logical;
+    const logical=decodeCloudRows(next);wire=next;revisions=versions;settled=logical;saveCache();return logical;
   };
 
   const syncFromCloud=async()=>{
@@ -144,14 +149,36 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   };
 
   const stopRealtime=()=>{realtimeGeneration++;clearTimeout(electionTimer);releaseLease?.();releaseLease=null;broadcast?.close();broadcast=null;if(channel){void client?.removeChannel(channel);channel=null}channelUserId=null};
+  const isDirty=key=>[key,...ownedShardKeys(key,wire)].some(item=>queued.has(item)||inFlight.has(item));
+  const applyIncoming=(key,value)=>{applyStorage(key,graftShared(key,value,native.get.call(localStorage,key)));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}))};
+  // Outra aba (ou a janela instalada) divide este localStorage e pode ter uma
+  // edição que ainda não chegou à conta. A versão da conta só entra por cima se
+  // o valor local ficar parado, sinal de que ninguém vai enviá-lo.
+  const defer=key=>{deferred.set(key,native.get.call(localStorage,key));clearTimeout(deferTimer);deferTimer=setTimeout(applyDeferred,10000)};
+  const applyDeferred=()=>{
+    const waiting=[...deferred];deferred.clear();
+    for(const [key,raw] of waiting){
+      const current=native.get.call(localStorage,key),value=settled.get(key);
+      if(value===undefined||isDirty(key)||comparableCloudValue(key,current)===comparableCloudValue(key,value))continue;
+      if(current!==raw)defer(key);else applyIncoming(key,value);
+    }
+  };
   const applyRealtime=payload=>{
       const row=payload.new||payload.old;if(!row?.storage_key?.startsWith(DATA_PREFIX))return;
       if(!isCloudKey(row.storage_key))return;
+      // Eco atrasado de um envio desta aba que já foi substituído por outro mais novo.
+      const echoes=payload.eventType==='DELETE'?[]:sent.get(row.storage_key)||[],echo=echoes.indexOf(revision(payload.new.updated_at));
+      if(echo>=0&&echo<echoes.length-1)return;
       if(payload.eventType==='DELETE'){wire.delete(row.storage_key);revisions.delete(row.storage_key)}
       else{if(payload.new?.value===undefined)return;wire.set(row.storage_key,payload.new.value);revisions.set(row.storage_key,revision(payload.new.updated_at))}
       try{
-        const logical=decodeCloudRows(wire);
-        for(const [key,value] of logical){const dirty=[key,...ownedShardKeys(key,wire)].some(item=>queued.has(item)||inFlight.has(item));if(dirty||comparableCloudValue(key,native.get.call(localStorage,key))===comparableCloudValue(key,value))continue;applyStorage(key,graftShared(key,value,native.get.call(localStorage,key)));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}))}
+        const logical=decodeCloudRows(wire),baseline=settled;settled=logical;
+        for(const [key,value] of logical){
+          const local=comparableCloudValue(key,native.get.call(localStorage,key));
+          if(isDirty(key)||local===comparableCloudValue(key,value))continue;
+          if(local!==null&&local!==comparableCloudValue(key,baseline.get(key)??null))defer(key);
+          else applyIncoming(key,value);
+        }
         if(payload.eventType==='DELETE'&&!isShardKey(row.storage_key)&&!queued.has(row.storage_key)&&!inFlight.has(row.storage_key)){applyStorage(row.storage_key,graftShared(row.storage_key,null,native.get.call(localStorage,row.storage_key)));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key:row.storage_key}}))}
         saveCache();
       }catch{/* A multi-row collection update is applied after its last record arrives. */}
@@ -225,7 +252,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
           else{passwordRecoveryActive=false;try{sessionStorage.removeItem(RECOVERY_KEY)}catch{};onStatus('signed-out')}
           return;
         }
-        if(session?.user?.id!==previousUser){wire=new Map();revisions=new Map();queued.clear();retryCount=0;retryBlocked=false;if(session)loadCache()}
+        if(session?.user?.id!==previousUser){forgetAccount();retryCount=0;retryBlocked=false;if(session)loadCache()}
         if(event==='TOKEN_REFRESHED'&&queued.size&&retryBlocked){retryBlocked=false;retryCount=0;retryAt=0;queueFlush()}
         if(session){if(event==='SIGNED_IN'&&restoredUserId!==session.user.id){const restored=await syncFromCloud();if(restored)reloadRestoredSnapshot()}startRealtime()}
         else{restoredUserId=null;stopRealtime();sharing?.stop();onStatus('signed-out')}

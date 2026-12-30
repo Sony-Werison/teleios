@@ -258,9 +258,10 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     day.setHours(12, 0, 0, 0);
     // O dia de hoje ainda pode ser completado, então não quebra a sequência.
     if (!days.has(dayKey(day))) day.setDate(day.getDate() - 1);
+    const today = days.has(dayKey(clock()));
     let streak = 0;
     while (days.has(dayKey(day))) { streak++; day.setDate(day.getDate() - 1); }
-    return { byItem, streak };
+    return { byItem, streak, today };
   }
 
   return { insights, items, categories, history, groups, today, sessionSize, apply, saveItem, removeItem, saveCategory, removeCategory, saveSession, reshuffle, swap, resetCycle };

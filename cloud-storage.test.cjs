@@ -203,3 +203,31 @@ test('empty sermon trash local snapshot does not trigger reload',async()=>{
  assert.equal(h.reloads(),0);
 });
 
+
+const PLANS='canvas-biblico-reading-plans-v1';
+const plansWith=(...completed)=>JSON.stringify([{id:'plan-1',completed}]);
+const planRow=(value,updated_at)=>({eventType:'UPDATE',new:{storage_key:PLANS,value,updated_at}});
+const flushTimer=async h=>{const [id,timer]=[...h.timers].find(([,timer])=>timer.delay===1200);h.timers.delete(id);timer.fn();for(let i=0;i<20;i++)await Promise.resolve()};
+test('a late echo of an earlier write does not undo a newer edit',async()=>{
+ const h=harness([],null,{fakeTimers:true});await h.make().start();
+ h.localStorage.setItem(PLANS,plansWith('PSA:18'));await flushTimer(h);const first={...h.writes.at(-1)};
+ await new Promise(resolve=>setTimeout(resolve,5));
+ h.localStorage.setItem(PLANS,plansWith('PSA:18','PSA:19'));await flushTimer(h);const second={...h.writes.at(-1)};
+ h.realtime(planRow(first.value,first.updated_at));
+ assert.equal(h.localStorage.getItem(PLANS),plansWith('PSA:18','PSA:19'));
+ h.realtime(planRow(second.value,second.updated_at));
+ h.realtime(planRow(plansWith('PSA:18','PSA:19','PSA:20'),'2099-01-01T00:00:00.000Z'));
+ assert.deepEqual(JSON.parse(h.localStorage.getItem(PLANS))[0].completed,['PSA:18','PSA:19','PSA:20']);
+});
+test('a second window does not undo an edit the first one has not sent yet',async()=>{
+ const h=harness([],null,{fakeTimers:true});await h.make().start();
+ h.realtime(planRow(plansWith('PSA:18'),'2026-04-01'));
+ // A outra janela grava direto no localStorage que as duas dividem.
+ h.localStorage[PLANS]=plansWith('PSA:18','PSA:19');
+ h.realtime({eventType:'UPDATE',new:{storage_key:'canvas-biblico-study',value:'anything else',updated_at:'2026-04-02'}});
+ assert.equal(h.localStorage.getItem(PLANS),plansWith('PSA:18','PSA:19'));
+ assert.equal(h.localStorage.getItem('canvas-biblico-study'),'anything else');
+ // Ninguém enviou e nada mudou em 10 s: volta a valer a conta.
+ const [,timer]=[...h.timers].find(([,timer])=>timer.delay===10000);timer.fn();
+ assert.deepEqual(JSON.parse(h.localStorage.getItem(PLANS))[0].completed,['PSA:18']);
+});

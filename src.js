@@ -53,7 +53,7 @@ import {createReadingPlansController,syncReadingPlanNotebookLinks} from './readi
 import {createBookshelfController} from './bookshelf.js';
 import {createPrayerController,PRAYER_ICON} from './prayer-screen.js';
 import {isAndroidApp,connectAndroidApp,androidSend,androidOn} from './android-app.js';
-import {createPrayerStore,progressOf,prayables} from './prayer.js';
+import {createPrayerStore,progressOf,prayables,PRAYER_KEYS} from './prayer.js';
 import {createHomeShortcuts,readShortcuts,readRecents,rememberRecent,sortByRecent,AUTO_SHORTCUTS,PIN_LABELS,HOME_SHORTCUTS_KEY,RECENTS_KEY,shortcutLimit} from './home-shortcuts.js';
 import {LESSON_KIND,LESSON_PROFILE_ID,lessonOutline,isLesson,kindWords,countLabel,normalizeSeries,seriesItems,addToSeries,removeFromSeries,moveInSeries,sortSeriesByDate} from './sermon-series.js';
 const $ = id => document.getElementById(id);
@@ -3047,6 +3047,18 @@ document.addEventListener('input', event => {
   }
 });
 
+// A orientação de cada pergunta começa recolhida; as abertas continuam abertas quando a etapa é redesenhada.
+const openFormHelp = new Set();
+document.addEventListener('click', event => {
+  const toggle = event.target.closest('.form-help-toggle');
+  if (!toggle) return;
+  const key = toggle.dataset.formHelp, open = toggle.getAttribute('aria-expanded') !== 'true';
+  if (open) openFormHelp.add(key); else openFormHelp.delete(key);
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.closest('.form-question-body').querySelector('.form-help').hidden = !open;
+  if (event.detail) toggle.blur();
+});
+
 function renderFormField(field,index=0) {
   const key = field.storageKey||sermonFieldKey(field.k);
   const value = field.value ?? sermonData[key];
@@ -3064,7 +3076,7 @@ function renderFormField(field,index=0) {
     return `<option value="${escapeHtml(optionValue)}" ${String(value||'')===String(optionValue)?'selected':''}>${escapeHtml(optionLabel)}</option>`;
   }).join('')}</select>` : `<textarea data-sermon-field="${key}" rows="1" placeholder="Registre sua resposta…">${escapeHtml(value||'')}</textarea>`;
   return `<div class="sermon-field form-question"><span class="field-index">${String(index+1).padStart(2,'0')}</span><div class="form-question-body">
-    <strong>${label}</strong>${guidance?`<p class="form-help">${guidance}</p>`:''}\n    ${related}${input}${limits?`<span class="word-count" data-word-count-for="${key}" data-min-words="${limits[1]}" data-max-words="${limits[2]}"></span>`:''}\n  </div></div>`;
+    <strong>${guidance?`<button type="button" class="form-help-toggle" data-form-help="${escapeHtml(key)}" aria-expanded="${openFormHelp.has(key)}" title="Mostrar ou recolher a orientação"><span>${label}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`:label}</strong>${guidance?`<p class="form-help" ${openFormHelp.has(key)?'':'hidden'}>${guidance}</p>`:''}\n    ${related}${input}${limits?`<span class="word-count" data-word-count-for="${key}" data-min-words="${limits[1]}" data-max-words="${limits[2]}"></span>`:''}\n  </div></div>`;
 }
 document.addEventListener('change',event=>{
   const input=event.target.closest('[data-sermon-genre-selector]');
@@ -4739,10 +4751,9 @@ function homeRecentPassages(limit){
   });
 }
 function homePlanItem(plan){
-  const next=plan.nextChapter,notebook=plan.notebookMissing?'':plan.notebook;
+  const notebook=plan.notebookMissing?'':plan.notebook;
   return {id:plan.id,done:plan.done,title:plan.title,meta:[`${plan.completed}/${plan.total} capítulos`,`${plan.pct}%`,notebook].filter(Boolean).join(' · '),
-    open(){hideHomeScreen();getReadingPlansController().openPlanById(plan.id)},
-    action:next?{label:`Ler ${next.bookName} ${next.chapter}`,run(){hideHomeScreen();openChapterFromReadingPlan(next.bookId,next.chapter,notebook)}}:null};
+    open(){hideHomeScreen();getReadingPlansController().openPlanById(plan.id)}};
 }
 function homeBookItem(book){return {id:book.id,status:book.status,title:book.title,meta:[book.author,book.statusLabel].filter(Boolean).join(' · '),open(){hideHomeScreen();getBookshelfController().openBookById(book.id)}}}
 const homeChapterRef=entry=>JSON.stringify([entry.name,entry.bookId,entry.chapter]);
@@ -4751,6 +4762,14 @@ const HOME_ACTIONS={
   'new-sermon':{title:'Novo sermão',meta:'Começar um esboço',open:()=>createSermon()},
   'new-prayer':{title:'Novo motivo de oração',meta:'Adicionar à lista',open(){navigateToAppScreen('prayer');getPrayerController().openNewReason()}},
 };
+/** Se a pessoa já orou hoje e há quantos dias seguidos, em vez da contagem de motivos. */
+function homePrayerSummary({days,today}){
+  if(!days)return {kicker:'Oração',title:'Ainda não orou hoje',meta:'Comece uma sequência de dias'};
+  const title=days===1?'1 dia de oração':`${days} dias seguidos`;
+  return today?{kicker:'Oração · já orou hoje',title,meta:'Continue amanhã',flame:'on'}:{kicker:'Oração · falta hoje',title,meta:'Ore hoje para manter a sequência',flame:'off'};
+}
+const HOME_TYPE_NAV={sermon:'sermons',passage:'bible',plan:'plans',book:'books',notebook:'notebooks',chapter:'notebooks',prayer:'prayer'};
+const homeTypeIcon=type=>ALL_NAV_ITEMS.find(item=>item.id===HOME_TYPE_NAV[type])?.icon||'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z"/></svg>';
 function homeAutoItems(shortcut,shortcuts){
   const id=shortcut.auto,limit=shortcutLimit(shortcut);
   if(id==='next-sermon')return homeUpcomingSermons();
@@ -4766,7 +4785,7 @@ function homeAutoItems(shortcut,shortcuts){
   if(id==='recent-notebook')return studyNotebookLibraryEntries().sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0)).slice(0,limit).map(homeChapterItem);
   if(id==='prayer-today'){
     const controller=getPrayerController();
-    return controller.searchEntries().length?[{title:controller.getSummaryStats().meta,meta:'Abrir a lista do dia',open:()=>navigateToAppScreen('prayer')}]:[];
+    return controller.searchEntries().length?[{...homePrayerSummary(controller.getStreak()),open:()=>navigateToAppScreen('prayer')}]:[];
   }
   return [];
 }
@@ -4787,7 +4806,7 @@ function getHomeShortcutCards(){
     if(shortcut.kind==='pin'){const item=homePinnedItem(shortcut);return {type:shortcut.type,kicker:item?.lesson?'Aula':PIN_LABELS[shortcut.type],items:item?[item]:[]}}
     const {type,label}=AUTO_SHORTCUTS.find(item=>item.id===shortcut.auto),items=homeAutoItems(shortcut,shortcuts);
     const lesson=items[0]?.lesson;
-    if(shortcut.auto!=='next-sermon')return {type,label,kicker:lesson?'Última aula aberta':label,items};
+    if(shortcut.auto!=='next-sermon')return {type,label,kicker:items[0]?.kicker||(lesson?'Última aula aberta':label),items};
     return {type,label:items.some(item=>item.lesson)?'Próximas pregações e aulas':'Próximas pregações',kicker:`${lesson?'Próxima aula':label} · ${items[0]?.countdown}`,items:items.map(item=>({...item,listMeta:[item.countdown,item.meta].join(' · ')}))};
   });
 }
@@ -5087,7 +5106,7 @@ function ensureHomeScreen(){
     window.addEventListener('blur',resetDock,{passive:true});
     window.addEventListener('resize',()=>{if(isMobileViewport())resetDock()},{passive:true});
   }
-  homeShortcuts=createHomeShortcuts({escapeHtml,section:screen.querySelector('[data-home-resume]'),getCards:getHomeShortcutCards,describe:describeHomeShortcut,searchItems:homeShortcutOptions,isReadOnly:isAppOfflineReadOnly,showToast:showAppToast,onChange:()=>homeShortcuts.render()});
+  homeShortcuts=createHomeShortcuts({escapeHtml,section:screen.querySelector('[data-home-resume]'),getCards:getHomeShortcutCards,typeIcon:homeTypeIcon,describe:describeHomeShortcut,searchItems:homeShortcutOptions,isReadOnly:isAppOfflineReadOnly,showToast:showAppToast,onChange:()=>homeShortcuts.render()});
   document.body.append(screen);
   ensureSyncStatusChips();
   renderAccountProfile(cloudSession?.user||null,false);
@@ -11193,6 +11212,8 @@ function clearAllBibleSelections(){
 document.addEventListener('click',event=>{const target=event.target instanceof Element?event.target:null;if(!target)return;if(target.closest('.scripture-quick-tools,.scripture-context-menu,#footnote-editor,.mobile-cat-drawer,[popover],dialog[open]'))return;if(passageRoot._preserveNativeSelectionClick){passageRoot._preserveNativeSelectionClick=false;return}const native=document.getSelection(),nativeInside=!!(native&&!native.isCollapsed&&native.rangeCount&&passageRoot.contains(native.getRangeAt(0).commonAncestorContainer)),verse=target.closest('.verse-text');if(verse&&(target.closest('.verse-number')||verse.classList.contains('is-selected')||nativeInside||multiSelectedRanges.length))return;const hasVerseSelection=multiSelectedRanges.length||Object.values(passageCache||{}).some(data=>Array.isArray(data?.selected)&&data.selected.length);if(!hasVerseSelection&&!nativeInside)return;clearAllBibleSelections();persistPassageData()});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')clearAllBibleSelections()});
 document.querySelector('.sermon-steps').addEventListener('click',clearAllBibleSelections,true);
+// Com o foco parado na aba clicada, qualquer tecla (Alt, captura de tela) acendia o contorno e ele ficava. No teclado (detail 0) o foco continua na aba.
+document.querySelector('.workspace-tab-strip').addEventListener('click',event=>{if(event.detail)event.target.closest('button')?.blur()});
 function clearScriptureSelection(state=currentPassageData()){state.selected=[];multiSelectedRanges=[];clearCachedBibleSelection($('stage-bible-pane'));document.getSelection()?.removeAllRanges()}
  function scriptureSnapshot(state){return JSON.stringify({marks:state.marks||{},notes:state.notes||{},chapterNote:state.chapterNote||'',selected:state.selected||[]})}
  function restoreScriptureSnapshot(state,snapshot){let value;try{value=JSON.parse(snapshot)}catch{return}if(value&&typeof value==='object'&&('marks'in value||'notes'in value||'chapterNote'in value)){state.marks=value.marks||{};state.notes=value.notes||{};state.chapterNote=value.chapterNote||'';state.selected=Array.isArray(value.selected)?value.selected:[]}else state.marks=value||{};document.getSelection()?.removeAllRanges()}
@@ -12110,6 +12131,8 @@ refreshSharedScreens=()=>{
     const notebooks=document.querySelector('#study-notebook-library-dialog');if(notebooks&&!notebooks.hidden)renderStudyNotebookLibrary(notebooks);
   },60);
 };
+// Outra janela do app neste aparelho marcou um capítulo.
+window.addEventListener('storage',event=>{if(event.key===SHARE_LIST_KEYS.plan)refreshSharedScreens()});
 function applyIncomingNotebooks(updatedKey){
   if(updatedKey===SCRIPTURE_NOTES_KEY){
     let saved=null;try{saved=JSON.parse(localStorage.getItem(SCRIPTURE_NOTES_KEY)||'{}')}catch{return}
@@ -12162,7 +12185,7 @@ window.addEventListener('teleios:cloud-update',event=>{
   }else if(updatedKey==='canvas-biblico-theme'){
     const incomingTheme=localStorage.getItem('canvas-biblico-theme');
     if(incomingTheme==='dark'||incomingTheme==='light')applyTheme(incomingTheme==='dark',{persist:false});
-  }else if(updatedKey===HOME_SHORTCUTS_KEY||updatedKey===RECENTS_KEY){
+  }else if([HOME_SHORTCUTS_KEY,RECENTS_KEY,PRAYER_KEYS.history].includes(updatedKey)){
     if(document.body.classList.contains('home-screen-open')&&!homeShortcuts?.isPanelOpen())renderHomeScreen();
   }else if(updatedKey===START_SCREEN_STORAGE_KEY){
     syncStartScreenSettingControls(getStartScreenPreference());

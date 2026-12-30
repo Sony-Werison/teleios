@@ -1,4 +1,5 @@
 import { rememberRecent } from './home-shortcuts.js';
+import { playChapterChime } from './chapter-chime.js';
 
 export const READING_PLANS_STORAGE_KEY = 'canvas-biblico-reading-plans-v1';
 
@@ -685,7 +686,8 @@ export function createReadingPlansController({
     const toggleChBtn = event.target.closest('[data-rp-toggle-ch]');
     if (toggleChBtn && activePlanId) {
       const chKey = toggleChBtn.dataset.rpToggleCh;
-      toggleChapter(activePlanId, chKey, null, `[data-rp-toggle-ch="${CSS.escape(chKey)}"]`);
+      // Vale o que a pessoa está vendo: outra janela pode ter mudado o plano sem esta tela redesenhar ainda.
+      toggleChapter(activePlanId, chKey, toggleChBtn.getAttribute('aria-pressed') !== 'true', `[data-rp-toggle-ch="${CSS.escape(chKey)}"]`);
       return;
     }
 
@@ -719,17 +721,18 @@ export function createReadingPlansController({
     btn.textContent = allCollapsed ? 'Expandir todos' : 'Recolher todos';
   }
 
-  function toggleChapter(planId, key, forceRead = null, focusSelector = '') {
+  function toggleChapter(planId, key, nextRead, focusSelector = '') {
     const plans = getPlans();
     const idx = plans.findIndex(p => p.id === planId);
     if (idx < 0) return;
     const plan = plans[idx];
     const set = new Set(Array.isArray(plan.completed) ? plan.completed : []);
-    const nextRead = forceRead === null ? !set.has(key) : forceRead;
     if (nextRead) set.add(key);
     else set.delete(key);
     plans[idx] = { ...plan, completed: [...set], updatedAt: new Date().toISOString() };
     savePlans(plans);
+    // Em plano só de leitura a gravação é recusada; aí não há o que comemorar.
+    if (nextRead && getPlans().find(p => p.id === planId)?.completed?.includes(key)) playChapterChime();
     renderPreservingScroll(focusSelector);
   }
 
@@ -749,6 +752,7 @@ export function createReadingPlansController({
     }
     plans[idx] = { ...plan, completed: [...set], updatedAt: new Date().toISOString() };
     savePlans(plans);
+    if (markRead && group.chapters.every(ch => getPlans().find(p => p.id === planId)?.completed?.includes(ch.key))) playChapterChime();
     renderPreservingScroll();
     showToast(markRead ? `${group.bookName} marcado como lido.` : `${group.bookName} desmarcado.`);
   }

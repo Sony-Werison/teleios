@@ -36,8 +36,11 @@ const books = [
     for (const [device, viewport, theme] of [['computador', {width: 1280, height: 800}, 'light'], ['celular', {width: 390, height: 844}, 'dark']]) {
       const context = await browser.newContext({serviceWorkers: 'block', locale: 'pt-BR', viewport, deviceScaleFactor: shots ? 2 : 1, hasTouch: device === 'celular', isMobile: device === 'celular'});
       let rows = [{storage_key: KEY, value: JSON.stringify(books)}, {storage_key: 'canvas-biblico-theme', value: theme}];
+      let api = ''; // '' = hospedagem sem servidor (404)
       await context.route('**/*', route => {
-        const request = route.request(), url = request.url(); if (url.startsWith(base)) return route.continue();
+        const request = route.request(), url = request.url(); if (url.startsWith(base + '/api/book-search') && api) return api === 'fora' ? route.fulfill({status: 502, json: {error: 'x'}}) : route.fulfill({json: {results: [{title: 'Pela função', author: 'Servidor', source: 'x'}]}});
+        if (url.startsWith(base)) return route.continue();
+        if (url.startsWith('https://openlibrary.org/') && api !== 'fora') return route.fulfill({headers: {'access-control-allow-origin': '*'}, json: {docs: [{key: '/works/1', title: 'Introdução ao Novo Testamento', author_name: ['D. A. Carson'], first_publish_year: 1997}]}});
         if (url.includes('/rest/v1/')) { if (request.method() === 'GET') return route.fulfill({json: rows}); for (const row of [].concat(request.postDataJSON() || [])) rows = [...rows.filter(item => item.storage_key !== row.storage_key), row]; return route.fulfill({json: []}); }
         if (url.includes('/auth/v1/user')) return route.fulfill({json: {id: 'test-user', email: 'test@example.invalid'}});
         return route.abort();
@@ -98,6 +101,22 @@ const books = [
       await dialog.locator('[name="status"]').selectOption('partial'); await input.fill('1 a 5'); await shot('edicao');
       await dialog.locator('[type="submit"]').click(); await dialog.waitFor({state: 'detached'});
       assert.equal((await stored('b3')).readChapters, '1–5'); assert.equal((await stored('b3')).status, 'partial');
+
+      // Busca: sem servidor consulta os catálogos direto; com servidor usa a função; sem nenhum, explica.
+      await page.locator('[data-bs-add]').first().click();
+      const results = dialog.locator('[data-bs-lookup-results]'), search = () => dialog.locator('[data-bs-lookup-btn]').click();
+      await dialog.locator('[data-bs-lookup-query]').fill('introdução ao novo testamento');
+      api = 'fora'; await search(); await results.getByText('Os catálogos de livros não responderam agora').waitFor();
+      api = 'ok'; await search(); await results.getByText('Pela função').waitFor();
+      api = ''; await search(); await results.getByText('D. A. Carson').waitFor(); await shot('busca');
+      await results.locator('[data-bs-pick-result]').first().click();
+      assert.equal(await dialog.locator('[name="title"]').inputValue(), 'Introdução ao Novo Testamento');
+      assert.equal(await dialog.locator('[name="year"]').inputValue(), '1997');
+      // Cancelar e Adicionar ficam encostados à direita.
+      const gap = await dialog.locator('.app-modal-actions').evaluate(row => row.getBoundingClientRect().right - row.lastElementChild.getBoundingClientRect().right);
+      assert.ok(Math.abs(gap) < 1, `botões a ${gap}px da direita`);
+      await dialog.locator('.app-modal-actions').scrollIntoViewIfNeeded(); await shot('botoes');
+      await dialog.locator('.app-modal-actions [data-bs-modal-cancel]').click(); await dialog.waitFor({state: 'detached'});
 
       // Continua depois de recarregar.
       await page.waitForTimeout(1500); await openShelf();
