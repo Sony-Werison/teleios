@@ -11,6 +11,8 @@
  */
 
 import { iotacistTranslit } from './greek-pronunciation.js';
+import { GREEK_LEMMA_STRONGS } from './greek-strongs.js';
+import { renumberHebrewBook } from './original-versification.js';
 
 const OSHB_BASE = 'https://raw.githubusercontent.com/openscriptures/morphhb/master/wlc/';
 const GNT_BASE = 'https://raw.githubusercontent.com/morphgnt/sblgnt/master/';
@@ -95,7 +97,7 @@ function stripHebrewCantillation(word) {
 const PT_GLOSS_OVERRIDES = {
   H85: 'Abraão', H120: 'homem', H175: 'Aarão', H413: 'a, para', H430: 'Deus',
   H559: 'dizer', H776: 'terra', H834: 'que', H853: '[obj. dir.]', H1121: 'filho',
-  H1234: 'cortar, fender', H1242: 'manhã', H1254: 'criar', H1696: 'falar',
+  H1234: 'cortar, fender', H1242: 'manhã', H1254: 'criar', H1696: 'falar', H1732: 'Davi',
   H1961: 'ser, haver', H1980: 'andar, ir', H2280: 'selar, preparar', H2543: 'jumento',
   H3068: 'SENHOR', H3212: 'ir, partir', H3318: 'sair', H3327: 'Isaque', H3478: 'Israel',
   H3588: 'que, pois', H3605: 'todo', H3808: 'não', H3947: 'tomar, levar',
@@ -105,7 +107,7 @@ const PT_GLOSS_OVERRIDES = {
   H7225: 'princípio', H7925: 'madrugar', H7965: 'paz', H8064: 'céus', H8147: 'dois',
   G25: 'amar', G26: 'amor', G40: 'santo', G80: 'irmão', G166: 'eterno',
   G191: 'ouvir', G225: 'verdade', G235: 'mas, senão', G266: 'pecado', G444: 'homem', G746: 'princípio',
-  G846: 'ele, próprio', G1063: 'pois', G1096: 'tornar-se', G1161: 'mas, porém',
+  G846: 'ele, próprio', G1063: 'pois', G1096: 'tornar-se', G1138: 'Davi', G1161: 'mas, porém',
   G1510: 'ser, estar', G1519: 'para', G1537: 'de', G1722: 'em', G2222: 'vida',
   G2316: 'Deus', G2424: 'Jesus', G2443: 'para que', G2532: 'e', G2889: 'mundo', G2962: 'Senhor',
   G3056: 'palavra', G3361: 'não', G3588: 'o, a', G3739: 'que, o qual',
@@ -529,25 +531,29 @@ async function loadHebrewBook(book0) {
     }),
     loadPtLexicon().catch(() => null)
   ]);
-  const lexicon = lex?.dict || {};
-  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
-  if (doc.querySelector('parsererror')) throw new Error('Erro ao interpretar o texto hebraico.');
+  return parseHebrewBook(book0, xmlText, lex?.dict || {});
+}
+
+const XML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const xmlToText = raw => raw.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => XML_ENTITIES[name]);
+
+export function parseHebrewBook(book0, xml, lexicon = {}) {
   const chapters = new Map();
-  doc.querySelectorAll('verse[osisID]').forEach(verseEl => {
-    const osisID = verseEl.getAttribute('osisID') || '';
+  for (const [, osisID, body] of String(xml || '').matchAll(/<verse\b[^>]*\bosisID="([^"]+)"[^>]*>([\s\S]*?)<\/verse>/g)) {
     const parts = osisID.split('.');
-    if (parts.length < 3) return;
+    if (parts.length < 3) continue;
     const ch = Number(parts[1]);
     const vs = Number(parts[2]);
-    if (!Number.isFinite(ch) || !Number.isFinite(vs)) return;
+    if (!Number.isFinite(ch) || !Number.isFinite(vs)) continue;
     const words = [];
-    verseEl.querySelectorAll('w').forEach(wEl => {
-      const rawText = wEl.textContent || '';
+    for (const [, attrs, inner] of body.matchAll(/<w\b([^>]*)>([\s\S]*?)<\/w>/g)) {
+      const attr = name => attrs.match(new RegExp(`(?:^|\\s)${name}="([^"]*)"`))?.[1] || '';
+      const rawText = xmlToText(inner);
       const displayText = stripHebrewCantillation(rawText);
-      if (!displayText) return;
-      const lemmaAttr = wEl.getAttribute('lemma') || '';
-      const morphAttr = wEl.getAttribute('morph') || '';
-      const { mainCode, prefixes } = extractHebrewStrongs(lemmaAttr);
+      if (!displayText) continue;
+      const lemmaAttr = attr('lemma');
+      const morphAttr = attr('morph');
+      const { mainCode, prefixes, parts: lemmaParts } = extractHebrewStrongs(lemmaAttr);
       const entry = mainCode ? lexicon[mainCode] : null;
       const morph = decodeHebrewMorph(morphAttr);
       const prefixNotes = prefixes.map(p => HEB_PREFIX_GLOSS[p]).filter(Boolean);
@@ -571,13 +577,17 @@ async function loadHebrewBook(book0) {
         morphCode: morphAttr,
         prefixes: prefixNotes,
         prefixCodes: prefixes,
+        lemmaParts,
         hasPronSuffix,
+        isKetiv: attr('type') === 'x-ketiv',
         definition: cleanDefinition(entry)
       });
-    });
+    }
     if (!chapters.has(ch)) chapters.set(ch, new Map());
     chapters.get(ch).set(vs, words);
-  });
+  }
+  if (!chapters.size) throw new Error('Erro ao interpretar o texto hebraico.');
+  const renumberedBook = renumberHebrewBook(book0, chapters);
   return {
     language: 'he',
     dir: 'rtl',
@@ -585,7 +595,8 @@ async function loadHebrewBook(book0) {
     sourceName: 'Open Scriptures Hebrew Bible (WLC)',
     sourceUrl: 'https://github.com/openscriptures/morphhb',
     license: 'CC BY 4.0',
-    chapters
+    chapters: renumberedBook.chapters,
+    renumbered: renumberedBook.renumbered
   };
 }
 
@@ -599,6 +610,10 @@ async function loadGreekBook(book0) {
     }),
     loadPtLexicon().catch(() => null)
   ]);
+  return parseGreekBook(txt, lex);
+}
+
+export function parseGreekBook(txt, lex = null) {
   const chapters = new Map();
   const lines = txt.split(/\r?\n/);
   for (const line of lines) {
@@ -614,7 +629,8 @@ async function loadGreekBook(book0) {
     if (lex) {
       const cleanLemma = String(lemma || '').replace(/\([^)]*\)/g, '').trim();
       const exactKey = cleanLemma.toLowerCase().normalize('NFC');
-      strongs = lex.greekIndex.exact.get(exactKey) || lex.greekIndex.norm.get(normalizeGreekLemma(cleanLemma)) || '';
+      const alias = GREEK_LEMMA_STRONGS[cleanLemma.normalize('NFC')];
+      strongs = (alias ? `G${alias}` : '') || lex.greekIndex.exact.get(exactKey) || lex.greekIndex.norm.get(normalizeGreekLemma(cleanLemma)) || '';
       entry = strongs ? lex.dict[strongs] : null;
     }
     const morph = decodeGreekMorph(pos, parse);
@@ -644,6 +660,7 @@ async function loadGreekBook(book0) {
       prefixes: [],
       prefixCodes: [],
       hasPronSuffix: false,
+      isKetiv: false,
       definition: cleanDefinition(entry)
     });
   }
@@ -657,6 +674,8 @@ async function loadGreekBook(book0) {
     chapters
   };
 }
+
+export const ORIGINAL_BOOK_FILES = [...OSHB_FILES, ...GNT_FILES];
 
 export async function loadOriginalBook(book0) {
   if (book0 < 0 || book0 > 65) throw new Error('Índice de livro inválido.');
@@ -685,6 +704,7 @@ export async function getOriginalVerseWords(book0, chapter, verse) {
     sourceName: book.sourceName,
     sourceUrl: book.sourceUrl,
     license: book.license,
+    renumbered: Boolean(book.renumbered?.has(`${Number(chapter)}:${Number(verse)}`)),
     words
   };
 }

@@ -38,6 +38,12 @@ Sermões, cadernos, planos, livros e orações podem ser compartilhados com outr
 - Só o dono exclui. Quem recebeu pode sair do compartilhamento ou, em sermões, planos e livros, fazer uma cópia própria. Orações marcadas e destaques são de cada um.
 - Compartilhados comigo, compartilhados por mim e convites ficam em **Conta > Compartilhamentos**.
 
+## Texto original e pares
+
+No **Reverso** do painel do original, cada palavra da tradução aparece com a hebraica ou grega que ela traduz. Os pares valem para qualquer versão em português: vêm de tabelas estatísticas em `assets/original-alignment/`, aprendidas pela comparação de traduções completas e sem texto bíblico dentro. Uma coluna pode reunir mais de uma palavra original (“no” = ἐν + τῷ), e uma seta indica a palavra vizinha que ela acompanha. **Ajustar pares** corrige à mão e tem prioridade.
+
+A numeração hebraica é convertida para a das traduções (títulos dos salmos, Joel, Malaquias etc.) em `original-versification.js`. Para refazer as tabelas, veja `scripts/alignment/README.md`.
+
 ## Desenvolvimento
 
 `npm run test:app` valida navegação, busca rápida, biblioteca, backup, oração e compartilhamento em Chromium com serviços simulados. Os testes de compartilhamento aplicam a migração em um PostgreSQL temporário e são pulados quando ele não está instalado.

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teleios-shell-v241';
+const CACHE_NAME = 'teleios-shell-v242';
 const BIBLE_ART_CACHE = 'teleios-bible-art-v2';
 const BIBLE_ART_MAX_ENTRIES = 150;
 const BIBLE_ART_PUBLIC_PREFIX = '/storage/v1/object/public/bible-art/';
@@ -130,7 +130,8 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (!SHELL_PATHNAMES.has(url.pathname)) return;
+  // As tabelas de pares do original são grandes: entram no cache só quando alguém as usa.
+  if (!SHELL_PATHNAMES.has(url.pathname) && !url.pathname.includes('/assets/original-alignment/')) return;
 
   if (NETWORK_FIRST_PATHS.some(suffix => url.pathname.endsWith(suffix))) {
     event.respondWith(

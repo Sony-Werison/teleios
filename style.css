@@ -5261,6 +5261,9 @@ button.original-rev-col.is-active { background:color-mix(in srgb,var(--original-
 .original-rev-col.is-cont .original-rev-cell.is-mss { justify-content:center;color:var(--original-accent);font-family:var(--font-sans);font-size:13px;font-weight:700; }
 .original-rev-script.is-hebrew { font-family:"Ezra SIL","SBL Hebrew","Frank Ruhl Libre","Noto Serif Hebrew","Times New Roman",serif;font-size:19px;font-weight:400;line-height:1.2; }
 .original-rev-script.is-greek { font-family:"SBL Greek","Gentium Plus","Palatino Linotype","Noto Serif",Georgia,serif;font-size:15px;font-weight:400;line-height:1.2; }
+.original-rev-word { display:inline-flex;align-items:baseline;gap:2px;white-space:nowrap; }
+.original-rev-col.is-multi { max-width:none; }
+.original-rev-col.is-multi .original-rev-cell.is-mss { gap:7px; }
 .original-rev-col.is-active .original-rev-script { color:var(--original-accent); }
 .original-rev-order { color:var(--original-accent);font-family:var(--font-sans);font-size:9px;font-weight:600;vertical-align:sub;line-height:1;opacity:.85; }
 .original-rev-cell.is-tr { min-height:24px;color:var(--muted-foreground);font-family:var(--font-sans);font-size:10.5px;font-style:italic; }
@@ -5286,7 +5289,7 @@ button.original-rev-col.is-pick-target { opacity:1;background:color-mix(in srgb,
 @media (any-hover: hover) { .original-rev-chip:hover { border-color:color-mix(in srgb,var(--original-accent) 45%,var(--original-card-border));background:color-mix(in srgb,var(--original-accent) 6%,var(--surface)); } }
 .original-rev-chip.is-active { border-color:color-mix(in srgb,var(--original-accent) 55%,transparent);background:color-mix(in srgb,var(--original-accent) 14%,var(--surface)); }
 .original-rev-chip .is-hebrew { font-family:"Ezra SIL","SBL Hebrew","Noto Serif Hebrew",serif;font-size:16px; }
-.original-rev-chip .is-greek { font-family:"SBL Greek","Gentium Plus",Georgia,serif;font-size:13.5px; }
+.original-rev-chip .is-greek { font-family:"SBL Greek","Gentium Plus","Palatino Linotype","Noto Serif",Georgia,serif;font-size:13.5px; }
 .original-rev-chip-gloss { color:var(--muted-foreground);font-family:var(--font-sans);font-size:10px; }
 
 .original-word-card { display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;min-width:46px;max-width:146px;padding:6px 8px 7px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--foreground);text-align:center;cursor:pointer;transition:background .14s ease,border-color .14s ease,box-shadow .14s ease; }
@@ -5634,7 +5637,7 @@ body.dark-theme .diagram-mindmap-promote-zone{background:color-mix(in srgb,var(-
 .bible-search-suggestion-chip.is-active { border-color:#a64324;background:color-mix(in srgb,#a64324 14%,var(--surface));box-shadow:0 0 0 1px color-mix(in srgb,#a64324 26%,transparent); }
 .bible-search-suggestion-chip:focus-visible { outline:2px solid var(--focus);outline-offset:1px; }
 .bible-search-suggestion-chip .is-hebrew { font-family:"Ezra SIL","SBL Hebrew","Noto Serif Hebrew",serif;font-size:15px;font-weight:400; }
-.bible-search-suggestion-chip .is-greek { font-family:"SBL Greek","Gentium Plus",Georgia,serif;font-size:13.5px;font-weight:400; }
+.bible-search-suggestion-chip .is-greek { font-family:"SBL Greek","Gentium Plus","Palatino Linotype","Noto Serif",Georgia,serif;font-size:13.5px;font-weight:400; }
 .bible-search-suggestion-chip .bs-sugg-xlit { color:var(--muted-foreground);font-style:italic;font-size:11px; }
 .bible-search-suggestion-chip .bs-sugg-code { color:#a64324;font-size:10px;font-weight:700;font-variant-numeric:tabular-nums; }
 .bible-search-suggestion-chip .bs-sugg-gloss { color:var(--muted-foreground);font-size:11px; }

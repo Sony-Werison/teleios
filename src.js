@@ -46,6 +46,7 @@ import {diagramObjectDefaults,diagramObjectSvg,diagramShapeGroups,diagramShapes,
 import {createMindMap,normalizeMindMap,mindMapThemes,mindMapTemplates,mindMapSvg,mindMapEditableRegions} from './mind-map.js';
 import {ensureBibleArtToggle,updateBibleArtBackdrop,clearBibleArtBackdrop,refreshBibleArtPericope,getCachedRandomBibleArtwork,pickRandomBibleArtwork} from './bible-art.js';
 import {getOriginalChapter,getOriginalVerseWords,getStrongsOccurrences,searchOriginalLexicon,getOriginalLexiconEntry} from './bible-original.js';
+import {alignVerse,loadAlignmentTable} from './original-alignment.js';
 import {iotacistTranslit,GREEK_LETTER} from './greek-pronunciation.js';
 import {initFocusPomodoro,formatStudyDuration} from './focus-pomodoro.js';
 import {createReadingPlansController,syncReadingPlanNotebookLinks} from './reading-plans.js';
@@ -6784,7 +6785,7 @@ function createOriginalPanel(){
     '<p class="original-credit" data-original-credit></p>';
 
   const q=sel=>panel.querySelector(sel);
-  let originalPane=null,activeSnapshot=null,activeVerseNumber=null,loadSerial=0,occSerial=0,currentWords=[],selectedWordIndex=-1,currentMeta=null,viewMode='interlinear',currentPtText='',currentPtVersionCode='';
+  let originalPane=null,activeSnapshot=null,activeVerseNumber=null,loadSerial=0,occSerial=0,currentWords=[],selectedWordIndex=-1,currentMeta=null,viewMode='interlinear',currentPtText='',currentPtVersionCode='',currentAlignTable=null;
   let occState={code:'',word:null,data:null,bookFilter:'all',shownCount:25,chartMode:'books',renderingFilter:'all',ringStats:null,ringLoading:false,textCache:new Map()};
   const OCC_PAGE_SIZE=25;
   const RING_MAX_VERSES=120;
@@ -7084,116 +7085,6 @@ function createOriginalPanel(){
 
   const toSubscript=n=>String(n).replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[Number(d)]);
 
-  const ORIGINAL_FUNC_MAP={
-    G3588:['o','a','os','as','aquele','aquela'],
-    G2532:['e','tambem','ate','nem'],
-    G235:['mas','senao','porem'],
-    G1161:['mas','porem','contudo','e','entao'],
-    G1063:['pois','porque'],
-    G3754:['que','porque','pois'],
-    G2443:['para','que','fim'],
-    G5620:['modo','que','assim','portanto'],
-    G3756:['nao','nem'],
-    G3361:['nao','nem'],
-    G1722:['em','no','na','nos','nas','com','por','entre'],
-    G1519:['para','a','ao','aos','em','no','na','ate'],
-    G1537:['de','do','da','dos','das','entre','por'],
-    G575:['de','do','da','dos','das','desde'],
-    G1223:['por','pelo','pela','pelos','pelas','causa','atraves'],
-    G4314:['para','a','ao','junto','com'],
-    G3326:['com','apos','depois'],
-    G5259:['por','pelo','pela','sob'],
-    G1909:['sobre','em','no','na','diante'],
-    G2596:['segundo','conforme','contra','por'],
-    G846:['ele','ela','eles','elas','seu','sua','seus','suas','lhe','lhes','dele','dela','deles','delas','mesmo','proprio'],
-    G4771:['tu','te','ti','teu','tua','voce'],
-    G5210:['vos','voces','vos','vossos','vosso','seus','suas'],
-    G1473:['eu','me','mim','meu','minha','meus','minhas'],
-    G2249:['nos','nosso','nossa','nossos','nossas'],
-    G3739:['que','qual','quais','quem','cujo','cuja'],
-    G3778:['este','esta','estes','estas','esse','essa','esses','essas','isso','isto','ele','ela','eles','elas'],
-    G5130:['este','esta','estes','estas','esse','essa','esses','essas','isso','isto','ele','ela','eles','elas'],
-    G1510:['ser','e','era','eram','foi','foram','sao','esta','estao','estava','estavam','sera','serao','seja','sejam','havia','houve'],
-    G2316:['deus'],
-    G2424:['jesus'],
-    G5547:['cristo'],
-    G2962:['senhor'],
-    G4151:['espirito'],
-    G3962:['pai'],
-    G5207:['filho'],
-    G3056:['palavra','verbo'],
-    G3956:['todo','toda','todos','todas','tudo','cada'],
-    G3779:['assim'],
-    H3068:['senhor'],
-    H430:['deus'],
-    H3808:['nao','nem'],
-    H408:['nao','nem'],
-    H3588:['que','pois','porque','quando','se'],
-    H3605:['todo','toda','todos','todas','tudo'],
-    H5921:['sobre','contra','em','acima'],
-    H413:['a','ao','aos','para','em','direcao','ate','junto'],
-    H4480:['de','do','da','dos','das','desde'],
-    H1961:['ser','foi','era','eram','foram','havia','houve','tornou','seja','sera'],
-    H559:['disse','dizer','diz','dizendo','falar','falou','responder','respondeu','indicar','indicado','indicara','indicaria','indicava'],
-    H1696:['falou','falar','disse','dizer','palavra'],
-    H776:['terra','regiao','pais'],
-    H8064:['ceu','ceus'],
-    H1121:['filho','filhos'],
-    H120:['homem','homens','humanidade'],
-    H834:['que','qual','quais','quem','onde','quando','como'],
-    H1242:['manha','amanhecer','madrugada'],
-    H7925:['madrugar','madrugou','cedo','levantou','levantar'],
-    H6965:['levantou','levantar','ergueu','erguer','partiu','partir','pos','ficou','estabeleceu'],
-    H1980:['andar','andou','ir','foi','partir','partiu','caminhar','caminhou','seguiu'],
-    H3212:['ir','foi','partir','partiu','andar','caminhar'],
-    H2280:['selar','selou','preparar','preparou','arrear','arreou','amarrar','amarrou'],
-    H3947:['tomar','tomou','levar','levou','pegar','pegou','trazer','trouxe'],
-    H1234:['cortar','cortou','partir','partiu','rachar','rachou','fender'],
-    H2543:['jumento','asno','jumenta','burro'],
-    H5288:['rapaz','moco','jovem','menino','servo','servos','mocos','rapazes'],
-    H8147:['dois','duas','ambos'],
-    H5930:['holocausto','sacrificio'],
-    H6086:['lenha','madeira','arvore','arvores','vara'],
-    H4725:['lugar','local','sitio','espaco'],
-    H3478:['israel'],
-    H4872:['moises'],
-    H4714:['egito'],
-    H85:['abraao'],
-    H3327:['isaque']
-  };
-  const ORIGINAL_PHRASE_MAP=[
-    {words:['para','que'],codes:['G2443']},
-    {words:['a','fim','de'],codes:['G2443','G1519']},
-    {words:['de','modo','que'],codes:['G5620','G2443']},
-    {words:['por','causa','de'],codes:['G1223']},
-    {words:['por','causa'],codes:['G1223']},
-    {words:['em','direcao','ao'],codes:['H413']},
-    {words:['em','direcao','a'],codes:['H413']},
-    {words:['na','manha'],codes:['H1242']},
-    {words:['pela','manha'],codes:['H1242']},
-    {words:['de','manha'],codes:['H1242']},
-    {words:['de','madrugada'],codes:['H7925','H1242']},
-    {words:['bem','cedo'],codes:['H7925']},
-    {words:['depois','de'],codes:['H310','G3326']},
-    {words:['se','tornassem'],codes:['G1096']},
-    {words:['se','tornou'],codes:['G1096','H1961']},
-    {words:['se','tornar'],codes:['G1096','H1961']},
-    {words:['o','senhor'],codes:['H3068','G2962']},
-    {words:['nao','se'],codes:['G3361','G3756']}
-  ];
-
-  const PT_ENCLITICS=new Set(['se','me','te','nos','vos','lhe','lhes','o','a','os','as','lo','la','los','las','no','na']);
-  const PT_LEADING_PREPS=new Set(['a','ao','aos','as','o','os','e','em','no','na','nos','nas','de','do','da','dos','das','para','pro','pra','pelo','pela','pelos','pelas','com','por','sem','sobre','sob','como','ate','entre','desde','seu','sua','seus','suas','meu','minha','meus','minhas','teu','tua','teus','tuas','nosso','nossa','nossos','nossas']);
-  const PT_POSSESSIVES=new Set(['seu','sua','seus','suas','dele','dela','deles','delas','meu','minha','meus','minhas','teu','tua','teus','tuas','nosso','nossa','nossos','nossas','vosso','vossa','vossos','vossas']);
-  const PT_VERB_LIKE_RE=/(?:ou|eu|iu|ava|avam|iam|aram|eram|iram|ando|endo|indo|aria|eria|iria|ado|ido|ada|ida)$/;
-  const PT_PRON_OBJ_MAP={
-    '1s':['me','mim','comigo','meu','minha'],
-    '2s':['te','ti','contigo','teu','tua','voce'],
-    '3s':['o','a','ele','ela','lhe','consigo','seu','sua','dele','dela'],
-    '1p':['nos','conosco','nosso','nossa'],
-    '2p':['vos','voces','vosso','vossa'],
-    '3p':['os','as','eles','elas','lhes','consigo','seus','suas','deles','delas']
-  };
   const ALIGN_OVERRIDES_KEY='teleios:original-alignments:v1';
   let alignEditMode=false;
   let alignPickPtIdx=-1;
@@ -7228,276 +7119,6 @@ function createOriginalPanel(){
     if(key in all){delete all[key];saveAllAlignOverrides(all)}
   }
 
-  function tokenizePortugueseVerse(text){
-    const tokens=[];
-    const raw=String(text||'').trim();
-    if(!raw)return tokens;
-    const re=/[^\s—–]+/g;
-    let m;
-    while((m=re.exec(raw))!==null){
-      const surface=m[0];
-      const parts=surface.split('-').map(p=>p.match(/[\p{L}\p{M}]+/gu)?.join('')||'').filter(Boolean);
-      if(!parts.length)continue;
-      const letters=parts.join('');
-      const norm=occNormStr(letters);
-      let baseNorm=norm;
-      let hasClitic=false;
-      if(parts.length>=2){
-        const tail=occNormStr(parts[parts.length-1]);
-        if(PT_ENCLITICS.has(tail)){
-          baseNorm=occNormStr(parts.slice(0,-1).join(''));
-          hasClitic=true;
-        }
-      }
-      const isCap=/^\p{Lu}/u.test(parts[0]);
-      tokens.push({
-        surface,
-        norm,
-        baseNorm,
-        stem:occStem(baseNorm),
-        hasClitic,
-        isCap,
-        isVerbLike:hasClitic||PT_VERB_LIKE_RE.test(baseNorm),
-        idx:tokens.length
-      });
-    }
-    return tokens;
-  }
-
-  function translitSimilarity(ptNorm,origWord){
-    if(ptNorm.length<4)return 0;
-    const tr=occNormStr(origWord?.translit||'').replace(/[^a-z]/g,'');
-    if(tr.length<4)return 0;
-    if(ptNorm===tr)return 9;
-    const minLen=Math.min(ptNorm.length,tr.length);
-    let prefix=0;
-    while(prefix<minLen&&ptNorm[prefix]===tr[prefix])prefix++;
-    if(prefix>=4&&prefix/Math.max(ptNorm.length,tr.length)>=0.58)return 7.2;
-    if(prefix>=4&&ptNorm.slice(0,3)===tr.slice(0,3)&&Math.abs(ptNorm.length-tr.length)<=3)return 5.0;
-    return 0;
-  }
-
-  function isHebrewDirectObjectMarker(w){
-    return w?.strongs==='H853';
-  }
-  function hebrewPronSuffixKey(morphCode){
-    const m=String(morphCode||'').match(/\/Sp([123])(?:[mfc])?([spd])/);
-    return m?`${m[1]}${m[2]==='p'?'p':'s'}`:'';
-  }
-
-  function alignTranslationToOriginal(ptText,origWords,overrides={}){
-    const ptTokens=tokenizePortugueseVerse(ptText);
-    const M=ptTokens.length;
-    const N=origWords.length;
-    if(!M||!N)return {cols:ptTokens.map(t=>({surface:t.surface,ptIdx:t.idx,origIdx:-1,role:'none',score:0,manual:false})),unalignedOriginal:origWords.map((_,i)=>i),manualCount:0};
-
-    const origProfiles=origWords.map((w,oIdx)=>{
-      const glossTerms=new Set();
-      const glossStems=new Set();
-      const senseTerms=new Set();
-      const senseStems=new Set();
-      const isObjMarker=isHebrewDirectObjectMarker(w);
-      const suffixKey=hebrewPronSuffixKey(w.morphCode);
-      const isProper=String(w.morphCode||'').includes('Np')||String(w.morphTags?.join(' ')||'').includes('Nome próprio');
-      const isVerb=String(w.posLabel||'').startsWith('Verbo')||/^V/.test(String(w.morphCode||'').replace(/^[HA]/,''));
-      const prefixCodes=Array.isArray(w.prefixCodes)?w.prefixCodes:[];
-
-      if(!isObjMarker){
-        const rawGloss=String(w.gloss||'').replace(/…/g,' ').replace(/\[[^\]]*\]/g,' ');
-        for(const mm of rawGloss.matchAll(/[\p{L}\p{M}]+/gu)){
-          const n=occNormStr(mm[0]);
-          if(n.length<2)continue;
-          glossTerms.add(n);
-          for(const a of occStemAliases(occStem(n)))glossStems.add(a);
-        }
-        if(Array.isArray(w.glosses)){
-          for(const g of w.glosses){
-            for(const mm of String(g||'').matchAll(/[\p{L}\p{M}]+/gu)){
-              const n=occNormStr(mm[0]);
-              if(n.length<2)continue;
-              senseTerms.add(n);
-              for(const a of occStemAliases(occStem(n)))senseStems.add(a);
-            }
-          }
-        }
-      }
-      const {primary,secondary}=isObjMarker?{primary:new Set(),secondary:new Set()}:extractStrongCandidateTerms(w);
-      const priStems=new Set();
-      const secStems=new Set();
-      for(const t of primary)for(const a of occStemAliases(occStem(t)))priStems.add(a);
-      for(const t of secondary)for(const a of occStemAliases(occStem(t)))if(!priStems.has(a))secStems.add(a);
-      const funcList=(!isObjMarker&&ORIGINAL_FUNC_MAP[w.strongs])||null;
-      return {
-        oIdx,code:w.strongs||'',isObjMarker,suffixKey,isProper,isVerb,prefixCodes,
-        hasPronSuffix:Boolean(w.hasPronSuffix||suffixKey),
-        glossTerms,glossStems,senseTerms,senseStems,primary,priStems,secondary,secStems,
-        funcSet:funcList?new Set(funcList):null
-      };
-    });
-
-    const assignedPt=new Array(M).fill(-1);
-    const assignedRole=new Array(M).fill('none');
-    const assignedScore=new Array(M).fill(0);
-    const manualFlags=new Array(M).fill(false);
-    const lockedPt=new Set();
-    const usedOrig=new Set();
-
-    // 0) Aplica primeiro os ajustes manuais salvos pelo usuário (sempre têm prioridade máxima)
-    let manualCount=0;
-    for(const [k,v] of Object.entries(overrides||{})){
-      const p=Number(k),o=Number(v);
-      if(!Number.isInteger(p)||p<0||p>=M)continue;
-      if(!Number.isInteger(o)||o<-1||o>=N)continue;
-      lockedPt.add(p);
-      manualFlags[p]=true;
-      manualCount++;
-      if(o>=0){
-        const isCont=assignedPt.some((prev,idx)=>idx<p&&prev===o);
-        assignedPt[p]=o;
-        assignedRole[p]=isCont?'cont':'head';
-        assignedScore[p]=99;
-        usedOrig.add(o);
-      }
-    }
-
-    // 1) Frases fixas multi-palavras (ex.: "para que", "em direção ao", "na manhã")
-    for(const phrase of ORIGINAL_PHRASE_MAP){
-      const plen=phrase.words.length;
-      for(let p=0;p<=M-plen;p++){
-        let match=true;
-        for(let k=0;k<plen;k++){
-          if(lockedPt.has(p+k)||assignedPt[p+k]!==-1||ptTokens[p+k].baseNorm!==occNormStr(phrase.words[k])){match=false;break}
-        }
-        if(!match)continue;
-        const rel=(p+plen/2)/M;
-        let bestO=-1,bestDist=Infinity;
-        for(const prof of origProfiles){
-          if(usedOrig.has(prof.oIdx)||!phrase.codes.includes(prof.code))continue;
-          const dist=Math.abs((prof.oIdx+0.5)/N-rel);
-          if(dist<bestDist){bestDist=dist;bestO=prof.oIdx}
-        }
-        if(bestO>=0){
-          usedOrig.add(bestO);
-          for(let k=0;k<plen;k++){
-            assignedPt[p+k]=bestO;
-            assignedRole[p+k]=k===0?'head':'cont';
-            assignedScore[p+k]=12.2;
-          }
-        }
-      }
-    }
-
-    // 2) Candidatos par-a-par com múltiplos sentidos + dicas morfológicas + ordem relativa
-    const pairs=[];
-    for(let p=0;p<M;p++){
-      if(lockedPt.has(p)||assignedPt[p]!==-1)continue;
-      const tok=ptTokens[p];
-      const pRel=(p+0.5)/M;
-      for(let o=0;o<N;o++){
-        if(usedOrig.has(o))continue;
-        const prof=origProfiles[o];
-        if(prof.isObjMarker){
-          // H853 (אֵת) só casa se tiver sufixo pronominal (ex.: אֹתוֹ -> ele/o/consigo)
-          if(prof.suffixKey&&PT_PRON_OBJ_MAP[prof.suffixKey]?.includes(tok.baseNorm)){
-            const dist=Math.abs((o+0.5)/N-pRel);
-            pairs.push({p,o,score:6.8+Math.max(0,1.6*(1-dist))});
-          }
-          continue;
-        }
-        let base=0;
-        if(prof.glossTerms.has(tok.baseNorm)||prof.glossTerms.has(tok.norm))base=13.0;
-        else if(tok.baseNorm.length>=3&&prof.glossStems.has(tok.stem))base=11.0;
-        else if(prof.funcSet&&(prof.funcSet.has(tok.baseNorm)||prof.funcSet.has(tok.norm)))base=9.6;
-        else if(prof.senseTerms.has(tok.baseNorm)||prof.senseTerms.has(tok.norm))base=10.4;
-        else if(tok.baseNorm.length>=3&&prof.senseStems.has(tok.stem))base=9.0;
-        else if(tok.baseNorm.length>=3&&(prof.primary.has(tok.baseNorm)||prof.primary.has(tok.norm)))base=7.6;
-        else if(tok.baseNorm.length>=3&&prof.priStems.has(tok.stem))base=6.3;
-        else if(tok.baseNorm.length>=4&&prof.secondary.has(tok.baseNorm))base=4.5;
-        else if(tok.baseNorm.length>=4&&prof.secStems.has(tok.stem))base=3.5;
-        else{
-          const sim=translitSimilarity(tok.baseNorm,origWords[o]);
-          if(sim>0)base=sim;
-        }
-        if(base<=0)continue;
-        // Evita que artigos curtos roubem palavras de conteúdo
-        const isContentPt=!occIsStop(tok.baseNorm)&&tok.baseNorm.length>=4;
-        if(prof.code==='G3588'&&isContentPt)continue;
-        // Dicas de classe gramatical (POS) e nomes próprios
-        if(prof.isProper&&tok.isCap)base+=1.5;
-        if(prof.isVerb&&tok.isVerbLike)base+=1.1;
-        else if(prof.isVerb&&PT_LEADING_PREPS.has(tok.baseNorm))base-=3.5;
-        // Bônus de proximidade posicional (penaliza saltos muito grandes no versículo)
-        const dist=Math.abs((o+0.5)/N-pRel);
-        const posScore=dist<=0.25?1.8*(1-dist):dist<=0.5?0.9*(1-dist):-1.4*(dist-0.5);
-        pairs.push({p,o,score:base+posScore});
-      }
-    }
-    pairs.sort((a,b)=>b.score-a.score);
-    for(const pair of pairs){
-      if(lockedPt.has(pair.p)||assignedPt[pair.p]!==-1||usedOrig.has(pair.o))continue;
-      if(pair.score<3.0)continue;
-      assignedPt[pair.p]=pair.o;
-      assignedRole[pair.p]='head';
-      assignedScore[pair.p]=pair.score;
-      usedOrig.add(pair.o);
-    }
-
-    // 3) Agrupamento suave de palavras vizinhas:
-    //    a) prefixos hebraicos (ex.: "Na" + "manhã" -> בַּבֹּקֶר)
-    //    b) possessivo anterior para substantivos com sufixo pronominal (ex.: "seu" + "jumento" -> חֲמֹרוֹ)
-    for(let p=0;p<M;p++){
-      if(lockedPt.has(p)||assignedPt[p]!==-1)continue;
-      const tok=ptTokens[p];
-      const nextO=p+1<M?assignedPt[p+1]:-1;
-      if(nextO>=0){
-        const nextProf=origProfiles[nextO];
-        if(nextProf&&PT_POSSESSIVES.has(tok.baseNorm)&&nextProf.hasPronSuffix){
-          assignedPt[p]=nextO;
-          assignedRole[p]='cont';
-          assignedScore[p]=5.8;
-          continue;
-        }
-        if(nextProf&&nextProf.prefixCodes.length&&PT_LEADING_PREPS.has(tok.baseNorm)){
-          const wantsPrep=(
-            (nextProf.prefixCodes.includes('b')&&['em','no','na','nos','nas'].includes(tok.baseNorm))||
-            (nextProf.prefixCodes.includes('l')&&['a','ao','aos','as','para','pro','pra'].includes(tok.baseNorm))||
-            (nextProf.prefixCodes.includes('m')&&['de','do','da','dos','das'].includes(tok.baseNorm))||
-            (nextProf.prefixCodes.includes('k')&&tok.baseNorm==='como')||
-            (nextProf.prefixCodes.includes('c')&&tok.baseNorm==='e')||
-            (nextProf.prefixCodes.includes('d')&&['o','a','os','as'].includes(tok.baseNorm))
-          );
-          if(wantsPrep){
-            assignedPt[p]=nextO;
-            assignedRole[p]='cont';
-            assignedScore[p]=5.6;
-            continue;
-          }
-        }
-      }
-      const prevO=p>0?assignedPt[p-1]:-1;
-      if(prevO>=0){
-        const prevProf=origProfiles[prevO];
-        if(prevProf&&(prevProf.glossTerms.size>=2||prevProf.senseTerms.size>=2)&&tok.baseNorm.length>=3&&(prevProf.glossStems.has(tok.stem)||prevProf.senseStems.has(tok.stem))){
-          assignedPt[p]=prevO;
-          assignedRole[p]='cont';
-          assignedScore[p]=5.4;
-        }
-      }
-    }
-
-    const cols=ptTokens.map((t,i)=>({
-      surface:t.surface,
-      ptIdx:i,
-      origIdx:assignedPt[i],
-      role:assignedRole[i],
-      score:assignedScore[i],
-      manual:manualFlags[i]
-    }));
-    const unalignedOriginal=[];
-    for(let o=0;o<N;o++)if(!usedOrig.has(o))unalignedOriginal.push(o);
-    return {cols,unalignedOriginal,manualCount};
-  }
-
   function syncActiveWordHighlight(index){
     panel.querySelectorAll('.original-word-card').forEach((btn,i)=>{
       const active=i===index;
@@ -7505,8 +7126,7 @@ function createOriginalPanel(){
       btn.setAttribute('aria-pressed',String(active));
     });
     panel.querySelectorAll('[data-rev-orig-idx]').forEach(el=>{
-      const oi=Number(el.dataset.revOrigIdx);
-      const active=index>=0&&oi===index;
+      const active=index>=0&&(el.dataset.revOrigAll||el.dataset.revOrigIdx).split(' ').includes(String(index));
       el.classList.toggle('is-active',active);
       el.setAttribute('aria-pressed',String(active));
     });
@@ -7557,15 +7177,13 @@ function createOriginalPanel(){
       return;
     }
     const overrides=getVerseAlignOverrides(currentAlignKey);
-    const {cols,unalignedOriginal,manualCount}=alignTranslationToOriginal(currentPtText,currentWords,overrides);
-    const alignedCount=new Set(cols.filter(c=>c.origIdx>=0).map(c=>c.origIdx)).size;
-    const firstPtForOrig=new Map();
-    for(const c of cols){
-      if(c.origIdx>=0&&c.role==='head'&&!firstPtForOrig.has(c.origIdx))firstPtForOrig.set(c.origIdx,c.ptIdx);
+    if(!currentAlignTable){
+      revEl.innerHTML='<p class="original-rev-empty">Não foi possível carregar os pares desta tradução. <button type="button" class="original-rev-action" data-rev-retry>Tentar novamente</button></p>';
+      revEl.querySelector('[data-rev-retry]').onclick=()=>renderVerse(activeVerseNumber);
+      return;
     }
-    for(const c of cols){
-      if(c.origIdx>=0&&!firstPtForOrig.has(c.origIdx))firstPtForOrig.set(c.origIdx,c.ptIdx);
-    }
+    const {cols,linkedOriginal,unalignedOriginal,absentOriginal,manualCount}=alignVerse(currentAlignTable,currentPtText,currentWords,overrides);
+    const pairableCount=linkedOriginal.length+unalignedOriginal.length;
     const labelsHtml=
       '<div class="original-rev-labels" aria-hidden="true">'+
         '<span class="original-rev-cell is-pt">Texto</span>'+
@@ -7578,7 +7196,7 @@ function createOriginalPanel(){
     const colsHtml=cols.map(col=>{
       const isPickPt=alignEditMode&&alignPickPtIdx===col.ptIdx;
       const manualCls=col.manual?' is-manual':'';
-      if(col.origIdx<0){
+      if(!col.origIdxs.length){
         if(alignEditMode){
           return `<button type="button" class="original-rev-col is-unaligned is-editable${isPickPt?' is-pick-target':''}${manualCls}" data-rev-pt-idx="${col.ptIdx}" aria-pressed="${isPickPt}" title="Clique para vincular esta palavra a um termo original">`+
             `<span class="original-rev-cell is-pt">${escapeHtml(col.surface)}</span>`+
@@ -7596,25 +7214,25 @@ function createOriginalPanel(){
           `<span class="original-rev-cell is-gl"></span>`+
         `</div>`;
       }
-      const w=currentWords[col.origIdx];
-      const active=!alignEditMode&&col.origIdx===selectedWordIndex;
+      const linkedWords=col.origIdxs.map(index=>({index,word:currentWords[index]}));
+      const mainIdx=linkedWords[0].index;
+      const active=!alignEditMode&&col.origIdxs.includes(selectedWordIndex);
       const isCont=col.role==='cont';
-      const headIdx=firstPtForOrig.get(col.origIdx)??col.ptIdx;
-      const arrow=col.ptIdx<headIdx?'→':'←';
+      const inOrder=[...linkedWords].sort((a,b)=>a.index-b.index);
       const mssText=isCont
-        ?arrow
-        :`<span class="original-rev-script ${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(w.text)}</span><sub class="original-rev-order">${escapeHtml(toSubscript(col.origIdx+1))}</sub>`;
-      const translit=wordTranslit(w);
-      const trText=isCont?'':escapeHtml(translit);
-      const stText=isCont?'':escapeHtml(w.strongs||'');
-      const glText=isCont?'':escapeHtml(w.gloss||'');
-      const tip=`${w.text}${translit?` (${translit})`:''}${w.strongs?` · ${w.strongs}`:''}${w.gloss?` — ${w.gloss}`:''}${col.manual?' · vínculo manual':''}`;
-      return `<button type="button" class="original-rev-col${active?' is-active':''}${isCont?' is-cont':''}${alignEditMode?' is-editable':''}${isPickPt?' is-pick-target':''}${manualCls}" data-rev-orig-idx="${col.origIdx}" data-rev-pt-idx="${col.ptIdx}" aria-pressed="${alignEditMode?isPickPt:active}" title="${escapeHtml(tip)}">`+
+        ?(col.ptIdx<col.headIdx?'→':'←')
+        :inOrder.map(({index,word})=>`<span class="original-rev-word" data-rev-word-idx="${index}"><span class="original-rev-script ${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(word.text)}</span><sub class="original-rev-order">${escapeHtml(toSubscript(index+1))}</sub></span>`).join('');
+      const joined=pick=>isCont?'':inOrder.map(({word})=>pick(word)).filter(Boolean).map(escapeHtml).join(' · ');
+      const tip=inOrder.map(({word})=>{
+        const translit=wordTranslit(word);
+        return `${word.text}${translit?` (${translit})`:''}${word.strongs?` · ${word.strongs}`:''}${word.gloss?` — ${word.gloss}`:''}`;
+      }).join('\n')+(col.manual?' · vínculo manual':'');
+      return `<button type="button" class="original-rev-col${active?' is-active':''}${isCont?' is-cont':''}${linkedWords.length>1?' is-multi':''}${alignEditMode?' is-editable':''}${isPickPt?' is-pick-target':''}${manualCls}" data-rev-orig-idx="${mainIdx}" data-rev-orig-all="${col.origIdxs.join(' ')}" data-rev-pt-idx="${col.ptIdx}" aria-pressed="${alignEditMode?isPickPt:active}" title="${escapeHtml(tip)}">`+
         `<span class="original-rev-cell is-pt">${escapeHtml(col.surface)}</span>`+
         `<span class="original-rev-cell is-mss">${mssText}</span>`+
-        `<span class="original-rev-cell is-tr">${trText}</span>`+
-        `<span class="original-rev-cell is-st">${stText}</span>`+
-        `<span class="original-rev-cell is-gl">${glText}</span>`+
+        `<span class="original-rev-cell is-tr">${joined(wordTranslit)}</span>`+
+        `<span class="original-rev-cell is-st">${joined(word=>word.strongs)}</span>`+
+        `<span class="original-rev-cell is-gl">${isCont?'':escapeHtml(linkedWords[0].word.gloss||'')}</span>`+
       `</button>`;
     }).join('');
 
@@ -7636,15 +7254,15 @@ function createOriginalPanel(){
       :unalignedOriginal;
     const chipHeading=alignEditMode&&alignPickPtIdx>=0
       ?`Escolha o termo original (${chipSource.length}):`
-      :`No original sem par direto (${unalignedOriginal.length}):`;
-    const unalignedHtml=chipSource.length
+      :`Sem palavra correspondente nesta tradução (${unalignedOriginal.length}):`;
+    const chipGroup=(indexes,heading)=>indexes.length
       ?`<div class="original-rev-unaligned">`+
-          `<span class="original-rev-unaligned-label">${chipHeading}</span>`+
+          `<span class="original-rev-unaligned-label">${heading}</span>`+
           `<div class="original-rev-unaligned-list">`+
-            chipSource.map(oi=>{
+            indexes.map(oi=>{
               const w=currentWords[oi];
               const isPicked=alignEditMode&&alignPickOrigIdx===oi;
-              const isCurrentLink=alignEditMode&&alignPickPtIdx>=0&&cols[alignPickPtIdx]?.origIdx===oi;
+              const isCurrentLink=alignEditMode&&alignPickPtIdx>=0&&cols[alignPickPtIdx]?.origIdxs.includes(oi);
               const active=(!alignEditMode&&oi===selectedWordIndex)||isPicked||isCurrentLink;
               return `<button type="button" class="original-rev-chip${active?' is-active':''}" data-rev-chip-orig-idx="${oi}" data-rev-orig-idx="${oi}" aria-pressed="${active}" title="${escapeHtml(w.gloss||w.morphText||'')}">`+
                 `<span class="${isRtl?'is-hebrew':'is-greek'}" dir="${isRtl?'rtl':'ltr'}">${escapeHtml(w.text)}</span>`+
@@ -7655,11 +7273,13 @@ function createOriginalPanel(){
           `</div>`+
         `</div>`
       :'';
+    const unalignedHtml=chipGroup(chipSource,chipHeading)+
+      (alignEditMode?'':chipGroup(absentOriginal,'Título do salmo, que esta tradução não traz no versículo:'));
 
     const manualNote=manualCount>0?` · ${manualCount} ajuste${manualCount===1?'':'s'} manual${manualCount===1?'':'is'}`:'';
     const captionText=alignEditMode
       ?`Modo de ajuste (${escapeHtml(currentPtVersionCode||'tradução ativa')}${manualNote})`
-      :`Alinhamento automático (${escapeHtml(currentPtVersionCode||'tradução ativa')} · ${alignedCount}/${currentWords.length} termos ligados${manualNote}) — clique para analisar.`;
+      :`Alinhamento automático (${escapeHtml(currentPtVersionCode||'tradução ativa')} · ${linkedOriginal.length}/${pairableCount} termos ligados${manualNote}) — clique para analisar.`;
 
     revEl.innerHTML=
       `<div class="original-rev-ribbon">`+
@@ -7702,7 +7322,7 @@ function createOriginalPanel(){
     });
 
     revEl.querySelectorAll('.original-rev-col[data-rev-pt-idx]').forEach(btn=>{
-      btn.addEventListener('click',()=>{
+      btn.addEventListener('click',event=>{
         const ptIdx=Number(btn.dataset.revPtIdx);
         if(alignEditMode){
           if(alignPickOrigIdx>=0){
@@ -7716,7 +7336,7 @@ function createOriginalPanel(){
           renderReverseInterlinear();
           return;
         }
-        const oi=btn.dataset.revOrigIdx;
+        const oi=event.target.closest('[data-rev-word-idx]')?.dataset.revWordIdx??btn.dataset.revOrigIdx;
         if(oi!==undefined)renderDetail(Number(oi));
       });
     });
@@ -8293,11 +7913,15 @@ function createOriginalPanel(){
           return found?.text?{text:String(found.text),code:(offlineBibles.find(b=>`offline:${b.id}`===pv)?.abbreviation||pv||'').replace(/^offline:/i,'').toUpperCase()}:null;
         })().catch(()=>null)
         :Promise.resolve(null);
-      const [data,fallbackPt]=await Promise.all([
+      const [data,fallbackPt,alignTable]=await Promise.all([
         getOriginalVerseWords(book0,activeSnapshot.chapter,activeVerseNumber),
-        ptFallbackPromise
+        ptFallbackPromise,
+        loadAlignmentTable(book0<39?'hebrew':'greek').catch(()=>null)
       ]);
       if(req!==loadSerial)return;
+      currentAlignTable=alignTable;
+      // Ajustes feitos antes da correção da numeração hebraica apontavam para palavras de outro versículo.
+      if(data.renumbered)currentAlignKey+=':n2';
       if(!currentPtText&&fallbackPt?.text){
         currentPtText=fallbackPt.text;
         currentPtVersionCode=fallbackPt.code;
