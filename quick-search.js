@@ -1,6 +1,7 @@
 // Busca rápida (Ctrl+K) e guia de atalhos. O módulo só cuida da interface:
 // quem o cria informa os itens e as ações disponíveis.
 const MAX_PER_GROUP = 6;
+const MORE_ICON = '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
 
 export function normalizeSearchText(value) {
   return String(value || '')
@@ -11,26 +12,54 @@ export function normalizeSearchText(value) {
     .trim();
 }
 
-// Todas as palavras precisam aparecer; título vale mais que detalhe e conteúdo.
+const searchTokens = query => normalizeSearchText(query).split(' ').filter(Boolean);
+
+const prepared = new WeakMap(); // item -> textos já normalizados; a lista é a mesma enquanto se digita
+function searchTexts(item) {
+  let texts = prepared.get(item);
+  if (!texts) {
+    texts = {
+      title: normalizeSearchText(item.title),
+      detail: normalizeSearchText(`${item.detail || ''} ${item.keywords || ''}`),
+      body: normalizeSearchText(item.body),
+      notes: (item.notes || []).map(note => normalizeSearchText(note.named ? `${note.label} ${note.text}` : note.text))
+    };
+    prepared.set(item, texts);
+  }
+  return texts;
+}
+
+/** A anotação que melhor explica o resultado, quando o título e o detalhe não bastam. */
+export function matchingNote(item, tokens) {
+  const { title, detail, notes } = searchTexts(item);
+  const missing = tokens.filter(token => !title.includes(token) && !detail.includes(token));
+  let best = -1, most = 0;
+  if (missing.length) notes.forEach((text, index) => {
+    const count = missing.filter(token => text.includes(token)).length;
+    if (count > most) { best = index; most = count; }
+  });
+  return best < 0 ? null : { note: item.notes[best], complete: most === missing.length };
+}
+
+// Todas as palavras precisam aparecer; título vale mais que detalhe, e detalhe mais que conteúdo e anotações.
 export function scoreSearchItem(item, tokens) {
   if (!tokens.length) return 1;
-  const title = normalizeSearchText(item.title);
-  const detail = normalizeSearchText(`${item.detail || ''} ${item.keywords || ''}`);
-  const body = normalizeSearchText(item.body);
+  const { title, detail, body, notes } = searchTexts(item);
   let score = 0;
   for (const token of tokens) {
     if (title.startsWith(token)) score += 12;
     else if (title.includes(` ${token}`)) score += 9;
     else if (title.includes(token)) score += 6;
     else if (detail.includes(token)) score += 3;
-    else if (body.includes(token)) score += 1;
+    else if (body.includes(token) || notes.some(text => text.includes(token))) score += 1;
     else return 0;
   }
-  return score;
+  // Palavras juntas na mesma anotação valem mais que espalhadas pelo livro.
+  return tokens.length > 1 && matchingNote(item, tokens)?.complete ? score + 1 : score;
 }
 
 export function rankSearchItems(items, query, limit = MAX_PER_GROUP) {
-  const tokens = normalizeSearchText(query).split(' ').filter(Boolean);
+  const tokens = searchTokens(query);
   const groups = new Map();
   items.forEach((item, order) => {
     if (!tokens.length && !item.suggested) return;
@@ -41,9 +70,41 @@ export function rankSearchItems(items, query, limit = MAX_PER_GROUP) {
   });
   return [...groups].map(([name, entries]) => ({
     name,
+    total: entries.length,
     best: Math.max(...entries.map(entry => entry.score)),
-    items: entries.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, limit).map(entry => entry.item)
+    items: entries.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, typeof limit === 'function' ? limit(name) : limit).map(entry => entry.item)
   })).sort((a, b) => (tokens.length ? b.best - a.best : 0));
+}
+
+/** Divide o texto em trechos `{text, hit}`; `hit` marca as palavras buscadas, sem diferenciar acentos. */
+export function markMatches(text, tokens) {
+  const chars = [...String(text || '')];
+  let folded = '';
+  const origin = [];
+  chars.forEach((char, index) => {
+    for (const unit of char.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()) { folded += unit; for (let i = 0; i < unit.length; i++) origin.push(index); }
+  });
+  const hits = new Array(chars.length).fill(false);
+  for (const token of tokens) {
+    if (!token) continue;
+    for (let at = folded.indexOf(token); at >= 0; at = folded.indexOf(token, at + token.length)) hits.fill(true, origin[at], origin[at + token.length - 1] + 1);
+  }
+  const parts = [];
+  chars.forEach((char, index) => {
+    if (parts.length && parts.at(-1).hit === hits[index]) parts.at(-1).text += char;
+    else parts.push({ text: char, hit: hits[index] });
+  });
+  return parts;
+}
+
+/** Recorte em volta da primeira palavra encontrada, começando e terminando em palavras inteiras. */
+export function excerptAround(text, tokens, { before = 28, length = 150 } = {}) {
+  const parts = markMatches(text, tokens), first = parts.findIndex(part => part.hit);
+  const at = first < 0 ? 0 : parts.slice(0, first).reduce((sum, part) => sum + part.text.length, 0);
+  let start = Math.max(0, at - before), end = Math.min(text.length, start + length);
+  if (start) { const space = text.indexOf(' ', start); start = space >= 0 && space < at ? space + 1 : at; }
+  if (end < text.length) { const space = text.lastIndexOf(' ', end); if (space > at + (parts[first]?.text.length || 0)) end = space; }
+  return `${start ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`;
 }
 
 const isEditable = target => target instanceof HTMLElement
@@ -81,6 +142,8 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
   let items = [];
   let visible = [];
   let active = 0;
+  const expanded = new Set(); // grupos que a pessoa abriu por inteiro
+  const marked = (text, tokens) => markMatches(text, tokens).map(part => part.hit ? `<mark>${escapeHtml(part.text)}</mark>` : escapeHtml(part.text)).join('');
 
   function ensureDialog() {
     if (dialog) return dialog;
@@ -91,7 +154,7 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
     dialog.innerHTML = `
       <div class="quick-search-field">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-        <input type="text" role="combobox" aria-expanded="true" aria-controls="quick-search-list" aria-autocomplete="list" aria-label="Buscar no Téleios" placeholder="Busque um sermão, livro, plano ou digite Jo 3:16" autocomplete="off" spellcheck="false" enterkeyhint="go">
+        <input type="text" role="combobox" aria-expanded="true" aria-controls="quick-search-list" aria-autocomplete="list" aria-label="Buscar no Téleios" placeholder="Busque títulos, anotações ou digite Jo 3:16" autocomplete="off" spellcheck="false" enterkeyhint="go">
         <button type="button" class="quick-search-close" aria-label="Fechar busca rápida">Esc</button>
       </div>
       <div id="quick-search-list" class="quick-search-list" role="listbox" aria-label="Resultados"></div>
@@ -99,7 +162,7 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
       <footer class="quick-search-hints" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> navegar</span><span><kbd>Enter</kbd> abrir</span><span><kbd>?</kbd> atalhos</span></footer>`;
     document.body.append(dialog);
     const input = dialog.querySelector('input');
-    input.addEventListener('input', () => { active = 0; render(); });
+    input.addEventListener('input', () => { active = 0; expanded.clear(); render(); });
     input.addEventListener('keydown', event => {
       if (event.isComposing) return;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -129,8 +192,15 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
 
   function run(item) {
     if (!item) return;
+    if (item.expands) {
+      expanded.add(item.expands);
+      render();
+      dialog.querySelector('input').focus();
+      return;
+    }
+    const note = matchingNote(item, searchTokens(dialog.querySelector('input').value))?.note;
     dialog.close();
-    item.run();
+    item.run(note);
   }
 
   function syncActive(scroll = true) {
@@ -146,12 +216,15 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
 
   function render() {
     const query = dialog.querySelector('input').value.trim();
+    const tokens = searchTokens(query);
     const dynamic = query ? getDynamicItems(query) : [];
     const first = dynamic.filter(item => item.position !== 'last');
     const last = dynamic.filter(item => item.position === 'last');
     const groups = [
       ...(first.length ? [{ name: first[0].group, items: first }] : []),
-      ...rankSearchItems(items, query),
+      ...rankSearchItems(items, query, name => expanded.has(name) ? Infinity : MAX_PER_GROUP).map(group => query && group.total > group.items.length
+        ? { ...group, items: [...group.items, { title: `Mostrar mais ${group.total - group.items.length}`, expands: group.name, icon: MORE_ICON }] }
+        : group),
       ...(last.length ? [{ name: last[0].group, items: last }] : [])
     ];
     visible = groups.flatMap(group => group.items);
@@ -161,10 +234,10 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
       <div role="group" aria-labelledby="quick-search-group-${groupIndex}">
         <p class="quick-search-group" id="quick-search-group-${groupIndex}">${escapeHtml(group.name)}</p>
         ${group.items.map(item => {
-          const position = index++;
+          const position = index++, note = matchingNote(item, tokens)?.note;
           return `<div role="option" class="quick-search-option" id="quick-search-option-${position}" data-quick-index="${position}" aria-selected="false">
             <span class="quick-search-icon" aria-hidden="true">${item.icon || ''}</span>
-            <span class="quick-search-text"><strong>${escapeHtml(item.title)}</strong>${item.detail ? `<small>${escapeHtml(item.detail)}</small>` : ''}</span>
+            <span class="quick-search-text"><strong>${escapeHtml(item.title)}</strong>${item.detail ? `<small>${escapeHtml(item.detail)}</small>` : ''}${note ? `<span class="quick-search-excerpt"><b>${note.named ? marked(note.label, tokens) : escapeHtml(note.label)}</b> ${marked(excerptAround(note.text, tokens), tokens)}</span>` : ''}</span>
           </div>`;
         }).join('')}
       </div>`).join('');
@@ -178,6 +251,7 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
     if (root.open) return;
     items = getItems();
     active = 0;
+    expanded.clear();
     root.querySelector('input').value = '';
     root.showModal();
     render();
