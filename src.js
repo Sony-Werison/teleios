@@ -52,6 +52,7 @@ import {initFocusPomodoro,formatStudyDuration} from './focus-pomodoro.js';
 import {createReadingPlansController,syncReadingPlanNotebookLinks} from './reading-plans.js';
 import {createBookshelfController} from './bookshelf.js';
 import {createPrayerController,PRAYER_ICON} from './prayer-screen.js';
+import {PRAYER_KEYS} from './prayer.js';
 import {createHomeShortcuts,readShortcuts,readRecents,rememberRecent,sortByRecent,AUTO_SHORTCUTS,PIN_LABELS,HOME_SHORTCUTS_KEY,RECENTS_KEY,shortcutLimit} from './home-shortcuts.js';
 import {LESSON_KIND,LESSON_PROFILE_ID,lessonOutline,isLesson,kindWords,countLabel,normalizeSeries,seriesItems,addToSeries,removeFromSeries,moveInSeries,sortSeriesByDate} from './sermon-series.js';
 const $ = id => document.getElementById(id);
@@ -4749,10 +4750,9 @@ function homeRecentPassages(limit){
   });
 }
 function homePlanItem(plan){
-  const next=plan.nextChapter,notebook=plan.notebookMissing?'':plan.notebook;
+  const notebook=plan.notebookMissing?'':plan.notebook;
   return {id:plan.id,done:plan.done,title:plan.title,meta:[`${plan.completed}/${plan.total} capítulos`,`${plan.pct}%`,notebook].filter(Boolean).join(' · '),
-    open(){hideHomeScreen();getReadingPlansController().openPlanById(plan.id)},
-    action:next?{label:`Ler ${next.bookName} ${next.chapter}`,run(){hideHomeScreen();openChapterFromReadingPlan(next.bookId,next.chapter,notebook)}}:null};
+    open(){hideHomeScreen();getReadingPlansController().openPlanById(plan.id)}};
 }
 function homeBookItem(book){return {id:book.id,status:book.status,title:book.title,meta:[book.author,book.statusLabel].filter(Boolean).join(' · '),open(){hideHomeScreen();getBookshelfController().openBookById(book.id)}}}
 const homeChapterRef=entry=>JSON.stringify([entry.name,entry.bookId,entry.chapter]);
@@ -4761,6 +4761,14 @@ const HOME_ACTIONS={
   'new-sermon':{title:'Novo sermão',meta:'Começar um esboço',open:()=>createSermon()},
   'new-prayer':{title:'Novo motivo de oração',meta:'Adicionar à lista',open(){navigateToAppScreen('prayer');getPrayerController().openNewReason()}},
 };
+/** Se a pessoa já orou hoje e há quantos dias seguidos, em vez da contagem de motivos. */
+function homePrayerSummary({days,today}){
+  if(!days)return {kicker:'Oração',title:'Ainda não orou hoje',meta:'Comece uma sequência de dias'};
+  const title=days===1?'1 dia de oração':`${days} dias seguidos`;
+  return today?{kicker:'Oração · já orou hoje',title,meta:'Continue amanhã',flame:'on'}:{kicker:'Oração · falta hoje',title,meta:'Ore hoje para manter a sequência',flame:'off'};
+}
+const HOME_TYPE_NAV={sermon:'sermons',passage:'bible',plan:'plans',book:'books',notebook:'notebooks',chapter:'notebooks',prayer:'prayer'};
+const homeTypeIcon=type=>ALL_NAV_ITEMS.find(item=>item.id===HOME_TYPE_NAV[type])?.icon||'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z"/></svg>';
 function homeAutoItems(shortcut,shortcuts){
   const id=shortcut.auto,limit=shortcutLimit(shortcut);
   if(id==='next-sermon')return homeUpcomingSermons();
@@ -4776,7 +4784,7 @@ function homeAutoItems(shortcut,shortcuts){
   if(id==='recent-notebook')return studyNotebookLibraryEntries().sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0)).slice(0,limit).map(homeChapterItem);
   if(id==='prayer-today'){
     const controller=getPrayerController();
-    return controller.searchEntries().length?[{title:controller.getSummaryStats().meta,meta:'Abrir a lista do dia',open:()=>navigateToAppScreen('prayer')}]:[];
+    return controller.searchEntries().length?[{...homePrayerSummary(controller.getStreak()),open:()=>navigateToAppScreen('prayer')}]:[];
   }
   return [];
 }
@@ -4797,7 +4805,7 @@ function getHomeShortcutCards(){
     if(shortcut.kind==='pin'){const item=homePinnedItem(shortcut);return {type:shortcut.type,kicker:item?.lesson?'Aula':PIN_LABELS[shortcut.type],items:item?[item]:[]}}
     const {type,label}=AUTO_SHORTCUTS.find(item=>item.id===shortcut.auto),items=homeAutoItems(shortcut,shortcuts);
     const lesson=items[0]?.lesson;
-    if(shortcut.auto!=='next-sermon')return {type,label,kicker:lesson?'Última aula aberta':label,items};
+    if(shortcut.auto!=='next-sermon')return {type,label,kicker:items[0]?.kicker||(lesson?'Última aula aberta':label),items};
     return {type,label:items.some(item=>item.lesson)?'Próximas pregações e aulas':'Próximas pregações',kicker:`${lesson?'Próxima aula':label} · ${items[0]?.countdown}`,items:items.map(item=>({...item,listMeta:[item.countdown,item.meta].join(' · ')}))};
   });
 }
@@ -5097,7 +5105,7 @@ function ensureHomeScreen(){
     window.addEventListener('blur',resetDock,{passive:true});
     window.addEventListener('resize',()=>{if(isMobileViewport())resetDock()},{passive:true});
   }
-  homeShortcuts=createHomeShortcuts({escapeHtml,section:screen.querySelector('[data-home-resume]'),getCards:getHomeShortcutCards,describe:describeHomeShortcut,searchItems:homeShortcutOptions,isReadOnly:isAppOfflineReadOnly,showToast:showAppToast,onChange:()=>homeShortcuts.render()});
+  homeShortcuts=createHomeShortcuts({escapeHtml,section:screen.querySelector('[data-home-resume]'),getCards:getHomeShortcutCards,typeIcon:homeTypeIcon,describe:describeHomeShortcut,searchItems:homeShortcutOptions,isReadOnly:isAppOfflineReadOnly,showToast:showAppToast,onChange:()=>homeShortcuts.render()});
   document.body.append(screen);
   ensureSyncStatusChips();
   renderAccountProfile(cloudSession?.user||null,false);
@@ -12172,7 +12180,7 @@ window.addEventListener('teleios:cloud-update',event=>{
   }else if(updatedKey==='canvas-biblico-theme'){
     const incomingTheme=localStorage.getItem('canvas-biblico-theme');
     if(incomingTheme==='dark'||incomingTheme==='light')applyTheme(incomingTheme==='dark',{persist:false});
-  }else if(updatedKey===HOME_SHORTCUTS_KEY||updatedKey===RECENTS_KEY){
+  }else if([HOME_SHORTCUTS_KEY,RECENTS_KEY,PRAYER_KEYS.history].includes(updatedKey)){
     if(document.body.classList.contains('home-screen-open')&&!homeShortcuts?.isPanelOpen())renderHomeScreen();
   }else if(updatedKey===START_SCREEN_STORAGE_KEY){
     syncStartScreenSettingControls(getStartScreenPreference());

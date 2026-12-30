@@ -15,6 +15,7 @@ const data={
  'canvas-biblico-reading-plans-v1':[{id:'p1',name:'Leitura do seminário',range:'Mt 1-Jo 21',completed:['mt-1'],createdAt:stamp},{id:'p2',name:'Salmos em família',range:'Sl 1-150',completed:[],createdAt:stamp}],
  'canvas-biblico-bookshelf-v1':[{id:'b1',title:'O peregrino',author:'John Bunyan',status:'reading',updatedAt:stamp},{id:'b2',title:'Confissões',author:'Agostinho',status:'read',updatedAt:stamp}],
  'canvas-biblico-prayer-categories-v1':[{id:'c1',name:'Família',updatedAt:stamp}],
+ 'canvas-biblico-prayer-history-v1':[-1,-2,-3].reduce((all,offset)=>{const d=day(offset);(all[d.slice(0,7)]||=[]).push({d,a:'pray',i:'m1',t:'Saúde da família'});return all},{}),
  'canvas-biblico-prayer-items-v1':[{id:'m1',kind:'reason',title:'Saúde da família',categoryId:'c1',updatedAt:stamp}]
 };
 const chapters=(count)=>Array.from({length:count},(_,index)=>({number:index+1,verses:[{number:1,text:'Texto de teste.'},{number:2,text:'Outro versículo.'}]}));
@@ -74,22 +75,36 @@ const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',ver
   const slot=home.locator('[data-shortcut-new]'),closed=()=>editor.waitFor({state:'detached'});
   await page.waitForTimeout(700);await shot('computador-espaco-vazio');
   await slot.click();await page.waitForTimeout(200);await shot('computador-adicionar');
-  await editor.locator('[data-add-auto="prayer-today"]').click();await closed();
-  await slot.click();await editor.locator('[data-tab="pin"]').click();await page.waitForTimeout(100);await shot('computador-adicionar-item');
-  assert.deepEqual(await editor.locator('[data-group] strong').allTextContents(),['Planos de leitura','Sermões e aulas','Livros','Passagens da Bíblia','Oração','Ações rápidas'],'primeiro os tipos que têm itens');
+  await editor.locator('[data-add-auto="prayer-today"]').click();
+  assert.equal(await editor.locator('.is-new strong').textContent(),'Oração de hoje','depois de adicionar, a lista mostra o novo atalho');
+  await editor.locator('[data-editor-done]').click();await closed();
+  // O atalho de oração mostra a sequência de dias, e não a contagem de motivos.
+  const prayer=cards.filter({hasText:'Oração'});
+  assert.equal(await prayer.locator('.home-resume-kicker').textContent(),'Oração · falta hoje');assert.equal(await prayer.locator('.home-resume-title').textContent(),'3 dias seguidos');
+  await page.evaluate(today=>{const key='canvas-biblico-prayer-history-v1',all=JSON.parse(localStorage.getItem(key));(all[today.slice(0,7)]||=[]).push({d:today,a:'pray',i:'m1',t:'Saúde da família'});localStorage.setItem(key,JSON.stringify(all));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}))},day(0));
+  await page.getByText('Oração · já orou hoje').waitFor();assert.equal(await prayer.locator('.home-resume-title').textContent(),'4 dias seguidos');assert.equal(await prayer.locator('.home-resume-flame.is-on').count(),1);
+  assert.equal(await home.getByText(/^Ler Salmos/).count(),0,'o plano não tem mais o botão de ler');
+  await slot.click();
+  assert.deepEqual(await editor.locator('[data-group] strong').allTextContents(),['Planos de leitura','Sermões e aulas','Livros','Passagens da Bíblia','Motivos de oração','Ações rápidas'],'primeiro os tipos que têm itens');
   await editor.locator('[data-group="sermon"]').click();await page.waitForTimeout(100);await shot('computador-adicionar-sermao');
   assert.equal(await editor.locator('[data-add-pin]').count(),5);
   await editor.locator('[data-editor-back]').click();await editor.locator('[data-group="plan"]').click();
-  await editor.locator('[data-add-pin]',{hasText:'Salmos em família'}).click();await closed();
+  await editor.locator('[data-add-pin]',{hasText:'Salmos em família'}).click();await editor.locator('[data-editor-done]').click();await closed();
   await page.locator('[data-home-shortcuts-edit]').click();await page.waitForTimeout(200);await shot('computador-personalizar');
   assert.equal(await editor.locator('[data-editor-count]').textContent(),'7 de 8');
-  await editor.locator('[data-editor-add]').click();await editor.locator('[data-tab="pin"]').click();await editor.locator('[data-group="passage"]').click();
+  await editor.locator('[data-editor-add]').click();await editor.locator('[data-group="passage"]').click();
   assert.deepEqual(await editor.locator('[data-add-pin] strong').allTextContents(),['Salmos 13','João 3'],'as passagens abertas servem de exemplo');
   await editor.locator('[data-editor-search]').fill('João 3:16');await editor.locator('[data-add-pin]',{hasText:'João 3:16'}).click();
   assert.equal(await editor.locator('[data-editor-count]').textContent(),'8 de 8');
   assert.equal(await editor.locator('[data-editor-add]').count(),0,'com 8 atalhos não dá para adicionar outro');
-  await editor.locator('[data-index="6"] [data-move="-1"]').click();
-  assert.equal(await editor.locator('[data-index="5"] strong').textContent(),'Salmos em família');
+  // A ordem muda com as setas ou arrastando.
+  const order=()=>editor.locator('[data-index] strong').allTextContents(),before=await order();
+  await editor.locator('[data-index="6"] [data-grip]').focus();await page.keyboard.press('ArrowUp');
+  assert.equal((await order())[5],'Salmos em família');
+  const drag=async(from,to)=>{const grip=await editor.locator(`[data-index="${from}"] [data-grip]`).boundingBox(),target=await editor.locator(`[data-index="${to}"]`).boundingBox();await page.mouse.move(grip.x+10,grip.y+20);await page.mouse.down();await page.mouse.move(grip.x+10,target.y+target.height/2,{steps:8});if(from<to)await shot('computador-arrastando');await page.mouse.up()};
+  const reference=await order();await drag(0,3);
+  assert.deepEqual(await order(),[...reference.slice(1,4),reference[0],...reference.slice(4)]);
+  await drag(3,0);assert.deepEqual(await order(),reference);assert.equal(before.length,8);
   await editor.locator('[data-editor-close]').click();await closed();
   assert.equal(await slot.count(),0,'com 8 atalhos o espaço vazio some');
   assert.equal(await cards.count(),8);
@@ -133,13 +148,23 @@ const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',ver
   await page.setViewportSize({width:390,height:844});await page.locator('[data-home-shortcuts-edit]').click();await page.waitForTimeout(200);await shot('celular-personalizar');
   while(await editor.locator('[data-remove]').count())await editor.locator('[data-remove]').first().click();
   await editor.locator('[data-editor-close]').click();assert.equal(await cards.count(),0);
-  assert.ok(await page.locator('[data-home-shortcuts-edit]').isHidden(),'sem atalhos, só o espaço de adicionar aparece');await page.waitForTimeout(200);await shot('celular-sem-atalhos');await slot.click();await limit('recent-book').selectOption('1');await editor.locator('[data-add-auto="recent-book"]').click();await closed();
-  assert.equal(await cards.count(),1);assert.equal(await cards.locator('[data-shortcut-more]').count(),0,'a quantidade escolhida antes de adicionar vale');await slot.click();await page.waitForTimeout(200);await shot('celular-adicionar');await editor.locator('[data-tab="pin"]').click();await shot('celular-adicionar-tipo');await editor.locator('[data-group="sermon"]').click();await shot('celular-adicionar-item');await editor.locator('[data-editor-close]').click();await closed();
+  assert.ok(await page.locator('[data-home-shortcuts-edit]').isHidden(),'sem atalhos, só o espaço de adicionar aparece');await page.waitForTimeout(200);await shot('celular-sem-atalhos');await slot.click();await editor.locator('[data-add-auto="recent-book"]').click();await limit('recent-book').selectOption('1');await editor.locator('[data-editor-done]').click();await closed();
+  assert.equal(await cards.count(),1);assert.equal(await cards.locator('[data-shortcut-more]').count(),0,'a quantidade escolhida vale');await slot.click();await page.waitForTimeout(200);await shot('celular-adicionar');await editor.locator('[data-group="sermon"]').click();await shot('celular-adicionar-item');await editor.locator('[data-editor-close]').click();await closed();
   // Quem nunca escolheu atalhos começa sem nenhum.
   rows=rows.filter(row=>row.storage_key!=='canvas-biblico-home-shortcuts-v1');await page.evaluate(()=>localStorage.removeItem('canvas-biblico-home-shortcuts-v1'));
   await page.reload();await slot.waitFor();assert.equal(await cards.count(),0);
+  // Com qualquer quantidade, até 4 cartões por linha.
+  for(const total of [2,3,4,5,8]){
+   await page.evaluate(total=>{const key='canvas-biblico-home-shortcuts-v1',autos=['next-sermon','active-plans','recent-book','prayer-today'];localStorage.setItem(key,JSON.stringify({version:1,items:[...autos.map(auto=>({kind:'auto',auto})),...[1,2,3,4].map(n=>({kind:'pin',type:'passage',ref:'João '+n,title:'João '+n}))].slice(0,total)}));window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key}}))},total);
+   for(const [name,width,height] of [['computador',1280,800],['tablet-em-pe',820,1180]]){
+    await page.setViewportSize({width,height});await page.waitForTimeout(150);
+    assert.equal(await page.locator('[data-home-resume-list]').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),Math.min(4,Math.min(8,total+1)),`${name}: ${total} atalhos`);
+    if(total===5||total===8){await page.waitForTimeout(700);await shot(`${name}-${total}-atalhos`)}
+   }
+  }
+  await page.evaluate(()=>{localStorage.removeItem('canvas-biblico-home-shortcuts-v1');window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key:'canvas-biblico-home-shortcuts-v1'}}))});
   await page.setViewportSize({width:1280,height:800});await page.waitForTimeout(700);await shot('computador-sem-atalhos');await page.setViewportSize({width:390,height:844});
-  await page.waitForTimeout(200);await shot('celular-inicio-vazio');await page.evaluate(()=>document.body.classList.remove('dark-theme'));await page.waitForTimeout(200);await shot('celular-claro');
+  await page.waitForTimeout(200);await shot('celular-inicio-vazio');await page.evaluate(()=>document.body.classList.remove('dark-theme'));await page.waitForTimeout(200);await shot('celular-claro');await slot.click();await editor.locator('[data-add-auto="recent-book"]').click();await page.waitForTimeout(1700);await shot('celular-claro-lista');await editor.locator('[data-editor-done]').click();await closed();
   assert.deepEqual(errors,[]);console.log('PASS: atalhos automáticos, manuais, agrupados e personalização');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close()});
