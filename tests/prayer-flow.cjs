@@ -122,6 +122,14 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   assert.ok(await screen.locator('#prayer-title').evaluate(title=>title.getBoundingClientRect().width>40),'o título aparece no celular');
   for(const id of ['today','list','answered','history']){await screen.locator(`.pr-tabs [data-id="${id}"]`).click();await fits();await shot('12-celular-'+id)}
   await page.evaluate(()=>document.body.classList.remove('dark-theme'));await page.goBack();await home.waitFor({state:'visible'});await shot('13-celular-inicio');
+  // No celular, o broto abre o seletor e só no segundo toque leva ao início
+  await page.locator('[data-home-target="prayer"]').click();await screen.waitFor({state:'visible'});
+  const sprout=screen.locator('.brand-nav-trigger .library-brand-icon'),opened=()=>screen.locator('.brand-nav-wrap.is-open').count();
+  await sprout.click();assert.equal(await opened(),1);assert.ok(await screen.isVisible());await page.waitForTimeout(500);await sprout.click();await home.waitFor({state:'visible'});
+  // Leitor: ferramentas, zoom e capítulos sem um botão sobre o outro
+  await page.locator('[data-home-target="bible"]').click();await page.locator('#stage-bible-pane .bible-zoom-statusbar').waitFor();await page.keyboard.press('Escape');
+  const parts=await page.evaluate(()=>['[data-bible-nav="prev"]','.scripture-quick-tools','[data-bible-zoom-step="-10"]','[data-bible-zoom-step="10"]','[data-bible-nav="next"]'].map(name=>{const box=document.querySelector('#stage-bible-pane '+name).getBoundingClientRect();return [box.left,box.right]}));
+  parts.forEach(([left],index)=>assert.ok(!index||left>=parts[index-1][1]-.5,'botões do leitor não se sobrepõem'));
   assert.deepEqual(errors,[]);console.log('PASS: oração, oração guiada, histórico e navegação');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close()});

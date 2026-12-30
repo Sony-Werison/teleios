@@ -19588,6 +19588,12 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   /* Com um só painel aberto, a barra com o nome do painel repete a aba */
   #workflow-layout:not(:has(> .dock-pane ~ .dock-pane)) .dock-pane-bar { display: none !important; }
 
+  /* O timer fica no canto, logo acima da barra de baixo */
+  .focus-pomodoro-root { --fab-bottom: calc(52px + env(safe-area-inset-bottom)); right: 8px; bottom: var(--fab-bottom); }
+  body:has(#sync-status-dock > :not([data-state="synced"], [data-state="idle"], [hidden])) .focus-pomodoro-root { --fab-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .focus-pomodoro-panel { bottom: calc(var(--fab-bottom) + 48px); }
+  body:has(.mobile-cat-drawer:not([hidden])) .focus-pomodoro-fab { visibility: hidden; }
+
   /* A sincronização só ocupa espaço quando há algo a avisar */
   #sync-status-dock:has(> [data-state="synced"], > [data-state="idle"], > [hidden]) { display: none !important; }
 
@@ -19606,14 +19612,25 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   body.standalone-bible-mode #workflow-layout:not(:has(> .dock-pane ~ .dock-pane)) .passage-tab-strip:not(:has(.passage-tab ~ .passage-tab)) { position: fixed; top: calc(var(--bar-top) + 1px); right: 46px; z-index: 31; }
   #stage-bible-pane .passage-heading-reference { width: 100% !important; gap: 4px !important; }
   #stage-bible-pane #passage-title-trigger { flex: 0 1 auto !important; min-width: 0; outline-offset: -2px; }
-  #stage-bible-pane #translation-badge { flex: none; padding-inline: 8px !important; }
+  .stage-bible-pane .passage-heading h1:has(> .passage-title-chapter) { display: flex; gap: .3em; min-width: 0; }
+  .passage-title-book { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .passage-title-chapter { flex: none; }
+  #stage-bible-pane #translation-badge { flex: none; gap: 0; margin-left: -5px !important; padding-inline: 9px !important; }
   #stage-bible-pane .chapter-note-reference-indicator { flex: 0 0 30px !important; width: 30px !important; min-width: 30px !important; }
   #stage-bible-pane .passage-heading .reader-notebook-select { flex: 0 1000 104px !important; width: 104px !important; min-width: 52px !important; margin-left: auto; padding-inline: 9px 20px !important; }
-  #stage-bible-pane .passage-reader > .scripture-quick-tools { justify-content: flex-start !important; padding-left: 46px !important; }
-  /* Ferramentas, zoom e troca de capítulo na mesma linha */
-  #stage-bible-pane .bible-zoom-statusbar { position: absolute; right: 0; bottom: 0; left: 0; z-index: 21; justify-content: space-between; gap: 4px; padding-inline: 6px !important; border: 0 !important; background: transparent !important; pointer-events: none; }
-  #stage-bible-pane .bible-zoom-statusbar button { pointer-events: auto; }
-  #stage-bible-pane .bible-zoom-statusbar .outline-zoom { gap: 2px; margin: 0 0 0 auto !important; }
+  /* Ferramentas, zoom e troca de capítulo na mesma linha, cada um com o seu espaço */
+  #stage-bible-pane { --reader-nav: 42px; --reader-zoom: 74px; }
+  #stage-bible-pane .passage-reader > .scripture-quick-tools.pulpit-editor-toolbar {
+    position: relative !important; z-index: 22 !important; box-sizing: border-box; justify-content: flex-start !important;
+    width: auto !important; max-width: none !important; height: 44px; min-height: 0 !important; align-self: stretch !important;
+    margin: 0 calc(var(--reader-nav) + var(--reader-zoom)) env(safe-area-inset-bottom) var(--reader-nav) !important; padding: 0 4px !important; border: 0 !important; background: transparent !important;
+  }
+  body:not(.is-phone-viewport) #stage-bible-pane .passage-reader > .scripture-quick-tools { overflow: auto hidden !important; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, #000 8px calc(100% - 22px), transparent); }
+  body:not(.is-phone-viewport) #stage-bible-pane .passage-reader > .scripture-quick-tools::-webkit-scrollbar { display: none; }
+  body.is-phone-viewport #stage-bible-pane .passage-reader > .scripture-quick-tools { justify-content: space-evenly !important; gap: 2px !important; }
+  body.is-phone-viewport #stage-bible-pane .scripture-quick-tools > .mobile-cat-drawer:not([hidden]) { left: calc(4px - var(--reader-nav)) !important; right: calc(4px - var(--reader-nav) - var(--reader-zoom)) !important; }
+  #stage-bible-pane .bible-zoom-statusbar { position: absolute; right: 0; bottom: 0; left: 0; z-index: 21; box-sizing: border-box; grid-template-columns: 36px minmax(0, 1fr) 36px !important; gap: 0 !important; height: calc(44px + env(safe-area-inset-bottom)); padding: 0 4px env(safe-area-inset-bottom) !important; }
+  #stage-bible-pane .bible-zoom-statusbar .outline-zoom { justify-self: end !important; gap: 2px !important; margin: 0 4px 0 0 !important; }
   #stage-bible-pane .bible-zoom-statusbar .outline-zoom output { display: none; }
 
   /* Esboço e Púlpito: rodapés em uma linha */
@@ -19638,10 +19655,8 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .sermon-library-main > :is(.rp-head-row, .rp-detail-nav) { margin-right: 42px !important; }
   #stage-bible-pane .chapter-note-reference-indicator { display: none !important; }
   .rp-detail-nav-actions .rp-btn-sm { padding: 0 7px; font-size: 11.5px; }
-  #stage-bible-pane .passage-reader > .scripture-quick-tools { padding-left: 40px !important; gap: 2px !important; }
-  #stage-bible-pane .passage-reader > .scripture-quick-tools > * { padding-inline: 0 !important; }
-  #stage-bible-pane .passage-reader > .scripture-quick-tools .mobile-cat-trigger { padding-inline: 3px !important; }
-  #stage-bible-pane .bible-zoom-statusbar { gap: 1px; padding-inline: 3px !important; }
+  body.is-phone-viewport #stage-bible-pane .scripture-quick-tools .mobile-cat-trigger { padding-inline: 4px !important; }
+  body.is-phone-viewport #stage-bible-pane .scripture-quick-tools .mobile-cat-caret { display: none; }
 }
 
 /* ===========================
