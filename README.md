@@ -20,9 +20,9 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 ## Séries e aulas
 
-A biblioteca reúne **sermões** e **aulas**. A aula tem Bíblia, Plano, Esboço e Apresentação; o diagrama e o fluxo exegético ficam só nos sermões. O menu de cada item converte um tipo no outro sem apagar conteúdo.
+A biblioteca reúne **sermões** e **aulas**. Cada tipo tem sua aba. A aula tem Bíblia, Esboço e Apresentação; o diagrama e o fluxo exegético ficam só nos sermões. O menu de cada item converte um tipo no outro sem apagar conteúdo.
 
-Em **Séries**, agrupe sermões e aulas, defina a ordem e acrescente itens que já existem. Excluir uma série não exclui o que está nela. Os dados ficam em `canvas-biblico-sermon-series-v1` (nome da série) e nos campos `kind`, `seriesId` e `seriesOrder` de cada registro da biblioteca.
+Em **Séries**, agrupe o que é do mesmo tema ou livro e use **Sequência** para definir o que vem primeiro. Excluir uma série não exclui o que está nela. Os dados ficam em `canvas-biblico-sermon-series-v1` (nome da série) e nos campos `kind`, `seriesId` e `seriesOrder` de cada registro da biblioteca.
 
 ## Busca de livros
 
