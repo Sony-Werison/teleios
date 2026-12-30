@@ -103,6 +103,12 @@ async function close({app, browser}) {
   process.exit(0);
 })().catch(error => {
   try { shot('falha.png'); } catch {}
+  // Janelas abertas e processos do app, para entender a falha sem baixar as telas.
+  let state = '';
+  try {
+    state = ps(`Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }; Get-CimInstance Win32_Process -Filter "Name='Teleios.exe' or Name='msedgewebview2.exe'" | ForEach-Object { $_.Name + ' ' + $_.CommandLine.Substring(0, [Math]::Min(700, $_.CommandLine.Length)) } | Select-Object -First 4; Get-WinEvent -FilterHashtable @{LogName='Application'; Level=2} -MaxEvents 2 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message.Substring(0, [Math]::Min(900, $_.Message.Length)) }`);
+  } catch (failure) { state = String(failure); }
+  console.log('::error title=Estado do Windows::' + state.replace(/\r?\n/g, '%0A'));
   console.log('::error title=App Windows::' + String(error.stack).replace(/\r?\n/g, '%0A'));
   process.exit(1);
 });
