@@ -90,11 +90,18 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
       assert.deepEqual(heights, [...heights].sort((a, b) => a - b), 'nunca encolhe ao escrever');
       assert.ok(new Set(heights).size <= 9, `poucos saltos: ${[...new Set(heights)]}`);
       const tall = await height(); assert.ok(tall > 460, `cresceu para ${tall}`);
-      await hover(100, 560, 1); await page.waitForTimeout(150); await hover(100, 565, 1); await hover(100, 620, 1); await hover(100, 620, 0);
-      assert.equal(await height(), tall, 'apagar não encolhe');
-      await theme.locator('[data-hw-undo]').click(); assert.equal(await height(), tall, 'desfazer não muda a altura'); await saved();
+      // Apagar ou desfazer o que fez a folha crescer desce os mesmos degraus; o resto não mexe na altura.
+      const undo = theme.locator('[data-hw-undo]'), redo = theme.locator('[data-hw-redo]');
+      const erase = async (from, to) => { await hover(100, from, 1); await page.waitForTimeout(150); await hover(100, from, 1); await hover(100, to, 1); await hover(100, to, 0); };
+      await erase(120, 200); assert.equal(await height(), tall, 'apagar no meio não muda a altura');
+      await undo.click(); assert.equal(await height(), tall);
+      await erase(400, 625); const less = await height(); assert.ok(less < tall && less >= 380, `apagar o fim diminui: ${less}`);
+      await undo.click(); assert.equal(await height(), tall, 'desfazer a borracha devolve a altura');
+      for (let step = heights.length - 2; step >= heights.length - 8; step--) { await undo.click(); assert.equal(await height(), heights[step], 'desfazer percorre as mesmas alturas'); }
+      for (let step = heights.length - 7; step < heights.length; step++) { await redo.click(); assert.equal(await height(), heights[step], 'refazer também'); }
+      await saved();
       await page.evaluate(key => {
-        const list = JSON.parse(localStorage.getItem(key)); list[0].summary.themeHandwriting.strokes.length = 2; list[0].summary.chapters.push({id: 'c9', title: 'Novo', argument: '', sections: []});
+        const list = JSON.parse(localStorage.getItem(key)); list[0].summary.chapters.push({id: 'c9', title: 'Novo', argument: '', sections: []});
         localStorage.setItem(key, JSON.stringify(list)); window.dispatchEvent(new CustomEvent('teleios:cloud-update', {detail: {key}}));
       }, KEY);
       await page.locator('[data-bs-ch-title="c9"]').waitFor(); await page.waitForTimeout(100);
@@ -105,7 +112,7 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
       await themeMode('text'); await themeMode('handwriting'); await canvas.waitFor(); assert.equal(await height(), tall, 'a altura volta igual ao reabrir');
       // Ao reabrir o livro, a folha volta ao tamanho do que está escrito.
       await page.locator('[data-bs-back]').first().click(); await page.locator('[data-bs-open-book="b1"]').first().click(); await canvas.waitFor();
-      assert.equal(await height(), empty); await draw(120); for (const y of [200, 290, 380]) await draw(Math.min(y, await height() - 20));
+      assert.equal(await height(), tall); await clear(); assert.equal(await height(), empty); await draw(120); for (const y of [200, 290, 380]) await draw(Math.min(y, await height() - 20));
       // O dedo sobre a folha rola a página.
       const scroller = () => page.locator('[data-bs-inline-hw="theme"]').evaluate(node => { let top = 0; for (let item = node; item; item = item.parentElement) top += item.scrollTop; return top; });
       const top = await scroller(), finger = {pointerId: 9, pointerType: 'touch'};

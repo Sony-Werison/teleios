@@ -640,7 +640,7 @@ export function createBookshelfController({
   let activeBookId = null;
   let activeBookTab = 'flow'; // 'flow' | 'preview'
   let fieldModes = new Map(); // fieldKey -> 'text' | 'handwriting'
-  const fieldHeights = new Map(); // fieldKey -> altura do manuscrito enquanto o livro está aberto
+  const fieldHeights = new Map(); // fieldKey -> altura pedida em "Mais espaço" enquanto o livro está aberto
   let statusFilter = 'all';
   let sortBy = 'recent'; // 'recent' | 'title' | 'rating' | 'year'
   let groupBy = readShelfPref(BOOKSHELF_GROUP_KEY, GROUP_BY_IDS, 'none');
@@ -2174,8 +2174,8 @@ export function createBookshelfController({
       title: desc.title,
       value: desc.handwriting,
       minHeight: 128,
-      height: fieldHeights.get(fieldKey),
-      onHeight: value => fieldHeights.set(fieldKey, value),
+      addedHeight: fieldHeights.get(fieldKey),
+      onAddedHeight: value => fieldHeights.set(fieldKey, value),
       emptyText: desc.emptyText,
       confirmClear: onConfirm => confirmDialog({
         title: 'Limpar traços deste campo?',
