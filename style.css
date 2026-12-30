@@ -15251,6 +15251,13 @@ body.dark-theme .rp-search-input {
   color: var(--muted-foreground);
   line-height: 1.4;
 }
+.app-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .rp-modal-dialog,
 .bs-modal-dialog {
   outline: none;
