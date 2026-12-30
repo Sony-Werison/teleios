@@ -24,6 +24,12 @@ A biblioteca reúne **sermões** e **aulas**. Cada tipo tem sua aba. A aula tem 
 
 Em **Séries**, cada série é uma pasta e pode ter subpastas. Arraste para mudar a ordem ou para guardar em outra pasta, ou use **Sequência**. O que você cria com uma pasta aberta nasce dentro dela. Excluir uma pasta não exclui o que está nela. Os dados ficam em `canvas-biblico-sermon-series-v1` (nome e `parentId`, a pasta de fora; a ordem da lista é a ordem das pastas) e nos campos `kind`, `seriesId` e `seriesOrder` de cada registro da biblioteca.
 
+## Histórico de pregações
+
+O menu de cada sermão ou aula e o marcador de lugar ao lado da data, no sermão aberto, abrem o **Histórico**: cada registro tem igreja ou local, data e observações. Ao escolher um lugar onde o sermão já foi pregado, o app avisa e mostra as datas; acentos, maiúsculas e pontuação não contam na comparação. Trocar a data de uma pregação já feita por uma nova guarda a anterior no histórico.
+
+A pregação principal (a próxima marcada ou, sem nenhuma, a última feita) continua em `form_dataPregacao` e `form_locais`, com as observações em `preachingNotes`; as demais ficam em `data.preachings`. Quem recebe o sermão compartilhado vê o histórico; cópias começam sem ele.
+
 ## Ilustrações e citações
 
 Na biblioteca, a aba **Ilustrações** guarda histórias e citações com autor, fonte e temas. No esboço, o botão da lâmpada abre o banco: um toque insere o item depois do parágrafo do cursor, e um trecho selecionado pode ser guardado. Cada cartão mostra em quais sermões e aulas o item já foi usado.

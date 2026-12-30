@@ -189,7 +189,11 @@ export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, s
     const copy = JSON.parse(JSON.stringify(source)), now = new Date().toISOString();
     copy.id = crypto.randomUUID();
     if (copy.title !== undefined) copy.title = `${copy.title} (cópia)`; else copy.name = `${copy.name || ''} (cópia)`;
-    if (kind === 'sermon') copy.data = { ...copy.data, sermonTitle: copy.title };
+    if (kind === 'sermon') {
+      copy.data = { ...copy.data, sermonTitle: copy.title };
+      // A cópia é outro sermão: o histórico de pregações é do original.
+      for (const name of ['preachings', 'preachingId', 'preachingNotes']) delete copy.data[name];
+    }
     copy.updatedAt = now;
     localStorage.setItem(key, JSON.stringify([copy, ...items]));
     window.dispatchEvent(new CustomEvent('teleios:cloud-update', { detail: { key, source: 'sharing' } }));
