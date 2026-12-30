@@ -24,6 +24,12 @@ A biblioteca reúne **sermões** e **aulas**. Cada tipo tem sua aba. A aula tem 
 
 Em **Séries**, cada série é uma pasta e pode ter subpastas. Arraste para mudar a ordem ou para guardar em outra pasta, ou use **Sequência**. O que você cria com uma pasta aberta nasce dentro dela. Excluir uma pasta não exclui o que está nela. Os dados ficam em `canvas-biblico-sermon-series-v1` (nome e `parentId`, a pasta de fora; a ordem da lista é a ordem das pastas) e nos campos `kind`, `seriesId` e `seriesOrder` de cada registro da biblioteca.
 
+## Histórico de pregações
+
+O menu de cada sermão ou aula e o relógio ao lado da data, no sermão aberto, abrem o **Histórico**: cada registro tem igreja ou local, data e observações. Ao escolher um lugar onde o sermão já foi pregado, o app avisa e mostra as datas; acentos, maiúsculas e pontuação não contam na comparação. Trocar a data de uma pregação já feita por uma nova guarda a anterior no histórico.
+
+A pregação principal (a próxima marcada ou, sem nenhuma, a última feita) continua em `form_dataPregacao` e `form_locais`, com as observações em `preachingNotes`; as demais ficam em `data.preachings`. Quem recebe o sermão compartilhado vê o histórico; cópias começam sem ele.
+
 ## Busca de livros
 
 **Estante > Adicionar livro** consulta Google Books, Apple Books e Open Library (e BrasilAPI para ISBN). Na Vercel, a consulta passa pelas funções em `api/`, que usam o mesmo código do `server.mjs`; no GitHub Pages, que não tem servidor, o navegador consulta os catálogos direto. O Google Books recusa consultas sem chave: para incluí-lo, crie a variável `GOOGLE_BOOKS_API_KEY` no projeto da Vercel. Sem ela, os outros catálogos respondem.

@@ -20412,3 +20412,50 @@ body.dark-theme .bs-drag-ghost:is(.series-item, .series-sequence-item) { backgro
   .page-history svg { width:18px;height:18px; }
   .page-history button:disabled { opacity:.35;cursor:default; }
 }
+
+/* Histórico de pregações */
+.preaching-panel { display: grid; gap: 14px; }
+.preaching-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.preaching-panel .preaching-header { padding: 0; border: 0; }
+.preaching-panel .preaching-header h2 { margin: 0; color: var(--foreground); font-size: 14px; font-weight: 650; }
+.preaching-panel .preaching-header p { margin: 3px 0 0; color: var(--muted-foreground); font-size: 12.5px; }
+.preaching-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.preaching-item { display: flex; align-items: flex-start; gap: 4px; padding: 10px 0; border-top: 1px solid var(--border); }
+.preaching-text { display: grid; flex: 1 1 0; gap: 2px; min-width: 0; color: var(--foreground); overflow-wrap: anywhere; }
+.preaching-text strong { font-size: 13.5px; font-weight: 600; }
+.preaching-text > span { color: var(--muted-foreground); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.preaching-text em { margin-left: 6px; color: var(--primary); font-style: normal; font-weight: 600; }
+.preaching-text p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-line; }
+.preaching-item > button { display: grid; flex: none; place-items: center; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted-foreground); }
+.preaching-item svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+@media (any-hover: hover) { .preaching-item > button:hover { background: var(--surface-muted); color: var(--foreground); } }
+.preaching-empty { margin: 0; color: var(--muted-foreground); font-size: 12.5px; }
+.preaching-form { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 12px 14px; padding: 14px; border-radius: 10px; background: var(--surface-muted); }
+.preaching-form .is-wide { grid-column: 1 / -1; }
+.preaching-form label { display: grid; gap: 6px; min-width: 0; color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
+.preaching-form :is(input, textarea), body.dark-theme .preaching-form :is(input, textarea) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 8px 11px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--foreground); font: inherit; font-size: 14px; font-weight: 400; }
+.preaching-form textarea { resize: vertical; }
+body.dark-theme .preaching-form input[type="date"] { color-scheme: dark; }
+.preaching-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.preaching-warning { margin: 0; padding: 9px 12px; border-radius: 8px; background: color-mix(in srgb, #b4532f 14%, transparent); color: #8a3a1e; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.preaching-warning[hidden] { display: none; }
+body.dark-theme .preaching-warning { color: #f0a988; }
+.preaching-dialog { padding: 24px; }
+.preaching-dialog[open] { display: grid; gap: 18px; align-content: start; overflow: auto; }
+.preaching-dialog > header h2 { margin: 0; overflow-wrap: anywhere; }
+.sermon-library-screen .library-table button.preaching-count { display: block; width: auto; min-width: 0; height: auto; min-height: 0; margin: 2px 0 0; padding: 0; border: 0; background: transparent; color: var(--primary); font-size: 11.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 640px) {
+  .preaching-form { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .preaching-form :is(input, textarea) { font-size: 16px !important; }
+  .preaching-dialog { padding: 16px; }
+  .preaching-item > button { width: 40px; height: 40px; }
+}
+.app-header .pulpit-record-fields .record-history { display: grid; place-items: center; align-self: end; flex: none; width: 30px; min-width: 30px; height: 29px; min-height: 29px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); }
+.record-history svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+@media (any-hover: hover) { .app-header .pulpit-record-fields .record-history:hover { background: var(--surface-muted); color: var(--primary); } }
+.app-header .workspace-context > .pulpit-record-fields:has(.record-history) { grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)) 30px !important; }
+.standalone-bible-mode .record-history { display: none !important; }
+@media (max-width: 640px) {
+  .app-header .pulpit-record-fields .record-history { order: 6; width: 34px; min-width: 34px; height: 30px; min-height: 30px; }
+  body.sermon-editor-mode .app-header:not(.is-record-open) .record-history { display: none !important; }
+}
