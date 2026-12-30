@@ -14,7 +14,7 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Atalhos da tela inicial:** começam vazios; cada pessoa adiciona até 8 cartões e os organiza em **Personalizar**. Os automáticos seguem uma condição (próxima pregação, última passagem aberta, planos em andamento) e agrupam de 1 a 10 itens, à escolha da pessoa (as próximas pregações aparecem todas); os manuais abrem um item específico. O de oração mostra se a pessoa já orou hoje e há quantos dias seguidos.
 
-**Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). A tecla `?` mostra os atalhos.
+**Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). Também procura no que você digitou nos cadernos e nos livros da Estante, mostra o trecho e abre na anotação. Texto manuscrito não entra na busca. A tecla `?` mostra os atalhos.
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
