@@ -12106,6 +12106,8 @@ refreshSharedScreens=()=>{
     const notebooks=document.querySelector('#study-notebook-library-dialog');if(notebooks&&!notebooks.hidden)renderStudyNotebookLibrary(notebooks);
   },60);
 };
+// Outra janela do app neste aparelho marcou um capítulo.
+window.addEventListener('storage',event=>{if(event.key===SHARE_LIST_KEYS.plan)refreshSharedScreens()});
 function applyIncomingNotebooks(updatedKey){
   if(updatedKey===SCRIPTURE_NOTES_KEY){
     let saved=null;try{saved=JSON.parse(localStorage.getItem(SCRIPTURE_NOTES_KEY)||'{}')}catch{return}
