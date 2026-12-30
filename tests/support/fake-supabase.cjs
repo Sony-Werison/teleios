@@ -15,7 +15,7 @@ function createBackend(db, base) {
         const ids = bindings.filter(item => item.table === table).map(item => item.id);
         if (!ids.length || offline.has(socket.user.id)) continue;
         const visible = changed.length ? db.as(socket.user.id, `select * from public.${table} where ${key} in (${changed.map(db.quote).join(',')})`) : [];
-        const send = (type, record, old_record) => socket.ws.send(JSON.stringify([null, null, topic, 'postgres_changes', {ids, data: {schema: 'public', table, commit_timestamp: new Date().toISOString(), type, columns: Object.keys(record).map(name => ({name, type: 'json'})), record, old_record, errors: null}}]));
+        const send = (type, record, old_record) => socket.ws.send(JSON.stringify([null, null, topic, 'postgres_changes', {ids, data: {schema: 'public', table, commit_timestamp: new Date().toISOString(), type, columns: Object.keys(record).map(name => ({name, type: name === 'value' && table === 'user_app_state' ? 'text' : 'json'})), record, old_record, errors: null}}]));
         for (const row of visible) if (table !== 'user_app_state' || row.user_id === socket.user.id) send(last[table].has(row.id) ? 'UPDATE' : 'INSERT', row, {});
         if (table !== 'user_app_state') for (const id of removed) send('DELETE', {}, {id});
       }

@@ -17,8 +17,11 @@ function harness(rows,error=null,options={}){
  if(options.coordinator){ctx.navigator={locks:options.coordinator.locks};ctx.BroadcastChannel=options.coordinator.BroadcastChannel}
  vm.createContext(ctx);
  const codec=fs.readFileSync('cloud-codec.js','utf8').replace(/export /g,'');
- const source=fs.readFileSync('cloud-storage.js','utf8').replace("import {createClient} from '@supabase/supabase-js';",'const createClient=()=>mockClient;').replace(/^import .* from '\.\/cloud-codec.js';\r?\n/m,'').replace('export function createCloudStorage','function createCloudStorage');
- ctx.mockClient=client;vm.runInContext(codec+'\n'+source+';globalThis.make=createCloudStorage;globalThis.encode=encodeCloudValue;globalThis.decode=decodeCloudRows;',ctx);
+ const source=fs.readFileSync('cloud-storage.js','utf8').replace("import {createClient} from '@supabase/supabase-js';",'const createClient=()=>mockClient;').replace(/^import .* from '\.\/(?:cloud-codec|offline-store).js';\r?\n/gm,'').replace('export function createCloudStorage','function createCloudStorage');
+ ctx.mockClient=client;const plain=file=>fs.readFileSync(file,'utf8').replace(/^import .*\r?\n/gm,'').replace(/^export /gm,'');
+ const isolated=(file,names)=>`const {${names}}=(()=>{${plain(file)};return {${names}}})();`;
+ const extra=isolated('share-merge.js','merge3')+'\n'+isolated('offline-store.js','createSnapshotStore,mergeCloudValue');
+ vm.runInContext(codec+'\n'+extra+'\n'+source+';globalThis.make=createCloudStorage;globalThis.encode=encodeCloudValue;globalThis.decode=decodeCloudRows;',ctx);
  return {localStorage,sessionStorage,writes,reads,records,timers,events,encode:ctx.encode,decode:ctx.decode,make:ctx.make,reloads:()=>reloads,channels:()=>channels,failWrites:value=>{writeError=value},realtime:payload=>realtimeCallback?.(payload),authEvent:event=>authCallback?.(event,{user:{id:'user-1'}})};
 }
 test('cloud tombstone for an absent key does not reload',async()=>{

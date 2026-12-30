@@ -94,3 +94,7 @@ export function comparableCloudValue(key,value){
  const encoded=encodeCloudValue(key,value);return decodeCloudRows(encoded).get(key)??null;
 }
 export function ownedShardKeys(key,wire){const prefix=SHARD_PREFIX+encodeURIComponent(key)+':';return [...wire.keys()].filter(item=>item.startsWith(prefix))}
+/** Os registros que a lista gravada na conta inclui, sem os que chegaram antes dela. */
+export function referencedShardKeys(key,wire){try{const parsed=JSON.parse(wire.get(key));return parsed?.format===FORMAT?parsed.ids.map(id=>shardKey(key,id)).filter(item=>wire.has(item)):[]}catch{return []}}
+/** A chave deste navegador a que uma linha da conta pertence. */
+export const logicalKeyOf=key=>isShardKey(key)?decodeURIComponent(key.slice(SHARD_PREFIX.length).split(':')[0]):key;
