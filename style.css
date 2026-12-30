@@ -17483,6 +17483,13 @@ body.dark-theme .bs-inline-hw-host {
 .bs-inline-hw-host .handwriting-sidebar.hw-embedded .hw-popover {
   max-height: none;
 }
+/* Avisos longos no rodapé não podem abrir uma segunda linha e mudar a altura do campo. */
+.bs-inline-hw-host .hw-footer span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .bs-inline-hw-host .hw-header {
   display: none;
 }
