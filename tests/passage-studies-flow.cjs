@@ -67,8 +67,7 @@ const data = {
       const heading = text => page.waitForFunction(text => document.querySelector('#passage-title')?.textContent === text, text);
 
       // Ao abrir a passagem, o aviso diz o que já existe.
-      await goTo('Jo 3'); await strip.waitFor({state: 'visible'});
-      assert.equal(await strip.textContent().then(text => text.trim()), 'Você já tem 2 sermões, 1 aula, 4 anotações e 1 livro');
+      await goTo('Jo 3'); await strip.getByText('Você já tem 2 sermões, 1 aula, 4 anotações e 1 livro', {exact: true}).waitFor();
       await shot('aviso');
       await strip.click(); await panel.waitFor({state: 'visible'});
       assert.deepEqual(await titles('Sermões'), ['O amor que entrega', 'Paz com Deus']);
