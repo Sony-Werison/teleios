@@ -43,29 +43,60 @@ const LIB='canvas-biblico-sermon-library-v1';
   await page.locator('#app-prompt-input').fill('Cartas de João');await page.keyboard.press('Enter');
   await page.locator('#library-series-dialog input[value="s1"]').check();await page.locator('#library-series-dialog input[value="s2"]').check();
   await page.getByRole('button',{name:'Adicionar (2)'}).click();
+  const sequence=page.locator('.series-sequence li'),order=()=>sequence.locator('strong').allTextContents(),save=()=>page.getByRole('button',{name:'Salvar',exact:true}).click();
+  assert.deepEqual(await order(),['Andar na luz','O advogado'],'a sequência abre depois de adicionar');
+  await page.getByRole('button',{name:'Ordenar por data'}).click();assert.deepEqual(await order(),['O advogado','Andar na luz']);
+  await page.getByRole('button',{name:'Subir Andar na luz'}).click();await save();
   assert.deepEqual(await names(),['Andar na luz','O advogado']);
-  await seriesMenu('Ordenar por data');assert.deepEqual(await names(),['O advogado','Andar na luz']);
+  await page.getByRole('button',{name:'Definir a sequência da série Cartas de João'}).click();
+  const from=await sequence.nth(1).locator('.series-sequence-handle').boundingBox(),to=await sequence.first().boundingBox();
+  await page.mouse.move(from.x+8,from.y+15);await page.mouse.down();await page.mouse.move(from.x+8,to.y+20,{steps:4});await page.mouse.move(from.x+8,to.y+4);await page.mouse.up();
+  assert.deepEqual(await order(),['O advogado','Andar na luz'],'arrastar muda a ordem');await save();
+  assert.deepEqual(await names(),['O advogado','Andar na luz']);
   await rowMenu('Andar na luz','Mover para cima');assert.deepEqual(await names(),['Andar na luz','O advogado']);
+  await page.locator('[data-library-view="table"]').click();await page.getByText('Cartas de João · 1 de 2').waitFor();
 
-  await seriesMenu('Nova aula na série');await page.locator('#app-prompt-input').fill('Contexto das cartas');await page.keyboard.press('Enter');
-  const goal=page.locator('[data-sermon-field="form_aula_objetivo"]');await goal.fill('Situar as cartas');
-  assert.deepEqual(await tabs(),['Bíblia','Plano','Esboço','Apresentação'],'a aula não tem diagrama nem fluxo');
+  // Aulas têm a própria aba, com as próprias séries.
+  const kind=name=>page.locator('.library-kind-tabs').getByRole('button',{name}).click();
+  await kind('Aulas');await page.getByText('Nenhuma aula ainda').waitFor();
+  await page.locator('[data-library-view="series"]').click();await page.getByText('Nenhuma série de aulas ainda').waitFor();
+  await page.locator('#create-sermon').click();await page.locator('#app-prompt-input').fill('Contexto das cartas');
+  assert.equal(await page.locator('#app-prompt-dialog select').count(),0,'séries de sermões não aparecem para a aula');await page.keyboard.press('Enter');
+  const outline=page.locator('.pulpit-reading');await outline.waitFor();
+  assert.deepEqual(await tabs(),['Bíblia','Esboço','Apresentação'],'a aula não tem diagrama, fluxo nem plano');
   assert.equal(await page.locator('#production-workspace').isVisible(),false);
+  await outline.fill('Situar as cartas');await outline.blur();
   let lesson=(await read())['Contexto das cartas'];
-  assert.equal(lesson.kind,'lesson');assert.equal(lesson.seriesOrder,3);assert.equal(lesson.data.form_aula_objetivo,'Situar as cartas');
+  assert.equal(lesson.kind,'lesson');assert.match(lesson.data.sermonOutlineText,/Situar as cartas/);
+
+  // Títulos longos do sumário ficam à esquerda e inteiros.
+  await page.evaluate(()=>{const editor=document.querySelector('.pulpit-reading');editor.innerHTML='<h1>Curto</h1><p>a</p><h2>2. Compreender (explicar com as próprias palavras o que o texto quer dizer)</h2><p>b</p>';editor.dispatchEvent(new InputEvent('input',{bubbles:true}));editor.blur()});
+  await page.locator('.sermon-step[data-stage=pulpito]').click();await page.locator('.viewer-heading-index').hover();await page.waitForTimeout(300);
+  const lines=await page.locator('.viewer-heading-index .viewer-history-item').evaluateAll(list=>list.map(button=>{const range=document.createRange();range.selectNodeContents(button);const text=range.getBoundingClientRect(),box=button.getBoundingClientRect();return {left:Math.round(text.left),inside:text.right<=box.right+1&&text.bottom<=box.bottom+1}}));
+  assert.equal(lines.length,2);assert.equal(lines[0].left,lines[1].left,'mesma margem esquerda');assert.ok(lines.every(line=>line.inside),'nada cortado');
 
   await page.goBack();await library.waitFor({state:'visible'});
+  await page.locator('[data-library-view="table"]').click();
   await rowMenu('Contexto das cartas','Alterar propriedades');await page.locator('#sermon-properties-dialog [name=location]').fill('Escola bíblica');
   assert.equal(await page.locator('#sermon-properties-dialog [name=structureProfile]').isVisible(),false);
   await page.getByRole('button',{name:'Salvar propriedades'}).click();
   lesson=(await read())['Contexto das cartas'];assert.equal(lesson.data.form_locais,'Escola bíblica');assert.equal(lesson.data.structureProfileId,'none');
-  await page.locator('[data-library-view="table"]').click();await page.locator('#sermon-library-kind').selectOption('lesson');
   assert.equal(await page.locator('[data-sermon-row]').count(),1);
+  await page.locator('#sermon-library-search').fill('advogado');await page.getByRole('button',{name:'Ver 1 em Sermões'}).click();
+  assert.equal(await page.locator('[data-sermon-row]').count(),1);await page.locator('#sermon-library-search').fill('');
+  await kind('Aulas');
 
-  await rowMenu('Contexto das cartas','Converter em sermão');await page.locator('#sermon-library-kind').selectOption('');
+  // Excluir na aba Aulas e esvaziar a lixeira não pode levar sermões junto.
+  await kind('Sermões');await rowMenu('Avulso','Mover para a lixeira');await page.locator('#app-confirm-dialog button[value="confirm"]').click();await page.locator('[data-notice-dismiss]').click();
+  await kind('Aulas');await rowMenu('Contexto das cartas','Duplicar');await rowMenu('Contexto das cartas (cópia)','Mover para a lixeira');await page.locator('#app-confirm-dialog button[value="confirm"]').click();
+  await page.locator('[data-library-view="trash"]').click();await page.locator('[data-empty-trash]').click();await page.locator('#app-confirm-dialog button[value="confirm"]').click();await page.getByText('A lixeira está vazia').waitFor();
+  await kind('Sermões');await page.locator('[data-restore-sermon]').click();
+  await page.locator('[data-library-view="table"]').click();await kind('Aulas');
+
+  await rowMenu('Contexto das cartas','Converter em sermão');
+  await rowMenu('Contexto das cartas','Adicionar à série');await page.locator('#library-series-dialog select').selectOption({label:'Cartas de João'});await page.locator('#library-series-dialog [type=submit]').click();
   await page.locator('[data-open-sermon]',{hasText:'Contexto das cartas'}).click();await page.locator('#pulpit-sermon-title').waitFor({state:'visible'});
   assert.deepEqual(await tabs(),['Bíblia','Diagrama','Fluxo','Esboço','Púlpito']);
-  assert.equal((await read())['Contexto das cartas'].data.form_aula_objetivo,'Situar as cartas','a conversão não apaga o plano');
 
   await page.waitForTimeout(1500);await page.reload();await home.waitFor({state:'visible'});
   await page.locator('[data-home-target="sermons"]').click();await page.locator('[data-library-view="series"]').click();
@@ -73,7 +104,7 @@ const LIB='canvas-biblico-sermon-library-v1';
   await rowMenu('O advogado','Mover para a lixeira');await page.locator('#app-confirm-dialog button[value="confirm"]').click();
   await page.locator('[data-notice-undo]').click();assert.equal((await names()).length,3,'restaurar devolve à série');
   await seriesMenu('Excluir série');await page.locator('#app-confirm-dialog button[value="confirm"]').click();
-  await page.getByText('Nenhuma série ainda').waitFor();const after=await read();assert.equal(Object.keys(after).length,4);assert.ok(Object.values(after).every(item=>!item.seriesId),'os itens ficam na biblioteca');
+  await page.getByText('Nenhuma série de sermões ainda').waitFor();const after=await read();assert.equal(Object.keys(after).length,4);assert.ok(Object.values(after).every(item=>!item.seriesId),'os itens ficam na biblioteca');
   assert.deepEqual(errors,[]);console.log('PASS: séries, aulas e conversão entre os tipos');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close()});

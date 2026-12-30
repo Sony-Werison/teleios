@@ -4,35 +4,11 @@
 export const LESSON_KIND = 'lesson';
 export const LESSON_PROFILE_ID = 'aula';
 
-export const lessonOutline = {
-  schemaVersion: 2,
-  meta: { title: 'Aula' },
-  parts: [],
-  genres: {},
-  genreQuestions: {},
-  glossary: {},
-  stages: [{
-    id: 'plano-aula',
-    title: 'Plano da aula',
-    navLabel: 'Plano',
-    intro: 'Defina para quem é a aula e aonde ela quer chegar.',
-    passageTabMode: 'none',
-    preliminary: true,
-    groups: [
-      { id: 'aulaPreparo', title: 'Preparação', fields: [
-        { id: 'aula_turma', label: 'Para quem é a aula?', hint: 'Turma, faixa etária e o que já sabem sobre o assunto.' },
-        { id: 'aula_objetivo', label: 'O que a turma deve aprender ou fazer?' },
-        { id: 'aula_recursos', label: 'O que preciso levar ou preparar?', hint: 'Materiais, slides, leituras e tempo de cada parte.' }
-      ] },
-      { id: 'aulaParticipacao', title: 'Participação', fields: [
-        { id: 'aula_perguntas', label: 'Perguntas para conversar com a turma' },
-        { id: 'aula_tarefa', label: 'Tarefa ou leitura para a próxima aula' }
-      ] }
-    ]
-  }]
-};
+// A aula não tem etapas de preparação: só Bíblia, Esboço e Apresentação.
+export const lessonOutline = { schemaVersion: 2, meta: { title: 'Aula' }, parts: [], genres: {}, genreQuestions: {}, glossary: {}, stages: [] };
 
 export const isLesson = record => record?.kind === LESSON_KIND;
+export const kindOf = record => (isLesson(record) ? LESSON_KIND : '');
 
 const SERMON_WORDS = { noun: 'sermão', Noun: 'Sermão', the: 'o sermão', of: 'do sermão', this: 'este sermão', new: 'Novo sermão', untitled: 'Sermão sem título', where: 'Local de pregação', when: 'Data de pregação', wherePlaceholder: 'Onde será pregado?' };
 const LESSON_WORDS = { noun: 'aula', Noun: 'Aula', the: 'a aula', of: 'da aula', this: 'esta aula', new: 'Nova aula', untitled: 'Aula sem título', where: 'Local da aula', when: 'Data da aula', wherePlaceholder: 'Onde será a aula?' };
@@ -63,6 +39,18 @@ export function seriesItems(library, seriesId) {
 }
 const renumber = items => items.forEach((item, index) => { item.seriesOrder = index + 1; });
 
+// A série aparece na aba do que ela tem; vazia, na aba em que foi criada.
+export function seriesFitsKind(library, series, kind) {
+  const items = seriesItems(library, series.id);
+  if (items.length) return items.some(item => kindOf(item) === kind);
+  return series.kind === undefined || series.kind === kind;
+}
+// Quem não está em ids (chegou de outro aparelho) fica no fim.
+export function setSeriesSequence(library, seriesId, ids) {
+  const rank = item => (ids.includes(item.id) ? ids.indexOf(item.id) : ids.length);
+  renumber(seriesItems(library, seriesId).sort((a, b) => rank(a) - rank(b)));
+}
+
 export function removeFromSeries(record) {
   delete record.seriesId;
   delete record.seriesOrder;
@@ -85,7 +73,7 @@ export function moveInSeries(library, record, delta) {
   return true;
 }
 // Sem data vai para o fim, na ordem em que já estava.
-export function sortSeriesByDate(library, seriesId, dateOf) {
+export function sortByDate(items, dateOf) {
   const key = item => dateOf(item) || '9999';
-  renumber(seriesItems(library, seriesId).sort((a, b) => key(a).localeCompare(key(b))));
+  return [...items].sort((a, b) => key(a).localeCompare(key(b)));
 }

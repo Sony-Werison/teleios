@@ -15,7 +15,8 @@ test('entrar, mover, ordenar por data e sair da série',()=>{
   assert.equal(ids(m.seriesItems(library,'s')),'abc','quem já estava mantém a posição');
   assert.equal(m.moveInSeries(library,c,-1),true);assert.equal(ids(m.seriesItems(library,'s')),'acb');
   assert.equal(m.moveInSeries(library,a,-1),false,'o primeiro não sobe');
-  m.sortSeriesByDate(library,'s',item=>item.date);assert.equal(ids(m.seriesItems(library,'s')),'cab','sem data vai para o fim');
+  assert.equal(ids(m.sortByDate(m.seriesItems(library,'s'),item=>item.date)),'cab','sem data vai para o fim');
+  m.setSeriesSequence(library,'s',['c','a']);assert.equal(ids(m.seriesItems(library,'s')),'cab','quem faltou na lista fica no fim');
   m.removeFromSeries(a);assert.deepEqual(a,{id:'a',date:'2027-03-01'});
   assert.equal(ids(m.seriesItems(library,'s')),'cb');
 });
@@ -25,6 +26,12 @@ test('registros sem posição ficam no fim, sem mudar entre si',()=>{
 test('lista de séries ignora itens inválidos e repetidos',()=>{
   assert.deepEqual(m.normalizeSeries([null,{id:'1',name:' Romanos '},{id:'1',name:'x'},{name:'sem id'},{id:'2'}]),[{id:'1',name:'Romanos'},{id:'2',name:'Série sem nome'}]);
   assert.deepEqual(m.normalizeSeries({}),[]);
+});
+test('a série aparece na aba do que ela tem',()=>{
+  const library=[{id:'a',seriesId:'s'},{id:'b',seriesId:'m',kind:'lesson'},{id:'c',seriesId:'m'}];
+  assert.deepEqual(['','lesson'].map(kind=>m.seriesFitsKind(library,{id:'s'},kind)),[true,false]);
+  assert.deepEqual(['','lesson'].map(kind=>m.seriesFitsKind(library,{id:'m'},kind)),[true,true],'mista aparece nas duas');
+  assert.deepEqual(['','lesson'].map(kind=>m.seriesFitsKind(library,{id:'v',kind:'lesson'},kind)),[false,true],'vazia segue a aba em que nasceu');
 });
 test('contagem separa sermões e aulas',()=>{
   const lesson={kind:'lesson'};
