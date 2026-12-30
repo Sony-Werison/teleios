@@ -18424,11 +18424,12 @@ body.dark-theme .bs-book-popover {
   }
   .bs-front-cover {
     width: 104px;
+    height: calc(var(--cover-h, 174px) * 0.852);
   }
   .bookshelf-screen button.bs-add-slot.is-cover,
   body.dark-theme .bookshelf-screen button.bs-add-slot.is-cover {
     width: 104px;
-    height: 158px;
+    height: 148px;
   }
   .bs-cloth-face {
     padding: 15px 11px 13px 15px;
@@ -19476,9 +19477,10 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .bs-shelf-stage, .bs-shelf-row.is-covers .bs-shelf-stage { padding: 12px 10px 0; }
   .bs-shelf-row.is-covers .bs-shelf-stage { min-height: 150px; }
   .bs-shelf-row.is-covers .bs-shelf-books { gap: 8px; }
-  .bs-front-cover { width: 86px; }
-  .bookshelf-screen button.bs-add-slot.is-cover, body.dark-theme .bookshelf-screen button.bs-add-slot.is-cover { width: 86px; height: 130px; }
+  .bs-front-cover { width: 86px; height: calc(var(--cover-h, 174px) * 0.705); }
+  .bookshelf-screen button.bs-add-slot.is-cover, body.dark-theme .bookshelf-screen button.bs-add-slot.is-cover { width: 86px; height: 123px; }
   .bs-cloth-face { padding: 12px 8px 10px 12px; }
+  .bs-cloth-face::before { inset: 6px 5px 5px 7px; }
   .bs-cloth-title { margin-top: 15px; font-size: 10.5px; }
   .bs-grid { gap: 8px; }
 
