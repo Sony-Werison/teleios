@@ -59,7 +59,13 @@ const sermons=JSON.stringify([{id:'s1',title:'A esperança viva',updatedAt:'2026
   {const {context,log,gone}=await open({options:{viewport:{width:390,height:844},isMobile:true,hasTouch:true}});await gone();assert.ok((await log()).at(-1).flew);await context.close()}
   // Som: silêncio enquanto o navegador não libera; um toque durante a abertura libera.
   // evaluate() conta como gesto no Chromium, então aqui só se espera.
-  {const {context,page}=await open();await new Promise(resolve=>setTimeout(resolve,3500));assert.deepEqual(await page.evaluate(()=>window.played),[],'bloqueado: nada toca, nem atrasado');await context.close()}
+  {const {context,page}=await open();await new Promise(resolve=>setTimeout(resolve,3500));assert.deepEqual(await page.evaluate(()=>window.played),[],'bloqueado: nada toca sozinho');assert.equal(await page.evaluate(()=>localStorage.getItem('teleios-startup-sound-last')),'blocked');await context.close()}
+  // Bloqueado: o primeiro toque depois da abertura responde com as notas do pouso, uma vez só.
+  {const {context,page,errors}=await open({options:{viewport:{width:1100,height:800},hasTouch:true}});await new Promise(resolve=>setTimeout(resolve,3500));await page.touchscreen.tap(600,790);await page.waitForTimeout(500);await page.touchscreen.tap(600,790);await page.waitForTimeout(300);
+   assert.deepEqual((await page.evaluate(()=>window.played)).map(item=>item.from),[3]);
+   await page.evaluate(()=>document.getElementById('cloud-account-dialog').showModal());assert.match(await page.locator('#setting-startup-sound-last').innerText(),/primeiro toque/);
+   if(process.env.SHOTS)await page.locator('.teleios-startup-sound-settings').screenshot({path:path.join(process.env.SHOTS,'som-diagnostico.png')});
+   assert.deepEqual(errors,[]);await context.close()}
   {const {context,page,gone}=await open({cloudDelay:2500});await page.mouse.click(300,300);await gone();const played=await page.evaluate(()=>window.played);assert.equal(played.length,2,JSON.stringify([played,await page.evaluate(()=>sessionStorage.log)]));assert.ok(played[0].from>0&&played[0].from<2.2);assert.equal(played[1].from,3);await context.close()}
   // Liberado (app instalado): toca o broto e o pouso; desligado nas configurações, não toca.
   await browser.close();browser=await launch('no-user-gesture-required');
@@ -69,6 +75,14 @@ const sermons=JSON.stringify([{id:'s1',title:'A esperança viva',updatedAt:'2026
    if(process.env.SHOTS)await page.locator('.teleios-startup-sound-settings').screenshot({path:path.join(process.env.SHOTS,'som-configuracoes.png')});
    await page.locator('.teleios-startup-sound-settings .teleios-switch').click();assert.equal(await page.evaluate(()=>localStorage.getItem('teleios-startup-sound')),'off');
    await page.reload();await gone();assert.deepEqual((await page.evaluate(()=>window.played)).length,played.length,'recarregar não toca');assert.deepEqual(errors,[]);await context.close()}
+  // Tablets Android com "remover animações" pedem movimento reduzido: sem animação, mas com o som inteiro.
+  {const {context,page,errors,log,gone}=await open({options:{reducedMotion:'reduce'}});await gone();await page.waitForTimeout(2500);const from=(await page.evaluate(()=>window.played)).map(item=>item.from),entry=(await log()).at(-1);
+   assert.ok(entry.grown&&!entry.flew);assert.ok(from[0]<0.8&&from.at(-1)===3,'som com movimento reduzido: '+from);
+   await page.reload();await gone();await page.waitForTimeout(600);assert.equal((await page.evaluate(()=>window.played)).length,from.length,'recarregar não toca');assert.deepEqual(errors,[]);await context.close()}
+  // Aba devolvida pelo sistema depois de muito tempo conta como abrir de novo.
+  {const {context,page,log,gone}=await open();await gone();const before=(await page.evaluate(()=>window.played)).length;
+   await page.addInitScript(()=>{if(!sessionStorage.aged){sessionStorage.aged='1';sessionStorage.setItem('teleios-splash-left',String(Date.now()-3600000))}});
+   await page.reload();await gone();const entry=(await log()).at(-1);assert.ok(!entry.grown&&entry.flew,'o broto volta a crescer');assert.ok((await page.evaluate(()=>window.played)).length>before,'e o som volta a tocar');await context.close()}
   {const {context,page,gone}=await open({muted:true});await gone();assert.deepEqual(await page.evaluate(()=>window.played),[]);await context.close()}
   console.log('PASS: abertura do app — continuidade na recarga, login, movimento reduzido, celular e som');
  }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
