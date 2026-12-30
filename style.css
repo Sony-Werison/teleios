@@ -12584,8 +12584,15 @@ body.dark-theme .hw-sheet[data-template="grid"] {
 .hw-canvas[data-tool="eraser"] {
   cursor: cell;
 }
+.hw-sheet {
+  -webkit-user-select: none;
+  user-select: none;
+}
 .hw-canvas[data-tool="lasso"] {
   cursor: default;
+}
+.hw-canvas.is-pen:not([data-tool="lasso"]) {
+  cursor: none;
 }
 .hw-empty-hint {
   position: absolute;
@@ -17452,12 +17459,29 @@ body.dark-theme .bs-inline-hw-host {
   background: #1c1d1c;
 }
 .bs-inline-hw-host > .handwriting-sidebar.hw-embedded {
+  position: relative;
+  inset: auto;
+  flex: 0 0 auto;
   width: 100%;
   min-width: 0;
-  min-height: 220px;
-  max-height: 460px;
+  height: auto;
+  min-height: 0;
+  max-height: none;
   border: 0;
   order: 0;
+}
+/* A altura vem da folha; as opções abertas podem passar da borda de um campo baixo. */
+.bs-inline-hw-host .hw-canvas-scroll {
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+.bs-inline-hw-host:has(.hw-popover:not([hidden])),
+.bs-inline-hw-host:has(.hw-popover:not([hidden])) > .handwriting-sidebar.hw-embedded,
+.bs-inline-hw-host .hw-workspace:has(> .hw-popover:not([hidden])) {
+  overflow: visible;
+}
+.bs-inline-hw-host .handwriting-sidebar.hw-embedded .hw-popover {
+  max-height: none;
 }
 .bs-inline-hw-host .hw-header {
   display: none;

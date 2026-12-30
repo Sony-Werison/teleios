@@ -1,0 +1,121 @@
+// Manuscrito: botão da S Pen, cursor de hover, altura do campo e limpeza dos traços.
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
+const root = path.resolve(__dirname, '..'), shots = process.env.SHOTS;
+const mime = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.svg': 'image/svg+xml'};
+const server = http.createServer(async (req, res) => {
+  try {
+    const name = decodeURIComponent(new URL(req.url, 'http://local.test').pathname), file = path.resolve(root, '.' + (name === '/' ? '/index.html' : name));
+    if (!file.startsWith(root + path.sep)) throw new Error();
+    const body = await fs.readFile(file);
+    res.writeHead(200, {'content-type': mime[path.extname(file)] || 'application/octet-stream'}); res.end(body);
+  } catch { res.writeHead(404); res.end(); }
+});
+const KEY = 'canvas-biblico-bookshelf-v1', at = '2026-01-02T00:00:00.000Z';
+const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: 'reading', summary: {theme: '', thesis: '', chapters: [{id: 'c1', title: 'A cidade', argument: '', sections: []}]}, createdAt: at, updatedAt: at}];
+
+(async () => {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {});
+  try {
+    for (const [device, viewport] of [['tablet', {width: 1280, height: 800}], ['tablet-em-pe', {width: 800, height: 1280}], ['celular-deitado', {width: 760, height: 360}]]) {
+      const context = await browser.newContext({serviceWorkers: 'block', locale: 'pt-BR', viewport, deviceScaleFactor: shots ? 2 : 1});
+      let rows = [{storage_key: KEY, value: JSON.stringify(books)}];
+      await context.route('**/*', route => {
+        const request = route.request(), url = request.url(); if (url.startsWith(base)) return route.continue();
+        if (url.includes('/rest/v1/')) { if (request.method() === 'GET') return route.fulfill({json: rows}); for (const row of [].concat(request.postDataJSON() || [])) rows = [...rows.filter(item => item.storage_key !== row.storage_key), row]; return route.fulfill({json: []}); }
+        if (url.includes('/auth/v1/user')) return route.fulfill({json: {id: 'test-user', email: 'test@example.invalid'}});
+        return route.abort();
+      });
+      await context.addInitScript(() => {
+        const token = btoa('{"alg":"none"}') + '.' + btoa(JSON.stringify({sub: 'test-user', exp: 4102444800})) + '.test';
+        localStorage.setItem('sb-jddepijzyaiufsaaazxn-auth-token', JSON.stringify({access_token: token, refresh_token: 'test', expires_at: 4102444800, expires_in: 3600, token_type: 'bearer', user: {id: 'test-user', email: 'test@example.invalid'}}));
+      });
+      const page = await context.newPage(), errors = []; page.setDefaultTimeout(8000); page.on('pageerror', error => errors.push(error.message));
+      await page.goto(base + '/'); await page.locator('#home-screen').waitFor({state: 'visible'});
+      await page.locator('#home-screen [data-home-card="books"], #home-screen .home-dock-item', {hasText: /Estante|Livros/}).first().click();
+      await page.locator('[data-bs-open-book="b1"]').first().click();
+
+      const themeMode = mode => page.locator(`[data-field-key="theme"][data-bs-field-mode="${mode}"]`).click();
+      const theme = page.locator('[data-bs-inline-hw="theme"]'), canvas = theme.locator('canvas'), ring = theme.locator('[data-hw-cursor-ring]');
+      const stored = () => page.evaluate(key => JSON.parse(localStorage.getItem(key))[0].summary.themeHandwriting?.strokes.length || 0, KEY);
+      const height = () => canvas.evaluate(node => node.offsetHeight);
+      const saved = () => page.waitForTimeout(330);
+      const pen = (type, x, y, extra = {}) => canvas.evaluate((node, [type, x, y, extra]) => {
+        const box = node.getBoundingClientRect();
+        node.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 7, pointerType: 'pen', isPrimary: true, clientX: box.left + x, clientY: box.top + y, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, pressure: type === 'pointerup' ? 0 : 0.48271, ...extra}));
+      }, [type, x, y, extra]);
+      const draw = async (y, from = 40, to = 180) => { await pen('pointerdown', from, y); for (let x = from + 10; x <= to; x += 10) await pen('pointermove', x, y + (x % 20 ? 4 : 0), {pressure: 0.3 + x / 1000}); await pen('pointerup', to, y); };
+      const hover = (x, y, buttons = 0) => pen('pointermove', x, y, {buttons, pressure: 0});
+      const clear = async () => { await theme.locator('[data-hw-clear]').click(); await page.getByRole('button', {name: 'Limpar', exact: true}).click(); await saved(); };
+
+      await themeMode('handwriting'); await canvas.waitFor();
+      const empty = await height();
+      assert.doesNotMatch(await theme.innerText(), /traços? *$|\d+ traço|Vazio/m, 'sem contador');
+
+      // Limpar logo depois de escrever, sair do campo e voltar: nada reaparece.
+      await draw(40); await draw(80); await saved(); assert.equal(await stored(), 2);
+      await clear(); assert.equal(await stored(), 0, 'a lixeira apaga o que acabou de ser escrito');
+      await themeMode('text'); await themeMode('handwriting'); await canvas.waitFor();
+      assert.equal(await stored(), 0); assert.equal(await theme.locator('[data-hw-empty]').isVisible(), true);
+
+      // A pergunta aberta sobrevive a uma atualização vinda de outro aparelho.
+      await draw(40); await saved();
+      await theme.locator('[data-hw-clear]').click();
+      await page.evaluate(key => {
+        const list = JSON.parse(localStorage.getItem(key)); list[0].summary.themeHandwriting.strokes.push({id: 'outro', tool: 'pen', nib: 'fountain', color: 'ink-auto', width: 2, opacity: 1, points: [[20, 90, 0.5], [60, 90, 0.5]]});
+        localStorage.setItem(key, JSON.stringify(list)); window.dispatchEvent(new CustomEvent('teleios:cloud-update', {detail: {key}}));
+      }, KEY);
+      await page.waitForTimeout(300);
+      await page.getByRole('button', {name: 'Limpar', exact: true}).click(); await saved();
+      assert.equal(await stored(), 0); assert.equal(await theme.locator('[data-hw-empty]').isVisible(), true, 'o quadro mostra o que está salvo');
+
+      // A altura acompanha o que está escrito, sem rolagem interna.
+      await draw(30); const short = await height(); assert.ok(short <= empty, `${short} <= ${empty}`);
+      for (let y = 60; y < 620; y += 60) await draw(Math.min(y, await height() - 12));
+      const tall = await height(); assert.ok(tall > 460, `cresceu para ${tall}`);
+      const inner = await theme.locator('[data-hw-scroll]').evaluate(node => [node.scrollHeight, node.clientHeight]); assert.ok(inner[0] - inner[1] <= 1, 'sem rolagem interna');
+      assert.ok(await theme.evaluate(node => node.offsetHeight) >= tall, 'o campo mostra a folha inteira');
+      await saved(); if (shots) await theme.screenshot({path: path.join(shots, `${device}-campo.png`)});
+      await themeMode('text'); await themeMode('handwriting'); await canvas.waitFor(); assert.equal(await height(), tall, 'a altura volta igual ao reabrir');
+      // O dedo sobre a folha rola a página.
+      const scroller = () => page.locator('[data-bs-inline-hw="theme"]').evaluate(node => { let top = 0; for (let item = node; item; item = item.parentElement) top += item.scrollTop; return top; });
+      const top = await scroller(), finger = {pointerId: 9, pointerType: 'touch'};
+      await pen('pointerdown', 100, 300, finger);
+      await canvas.evaluate(node => { const box = node.getBoundingClientRect(); node.dispatchEvent(new PointerEvent('pointermove', {bubbles: true, pointerId: 9, pointerType: 'touch', clientX: box.left + 100, clientY: box.top + 220, buttons: 1})); });
+      await pen('pointerup', 100, 220, finger);
+      assert.ok(await scroller() > top, 'a página rola com o dedo');
+      // As opções abrem inteiras mesmo em um campo baixo.
+      await clear(); await saved(); assert.equal(await height(), empty);
+
+      // Cursor: some quando a caneta para de mandar sinal, inclusive depois de escrever.
+      await hover(60, 60); assert.equal(await ring.isVisible(), true);
+      await page.waitForTimeout(500); assert.equal(await ring.isVisible(), false, 'sem sinal da caneta o cursor some');
+      await draw(60); await page.waitForTimeout(500); assert.equal(await ring.isVisible(), false);
+      await saved(); assert.equal(await stored(), 1);
+
+      // Botão da S Pen no Android: no ar chega como botão principal com pressão zero.
+      await hover(100, 20, 0); await hover(100, 25, 1); await page.waitForTimeout(150);
+      await hover(100, 30, 1); assert.match(await ring.getAttribute('class'), /is-eraser/);
+      await hover(100, 110, 1); await hover(100, 112, 0); await saved(); assert.equal(await stored(), 0, 'apaga com o botão, sem pointerdown');
+      await theme.locator('[data-hw-undo]').click(); await saved(); assert.equal(await stored(), 1, 'desfazer devolve');
+      // Toque que perde a informação do botão: hover com botão, saída do hover e contato comum.
+      await hover(20, 20, 1); await pen('pointerout', 20, 20, {buttons: 0}); await pen('pointerleave', 20, 20, {buttons: 0});
+      await pen('pointerdown', 100, 20); await pen('pointermove', 100, 110); await pen('pointerup', 100, 110);
+      await saved(); assert.equal(await stored(), 0, 'apaga no contato');
+      // Sem o botão, continua escrevendo.
+      await hover(40, 40); await draw(50); await saved(); assert.equal(await stored(), 1);
+
+      await theme.locator('[data-hw-popover="style"]').click();
+      const panel = theme.locator('[data-hw-popover-panel]'); await panel.waitFor();
+      const seen = await panel.evaluate(node => { node.scrollIntoView({block: 'center'}); const box = node.getBoundingClientRect(), at = document.elementFromPoint(box.left + box.width / 2, Math.min(innerHeight - 4, box.bottom - 6)); return node.scrollHeight <= node.clientHeight + 1 && node.contains(at); });
+      assert.equal(seen, true, 'opções da caneta visíveis');
+      if (shots) await page.screenshot({path: path.join(shots, `${device}-opcoes.png`)});
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+    console.log('Manuscrito: ok');
+  } finally { await browser.close(); server.close(); }
+})().catch(error => { console.error(error); server.close(); process.exitCode = 1; });
