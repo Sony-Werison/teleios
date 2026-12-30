@@ -1,5 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
-import {isCloudKey,isShardKey,encodeCloudValue,decodeCloudRows,comparableCloudValue,ownedShardKeys,stripShared,graftShared} from './cloud-codec.js';
+import {OUTLINE_VERSION_PREFIX,isCloudKey,isShardKey,encodeCloudValue,decodeCloudRows,comparableCloudValue,ownedShardKeys,stripShared,graftShared} from './cloud-codec.js';
 
 const DATA_PREFIX='canvas-biblico-';
 const CONFIG_KEY='teleios-supabase-public-config-v1';
@@ -26,7 +26,7 @@ function readConfig(){
 // it small so it cannot crowd out the actual cloud cache in sessionStorage.
 function snapshotMarker(value){let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,2246822519)}return value.length+':'+(a>>>0).toString(16)+':'+(b>>>0).toString(16)}
 
-export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=(key,value)=>value,sharing=null,android=null}={}){
+export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeStorageValue=(key,value)=>value,sharing=null,android=null,beforeSignOut=null}={}){
   let client=null,session=null,syncing=false,hydrating=false,queued=new Map(),timer=0,channel=null,authSubscription=null;
   let restoredSnapshot=null,restoredUserId=null,awaitingReload=false,passwordRecoveryActive=false;
   const RECOVERY_KEY='teleios-password-recovery-pending-v1';
@@ -114,7 +114,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
 
   const readCloud=async signal=>{
     const metadata=[];let offset=0;
-    for(;;){const {data,error}=await client.from(TABLE).select('storage_key,updated_at').order('storage_key').range(offset,offset+999).abortSignal(signal);if(error)throw error;metadata.push(...(data||[]).filter(row=>isCloudKey(row.storage_key)));if((data||[]).length<1000)break;offset+=1000}
+    for(;;){const {data,error}=await client.from(TABLE).select('storage_key,updated_at').not('storage_key','like',OUTLINE_VERSION_PREFIX+'%').order('storage_key').range(offset,offset+999).abortSignal(signal);if(error)throw error;metadata.push(...(data||[]).filter(row=>isCloudKey(row.storage_key)));if((data||[]).length<1000)break;offset+=1000}
     const next=new Map(),versions=new Map(),changed=[];
     for(const row of metadata){const version=revision(row.updated_at);versions.set(row.storage_key,version);if(version&&wire.has(row.storage_key)&&revisions.get(row.storage_key)===version)next.set(row.storage_key,wire.get(row.storage_key));else changed.push(row.storage_key)}
     for(let i=0;i<changed.length;i+=100){const {data,error}=await client.from(TABLE).select('storage_key,value,updated_at').in('storage_key',changed.slice(i,i+100)).abortSignal(signal);if(error)throw error;for(const row of data||[]){if(!isCloudKey(row.storage_key))continue;next.set(row.storage_key,sanitizeStorageValue(row.storage_key,row.value));versions.set(row.storage_key,revision(row.updated_at))}}
@@ -484,7 +484,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     const {data,error}=await client.auth.updateUser({data:{first_name:first,last_name:last,full_name:`${first} ${last}`,profile_avatar_url:avatarUrl}});
     if(error)throw error;session=data.user?{...session,user:data.user}:session;return session.user;
   };
-  const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;const cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}stopRealtime();for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}await sharing?.clear();window.location.reload()};
+  const signOut=async()=>{if(!client)return;const flushed=await flush();if(!flushed)return;await beforeSignOut?.();const cache=cacheKey();const {error}=await client.auth.signOut();if(error){onStatus('error',error);return}stopRealtime();for(const key of Object.keys(localStorage).filter(key=>key.startsWith(DATA_PREFIX)))applyStorage(key,null);try{sessionStorage.removeItem(cache);sessionStorage.removeItem(RESTORE_KEY)}catch{}await sharing?.clear();window.location.reload()};
   const state=()=>({configured:!!client,session,passwordRecovery:passwordRecoveryActive,offline:isBrowserOffline(),lastSyncedAt:readLastSync()});
   window.addEventListener?.('online',()=>{if(!session)return;if(queued.size){retryBlocked=false;retryCount=0;retryAt=0;queueFlush(0)}else{void syncFromCloud().then(changed=>{if(changed)reloadRestoredSnapshot();else startRealtime()})}});
   globalThis.document?.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden'&&queued.size&&session&&!retryBlocked&&!isBrowserOffline())void flush()});
@@ -517,5 +517,16 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(error)throw error;
     return true;
   };
-  return {resetSession,configure,start,signIn,signInWithPassword,signUp,resendSignUpConfirmation,resetPassword,updatePassword,updateProfile,signOut,state,flush,sync,listSharedStructureProfiles,publishSharedStructureProfile,deleteSharedStructureProfile};
+  // Registros da conta que não passam pelo localStorage.
+  const table=()=>{if(!client||!session?.user)throw new Error('Entre na sua conta.');return client.from(TABLE)};
+  const checked=async query=>{const {data,error}=await query;if(error)throw error;return data||[]};
+  const likePrefix=prefix=>prefix.replace(/[\\%_]/g,'\\$&')+'%';
+  const records={
+    list:async prefix=>(await checked(table().select('storage_key').like('storage_key',likePrefix(prefix)))).map(row=>row.storage_key).filter(key=>key.startsWith(prefix)),
+    read:async keys=>{const rows=[];for(let i=0;i<keys.length;i+=20)rows.push(...await checked(table().select('storage_key,value').in('storage_key',keys.slice(i,i+20))));return rows.filter(row=>keys.includes(row.storage_key)).map(row=>[row.storage_key,row.value])},
+    write:async entries=>{const updated_at=new Date().toISOString();await checked(table().upsert(entries.map(([storage_key,value])=>({user_id:session.user.id,storage_key,value,updated_at})),{onConflict:'user_id,storage_key'}))},
+    remove:async keys=>{for(let i=0;i<keys.length;i+=50)await checked(table().delete().eq('user_id',session.user.id).in('storage_key',keys.slice(i,i+50)))},
+    removePrefix:async prefix=>{await checked(table().delete().eq('user_id',session.user.id).like('storage_key',likePrefix(prefix)))}
+  };
+  return {records,resetSession,configure,start,signIn,signInWithPassword,signUp,resendSignUpConfirmation,resetPassword,updatePassword,updateProfile,signOut,state,flush,sync,listSharedStructureProfiles,publishSharedStructureProfile,deleteSharedStructureProfile};
 }

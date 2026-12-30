@@ -1,7 +1,9 @@
 const SHARD_PREFIX='canvas-biblico-cloud-record-v2:';
 const FORMAT='teleios-cloud-collection-v2';
 const LOCAL_KEYS=new Set(['canvas-biblico-sermon-v1','canvas-biblico-active-sermon-v1','canvas-biblico-bible-zoom-v1','canvas-biblico-outline-zoom-v1','canvas-biblico-pulpit-viewer-settings-v1']);
-export const isCloudKey=key=>key.startsWith('canvas-biblico-')&&!LOCAL_KEYS.has(key);
+// Versões anteriores do esboço: ficam na mesma tabela, mas nunca vão para o localStorage (ver outline-versions.js).
+export const OUTLINE_VERSION_PREFIX='canvas-biblico-outline-version-v1:';
+export const isCloudKey=key=>key.startsWith('canvas-biblico-')&&!LOCAL_KEYS.has(key)&&!key.startsWith(OUTLINE_VERSION_PREFIX);
 export const isShardKey=key=>key.startsWith(SHARD_PREFIX);
 const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])])):value;
 const json=value=>JSON.stringify(stable(value));
