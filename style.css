@@ -19492,6 +19492,53 @@ body .prayer-screen button.pr-zone:is(:hover, :active, :focus) { background: tra
   .pr-aura > div, .pr-aura i { transition: none; }
 }
 
+/* Andamento do motivo: última novidade, história e prazo vencido */
+.prayer-screen button.pr-latest { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; width: 100%; min-height: 28px; height: auto; padding: 3px 4px; border: 0; background: transparent; color: var(--foreground); font-size: 12.5px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; }
+.pr-latest > span { display: -webkit-box; flex: 0 1 auto; min-width: 0; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.pr-latest b, .pr-story-field b, .pr-guide-latest b { margin-right: 3px; color: var(--pr-accent, var(--primary)); font-weight: 650; white-space: nowrap; }
+.pr-reason.is-prayed .pr-latest { opacity: .8; }
+.prayer-screen button.pr-overdue-chip { min-height: 24px; height: auto; border: 0; background: #fdf0e2; color: #96500f; text-decoration: underline; text-underline-offset: 2px; }
+body.dark-theme .prayer-screen button.pr-overdue-chip { background: #43301b; color: #f5c48c; }
+.pr-overdue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 12px 16px; border: 1px solid #ecc9a0; border-radius: 14px; background: #fffaf3; }
+body.dark-theme .pr-overdue { border-color: #5d452b; background: #2b241c; }
+.pr-overdue > div:first-child { flex: 1 1 260px; min-width: 0; }
+.pr-overdue p { margin: 0; }
+.pr-overdue h2 { margin: 2px 0 0; font-size: 15.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.pr-overdue-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-overdue-choices { display: grid; gap: 8px; }
+.pr-overdue-choices button { justify-content: center; min-height: 44px; }
+.pr-dialog { --pr-accent: #8f34c2; }
+body.dark-theme .pr-dialog { --pr-accent: #cf86fa; }
+.pr-dialog .pr-when { margin: 2px 0 0; }
+.pr-dialog .pr-when:empty { display: none; }
+.pr-story { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.pr-story li { position: relative; padding: 0 0 16px 22px; }
+.pr-story li::before { content: ""; position: absolute; top: 5px; left: 1px; box-sizing: border-box; width: 11px; height: 11px; border: 2px solid var(--pr-accent); border-radius: 50%; }
+.pr-story li:not(:last-child)::after { content: ""; position: absolute; top: 20px; bottom: -1px; left: 6px; width: 1px; background: var(--border-strong); }
+.pr-story li:last-child { padding-bottom: 0; }
+.pr-story .is-update::before { background: var(--pr-accent); }
+.pr-story .is-answer::before { border-color: #3d8f61; background: #3d8f61; }
+.pr-story-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: 21px; font-size: 13px; line-height: 21px; }
+.pr-story-head strong { margin-right: 8px; }
+.pr-story-head time { color: var(--muted-foreground); }
+.pr-story p { margin: 2px 0 0; font-size: 14px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.pr-dialog .pr-story button.pr-icon { display: grid; flex: none; place-items: center; width: 34px; min-width: 34px; height: 34px; min-height: 34px; margin: -6px 0 -7px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted-foreground); }
+.pr-story-recap { max-height: 34dvh; overflow-y: auto; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.pr-story-form { display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid var(--border); }
+.pr-story-form h3 { margin: 0; font-size: 14px; }
+.pr-story-form[hidden], .pr-story-form [hidden] { display: none; }
+.pr-story-date input { box-sizing: border-box; width: 100%; max-width: 200px; height: 40px; }
+.pr-story-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.pr-story-field > div { min-width: 0; font-size: 13px; }
+.pr-story-field p { display: -webkit-box; margin: 1px 0 0; overflow: hidden; color: var(--muted-foreground); line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.pr-story-field button { flex: none; }
+@media (max-width: 640px) {
+  .pr-overdue { padding: 10px 12px; }
+  .pr-overdue-actions { width: 100%; }
+  .pr-overdue-actions button { flex: 1 1 auto; justify-content: center; min-height: 38px !important; }
+  .prayer-screen button.pr-latest { min-height: 32px; }
+}
+
 /* Janelas */
 .pr-dialog-actions { display: flex; gap: 8px; }
 .pr-dialog-actions > span { flex: 1; }
