@@ -69,6 +69,14 @@ const sermons=JSON.stringify([{id:'s1',title:'A esperança viva',updatedAt:'2026
    if(process.env.SHOTS)await page.locator('.teleios-startup-sound-settings').screenshot({path:path.join(process.env.SHOTS,'som-configuracoes.png')});
    await page.locator('.teleios-startup-sound-settings .teleios-switch').click();assert.equal(await page.evaluate(()=>localStorage.getItem('teleios-startup-sound')),'off');
    await page.reload();await gone();assert.deepEqual((await page.evaluate(()=>window.played)).length,played.length,'recarregar não toca');assert.deepEqual(errors,[]);await context.close()}
+  // Tablets Android com "remover animações" pedem movimento reduzido: sem animação, mas com o som inteiro.
+  {const {context,page,errors,log,gone}=await open({options:{reducedMotion:'reduce'}});await gone();await page.waitForTimeout(2500);const from=(await page.evaluate(()=>window.played)).map(item=>item.from),entry=(await log()).at(-1);
+   assert.ok(entry.grown&&!entry.flew);assert.ok(from[0]<0.8&&from.at(-1)===3,'som com movimento reduzido: '+from);
+   await page.reload();await gone();await page.waitForTimeout(600);assert.equal((await page.evaluate(()=>window.played)).length,from.length,'recarregar não toca');assert.deepEqual(errors,[]);await context.close()}
+  // Aba devolvida pelo sistema depois de muito tempo conta como abrir de novo.
+  {const {context,page,log,gone}=await open();await gone();const before=(await page.evaluate(()=>window.played)).length;
+   await page.addInitScript(()=>{if(!sessionStorage.aged){sessionStorage.aged='1';sessionStorage.setItem('teleios-splash-left',String(Date.now()-3600000))}});
+   await page.reload();await gone();const entry=(await log()).at(-1);assert.ok(!entry.grown&&entry.flew,'o broto volta a crescer');assert.ok((await page.evaluate(()=>window.played)).length>before,'e o som volta a tocar');await context.close()}
   {const {context,page,gone}=await open({muted:true});await gone();assert.deepEqual(await page.evaluate(()=>window.played),[]);await context.close()}
   console.log('PASS: abertura do app — continuidade na recarga, login, movimento reduzido, celular e som');
  }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
