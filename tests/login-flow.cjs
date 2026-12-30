@@ -55,6 +55,10 @@ const user={id:'test-user',email:'test@example.invalid',app_metadata:{},user_met
    await password.fill('senha-certa');await password.press('Enter');await page.locator('#auth-gate').waitFor({state:'hidden'});await page.locator('#home-screen').waitFor();
    assert.deepEqual(errors,[]);await context.close();
   }
+  // A apresentação acompanha o formulário de tablet em pé para cima, sem sobrar nada para os lados.
+  {const context=await browser.newContext({serviceWorkers:'block',reducedMotion:'reduce'});await context.route('**/*',route=>route.request().url().startsWith(base)?route.continue():route.abort());const page=await context.newPage();await page.goto(base+'/');await page.locator('#auth-email').waitFor();
+   for(const [width,height,story] of [[360,640,false],[600,960,false],[768,1024,true],[820,1180,true],[844,390,true],[1024,768,true],[1366,650,true]]){await page.setViewportSize({width,height});const name=width+'x'+height;assert.equal(await page.locator('.auth-story').isVisible(),story,name);assert.ok(await page.locator('.auth-brand').isVisible(),name);assert.equal(await page.evaluate(()=>{const gate=document.getElementById('auth-gate');return gate.scrollWidth>gate.clientWidth}),false,name)}
+   await context.close()}
   console.log('PASS: login — entrar, cadastro, recuperação, Google, tema e senha visível, no computador e no celular');
  }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
 })().catch(error=>{console.error(error);server.close();process.exitCode=1});
