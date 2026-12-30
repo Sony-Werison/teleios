@@ -61,13 +61,13 @@ async function close({app, browser}) {
   await send({type: 'auth', url: 'https://jddepijzyaiufsaaazxn.supabase.co/auth/v1/health'});
   await until(() => browsers() > before, 'abrir o navegador');
   step('o login do Google abre no navegador');
-  ps('Get-Process msedge,chrome,firefox -ErrorAction SilentlyContinue | Stop-Process -Force');
+  ps('Get-Process msedge,chrome,firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0');
 
   // Links externos também saem; a janela fica onde está.
   await page.evaluate(() => { location.href = 'https://example.com/'; }).catch(() => {});
   await until(() => browsers() > 0, 'abrir o link externo');
   assert.equal(page.url(), url); step('links externos abrem no navegador');
-  ps('Get-Process msedge,chrome,firefox -ErrorAction SilentlyContinue | Stop-Process -Force');
+  ps('Get-Process msedge,chrome,firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0');
 
   // Tela cheia, tema e dados guardados ao fechar.
   const screen = await page.evaluate(() => [window.screen.width, window.screen.height]);
