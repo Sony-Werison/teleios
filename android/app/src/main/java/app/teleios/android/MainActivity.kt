@@ -305,7 +305,7 @@ class MainActivity : ComponentActivity() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (!request.isForMainFrame) return false
             val url = request.url
-            if ("${url.scheme}://${url.encodedAuthority}" == origin) return false
+            if ("${url.scheme}://${url.encodedAuthority}" == origin && url.path.orEmpty().startsWith(base.path.orEmpty())) return false
             openExternal(url)
             return true
         }

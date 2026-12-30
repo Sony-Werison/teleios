@@ -190,9 +190,9 @@ class AppTest {
         store.reminders = JSONArray("""[{"id":"prayer","on":true,"time":"${LocalTime.now().plusMinutes(1).toString().take(5)}"}]""")
         Reminders.schedule(context)
         val manager = context.getSystemService(NotificationManager::class.java)
-        waitFor("notificação na hora marcada", 75) { manager.activeNotifications.isNotEmpty() }
+        waitFor("notificação na hora marcada", 75) { manager.activeNotifications.any { it.notification.extras.getString("android.title") == "Hora de orar" } }
         automation.executeShellCommand("cmd statusbar expand-notifications").close()
-        SystemClock.sleep(1500)
+        SystemClock.sleep(5000)
         shot("notificacao")
         automation.executeShellCommand("cmd statusbar collapse").close()
         store.reminders = JSONArray()

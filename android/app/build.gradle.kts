@@ -13,7 +13,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "BASE_URL", "\"https://teleios-sony-werisons-projects.vercel.app/\"")
+        // GitHub Pages: abre sem login da Vercel e já está liberado no Supabase para o login do Google.
+        buildConfigField("String", "BASE_URL", "\"https://sony-werison.github.io/teleios/\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
