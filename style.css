@@ -3187,8 +3187,6 @@ body.dark-theme .library-brand-icon { border-color:#3a453c;background:#292d29; }
 .sermon-library-list { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;margin-top:32px; }
 .sermon-library-card { overflow:hidden;border:1px solid var(--border);border-radius:14px;background:var(--surface);transition:border-color .15s,transform .15s; }
 @media (any-hover: hover) { .sermon-library-card:hover { transform:translateY(-2px);border-color:var(--border-strong); } }
-.sermon-library-open { display:flex;width:100%;min-height:120px;align-items:flex-start;gap:13px;padding:18px 18px 12px;border:0;border-radius:0;background:transparent;text-align:left;white-space:normal; }
-@media (any-hover: hover) { .sermon-library-open:hover { background:var(--surface-muted); } }
 .sermon-card-icon { display:grid;width:36px;height:36px;flex:0 0 auto;place-items:center;border:1px solid var(--border);border-radius:11px;color:var(--primary);font-size:18px; }
 .sermon-card-copy { display:grid;min-width:0;gap:6px;flex:1; }
 .sermon-card-copy strong { overflow:hidden;color:var(--foreground);font-size:14px;text-overflow:ellipsis;white-space:nowrap; }
@@ -3278,7 +3276,6 @@ body.dark-theme .library-row-menu .library-menu-danger { color:#d58c87; }
 .structure-manager-form>footer button { min-height:36px; }
 body.dark-theme .sermon-library-screen { background:#191919; }
 body.dark-theme .sermon-library-card { background:#202020; }
-@media (any-hover: hover) { body.dark-theme .sermon-library-open:hover { background:#292929; } }
 body.dark-theme #structure-json-editor { background:#171717; }
 @media(max-width:600px) { .library-header { align-items:flex-start;padding-inline:16px; }.library-header-actions { gap:6px; }.library-header-actions button { padding:6px 8px;font-size:11px; }.sermon-library-main { width:calc(100% - 32px);padding-top:42px; }.library-footer { flex-direction:column; }.workspace-context .library-shortcut { display:none; }.structure-manager-form { padding:17px; } }
 
