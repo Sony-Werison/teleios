@@ -1,3 +1,4 @@
+import { HISTORY_ICON } from './share-history.js';
 import { rememberRecent } from './home-shortcuts.js';
 import { playChapterChime } from './chapter-chime.js';
 
@@ -948,6 +949,7 @@ export function createReadingPlansController({
                           ${ICONS.share}
                           <span>${share?.label(plan.id) || 'Compartilhar'}</span>
                         </button>
+                        ${share?.hasHistory('plan', plan.id) ? `<button type="button" class="rp-card-menu-item" role="menuitem" ${share.historyAttributes('plan', plan.id, plan.name)}>${HISTORY_ICON}<span>Histórico de alterações</span></button>` : ''}
                         ${nb.linked && nb.exists ? `
                           <button type="button" class="rp-card-menu-item" role="menuitem" data-rp-open-notebook="${escapeHtml(nb.name)}">
                             ${ICONS.notebook}

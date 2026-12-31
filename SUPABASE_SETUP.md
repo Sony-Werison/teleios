@@ -39,6 +39,9 @@ URL e chave publicável são guardadas neste navegador para iniciar o cliente Su
 
 Aplique `supabase/migrations/20261230000000_content_sharing.sql` no SQL Editor. Ela só acrescenta tabelas e funções, não altera `user_app_state` e pode ser executada de novo. Enquanto não for aplicada, o app funciona normalmente e a janela de compartilhar avisa que o recurso não foi ativado.
 
+Depois, aplique `supabase/migrations/20261231000000_shared_history.sql` para ativar o histórico de alterações. Ela também só acrescenta e pode ser executada de novo. O histórico começa a contar nesse momento.
+
+- `shared_history` registra quem gravou cada mudança. Quem escreve é o próprio banco, a partir da conta que gravou; o app não consegue mudar nem apagar uma entrada. O dono lê tudo; quem recebeu lê o que aconteceu depois do convite e dentro do que ele alcança. São guardadas 100 entradas por item, que continuam com o dono quando o acesso é revogado.
 - `content_shares` guarda os convites e `shared_records`, uma cópia apenas do que foi compartilhado. As contas continuam sem acesso às linhas de `user_app_state` umas das outras.
 - As tabelas só permitem leitura, limitada por RLS a quem participa. Toda escrita passa por funções que conferem o papel de quem chama.
 - O convite só aparece para uma conta com o e-mail confirmado. Ao revogar o último acesso, a cópia é apagada.

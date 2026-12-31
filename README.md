@@ -55,6 +55,7 @@ O botão **Compartilhar**, no cabeçalho de cada módulo, envia **Tudo** (com o 
 - Edições simultâneas são juntadas por trecho. Se as duas pessoas mudarem a mesma palavra, vale a última que chegou.
 - O conteúdo sai do aparelho de quem compartilha. Em listas grandes o app mostra o andamento; se for fechado antes do fim, o envio continua na próxima abertura. Um item recusado pelo servidor não segura os outros e aparece em **Compartilhamentos**.
 - Só o dono exclui. Quem recebeu pode sair do compartilhamento ou, em sermões, planos e livros, fazer uma cópia própria. Orações marcadas e destaques são de cada um.
+- **Histórico de alterações**, no menu **⋯** de cada item compartilhado, mostra quem mudou, quando e o quê. **Conta > Compartilhamentos > Alterações recentes** reúne tudo. Mudanças da mesma pessoa no mesmo item, com menos de dez minutos entre elas, viram uma entrada só.
 - Compartilhados comigo, compartilhados por mim e convites ficam em **Conta > Compartilhamentos**.
 
 ## Sem internet

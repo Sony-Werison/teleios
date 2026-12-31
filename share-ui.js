@@ -1,5 +1,6 @@
 // Telas de compartilhamento: convidar, aceitar, mudar permissão e sair.
 import { KINDS, KIND_LABELS, LIST_KEYS, parseLocalId } from './share-model.js';
+import { createHistoryUI, HISTORY_ICON } from './share-history.js';
 import { shareCatalog, flatten, nodeState, toggleNode } from './share-catalog.js';
 
 const icon = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -16,8 +17,9 @@ const plain = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036
 const ROLE_TEXT = { view: 'Pode ver', edit: 'Pode editar' };
 const RECEIVED_TEXT = { view: 'você pode ver', edit: 'você pode editar' };
 
-export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, shareText, openItem = () => {}, prepare = () => {}, isReadOnly = () => false }) {
+export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, shareText, openItem = () => {}, prepare = () => {}, isReadOnly = () => false, ...historyOptions }) {
   const esc = value => escapeHtml(String(value ?? ''));
+  const history = createHistoryUI({ sharing, escapeHtml, ...historyOptions });
   let dialog = null, view = null, notice = '', busy = false, seenInvites = new Set();
 
   const nameOf = share => share.owner_name || share.owner_email;
@@ -37,6 +39,10 @@ export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, s
   const moduleLabel = kind => { const count = peopleCount(kind); return `Compartilhar ${KIND_LABELS[kind].toLowerCase()}${count ? ` (${count} ${count === 1 ? 'pessoa tem' : 'pessoas têm'} acesso)` : ''}`; };
   const moduleButton = kind => `<button type="button" class="rp-secondary-btn share-module" ${attributes(kind)} data-share-module data-count="${peopleCount(kind) || ''}" aria-label="${moduleLabel(kind)}" title="${moduleLabel(kind)}">${SHARE_ICON}<span class="share-module-label">Compartilhar</span></button>`;
   const isReceived = id => Boolean(parseLocalId(id));
+  /** Só o que está compartilhado tem histórico de alterações. */
+  const hasHistory = (kind, id, parents = []) => isReceived(id) || sharing.sharesFor(kind, id, parents).length > 0;
+  const historyAttributes = (kind, id, title = '') => `data-share-history="${esc(kind)}" data-share-id="${esc(id)}" data-share-title="${esc(title)}"`;
+  const historyButton = (kind, id, title, parents) => hasHistory(kind, id, parents) ? `<button type="button" class="rp-secondary-btn share-history" ${historyAttributes(kind, id, title)}>${HISTORY_ICON}Histórico de alterações</button>` : '';
   const label = id => isReceived(id) ? 'Sobre o compartilhamento' : 'Compartilhar';
 
   function ensureDialog() {
@@ -152,7 +158,8 @@ export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, s
       <p class="share-help">“Pode ver” só permite ler. “Pode editar” permite alterar, e as mudanças aparecem para todos na hora. Excluir continua só com você.${kind === 'prayer' ? ' Cada pessoa marca as próprias orações.' : ''}</p>
       ${status()}
       ${shares.length ? `<ul class="share-list">${shares.map(personRow).join('')}</ul><button type="button" class="rp-secondary-btn" data-share-action="link">Enviar link do convite</button>` : ''}
-      ${inherited.length ? `<h3>Também têm acesso</h3><ul class="share-list">${inherited.map(share => `<li class="share-row"><div class="share-who"><strong>${esc(share.invitee_name || share.invitee_email)}</strong><span>Você compartilhou ${share.item_id ? `“${esc(share.title)}”` : ALL_TEXT[kind]} · ${ROLE_TEXT[share.role].toLowerCase()}</span></div></li>`).join('')}</ul>` : ''}`;
+      ${inherited.length ? `<h3>Também têm acesso</h3><ul class="share-list">${inherited.map(share => `<li class="share-row"><div class="share-who"><strong>${esc(share.invitee_name || share.invitee_email)}</strong><span>Você compartilhou ${share.item_id ? `“${esc(share.title)}”` : ALL_TEXT[kind]} · ${ROLE_TEXT[share.role].toLowerCase()}</span></div></li>`).join('')}</ul>` : ''}
+      ${historyButton(kind, id, title, parents)}`;
   }
   function receivedMarkup() {
     const { kind, id, title, parents } = view, info = sharing.info(kind, id, parents), shares = sharing.received(kind, id, parents);
@@ -160,7 +167,7 @@ export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, s
     return `${head(esc(title), `Compartilhado por ${esc(info.ownerName)}; ${RECEIVED_TEXT[info.role]}.`)}
       <p class="share-help">${info.canEdit ? 'O que você mudar aparece para todos na hora.' : 'Para fazer alterações, peça permissão de edição a quem compartilhou.'}${LIST_KEYS[kind] ? ' Uma cópia fica só sua e deixa de acompanhar o original.' : ''}</p>
       ${status()}
-      <div class="share-actions">${LIST_KEYS[kind] ? '<button type="button" class="rp-secondary-btn" data-share-action="copy">Fazer uma cópia minha</button>' : ''}
+      <div class="share-actions">${historyButton(kind, id, title, parents)}${LIST_KEYS[kind] ? '<button type="button" class="rp-secondary-btn" data-share-action="copy">Fazer uma cópia minha</button>' : ''}
       ${shares.map(share => `<button type="button" class="rp-secondary-btn is-danger" data-share-action="leave" data-id="${esc(share.id)}">Sair de “${esc(labelOf(share))}”</button>`).join('')}</div>`;
   }
   function nodeMarkup(node, path) {
@@ -223,7 +230,7 @@ export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, s
       ${received.length ? `<ul class="share-list">${received.map(shares => `<li class="share-row"><button type="button" class="share-who share-open" data-share-action="open" data-id="${idsOf(shares)}"><strong>${esc(summaryOf(shares))}</strong><span>${KIND_LABELS[shares[0].kind]} · de ${esc(nameOf(shares[0]))} · ${roleOf(shares)}</span></button><button type="button" class="rp-secondary-btn rp-btn-sm" data-share-action="leave" data-id="${idsOf(shares)}">Sair</button></li>`).join('')}</ul>` : '<p class="share-help">Nada por enquanto. Os convites aparecem aqui e na tela inicial.</p>'}
       <h3>Compartilhados por você</h3>
       ${mine.length ? `<ul class="share-list">${mine.map(shares => { const people = groupBy(shares, share => share.invitee_email); return `<li class="share-row"><div class="share-who"><strong>${KIND_LABELS[shares[0].kind]}</strong><span>${people.map(list => `${esc(list[0].invitee_name || list[0].invitee_email)}: ${esc(summaryOf(list))}`).join('<br>')}</span></div><button type="button" class="rp-secondary-btn rp-btn-sm" data-share-action="manage" data-kind="${esc(shares[0].kind)}">Gerenciar</button></li>`; }).join('')}</ul>` : '<p class="share-help">Você ainda não compartilhou nada.</p>'}
-      <button type="button" class="rp-primary-btn" data-share-action="all">Compartilhar conteúdo</button>`;
+      <div class="share-actions"><button type="button" class="rp-primary-btn" data-share-action="all">Compartilhar conteúdo</button><button type="button" class="rp-secondary-btn share-history" data-share-history="">${HISTORY_ICON}Alterações recentes</button></div>`;
   }
   function render() {
     if (!dialog?.open || !view) return;
@@ -350,11 +357,17 @@ export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, s
     seenInvites = new Set(sharing.pending().map(share => share.id));
   }
 
+  function openHistory(subject) {
+    if (!sharing.signedIn()) { showToast('Entre na sua conta e conecte-se à internet para ver o histórico.'); return; }
+    history.open(subject);
+  }
   document.addEventListener('click', event => {
+    const past = event.target.closest?.('[data-share-history]');
+    if (past) { past.closest('[popover]')?.hidePopover?.(); openHistory({ kind: past.dataset.shareHistory, id: past.dataset.shareId, title: past.dataset.shareTitle }); return; }
     const trigger = event.target.closest?.('[data-share-kind]');
     if (trigger) { trigger.closest('[popover]')?.hidePopover?.(); open({ kind: trigger.dataset.shareKind, id: trigger.dataset.shareId, title: trigger.dataset.shareTitle, parents: (trigger.dataset.shareParents || '').split(' ').filter(Boolean) }); return; }
     if (event.target.closest?.('[data-share-center]')) openCenter();
   });
 
-  return { badge, moduleButton, attributes, label, isReceived, open, openCenter, syncNotices, syncProgress, refresh: () => { syncNotices(); render(); }, canEdit: sharing.canEdit };
+  return { badge, moduleButton, attributes, label, isReceived, hasHistory, historyAttributes, openHistory, open, openCenter, syncNotices, syncProgress, refresh: () => { syncNotices(); render(); }, canEdit: sharing.canEdit };
 }
