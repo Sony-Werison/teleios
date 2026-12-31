@@ -33,10 +33,12 @@ const rows=[{storage_key:'canvas-biblico-sermon-library-v1',value:JSON.stringify
    const home=page.locator('#home-screen'),ready=async()=>{await home.waitFor({state:'visible'});await page.locator('#app-splash').waitFor({state:'detached'})};
    const shot=async name=>{if(shots){await page.waitForTimeout(400);await page.screenshot({path:path.join(shots,`${where}-${name}.png`)})}};
    const box=selector=>page.locator(selector).first().evaluate(node=>{const r=node.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,height:r.height}});
-   const go=target=>page.evaluate(target=>document.querySelector(`.brand-nav-wrap [data-nav-target="${target}"]`).click(),target);
+   const go=target=>page.evaluate(target=>document.querySelector(target==='calendar'?'#home-screen .home-date':`.brand-nav-wrap [data-nav-target="${target}"]`).click(),target);
    await page.goto(base+'/');await ready();await installBible(page);await page.reload();await ready();
    const dock=await page.locator('.home-dock-item').evaluateAll(list=>list.map(node=>Math.round(node.getBoundingClientRect().top)));
    assert.equal(new Set(dock).size,1,`${where}: módulos do início em uma linha`);
+   const date=await box('#home-screen .home-date'),greeting=await box('#home-screen .home-greeting'),tools=await page.locator('#home-screen .home-header-actions button:visible').first().evaluate(node=>node.getBoundingClientRect().left);
+   assert.ok(date.right-date.left>=30&&date.left>=greeting.right&&date.right<=tools+1,`${where}: o calendário abre por um ícone entre a saudação e os botões: ${JSON.stringify({date,greeting,tools})}`);await shot('inicio');
    for(const screen of ['sermons','plans','books','prayer','notebooks','search','calendar']){
     await go(screen);const main=page.locator('.sermon-library-main:visible').first();await main.waitFor();await page.waitForTimeout(200);await shot(screen);
     const size=await main.evaluate(node=>{const r=node.getBoundingClientRect(),header=node.closest('.sermon-library-screen').querySelector('.library-header');return{left:r.left,right:r.right,scroll:document.documentElement.scrollWidth,header:header.getBoundingClientRect().height}});

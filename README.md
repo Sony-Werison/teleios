@@ -20,6 +20,10 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Markdown ao digitar:** `# `, `- `, `1. `, `> `, `**negrito**`, `*itálico*`, `~~tachado~~`, `==realce==`, crases e `---` viram formatação na hora no esboço, nas anotações da Bíblia, na Estante e na oração. No esboço, o resultado é guardado em HTML. Nos demais, o texto guardado é o próprio markdown: um `<textarea data-markdown>` continua sendo a fonte do valor e `markdown-field.js` mostra uma folha editável no lugar dele (nos testes, `[campo] + .md-surface`). Para listas, buscas e trechos, use `plainMarkdown`.
 
+**Tabelas:** `| a | b |`, Enter, `| --- | --- |`, Enter montam uma tabela em qualquer desses editores e nas notas dos cadernos; o botão da barra e uma planilha colada também. Tab passa de célula e cria linha no fim. Nos campos de markdown a tabela é guardada em markdown; no esboço e nas notas, em HTML (`markdown-table.js`).
+
+**Texto justificado:** no esboço e nas notas dos cadernos vale por parágrafo. Nos outros campos digitados é uma preferência do aparelho (`text-size.js`), que não altera o texto guardado.
+
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
 **Destaque ao abrir um texto:** quem chega à Bíblia por uma busca, pela imagem da tela inicial, por uma referência ou por uma nota vê o trecho no meio da tela com um realce leve, que some em 4,5 segundos (`revealVerses` em `src.js`). Nada fica selecionado nem é gravado.
@@ -28,7 +32,7 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 A letra do app é a **Atkinson Hyperlegible Next**, em `--font-sans` e `--font-reading` (`style.css`). O texto grego usa Gentium Plus (`--font-greek`), o hebraico usa Noto Serif Hebrew (`--font-hebrew`), e a Noto Sans cobre o grego no meio de uma frase e as letras de transliteração que faltam na Atkinson, como ḥ e ʾ. A Lora fica nos títulos. O diagrama continua em Arial e o mapa mental em Poppins, porque as medidas salvas e o PowerPoint dependem delas. Todas ficam em `assets/fonts` e funcionam sem internet.
 
-**A−** e **A+** mudam o tamanho do texto nos painéis laterais, nas perguntas do sermão e nos campos de anotação de cadernos, livros e oração. O valor é um só, também aparece em Configurações e vale por aparelho (`teleios-text-size`). Em um painel novo, chame `addTextSize(painel, seletorDoBotãoFechar)` de `text-size.js`: o que não for `<header>` acompanha o tamanho. Folhas manuscritas ficam de fora, porque o traço depende da escala.
+A barra de zoom do rodapé, igual à da Bíblia, muda o tamanho do texto nos painéis laterais, nas perguntas do sermão e nos campos de anotação de cadernos, livros e oração. O valor é um só, também aparece em Configurações e vale por aparelho (`teleios-text-size`). Em um painel novo, chame `addTextSize(painel)` de `text-size.js`: o que não for `<header>` acompanha o tamanho. Folhas manuscritas ficam de fora, porque o traço depende da escala.
 
 ## Abas
 
@@ -64,7 +68,13 @@ A pregação principal (a próxima marcada ou, sem nenhuma, a última feita) con
 
 ## Busca de livros
 
-**Estante > Adicionar livro** consulta Google Books, Apple Books e Open Library (e BrasilAPI para ISBN). Na Vercel, a consulta passa pelas funções em `api/`, que usam o mesmo código do `server.mjs`; no GitHub Pages, que não tem servidor, o navegador consulta os catálogos direto. O Google Books recusa consultas sem chave: para incluí-lo, crie a variável `GOOGLE_BOOKS_API_KEY` no projeto da Vercel. Sem ela, os outros catálogos respondem.
+**Estante > Adicionar livro** consulta Google Books, Apple Books e Open Library (e BrasilAPI para ISBN). Na Vercel, a consulta passa pelas funções em `api/`, que usam o mesmo código do `server.mjs`; no GitHub Pages, que não tem servidor e é o endereço dos apps de Windows e Android, a busca chama as funções de `teleios-bible.vercel.app`. Só o servidor lê o número de páginas na loja da Apple; se ele não responder, o navegador consulta os catálogos direto, sem esse dado. O Google Books recusa consultas sem chave: para incluí-lo, crie a variável `GOOGLE_BOOKS_API_KEY` no projeto da Vercel. Sem ela, os outros catálogos respondem.
+
+Na estante (Capas ou Lombadas), cada prateleira de um agrupamento tem o seu espaço de adicionar: o livro novo já vem com a tag, o autor, a editora, o ano, a avaliação ou o status dela. Na prateleira cheia, esse espaço encolhe no canto.
+
+## Tags dos livros
+
+O botão **Tags**, ao lado de Agrupar e Ordenar na Estante, lista as tags com a quantidade de livros e permite renomear e excluir. A mudança vale para todos os livros que usam a tag, e o aviso no fim permite desfazer. Dar a uma tag o nome de outra junta as duas. Excluir tira a tag dos livros, sem apagar nenhum. Livros recebidos só para leitura ficam como estão. O código está em `book-tags.js`.
 
 ## Anotações dos livros
 
@@ -74,14 +84,14 @@ O campo geral usa `typedNotes` e `handwriting` do livro, onde já estavam as ano
 
 ## Metas de livros nos planos
 
-Um livro com **Meta de leitura** aparece sozinho em **Planos**, junto dos planos da Bíblia, com andamento, prazo e ritmo. Nas metas por capítulo, o cartão marca o próximo; nas metas por página, abre o livro para registrar. A meta entra também na contagem da tela inicial e no atalho **Planos em andamento**. Nada é copiado: o cartão lê e grava o próprio livro (`getGoalPlans()` em `bookshelf.js`), então remover a meta tira o cartão. O widget de leitura do app Android mostra as metas junto dos planos.
+Um livro com **Meta de leitura** aparece sozinho em **Planos**, junto dos planos da Bíblia, com andamento, prazo e ritmo. A tela abre em **Ativos**. Nas metas por capítulo, o cartão marca o próximo, e o total de páginas (opcional, `pageTotal`) faz o ritmo sair em páginas, na proporção dos capítulos que faltam; nas metas por página, abre o livro para registrar. A meta entra também na contagem da tela inicial e no atalho **Planos em andamento**. Nada é copiado: o cartão lê e grava o próprio livro (`getGoalPlans()` em `bookshelf.js`), então remover a meta tira o cartão. O widget de leitura do app Android mostra as metas junto dos planos.
 
 ## Calendário
 
-A tela **Calendário** reúne o que tem data no app: pregações, aulas, prazos de planos, metas e encerramento de livros, prazos, respostas e diário de oração. Tempo de estudo, novidades dos motivos, dias de oração e notas dos cadernos começam desligados. Cada item abre na tela dele; livros terminados só com o mês aparecem em "sem dia certo".
+A tela **Calendário** abre pelo ícone no topo de qualquer tela (no celular, só no Início) e pela data da tela inicial (não é um módulo: fica fora dos ícones e do menu do logo). Ela reúne o que tem data no app: pregações, aulas, prazos de planos, metas e encerramento de livros, prazos, respostas e diário de oração. Tempo de estudo, novidades dos motivos, dias de oração e notas dos cadernos começam desligados. Cada item abre na tela dele; livros terminados só com o mês aparecem em "sem dia certo".
 
-- **Filtros** valem na hora e somam tipos; não ficam guardados.
-- **O que aparece** define os tipos que entram no calendário. A escolha acompanha a conta em `canvas-biblico-calendar-v1` (`types` guarda só o que mudou do padrão; `view` é Mês ou Lista).
+- **Filtrar** abre a lista de tipos. Os filtros valem na hora e somam tipos; não ficam guardados.
+- **O que aparece**, no fim dessa lista, define os tipos que entram no calendário. A escolha acompanha a conta em `canvas-biblico-calendar-v1` (`types` guarda só o que mudou do padrão; `view` é Mês ou Lista).
 
 O calendário não guarda cópia de nada: `collectCalendarEvents()`, em `calendar-events.js`, monta a lista a partir dos dados de cada tela. Um tipo novo entra em `CALENDAR_TYPES` e nessa função.
 
@@ -123,6 +133,10 @@ A nota digitada tem a mesma barra de ferramentas do esboço dos sermões (`rich-
 O botão **Folha** muda a cor de fundo de uma nota, e **Usar como cor do caderno** a aplica às folhas sem cor própria (também em **Personalizar**). A cor fica em `paperColor`, na nota ou na capa. Sem cor escolhida, a folha segue o tema claro ou escuro. No computador, o botão ao lado de **Folha** alterna entre a largura padrão e a largura da tela; a escolha vale para todas as notas daquele aparelho.
 
 O caderno aberto ocupa só a altura da tela. O que não cabe vai para as próximas páginas, que mudam com os botões, as setas do teclado, o seletor de página ou arrastando para o lado no toque (`notebook-pagination.js`).
+
+As notas do caderno seguem a ordem escolhida no título **Notas**: mais recentes, data de criação, título ou **Minha ordem**. Arrastar uma nota pela alça (ou usar o menu dela e as setas do teclado) já passa para a ordem própria. Sobre as setas de página, a nota vai para a outra página. A ordem é de cada pessoa, mesmo em um caderno compartilhado (`notesSort` e `notesOrder` em `notebook-folders.js`).
+
+**⋯ > Personalizar pasta** muda o nome, o modelo (com elástico, com aba, plástica ou couro), a cor e o símbolo.
 
 **Pastas** e subpastas reúnem cadernos na Mesa e na Lista. Para guardar um caderno, arraste com o mouse ou use **⋯ > Mover para pasta**. Excluir uma pasta não exclui cadernos: eles sobem um nível. **Usar em capítulos da Bíblia**, em Personalizar, define se o caderno aparece no seletor da Bíblia. Desligado, ele ainda aparece nos capítulos em que já tem anotação. Pastas e essa opção são de cada pessoa, inclusive em cadernos recebidos, e ficam em `canvas-biblico-notebook-folders-v1` (`notebook-folders.js`).
 

@@ -5,6 +5,9 @@ import { DOCK_ICONS, askPanelSide, oppositeSide } from './panel-side.js';
 // O app Android lê o botão da S Pen direto do sistema, inclusive com a ponta encostada, o que o navegador não informa.
 let nativePenErase = false;
 androidOn('pen', message => { nativePenErase = message.erase === true; });
+// O Android já desenha um anel sob a caneta no ar, sem atraso, e o navegador não consegue escondê-lo.
+// Com "Site para computador" ligado, o Chrome do tablet se apresenta como Linux.
+const systemDrawsPenHover = () => /Android/i.test(navigator.userAgent) || (/Linux/i.test(navigator.platform) && navigator.maxTouchPoints > 0);
 
 const PREFS_KEY = 'canvas-biblico-handwriting-prefs-v1';
 const PREFS_VERSION = 3;
@@ -559,6 +562,7 @@ export function createEmbeddedHandwritingPad({
   onAddedHeight = () => {},
   emptyText = 'Escreva com a S-Pen ou mouse. Segure parado no fim de um traço para linha reta.',
   pageWidth = 0,
+  onSheet = false,
   read = undefined,
 } = {}) {
   const el = createHandwritingSidebarElement(null, confirmClear, {
@@ -568,6 +572,7 @@ export function createEmbeddedHandwritingPad({
     onAddedHeight,
     emptyText,
     pageWidth,
+    onSheet,
   });
   const context = { handwritingKey, title, value, save: onSave, ...(read ? { read } : {}) };
   el.hidden = false;
@@ -735,6 +740,14 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   const penOnlyBtn = sidebar.querySelector('[data-hw-pen-only]');
   const sideBtn = sidebar.querySelector('[data-hw-side]');
   const expandBtn = sidebar.querySelector('[data-hw-expand]');
+  // Direto na folha de quem hospeda, sem título nem rodapé: a palma vai para a barra e os avisos aparecem só na hora.
+  const onSheet = embedded && options?.onSheet === true;
+  if (onSheet) {
+    sidebar.classList.add('is-on-sheet');
+    penOnlyBtn.classList.add('hw-tool-btn');
+    undoBtn.before(penOnlyBtn, Object.assign(document.createElement('span'), { className: 'hw-rail-sep' }));
+    modeStatus.setAttribute('role', 'status');
+  }
 
   // Uma folha com cor própria (`data-paper`) decide o tom da tinta no lugar do tema.
   const isDarkTheme = () => { const paper = sidebar.closest('[data-paper]')?.dataset.paper; return paper ? paper === 'dark' : document.body.classList.contains('dark-theme'); };
@@ -963,6 +976,11 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   }
 
   function updateFooter() {
+    sidebar.classList.toggle('has-notice', Boolean(lastNotice));
+    if (onSheet && !lastNotice) {
+      modeStatus.textContent = '';
+      return;
+    }
     if (lastNotice) {
       modeStatus.textContent = lastNotice;
       return;
@@ -1091,9 +1109,15 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   function renderPopover() {
     if (!popoverOpen) {
       popoverEl.hidden = true;
+      sidebar.querySelectorAll('[data-hw-popover]').forEach(btn => btn.classList.remove('is-popover-open'));
       return;
     }
     popoverEl.hidden = false;
+    if (onSheet) {
+      // A barra acompanha a rolagem; as opções abrem logo abaixo de onde ela está.
+      const rail = sidebar.querySelector('.hw-rail');
+      popoverEl.style.top = `${rail.offsetTop + rail.offsetHeight + 6}px`;
+    }
     sidebar.querySelectorAll('[data-hw-popover]').forEach(btn => {
       btn.classList.toggle('is-popover-open', btn.dataset.hwPopover === popoverOpen);
     });
@@ -1434,6 +1458,12 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       return;
     }
     const isEraser = forceEraser || tempEraserActive || prefs.tool === 'eraser' || isPenEraserButtons(event);
+    canvas.classList.toggle('is-pen', event.pointerType === 'pen');
+    // Como no Samsung Notes: escrevendo, só a tinta aparece; no ar, um anel só. A borracha mostra a área que apaga.
+    if (!isEraser && (activePointerId !== null || (event.pointerType === 'pen' && systemDrawsPenHover()))) {
+      hideCursorRing();
+      return;
+    }
     const size = isEraser
       ? 26 * viewScale
       : Math.max(6, Math.min(44, currentStrokeWidth() * viewScale * (prefs.tool === 'highlighter' ? 1 : 1.4)));
@@ -1453,8 +1483,6 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     } else if (!ringFrame) {
       ringFrame = window.requestAnimationFrame(placeRing);
     }
-    // O sistema também desenha um ícone para a caneta; aqui só o nosso aparece.
-    canvas.classList.toggle('is-pen', event.pointerType === 'pen');
     if (event.pointerType === 'pen') scheduleRingHide();
     else window.clearTimeout(ringTimer);
   }

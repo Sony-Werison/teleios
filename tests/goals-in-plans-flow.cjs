@@ -65,6 +65,8 @@ const plans = [{id: 'p1', name: 'Romanos', range: 'Rm 1-16', completed: ['Rm:1']
       await shot('inicio'); await page.locator('[data-shortcut-collapse]').click();
       await dock.click(); await card('b1').waitFor();
       assert.deepEqual([await count('all'), await count('active'), await count('done')], ['6', '5', '1']);
+      assert.deepEqual((await page.locator('[data-rp-list-filter]').allTextContents()).map(text => text.trim().split(/\s/)[0]), ['Ativos', 'Concluídos', 'Todos']);
+      assert.equal(await page.locator('[data-rp-list-filter="active"]').getAttribute('aria-selected'), 'true'); assert.equal(await card('b2').count(), 0, 'abre só com os ativos');
       assert.equal(await card('b5').count(), 0, 'livro sem meta fica fora');
       assert.match(await card('b1').textContent(), /O peregrino[\s\S]*Livro todo[\s\S]*67%[\s\S]*4 de 6 capítulos/);
       assert.match(await card('b4').textContent(), /Atrasada[\s\S]*Páginas 1–150[\s\S]*60%/);
@@ -76,7 +78,8 @@ const plans = [{id: 'p1', name: 'Romanos', range: 'Rm 1-16', completed: ['Rm:1']
       const mark = card('b1').locator('[data-rp-goal-action="mark"]');
       assert.equal(await mark.textContent(), 'Marcar cap. 5'); await mark.click();
       assert.equal((await stored('b1')).readChapters, '1–5'); await page.waitForFunction(() => window.tones > 0);
-      await mark.click(); assert.equal((await stored('b1')).readChapters, '1–6'); assert.equal(await mark.count(), 0);
+      await mark.click(); assert.equal((await stored('b1')).readChapters, '1–6'); assert.equal(await card('b1').count(), 0, 'concluída sai dos ativos');
+      const tones = await page.evaluate(() => window.tones); await page.locator('[data-rp-mark-next="p1"]').click(); await page.waitForFunction(before => window.tones > before, tones);
       assert.equal(await count('done'), '2'); await page.locator('[data-rp-list-filter="done"]').click();
       assert.equal(await card('b1').count(), 1); assert.equal(await card('b4').count(), 0); await page.locator('[data-rp-list-filter="all"]').click();
       assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('canvas-biblico-reading-plans-v1')))).length, 1, 'nada é copiado para os planos');
@@ -85,6 +88,16 @@ const plans = [{id: 'p1', name: 'Romanos', range: 'Rm 1-16', completed: ['Rm:1']
       const dialog = page.locator('.bs-goal-dialog');
       await card('b6').getByRole('button', {name: 'Informar total'}).click(); await dialog.locator('[data-goal-total]').fill('10'); await dialog.locator('[type="submit"]').click(); await dialog.waitFor({state: 'detached'});
       assert.match(await card('b6').textContent(), /0 de 10 capítulos/);
+      // Total de páginas em meta por capítulos: o ritmo passa a ser em páginas.
+      await card('b6').getByRole('button', {name: 'Editar meta de'}).click(); await dialog.locator('[data-goal-scope="parts"]').click(); assert.ok(await dialog.locator('[data-goal-pages]').isVisible());
+      await dialog.locator('[data-reading-from]').fill('1'); await dialog.locator('[data-reading-to]').fill('7'); await dialog.locator('[data-reading-add]').click();
+      await dialog.locator('[data-goal-pages]').fill('140'); assert.equal(await dialog.locator('[data-goal-preview]').textContent(), 'Faltam 7 capítulos (140 páginas) em 32 dias: cerca de 5 páginas por dia.');
+      await shot('janela-paginas'); await dialog.locator('[type="submit"]').click(); await dialog.waitFor({state: 'detached'});
+      assert.equal((await stored('b6')).readingGoal.pageTotal, 140); assert.match(await card('b6').textContent(), /0 de 7 capítulos · 140 páginas[\s\S]*Cerca de 5 páginas por dia/);
+      await page.mouse.move(2, 2); await shot('planos-paginas');
+      await card('b6').locator('[data-rp-goal-action="mark"]').click();
+      await card('b6').getByRole('button', {name: 'Editar meta de'}).click(); assert.equal(await dialog.locator('[data-goal-pages]').inputValue(), '140'); assert.match(await dialog.locator('[data-goal-preview]').textContent(), /^Faltam 6 capítulos \(cerca de 120 páginas\)/);
+      await dialog.locator('[data-goal-unit="pages"], [data-reading-unit="pages"]').last().click(); assert.ok(await dialog.locator('[data-goal-pages]').isHidden(), 'meta por páginas não pede o total de novo'); await dialog.locator('[data-goal-cancel]').first().click();
       await card('b6').getByRole('button', {name: 'Editar meta de'}).click(); await dialog.locator('[data-goal-remove]').click(); await card('b6').waitFor({state: 'detached'});
 
       // Por página, o cartão leva à ficha; "Começar a ler" muda o status. Voltar retorna aos planos.

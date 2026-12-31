@@ -121,15 +121,17 @@ export function putNote(note, storage = localStorage) {
 }
 export function removeNote(id, storage = localStorage) { savePages(loadPages(storage).filter(item => item.id !== id), storage); }
 
-/** Acompanha renomear, duplicar e excluir um caderno. O que é de outra pessoa não muda; só pode ser copiado. */
+/** Acompanha renomear, duplicar e excluir um caderno e devolve o novo identificador de cada nota copiada. O que é de outra pessoa não muda; só pode ser copiado. */
 export function changeNotebook(action, name, nextName = '', storage = localStorage) {
   const pages = loadPages(storage), belongs = inNotebook(name), own = item => belongs(item) && !isSharedId(item.id), now = new Date().toISOString();
   const place = item => isCover(item) ? { ...item, id: `capa:${notebookKey(nextName)}`, notebook: nextName, updatedAt: now } : { ...item, notebook: nextName };
   // A capa que ninguém escolheu depende do nome; renomear não pode trocá-la.
   const cover = pages.some(item => isCover(item) && belongs(item)) ? [] : [{ ...defaultCover(name), id: '', kind: 'cover', notebook: name }];
+  const copies = new Map(), copyId = id => copies.set(id, newNote(nextName).id).get(id);
   let next = pages;
   if (action === 'delete') next = pages.filter(item => !own(item));
   if (action === 'rename') next = [...pages.map(item => own(item) ? place(item) : item), ...cover.map(place)];
-  if (action === 'duplicate') next = [...pages, ...[...pages.filter(belongs), ...cover].map(item => isCover(item) ? place(item) : { ...place(item), id: newNote(nextName).id })];
+  if (action === 'duplicate') next = [...pages, ...[...pages.filter(belongs), ...cover].map(item => isCover(item) ? place(item) : { ...place(item), id: copyId(item.id) })];
   if (next !== pages && (next.length !== pages.length || action === 'rename')) savePages([...new Map(next.map(item => [item.id, item])).values()], storage);
+  return copies;
 }

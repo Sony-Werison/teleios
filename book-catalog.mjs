@@ -468,10 +468,14 @@ export async function searchBookMetadata(query, { googleApiKey = '', enrich = tr
 
   const topResults = filtered.slice(0, 8);
   const toEnrich = topResults
-    .filter(item => item._infoUrl && (!item.pages || !item.publisher || !item.isbn))
-    .slice(0, 4);
+    .filter(item => item._infoUrl && (!item.pages || !item.publisher || !item.isbn));
   if (enrich && toEnrich.length) {
     await Promise.allSettled(toEnrich.map(item => enrichAppleBookItem(item)));
+  }
+
+  // A mesma edição pode vir de dois catálogos, e só um deles saber o número de páginas.
+  for (const item of topResults) {
+    if (!item.pages && item.isbn) item.pages = topResults.find(other => other.pages && other.isbn === item.isbn)?.pages || null;
   }
 
   const finalSources = new Set();

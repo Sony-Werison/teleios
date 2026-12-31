@@ -6,7 +6,9 @@ const MAX_COVER_BYTES = 3 * 1024 * 1024;
 function sendJson(res, status, payload) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store',
+    // Os apps de Windows e Android abrem o GitHub Pages e consultam este servidor de fora.
+    'Access-Control-Allow-Origin': '*'
   });
   res.end(JSON.stringify(payload));
 }

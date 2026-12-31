@@ -11,10 +11,11 @@ import { HISTORY_ICON } from './share-history.js';
 import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
 import { countSelection, createReadingRanges, describeReading } from './reading-ranges.js';
-import { playChapterChime } from './chapter-chime.js';
+import { playChapterChime, wakeChimeOn } from './chapter-chime.js';
 import { addReadChapter, describeGoal, goalBadgeMarkup, goalPanelMarkup, nextGoalChapter, openGoalDialog, readingGoalStatus } from './reading-goals.js';
 import { startSort } from './drag-sort.js';
-import { textSizeControl } from './text-size.js';
+import { TAG_ICON, listTags, normalizeTags, openTagManager } from './book-tags.js';
+import { textSizeBar } from './text-size.js';
 import { applyNoteOrder, nextChapterTitle, normalizeNoteSections, noteHasContent, noteHeadline, noteStats, todayTitle } from './book-notes.js';
 import {
   drawSpineArt,
@@ -136,26 +137,6 @@ function normalizeSummary(summary) {
   };
 }
 
-function normalizeTags(raw) {
-  const source = Array.isArray(raw)
-    ? raw
-    : typeof raw === 'string'
-      ? raw.split(',')
-      : [];
-  const seen = new Set();
-  const result = [];
-  for (const entry of source) {
-    const cleaned = String(entry ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
-    if (!cleaned) continue;
-    const key = cleaned.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(cleaned);
-    if (result.length >= 24) break;
-  }
-  return result;
-}
-
 /** Aplica a ordem mostrada na tela; o que entrou por outro lado fica no capítulo onde está. */
 export function applyOutlineOrder(summary, order) {
   const chapters = new Map(summary.chapters.map(ch => [ch.id, ch])), sections = new Map(summary.chapters.flatMap(ch => ch.sections.map(sec => [sec.id, sec])));
@@ -214,16 +195,7 @@ function bindFinishedField(root, onChange = () => {}) {
 
 const GRIP_ICON = '<svg viewBox="0 0 16 20" width="14" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="4" r="1.6"/><circle cx="11" cy="4" r="1.6"/><circle cx="5" cy="10" r="1.6"/><circle cx="11" cy="10" r="1.6"/><circle cx="5" cy="16" r="1.6"/><circle cx="11" cy="16" r="1.6"/></svg>';
 
-function collectAllTags(books) {
-  const map = new Map();
-  for (const book of books || []) {
-    for (const tag of normalizeTags(book?.tags)) {
-      const key = tag.toLowerCase();
-      if (!map.has(key)) map.set(key, tag);
-    }
-  }
-  return [...map.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-}
+const collectAllTags = books => listTags(books || []).map(tag => tag.name);
 
 function getBookFinishedYear(book) {
   const raw = String(book?.finishedAt || '').trim();
@@ -574,17 +546,69 @@ function isAllowListedCoverProxyUrl(raw) {
   }
 }
 
-// O servidor responde primeiro; onde ele não existe (GitHub Pages) ou falha, o navegador consulta os catálogos.
+// O GitHub Pages, usado pelos apps de Windows e Android, não tem servidor: ali a busca usa o da Vercel.
+const BOOK_SEARCH_SERVER = 'https://teleios-bible.vercel.app';
+
+// Só o servidor consegue ler o número de páginas na loja da Apple. Sem nenhum servidor, o navegador consulta os catálogos.
 async function lookupBooks(query, signal) {
-  try {
-    const res = await fetch(`/api/book-search?q=${encodeURIComponent(query)}`, { signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } catch (error) {
-    if (signal.aborted) throw error;
-    const data = await searchBookMetadata(query, { enrich: false });
-    signal.throwIfAborted();
-    return data;
+  const servers = location.hostname.endsWith('.github.io') ? [BOOK_SEARCH_SERVER] : ['', BOOK_SEARCH_SERVER];
+  for (const server of servers) {
+    try {
+      const res = await fetch(`${server}/api/book-search?q=${encodeURIComponent(query)}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) });
+      if (res.ok) return await res.json();
+    } catch (error) {
+      if (signal.aborted) throw error;
+    }
+  }
+  const data = await searchBookMetadata(query, { enrich: false });
+  signal.throwIfAborted();
+  return data;
+}
+
+const compactName = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+/** “D.A. Carson” e “D. A. Carson & Douglas J. Moo” são a mesma prateleira. */
+const sameName = (a, b) => {
+  const [x, y] = [compactName(a), compactName(b)];
+  return Boolean(x && y) && (x.includes(y) || y.includes(x));
+};
+
+const ADD_SLOT_SIZE = { spines: 46, tight: 30, tightCover: 92, tightMin: 26 };
+
+/** Prateleira cheia: o espaço de adicionar entra no canto que sobrou; se faltar lugar, os vizinhos se apertam alguns pixels. */
+function fitAddSlots(container) {
+  for (const slot of container?.querySelectorAll('.bs-add-slot.is-tight') || []) {
+    const row = slot.parentElement, stage = row.parentElement;
+    // Fora da tela não há medida; quem mostra a estante chama de novo.
+    if (!stage.clientWidth) continue;
+    const books = [...row.children].filter(node => node !== slot);
+    const faces = books.map(book => book.querySelector('.bs-front-cover, .bs-spine-btn'));
+    for (const face of faces) face.style.width = '';
+    row.style.gap = slot.style.width = slot.style.height = slot.style.marginRight = '';
+    const style = getComputedStyle(stage), padding = parseFloat(style.paddingRight);
+    const gap = parseFloat(getComputedStyle(row).columnGap), smallestGap = Math.min(gap, row.closest('.is-spines') ? 3 : 5);
+    let room = stage.clientWidth - parseFloat(style.paddingLeft) - padding - books.reduce((sum, book) => sum + book.offsetWidth, 0) - books.length * gap;
+    if (room >= ADD_SLOT_SIZE.tight) {
+      // Entre as capas, ele cresce com a sobra até virar uma capa menor que as outras.
+      if (!row.closest('.is-covers')) continue;
+      const width = Math.min(ADD_SLOT_SIZE.tightCover, room);
+      slot.style.width = `${width}px`;
+      slot.style.height = `${Math.min(Math.max(slot.offsetHeight, width * 1.43), ...faces.map(face => face.offsetHeight))}px`;
+      continue;
+    }
+    const intoPadding = Math.min(ADD_SLOT_SIZE.tight - room, Math.max(0, padding - 4));
+    room += intoPadding;
+    slot.style.marginRight = `${-intoPadding}px`;
+    if (room < ADD_SLOT_SIZE.tightMin) {
+      const less = Math.min(gap - smallestGap, (ADD_SLOT_SIZE.tightMin - room) / books.length);
+      room += less * books.length;
+      row.style.gap = `${gap - less}px`;
+    }
+    if (room < ADD_SLOT_SIZE.tightMin) {
+      const less = (ADD_SLOT_SIZE.tightMin - room) / books.length;
+      for (const face of faces) face.style.width = `${face.offsetWidth - less}px`;
+      room = ADD_SLOT_SIZE.tightMin;
+    }
+    slot.style.width = `${Math.min(ADD_SLOT_SIZE.tight, room)}px`;
   }
 }
 
@@ -741,6 +765,7 @@ export function createBookshelfController({
   let groupBy = readShelfPref(BOOKSHELF_GROUP_KEY, GROUP_BY_IDS, 'none');
   let collapsedGroups = new Set(); // `${groupBy}:${groupKey}`
   let isHeroTagEditorOpen = false;
+  let heroOpen = false; // a ficha abre recolhida em cada livro
   let viewMode = readShelfPref(BOOKSHELF_VIEW_KEY, ['covers', 'spines', 'cards'], 'covers');
   let woodFinish = readShelfPref(BOOKSHELF_WOOD_KEY, ['oak', 'walnut', 'ebony'], 'walnut');
   let searchQuery = '';
@@ -791,6 +816,7 @@ export function createBookshelfController({
     fieldModes.clear();
     fieldHeights.clear();
     openNotes = null;
+    heroOpen = false;
   }
 
   function destroyFieldPad(fieldKey) {
@@ -1166,17 +1192,18 @@ export function createBookshelfController({
       readOnly: !canEdit(book),
       onChange: changed => {
         flushPendingTextSave();
-        const readBefore = getBooks().find(item => item.id === bookId)?.readChapters || '';
+        const before = getBooks().find(item => item.id === bookId) || {};
         const ok = flushBookSave(bookId, current => ({ ...current, ...changed }));
-        // O mesmo "plim" dos planos: só quando entra capítulo novo, não ao desmarcar.
-        const { readChapters = '' } = changed;
-        if (ok && countSelection(readChapters) > countSelection(readChapters, readBefore)) playChapterChime();
+        // O mesmo "plim" dos planos: só quando entra capítulo ou página, não ao desmarcar.
+        const added = name => countSelection(changed[name] || '') > countSelection(changed[name] || '', before[name] || '');
+        if (ok && (added('readChapters') || added('readPages'))) playChapterChime();
         scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
         const current = getBooks().find(item => item.id === bookId);
         if ('pages' in changed) updateHeroMeta(current);
         renderGoalPanel(current);
       }
     });
+    wakeChimeOn(readingPanel.element, '[data-reading-tile], [data-reading-name], [data-reading-add]');
     host.append(readingPanel.element);
   }
 
@@ -1225,6 +1252,10 @@ export function createBookshelfController({
     });
   }
 
+  function heroSummary(book) {
+    const tags = normalizeTags(book.tags).length, rating = Number(book.rating) || 0;
+    return [rating && `${rating} ★`, READING_STATUSES.includes(book.status) && describeReading(book), describeGoal(book), tags && `${tags} ${tags === 1 ? 'tag' : 'tags'}`].filter(Boolean).join(' · ');
+  }
   const heroMetaText = book => [
     book.year, book.publisher, book.pages ? `${book.pages} págs.` : '', book.isbn ? `ISBN ${book.isbn}` : ''
   ].filter(Boolean).join(' · ');
@@ -1342,6 +1373,7 @@ export function createBookshelfController({
       flushPendingTextSave();
       const nextStatus = statusSelect.value;
       const ok = flushBookSave(activeBookId, book => ({ ...book, status: nextStatus }));
+      if (ok && nextStatus === 'read') playChapterChime();
       scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
       if (ok) showToast(`Status alterado para ${STATUS_LABEL[nextStatus] || nextStatus}.`);
       showReadingPanel(nextStatus);
@@ -1419,10 +1451,15 @@ export function createBookshelfController({
       return;
     }
 
+    if (event.target.closest('[data-bs-manage-tags]')) {
+      manageTags();
+      return;
+    }
+
     const addBtn = event.target.closest('[data-bs-add]');
     if (addBtn) {
       closeCardMenus();
-      openBookDialog();
+      openBookDialog(null, addBtn.classList.contains('bs-add-slot') ? shelfDefaults(addBtn.dataset.bsAddGroup) : null);
       return;
     }
 
@@ -1446,8 +1483,18 @@ export function createBookshelfController({
         groupToggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
         section?.classList.toggle('is-collapsed', isCollapsed);
         if (body) body.hidden = isCollapsed;
-        if (!isCollapsed && body) hydrateSpineCoverColors(body);
+        if (!isCollapsed && body) { fitAddSlots(body); hydrateSpineCoverColors(body); }
       }
+      return;
+    }
+
+    const heroToggle = event.target.closest('[data-bs-hero-toggle]');
+    if (heroToggle && activeBookId) {
+      const book = getBooks().find(item => item.id === activeBookId);
+      heroOpen = !heroOpen;
+      heroToggle.setAttribute('aria-expanded', String(heroOpen));
+      if (book) heroToggle.querySelector('span').textContent = heroSummary(book);
+      heroToggle.closest('.bs-hero').classList.toggle('is-collapsed', !heroOpen);
       return;
     }
 
@@ -1891,10 +1938,32 @@ export function createBookshelfController({
     return { stats, notes, flowLabel, dateLabel, goalLabel: describeGoal(book) };
   }
 
-  const ADD_SLOT_ITEM = { __bsAddSlot: true };
+  /** O que um livro precisa ter para ficar na prateleira de onde foi adicionado. */
+  function shelfDefaults(groupKey = '') {
+    const book = {};
+    if (statusFilter !== 'all') book.status = statusFilter;
+    const group = groupKey ? groupBooks(buildFilteredBooks(), groupBy).find(item => item.key === groupKey) : null;
+    if (!group) return { book, groupKey: '', label: '' };
+    const sample = group.books[0];
+    if (groupBy === 'status') book.status = group.key.slice('status:'.length);
+    if (!group.isFallback) {
+      if (groupBy === 'rating') book.rating = Number(sample.rating);
+      if (groupBy === 'tags') book.tags = [group.label];
+      if (groupBy === 'author') book.author = group.label;
+      if (groupBy === 'publisher') book.publisher = group.label;
+      if (groupBy === 'publishYear') book.year = Number(sample.year);
+      if (groupBy === 'finishedYear') {
+        // A data guarda ao menos o mês: o atual, no ano corrente, ou dezembro nos anteriores.
+        const now = new Date();
+        book.finishedAt = `${group.label}-${Number(group.label) === now.getFullYear() ? String(now.getMonth() + 1).padStart(2, '0') : '12'}`;
+        book.status ||= 'read';
+      }
+    }
+    return { book, groupKey: group.key, label: group.label };
+  }
 
-  function packBooksIntoShelves(booksList, mode, availWidth, { includeAddSlot = false } = {}) {
-    const items = includeAddSlot ? [...booksList, ADD_SLOT_ITEM] : booksList;
+  /** Separa os livros em prateleiras. O espaço de adicionar fecha a última e, se ela estiver cheia, fica apertado no canto. */
+  function packBooksIntoShelves(booksList, mode, availWidth, allowDecor) {
     const usable = Math.max(240, availWidth - (availWidth < 460 ? 36 : 64));
     const rows = [];
     if (mode === 'spines') {
@@ -1902,45 +1971,41 @@ export function createBookshelfController({
       const decorReserve = usable >= 520 ? 74 : 0;
       let current = [];
       let used = 0;
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        const w = item.__bsAddSlot ? 46 : getBookVisualMetrics(item).spineWidth;
+      for (const book of booksList) {
+        const w = getBookVisualMetrics(book).spineWidth;
         const limit = rows.length === 0 ? usable - decorReserve : usable;
         const nextUsed = current.length ? used + gap + w : w;
         if (current.length && nextUsed > limit) {
-          rows.push(current);
-          current = [item];
+          rows.push({ books: current });
+          current = [book];
           used = w;
         } else {
-          current.push(item);
+          current.push(book);
           used = nextUsed;
         }
       }
-      if (current.length) rows.push(current);
+      const withSlot = used + gap + ADD_SLOT_SIZE.spines;
+      rows.push({ books: current, slot: withSlot <= usable ? 'full' : 'tight', noDecor: withSlot > usable - decorReserve });
     } else {
       const coverW = usable < 460 ? 86 : 122;
       const gap = usable < 460 ? 8 : 22;
       const perRow = Math.max(2, Math.floor((usable + gap) / (coverW + gap)));
-      for (let i = 0; i < items.length; i += perRow) {
-        rows.push(items.slice(i, i + perRow));
-      }
+      for (let i = 0; i < booksList.length; i += perRow) rows.push({ books: booksList.slice(i, i + perRow) });
+      const last = rows[rows.length - 1];
+      last.slot = last.books.length < perRow ? 'full' : 'tight';
+      // A planta só entra onde sobra lugar para ela.
+      const first = rows[0], inFirst = first.books.length + (first.slot === 'full' ? 1 : 0);
+      first.noDecor = first.slot === 'tight' || inFirst * (coverW + gap) + 62 > usable;
     }
-    return rows;
+    return rows.map((row, idx) => ({ ...row, hasDecor: allowDecor && idx === 0 && !row.noDecor && (availWidth >= 520 || mode === 'covers') }));
   }
 
-  function buildAddBookSlotMarkup(mode) {
-    if (mode === 'spines') {
-      return `
-        <button type="button" class="bs-add-slot is-spine" data-bs-add aria-label="Adicionar livro à estante" title="Adicionar livro">
-          <span class="bs-add-slot-plus" aria-hidden="true">+</span>
-          <span class="bs-add-slot-label" aria-hidden="true">Adicionar livro</span>
-        </button>
-      `;
-    }
+  function buildAddBookSlotMarkup(mode, size, group = null) {
+    const label = group ? `Adicionar livro à prateleira ${group.label}` : 'Adicionar livro à estante';
     return `
-      <button type="button" class="bs-add-slot is-cover" data-bs-add aria-label="Adicionar livro à estante" title="Adicionar livro">
+      <button type="button" class="bs-add-slot ${size === 'tight' ? 'is-tight' : mode === 'spines' ? 'is-spine' : 'is-cover'}" data-bs-add ${group ? `data-bs-add-group="${escapeHtml(group.key)}"` : ''} aria-label="${escapeHtml(label)}" title="${escapeHtml(group ? label : 'Adicionar livro')}">
         <span class="bs-add-slot-plus" aria-hidden="true">+</span>
-        <span class="bs-add-slot-label" aria-hidden="true">Adicionar livro</span>
+        ${size === 'tight' ? '' : '<span class="bs-add-slot-label" aria-hidden="true">Adicionar livro</span>'}
       </button>
     `;
   }
@@ -2089,24 +2154,18 @@ export function createBookshelfController({
       return SPINE_PALETTES[idx];
     };
 
-    const renderShelfRows = (rowList, allowDecor) => rowList.map((rowItems, idx) => {
-      const itemsHtml = rowItems.map(item => {
-        if (item.__bsAddSlot) return buildAddBookSlotMarkup(viewMode);
-        return viewMode === 'spines'
-          ? buildSpineItemMarkup(item, pickDistinctPalette(item))
-          : buildCoverShelfItemMarkup(item, pickDistinctPalette(item));
-      }).join('');
-      const hasDecor = allowDecor && idx === 0 && (measured >= 520 || (viewMode === 'covers' && rowItems.length <= 3));
-      const endsWithAddSlot = rowItems.length > 0 && rowItems[rowItems.length - 1].__bsAddSlot;
-      const bookendHtml = viewMode === 'spines' && !endsWithAddSlot ? SHELF_BOOKEND_SVG : '';
+    const renderShelfRows = (booksOnShelf, allowDecor, group = null) => packBooksIntoShelves(booksOnShelf, viewMode, measured, allowDecor).map(row => {
+      const itemsHtml = row.books.map(book => viewMode === 'spines'
+        ? buildSpineItemMarkup(book, pickDistinctPalette(book))
+        : buildCoverShelfItemMarkup(book, pickDistinctPalette(book))).join('');
       return `
-        <div class="bs-shelf-row is-${viewMode}">
+        <div class="bs-shelf-row is-${viewMode} ${row.slot === 'tight' ? 'has-tight-slot' : ''}">
           <div class="bs-shelf-stage">
             <div class="bs-shelf-books">
               ${itemsHtml}
-              ${bookendHtml}
+              ${row.slot ? buildAddBookSlotMarkup(viewMode, row.slot, group) : viewMode === 'spines' ? SHELF_BOOKEND_SVG : ''}
             </div>
-            ${hasDecor ? SHELF_PLANT_SVG : ''}
+            ${row.hasDecor ? SHELF_PLANT_SVG : ''}
           </div>
           <div class="bs-shelf-plank" aria-hidden="true"></div>
         </div>
@@ -2117,7 +2176,6 @@ export function createBookshelfController({
       const groupedHtml = groups.map((group, gIdx) => {
         const groupId = `${groupBy}:${group.key}`;
         const isCollapsed = collapsedGroups.has(groupId);
-        const rows = packBooksIntoShelves(group.books, viewMode, measured);
         const hintHtml = groupBy === 'tags' && group.key === 'tag:__none__' && groups.length === 1
           ? `<span class="bs-group-hint">Abra um livro ou clique em Editar dados para adicionar tags</span>`
           : '';
@@ -2128,7 +2186,7 @@ export function createBookshelfController({
               ${hintHtml}
             </button>
             <div class="bs-shelf-group-body" data-bs-group-body ${isCollapsed ? 'hidden' : ''}>
-              ${renderShelfRows(rows, gIdx === 0 && !isCollapsed && group.books.length <= 12)}
+              ${renderShelfRows(group.books, gIdx === 0 && !isCollapsed && group.books.length <= 12, group)}
             </div>
           </section>
         `;
@@ -2144,14 +2202,11 @@ export function createBookshelfController({
       `;
     }
 
-    const rows = packBooksIntoShelves(booksList, viewMode, measured, { includeAddSlot: true });
-    const shelfRowsHtml = renderShelfRows(rows, true);
-
     return `
       <div class="bs-bookcase" data-wood="${escapeHtml(woodFinish)}">
         ${woodBar}
         <div class="bs-bookcase-frame">
-          ${shelfRowsHtml}
+          ${renderShelfRows(booksList, true)}
         </div>
       </div>
     `;
@@ -2269,6 +2324,7 @@ export function createBookshelfController({
     preloadCovers();
     host.innerHTML = buildShelfGridMarkup(buildFilteredBooks());
     settleCovers(host);
+    fitAddSlots(host);
     hydrateSpineCoverColors(host);
   }
 
@@ -2350,6 +2406,7 @@ export function createBookshelfController({
                 <option value="year" ${sortBy === 'year' ? 'selected' : ''}>Ano de publicação</option>
               </select>
             </label>
+            ${all.some(book => book.tags.length) ? `<button type="button" class="rp-secondary-btn bs-manage-tags" data-bs-manage-tags aria-label="Gerenciar tags" title="Gerenciar tags">${TAG_ICON}<span>Tags</span></button>` : ''}
           </div>
         </div>
       </div>
@@ -2610,7 +2667,6 @@ export function createBookshelfController({
           <div class="bs-flow-field" data-bs-field-box="general">
             <div class="bs-flow-field-head is-compact">
               <span class="bs-flow-label">Anotações gerais</span>
-              ${textSizeControl()}
               ${general.toggle}
             </div>
             ${general.body}
@@ -2647,6 +2703,7 @@ export function createBookshelfController({
             </article>`;
           }).join('')}</div>` : ''}
         </section>
+        ${textSizeBar({ justify: true })}
       </div>
     `;
   }
@@ -2693,22 +2750,24 @@ export function createBookshelfController({
         </div>
       </div>
 
-      <section class="bs-hero">
+      <section class="bs-hero ${heroOpen ? '' : 'is-collapsed'}">
         ${renderCoverMarkup(book, escapeHtml, 'bs-cover bs-cover-lg')}
         <div class="bs-hero-info">
           <h1 id="bookshelf-title">${escapeHtml(book.title)}</h1>
-          <p class="bs-hero-author">${escapeHtml(book.author || 'Autor não informado')}</p>
+          <div class="bs-hero-byline">
+            <p class="bs-hero-author">${escapeHtml(book.author || 'Autor não informado')}</p>
+            <span class="bs-inline-select bs-hero-status">
+              <select data-bs-quick-status aria-label="Status de leitura" title="Status de leitura">
+                ${STATUS_OPTIONS.map(opt => `<option value="${opt.id}" ${book.status === opt.id ? 'selected' : ''}>${opt.label}</option>`).join('')}
+              </select>
+            </span>
+          </div>
           <p class="bs-hero-meta"><span data-bs-hero-meta>${escapeHtml(heroMetaText(book))}</span>${amazonUrl ? `<a href="${escapeHtml(amazonUrl)}" target="_blank" rel="noopener noreferrer">Ver na Amazon ↗</a>` : ''}</p>
           ${badge(book)}
           ${book.notes ? `<p class="bs-hero-notes">${escapeHtml(book.notes)}</p>` : ''}
         </div>
+        <button type="button" class="bs-hero-toggle" data-bs-hero-toggle aria-expanded="${heroOpen}"><strong>Dados e leitura</strong><span>${escapeHtml(heroSummary(book))}</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         <div class="bs-hero-fields">
-          <label class="bs-hero-field bs-inline-select">
-            <span class="bs-field-title">Status</span>
-            <select data-bs-quick-status aria-label="Status de leitura">
-              ${STATUS_OPTIONS.map(opt => `<option value="${opt.id}" ${book.status === opt.id ? 'selected' : ''}>${opt.label}</option>`).join('')}
-            </select>
-          </label>
           <div class="bs-hero-field">
             <span class="bs-field-title">Avaliação</span>
             <div class="bs-rating-control" data-bs-rating-group role="group" aria-label="Avaliação do livro">
@@ -2939,9 +2998,34 @@ export function createBookshelfController({
     });
   }
 
-  function openBookDialog(existing = null) {
-    const defaultStatus = existing?.status || 'reading';
-    const hasExtraFields = Boolean(existing && (existing.notes || existing.finishedAt));
+  function manageTags() {
+    const redraw = () => {
+      const top = screen.scrollTop;
+      render();
+      screen.scrollTop = top;
+    };
+    openTagManager({
+      getBooks, canEdit, escapeHtml, confirmDialog, showToast,
+      onApply: books => {
+        if (!saveBooks(books)) return false;
+        redraw();
+        return true;
+      },
+      onRenamed: (from, to) => {
+        if (collapsedGroups.has(`tags:tag:${from}`)) collapsedGroups.add(`tags:tag:${to}`);
+      },
+      onClose: () => {
+        redraw();
+        screen.querySelector('[data-bs-manage-tags]')?.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function openBookDialog(existing = null, shelf = null) {
+    // Livro novo começa com o que a prateleira de origem define.
+    const initial = existing || shelf?.book || {};
+    const defaultStatus = initial.status || 'reading';
+    const hasExtraFields = Boolean(initial.notes || initial.finishedAt);
     const dialog = document.createElement('dialog');
     dialog.className = 'app-modal-dialog bs-modal-dialog';
     dialog.innerHTML = `
@@ -2950,6 +3034,7 @@ export function createBookshelfController({
           <h2>${existing ? 'Editar livro' : 'Adicionar livro'}</h2>
           <button type="button" class="rp-icon-btn" data-bs-modal-cancel aria-label="Fechar">✕</button>
         </div>
+        ${shelf?.label ? `<p class="bs-shelf-origin">Na prateleira <strong>${escapeHtml(shelf.label)}</strong></p>` : ''}
 
         <div class="bs-lookup-box">
           <div class="bs-lookup-row">
@@ -2961,7 +3046,7 @@ export function createBookshelfController({
             ${existing?.coverUrl ? `<div class="bs-lookup-thumb"><img src="${escapeHtml(existing.coverUrl)}" alt="" referrerpolicy="no-referrer"></div>` : ''}
             <div class="bs-lookup-copy">
               <strong>${escapeHtml(existing?.title || '')}</strong>
-              <span>${escapeHtml([existing?.author, existing?.publisher, existing?.pages ? `${existing.pages} págs.` : '', existing?.year].filter(Boolean).join(' · '))}</span>
+              <span>${escapeHtml([initial.author, initial.publisher, initial.pages ? `${initial.pages} págs.` : '', initial.year].filter(Boolean).join(' · '))}</span>
             </div>
             <button type="button" class="rp-icon-btn bs-picked-clear" data-bs-clear-preview aria-label="Remover capa selecionada" title="Remover capa">✕</button>
           </div>
@@ -2974,7 +3059,7 @@ export function createBookshelfController({
           </label>
           <label class="rp-field bs-span-2">
             <span>Autor(es)</span>
-            <input type="text" name="author" maxlength="160" value="${escapeHtml(existing?.author || '')}">
+            <input type="text" name="author" maxlength="160" value="${escapeHtml(initial.author || '')}">
           </label>
           <label class="rp-field">
             <span>Status</span>
@@ -2985,22 +3070,22 @@ export function createBookshelfController({
           <label class="rp-field">
             <span>Avaliação</span>
             <select name="rating">
-              <option value="0" ${!(existing?.rating) ? 'selected' : ''}>Sem nota</option>
-              ${[5, 4, 3, 2, 1].map(n => `<option value="${n}" ${Number(existing?.rating) === n ? 'selected' : ''}>${n} ${n === 1 ? 'estrela' : 'estrelas'}</option>`).join('')}
+              <option value="0" ${!(initial.rating) ? 'selected' : ''}>Sem nota</option>
+              ${[5, 4, 3, 2, 1].map(n => `<option value="${n}" ${Number(initial.rating) === n ? 'selected' : ''}>${n} ${n === 1 ? 'estrela' : 'estrelas'}</option>`).join('')}
             </select>
           </label>
           <div class="bs-form-grid-3 bs-span-2">
             <label class="rp-field">
               <span>Ano</span>
-              <input type="number" name="year" min="1000" max="2100" value="${escapeHtml(existing?.year || '')}">
+              <input type="number" name="year" min="1000" max="2100" value="${escapeHtml(initial.year || '')}">
             </label>
             <label class="rp-field">
               <span>Páginas</span>
-              <input type="number" name="pages" min="1" max="20000" value="${escapeHtml(existing?.pages || '')}">
+              <input type="number" name="pages" min="1" max="20000" value="${escapeHtml(initial.pages || '')}">
             </label>
             <label class="rp-field">
               <span>Editora</span>
-              <input type="text" name="publisher" maxlength="120" value="${escapeHtml(existing?.publisher || '')}">
+              <input type="text" name="publisher" maxlength="120" value="${escapeHtml(initial.publisher || '')}">
             </label>
           </div>
           <div class="rp-field bs-span-2 bs-modal-tags-field">
@@ -3024,7 +3109,7 @@ export function createBookshelfController({
               <input type="text" name="isbn" maxlength="20" value="${escapeHtml(existing?.isbn || '')}">
             </label>
             <div class="rp-field bs-finished-field" data-bs-modal-finished>
-              ${finishedFieldMarkup(existing?.finishedAt, { id: 'bs-finished-at-input', label: 'Encerramento da leitura', attributes: 'name="finishedAt"' })}
+              ${finishedFieldMarkup(initial.finishedAt, { id: 'bs-finished-at-input', label: 'Encerramento da leitura', attributes: 'name="finishedAt"' })}
             </div>
             <label class="rp-field bs-span-2">
               <span>URL da capa (HTTPS)</span>
@@ -3059,7 +3144,7 @@ export function createBookshelfController({
     const tagChipsBox = dialog.querySelector('[data-bs-modal-tag-chips]');
     const tagSuggestionsBox = dialog.querySelector('[data-bs-modal-tag-suggestions]');
     const existingLibraryTags = collectAllTags(getBooks());
-    let modalTags = normalizeTags(existing?.tags);
+    let modalTags = normalizeTags(initial.tags);
     let amazonUrlFromLookup = existing?.amazonUrl || '';
     let lookupController = null;
 
@@ -3190,10 +3275,12 @@ export function createBookshelfController({
             const picked = items[Number(btn.dataset.bsPickResult)];
             if (!picked) return;
             form.elements.title.value = picked.title || '';
-            form.elements.author.value = picked.author || '';
-            form.elements.year.value = picked.year || '';
-            form.elements.pages.value = picked.pages || '';
-            form.elements.publisher.value = picked.publisher || '';
+            // Vale o que o catálogo trouxe; o que ele não sabe não apaga o que já havia, e a grafia da prateleira fica.
+            const kept = (field, value) => shelf && sameName(initial[field], value) ? initial[field] : value || initial[field] || '';
+            form.elements.author.value = kept('author', picked.author);
+            form.elements.year.value = picked.year || initial.year || '';
+            form.elements.pages.value = picked.pages || initial.pages || '';
+            form.elements.publisher.value = kept('publisher', picked.publisher);
             form.elements.isbn.value = picked.isbn || '';
             form.elements.coverUrl.value = picked.coverUrl || '';
             amazonUrlFromLookup = picked.amazonUrl || '';
@@ -3285,6 +3372,7 @@ export function createBookshelfController({
           updatedAt: nowIso
         } : b);
         if (!saveBooks(updated)) return;
+        if (status === 'read' && existing.status !== 'read') playChapterChime();
         showToast('Dados do livro atualizados.');
       } else {
         const created = {
@@ -3311,7 +3399,7 @@ export function createBookshelfController({
         booksList.unshift(created);
         if (!saveBooks(booksList)) return;
         closeModal();
-        showNewBook(created);
+        showNewBook(created, shelf?.groupKey);
         showToast(`“${title}” adicionado à estante.`);
         return;
       }
@@ -3323,10 +3411,12 @@ export function createBookshelfController({
     lookupInput.focus();
   }
 
-  const shelfItems = () => new Map([...screen.querySelectorAll('[data-bs-grid-host] :is(.bs-spine-wrap, .bs-shelf-cover-wrap, .bs-card, .bs-add-slot)')].map(node => [node.querySelector('[data-bs-open-book]')?.dataset.bsOpenBook || '+', node]));
+  // O mesmo livro aparece em mais de uma prateleira quando tem várias tags.
+  const shelfItems = () => new Map([...screen.querySelectorAll('[data-bs-grid-host] :is(.bs-spine-wrap, .bs-shelf-cover-wrap, .bs-card, .bs-add-slot)')]
+    .map(node => [`${node.closest('[data-bs-group-section]')?.dataset.bsGroupSection || ''}|${node.querySelector('[data-bs-open-book]')?.dataset.bsOpenBook || '+'}`, node]));
 
   /** Continua na estante: os vizinhos abrem espaço e o livro novo pousa no lugar dele. */
-  function showNewBook(book) {
+  function showNewBook(book, groupKey = '') {
     const before = new Map([...shelfItems()].map(([id, node]) => [id, node.getBoundingClientRect()]));
     // O livro novo precisa aparecer, mesmo com um filtro, uma busca ou um grupo recolhido no caminho.
     activeBookId = null;
@@ -3336,7 +3426,7 @@ export function createBookshelfController({
     const top = screen.scrollTop;
     render();
     screen.scrollTop = top;
-    const items = shelfItems(), node = items.get(book.id);
+    const items = shelfItems(), node = items.get(`${groupKey}|${book.id}`) || [...items].find(([id]) => id.endsWith(`|${book.id}`))?.[1];
     if (!node) return;
     const box = node.getBoundingClientRect();
     if (box.top < 70 || box.bottom > innerHeight - 20) node.scrollIntoView({ block: 'center' });
@@ -3363,6 +3453,7 @@ export function createBookshelfController({
     render();
     screen.hidden = false;
     document.body.classList.add('bookshelf-open');
+    fitAddSlots(screen);
     fitSpineLabels(screen);
     syncNav('books');
   }
@@ -3377,14 +3468,15 @@ export function createBookshelfController({
     syncNav();
   }
 
-  /** `field`: anotação a mostrar ao abrir (campo do resumo, 'notes', 'general' ou 'note:<seção>'). */
-  function openBookById(bookId, field = '') {
+  /** `field`: anotação a mostrar ao abrir (campo do resumo, 'notes', 'general' ou 'note:<seção>'). `details`: com a ficha aberta, para quem veio de uma meta. */
+  function openBookById(bookId, field = '', { details = false } = {}) {
     flushPendingTextSave();
     const list = getBooks();
     const exists = bookId && list.some(b => b.id === bookId);
     destroyHandwritingPad();
     resetFieldViews();
     activeBookId = exists ? bookId : null;
+    heroOpen = details;
     if (exists) writeLastOpenedBookId(bookId);
     activeBookTab = isNoteField(field) ? 'notes' : 'flow';
     if (field) fieldModes.set(field, 'text');

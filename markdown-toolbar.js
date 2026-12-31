@@ -1,5 +1,6 @@
 // A barra do esboço nos campos que guardam markdown: só entram os botões que o texto consegue guardar.
 import { HIGHLIGHT } from './outline-markdown.js';
+import { insertTable } from './markdown-table.js';
 import { richToolbarMarkup } from './rich-toolbar.js';
 
 const elementOf = node => node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
@@ -45,6 +46,7 @@ export function createMarkdownToolbar(label, reading) {
   const leaveList = () => { for (let level = 0; level < 9 && touches('li'); level++) exec('outdent'); };
   const leaveBlock = () => { if (touches('h1,h2,h3,h4,h5,h6,blockquote,pre')) exec('formatBlock', 'div'); };
   const actions = {
+    insertTable: () => insertTable(surface()),
     formatBlock: value => { const same = around(value); leaveList(); exec('formatBlock', same ? 'div' : value); },
     insertUnorderedList: () => { leaveBlock(); exec('insertUnorderedList'); },
     insertOrderedList: () => { leaveBlock(); exec('insertOrderedList'); },
@@ -59,6 +61,9 @@ export function createMarkdownToolbar(label, reading) {
       if (inside) on = command === 'highlight' ? Boolean(highlighted()) : command === 'formatBlock' ? Boolean(around(value)) : document.queryCommandState(command);
       button.setAttribute('aria-pressed', String(on));
     });
+    // Uma célula guarda só uma linha de texto: título, lista e afins ficam fora da tabela.
+    const cell = inside && Boolean(around('td,th'));
+    toolbar.querySelectorAll('[data-command="formatBlock"], [data-command^="insert"]').forEach(button => { button.disabled = cell; });
     // Recuo só existe dentro das listas.
     toolbar.querySelectorAll('[data-command="indent"], [data-command="outdent"]').forEach(button => { button.disabled = !inside || !around('li'); });
   }
@@ -67,7 +72,7 @@ export function createMarkdownToolbar(label, reading) {
     button.onclick = () => {
       const { command, value } = button.dataset;
       reading()?.focus();
-      if (command === 'highlight') toggleHighlight(); else if (/^(?:undo|redo|insertHorizontalRule|bold|italic|strikeThrough)$/.test(command)) exec(command); else keepingCaret(() => actions[command] ? actions[command](value) : exec(command));
+      if (command === 'highlight') toggleHighlight(); else if (command === 'insertTable') actions.insertTable(); else if (/^(?:undo|redo|insertHorizontalRule|bold|italic|strikeThrough)$/.test(command)) exec(command); else keepingCaret(() => actions[command] ? actions[command](value) : exec(command));
       sync();
     };
   });

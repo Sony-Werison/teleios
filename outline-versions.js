@@ -127,7 +127,7 @@ export function createOutlineVersions({ cloud, store = createStore(), now = Date
 }
 
 /* Comparação */
-const BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'HR']);
+const BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'HR', 'TABLE']);
 /** O esboço como uma lista de parágrafos, títulos e itens, só com o texto. */
 export function outlineBlocks(html) {
   const blocks = [];
@@ -140,11 +140,12 @@ export function outlineBlocks(html) {
         if (!open) blocks.push(open = { tag, depth, text: '' });
         open.text += text;
       } else if (child.nodeName === 'BR') open = null;
+      else if (child.nodeName === 'TR') { open = null; blocks.push({ tag: 'p', depth, text: [...child.children].map(cell => cell.textContent.replace(/[\s\u200b]+/g, ' ').trim()).join(' | ').replace(/^[ |]+$/, '') }); }
       else if (BLOCKS.has(child.nodeName)) {
         open = null;
         if (child.nodeName === 'HR') { blocks.push({ tag: 'hr', depth: 0, text: '' }); continue; }
         const list = child.nodeName === 'UL' || child.nodeName === 'OL', name = child.nodeName.toLowerCase();
-        walk(child, list || ((name === 'p' || name === 'div') && tag !== 'p') ? tag : name === 'div' ? 'p' : name, depth + (list ? 1 : 0));
+        walk(child, list || ((name === 'p' || name === 'div' || name === 'table') && tag !== 'p') ? tag : name === 'div' || name === 'table' ? 'p' : name, depth + (list ? 1 : 0));
         open = null;
       } else if (child.nodeType === 1) walk(child, tag, depth);
     }
