@@ -1,5 +1,5 @@
 // "O que já tenho sobre este texto" no leitor, com conta, nuvem e Bíblia simuladas. Dados fictícios.
-const {chromium} = require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const root = path.resolve(__dirname, '..'), shots = process.env.SHOTS;

@@ -1,5 +1,5 @@
 // Um celular e um computador da mesma conta: o celular edita sem internet, fecha, abre e junta tudo na volta. Dados fictícios.
-const {chromium} = require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const {startDatabase} = require('./support/sharing-db.cjs'), {createBackend} = require('./support/fake-supabase.cjs');

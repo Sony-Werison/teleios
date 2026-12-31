@@ -1,5 +1,5 @@
 // Apps Android e Windows simulados: login pelo navegador, resumo dos widgets, lembretes, toque no widget e S Pen.
-const {chromium} = require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const root = path.resolve(__dirname, '..'), shots = process.env.SHOTS;
