@@ -494,8 +494,11 @@ function tabMenu(tab, x, y, back) {
   ], { label: `Opções da aba ${tab.title}`, back });
 }
 function listMenu(group, button) {
-  const box = button.getBoundingClientRect();
+  const box = button.getBoundingClientRect(), area = views.get(group.id).box, tab = tabs.get(group.active);
+  // No tablet não há clique direito: dividir também mora aqui.
   openMenu(box.right - 240, box.bottom + 4, [
+    ['Dividir à direita', ICONS.right, () => splitWith(tab, 'right'), { off: !fits(area, 'row') }],
+    ['Dividir abaixo', ICONS.down, () => splitWith(tab, 'bottom'), { off: !fits(area, 'column') }],
     stackItem(group),
     ['Reabrir a aba fechada', ICONS.reopen, reopenTab, { off: !closed.length }],
     null,
