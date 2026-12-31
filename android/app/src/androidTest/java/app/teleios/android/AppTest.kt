@@ -81,7 +81,9 @@ class AppTest {
     @Test fun aberturaComSomEResumo() {
         Store(context).saveSnapshot(null)
         open()
-        waitFor("som da abertura sem toque") { js("localStorage.getItem('teleios-startup-sound-last')") == "\"played\"" }
+        var sound = ""
+        runCatching { waitFor("som", 25) { sound = js("localStorage.getItem('teleios-startup-sound-last')"); sound == "\"played\"" } }
+        assertEquals("som da abertura sem toque", "\"played\"", sound)
         waitFor("resumo do dia") { Store(context).snapshot != null }
         val day = Store(context).day()
         assertEquals("Mateus 13", day.readings.first().title)
@@ -192,6 +194,12 @@ class AppTest {
         "sermons":[{"id":"s1","title":"A graça que ensina","date":"${today.plusDays(1)}","lesson":false,"place":"Igreja Exemplo"},{"id":"s2","title":"Tiago: fé e obras","date":"${today.plusDays(4)}","lesson":true,"place":"Escola bíblica"}],
         "shortcuts":[{"id":"auto:recent-passage","type":"passage","kicker":"Última passagem","title":"Romanos 8","meta":"NVI"},{"id":"auto:recent-sermon","type":"sermon","kicker":"Último sermão","title":"A graça que ensina","meta":""},
             {"id":"auto:recent-notebook","type":"notebook","kicker":"Última anotação","title":"Efésios 2","meta":""},{"id":"auto:recent-book","type":"book","kicker":"Último livro","title":"O peregrino","meta":""}],
+        "calendar":{"on":true,"events":[{"id":"answered:r9","group":"prayer","kind":"Oração respondida","date":"${today.minusDays(3)}","title":"Viagem do Otávio","detail":"","done":false,"planned":false,"deadline":false},
+            {"id":"due:r8","group":"prayer","kind":"Prazo de oração","date":"${today.minusDays(2)}","title":"Prova da Clara","detail":"","done":false,"planned":true,"deadline":true},
+            {"id":"goal:b1","group":"books","kind":"Meta de leitura","date":"$today","title":"O peregrino","detail":"4 de 12 capítulos","done":false,"planned":true,"deadline":true},
+            {"id":"sermon:s1","group":"sermons","kind":"Pregação","date":"${today.plusDays(1)}","title":"A graça que ensina","detail":"Igreja Exemplo","done":false,"planned":true,"deadline":false},
+            {"id":"lesson:s2","group":"sermons","kind":"Aula","date":"${today.plusDays(4)}","title":"Tiago: fé e obras","detail":"Escola bíblica","done":false,"planned":true,"deadline":false},
+            {"id":"plan:p1","group":"plans","kind":"Prazo do plano","date":"${today.plusDays(9)}","title":"Evangelhos","detail":"12 de 89 capítulos","done":false,"planned":true,"deadline":true}]},
         "verses":{"$today":{"text":"Lâmpada para os meus pés é a tua palavra e luz, para o meu caminho.","ref":"Salmos 119.105","version":""}}}""")
 
     @Test fun marcasContamSemAbrirOApp() {
@@ -268,7 +276,7 @@ class AppTest {
             }
         }
         val day = Day(sample(LocalDate.now()))
-        val names = listOf("hoje", "leitura", "oracao", "pregacoes", "atalhos", "acoes", "versiculo")
+        val names = listOf("hoje", "leitura", "oracao", "pregacoes", "atalhos", "acoes", "versiculo", "calendario")
         TeleiosWidget.all.zip(names).forEach { (widget, name) ->
             draw("widget-$name-claro", widget, day)
             draw("widget-$name-escuro", widget, day, night = true)

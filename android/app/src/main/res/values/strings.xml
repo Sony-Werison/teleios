@@ -15,4 +15,13 @@
     <string name="widget_actions_about">Buscar, escrever no diário, anotar um motivo e começar um sermão.</string>
     <string name="widget_verse">Versículo do dia</string>
     <string name="widget_verse_about">O mesmo versículo da tela inicial.</string>
+    <string name="widget_calendar">Calendário</string>
+    <string name="widget_calendar_about">O mês e as próximas datas: pregações, aulas, prazos de leitura e de oração.</string>
+    <string name="weekday_1">D</string>
+    <string name="weekday_2">S</string>
+    <string name="weekday_3">T</string>
+    <string name="weekday_4">Q</string>
+    <string name="weekday_5">Q</string>
+    <string name="weekday_6">S</string>
+    <string name="weekday_7">S</string>
 </resources>

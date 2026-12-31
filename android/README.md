@@ -3,7 +3,7 @@
 App Android que abre o Téleios publicado (`BASE_URL` em `app/build.gradle.kts`) e acrescenta o que o navegador não oferece. É instalado por APK, fora da Play Store.
 
 - **S Pen:** `PenInput.kt` lê o botão da caneta direto do sistema (inclusive as ações próprias da Samsung) e avisa a página, que usa a borracha. `InkOverlayView.kt` desenha a ponta do traço por cima da página enquanto ela não alcança a caneta.
-- **Widgets:** Hoje, Leitura, Oração de hoje, Próximas pregações, Meus atalhos, Ações rápidas e Versículo do dia. Mostram o último resumo enviado pela página (`android-widgets.js`), guardado só no aparelho e apagado ao sair da conta. O resumo já traz os próximos capítulos, as listas de oração e os versículos dos próximos 7 dias.
+- **Widgets:** Hoje, Leitura, Oração de hoje, Próximas pregações, Meus atalhos, Ações rápidas, Versículo do dia e Calendário. Mostram o último resumo enviado pela página (`android-widgets.js`), guardado só no aparelho e apagado ao sair da conta. O resumo já traz os próximos capítulos, as listas de oração e os versículos dos próximos 7 dias.
 - **Marcar no widget:** leitura e oração são marcadas sem abrir o app. A marca fica no aparelho (`Store.kt`) e vai para a conta quando a página estiver aberta; ela confirma e o app esquece a marca.
 - **Prévias dos widgets:** as imagens de `res/drawable-nodpi/preview_*.png` são os próprios widgets desenhados com dados de exemplo. Ao mudar o visual, troque-as pelas telas do teste `widgetsDesenham`.
 - **Lembretes:** escolhidos em Configurações, dentro do app. Cada um só avisa quando há algo pendente.

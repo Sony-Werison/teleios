@@ -75,10 +75,10 @@ import {createBookshelfController} from './bookshelf.js';
 import {createJournal,createJournalInk,JOURNAL_KEY} from './prayer-journal.js';
 import {bindTouchSelection} from './touch-selection.js';
 import {createPrayerController,PRAYER_ICON} from './prayer-screen.js';
-import {widgetReadings,widgetPrayer,applyWidgetMarks,addDays,READING_AHEAD,DAYS_AHEAD as WIDGET_DAYS} from './android-widgets.js';
+import {widgetReadings,widgetPrayer,widgetCalendar,applyWidgetMarks,addDays,READING_AHEAD,DAYS_AHEAD as WIDGET_DAYS} from './android-widgets.js';
 import {pane,connectPane,followOtherWindows,tabsWanted,setTabsWanted} from './tabs-pane.js';
 import {createCalendarController,CALENDAR_ICON} from './calendar-screen.js';
-import {collectCalendarEvents} from './calendar-events.js';
+import {collectCalendarEvents,enabledTypes} from './calendar-events.js';
 import {isAndroidApp,isNativeApp,connectAndroidApp,androidSend,androidOn} from './android-app.js';
 import {createPrayerStore,progressOf,prayables,PRAYER_KEYS} from './prayer.js';
 import {createHomeShortcuts,readShortcuts,readRecents,rememberRecent,sortByRecent,AUTO_SHORTCUTS,PIN_LABELS,HOME_SHORTCUTS_KEY,RECENTS_KEY,shortcutLimit,shortcutId} from './home-shortcuts.js';
@@ -13470,6 +13470,7 @@ const androidApp=isAndroidApp?connectAndroidApp({
       prayer:{...prayer,done:progress.done,total:progress.total,names:groups.filter(group=>prayables(group).some(item=>!item.cycleDone)).map(group=>group.title).slice(0,8)},
       sermons:homeUpcomingSermons().slice(0,10).map(({id,title,iso,lesson,meta,preachingPlace})=>({id,title,date:iso,lesson,meta,place:preachingPlace||''})),
       shortcuts:widgetShortcutCards().map(({item,...card})=>({...card,title:item.title,meta:item.meta||''})),
+      calendar:widgetCalendar(calendarEvents(enabledTypes()),enabledTypes()),
       verses:widgetVerseDays()
     };
   },
@@ -13499,6 +13500,11 @@ const androidApp=isAndroidApp?connectAndroidApp({
       const card=widgetShortcutCards().find(item=>item.id===id);
       if(card)card.item.open();else navigateToAppScreen('home');
     }else if(target==='verse'){void openReferenceFromQuickSearch(id)}
+    else if(target==='calendar'){navigateToAppScreen('calendar');if(id)getCalendarController().goTo(id)}
+    else if(target==='event'){
+      const event=calendarEvents(enabledTypes()).find(item=>item.id===id);
+      if(event){hideHomeScreen();openCalendarEvent(event)}else navigateToAppScreen('calendar');
+    }
     else if(Object.hasOwn(HOME_ACTIONS,target)){hideHomeScreen();HOME_ACTIONS[target].open()}
     else if(Object.hasOwn(WIDGET_ACTIONS,target))WIDGET_ACTIONS[target]();
     else if(target==='home'||ALL_NAV_ITEMS.some(item=>item.id===target))navigateToAppScreen(target);

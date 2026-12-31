@@ -203,5 +203,5 @@ export function createCalendarController({ escapeHtml, attachHeader, showToast, 
     return { meta: now ? `${now} hoje` : planned.length ? `Próxima: ${format(planned[0].date, { day: 'numeric', month: 'short' }).replace(/\./g, '').replace(/ de /g, ' ')}` : '' };
   }
 
-  return { open, close, render, refresh, getSummary };
+  return { open, close, render, refresh, getSummary, goTo: day => select(day) };
 }

@@ -13,6 +13,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.RemoteViews
+import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.ceil
@@ -25,6 +26,15 @@ fun openIntent(context: Context, target: String, id: String = ""): PendingIntent
         .putExtra(MainActivity.EXTRA_TARGET, target)
         .putExtra(MainActivity.EXTRA_ID, id)
     return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+}
+
+private val PORTUGUESE = Locale("pt", "BR")
+private fun groupDot(group: String) = when (group) {
+    "sermons" -> R.drawable.ic_dot_sermons
+    "plans" -> R.drawable.ic_dot_plans
+    "books" -> R.drawable.ic_dot_books
+    "prayer" -> R.drawable.ic_dot_prayer
+    else -> R.drawable.ic_dot_notebooks
 }
 
 /** Tamanho do widget na tela inicial, em dp. */
@@ -55,7 +65,7 @@ abstract class TeleiosWidget : AppWidgetProvider() {
     }
 
     companion object {
-        val all = listOf(TodayWidget(), ReadingWidget(), PrayerWidget(), SermonWidget(), ShortcutsWidget(), ActionsWidget(), VerseWidget())
+        val all = listOf(TodayWidget(), ReadingWidget(), PrayerWidget(), SermonWidget(), ShortcutsWidget(), ActionsWidget(), VerseWidget(), CalendarWidget())
 
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -126,12 +136,24 @@ class Card(val context: Context) {
         setOnClickPendingIntent(R.id.check, MarkReceiver.pray(context, prayer))
     }
 
+    private fun RemoteViews.date(date: LocalDate) {
+        setTextViewText(R.id.date_day, date.dayOfMonth.toString())
+        setTextViewText(R.id.date_month, date.month.getDisplayName(TextStyle.SHORT, PORTUGUESE).trimEnd('.'))
+        setViewVisibility(R.id.date, View.VISIBLE)
+    }
+
+    fun eventRow(event: Event, kicker: String = "", short: Boolean = false) = row("event", event.id, event.title, kicker,
+        listOf(event.countdown, event.kind, event.detail).filter { it.isNotEmpty() }.joinToString(" · ")) {
+        if (short) return@row
+        date(event.date)
+        setImageViewResource(R.id.dot, groupDot(event.group))
+        setViewVisibility(R.id.dot, View.VISIBLE)
+    }
+
     fun sermonRow(sermon: Sermon, kicker: Boolean = false) = row("sermon", sermon.id, sermon.title,
         kicker = if (kicker) if (sermon.lesson) "Próxima aula" else "Próxima pregação" else "",
         meta = listOf(sermon.countdown, "Aula".takeIf { sermon.lesson && !kicker }, sermon.place).filterNot { it.isNullOrEmpty() }.joinToString(" · ")) {
-        setTextViewText(R.id.date_day, sermon.date.dayOfMonth.toString())
-        setTextViewText(R.id.date_month, sermon.date.month.getDisplayName(TextStyle.SHORT, Locale("pt", "BR")).trimEnd('.'))
-        setViewVisibility(R.id.date, View.VISIBLE)
+        date(sermon.date)
     }
 
     fun message(title: String, meta: String, target: String, kicker: String = "") = add(row(target, "", title, kicker, meta))
@@ -282,6 +304,64 @@ class VerseWidget : TeleiosWidget() {
             setInt(R.id.title, "setMaxLines", lines(letter))
             setTextViewText(R.id.meta, listOf(verse.ref, verse.version).filter { it.isNotEmpty() }.joinToString(" · "))
             setOnClickPendingIntent(R.id.verse, openIntent(context, "verse", verse.ref))
+        })
+    }
+}
+
+/** O mês com um ponto por tipo de data e as próximas datas; mostra o mesmo que a tela Calendário. */
+class CalendarWidget : TeleiosWidget() {
+    override val usual = Size(330, 340)
+    private val header = 54
+    private fun gridHeight(weeks: Int) = 22 + weeks * 34
+
+    override fun Card.fill(day: Day, size: Size) {
+        if (!day.open) return closed("Calendário")
+        if (!day.calendarOn) return message("Seu calendário está vazio", "Escolha no Téleios o que aparece nele", "calendar", "Calendário")
+        val upcoming = day.upcoming
+        val late = day.events.count { it.late }
+        val lateText = when (late) { 0 -> ""; 1 -> "1 prazo vencido"; else -> "$late prazos vencidos" }
+        if (size.height < 120) {
+            val next = upcoming.firstOrNull() ?: return message("Nenhuma data marcada", lateText, "calendar", "Calendário")
+            return add(eventRow(next, "Calendário", short = size.width < 220))
+        }
+        val first = day.today.withDayOfMonth(1)
+        val start = first.minusDays((first.dayOfWeek.value % 7).toLong())
+        val weeks = ceil((first.dayOfWeek.value % 7 + first.lengthOfMonth()) / 7f).toInt()
+        val left = height(size) - 8 - header - gridHeight(weeks)
+        val showMonth = size.width >= 230 && left >= 0
+        header(if (showMonth) first.month.getDisplayName(TextStyle.FULL_STANDALONE, PORTUGUESE).replaceFirstChar { it.uppercase() } else "Próximas datas", lateText, "calendar")
+        if (!showMonth) return agenda(upcoming, size.height - 8 - header, R.id.rows, views)
+        // Em um widget largo, as próximas datas ficam ao lado do mês; nos outros, embaixo, se sobrar espaço.
+        if (size.width >= 500) return add(part(R.layout.widget_split).apply {
+            month(this, R.id.left, day, start, weeks, first)
+            agenda(upcoming, size.height - 8 - header, R.id.right, this)
+        })
+        month(views, R.id.rows, day, start, weeks, first)
+        if (left >= 56) agenda(upcoming, left, R.id.rows, views)
+    }
+
+    private fun Card.agenda(upcoming: List<Event>, height: Int, into: Int, parent: RemoteViews) {
+        if (upcoming.isEmpty()) return parent.addView(into, row("calendar", "", "", meta = "Nenhuma data marcada daqui para a frente"))
+        for (event in upcoming.take(fits(height))) parent.addView(into, eventRow(event))
+    }
+
+    private fun Card.month(parent: RemoteViews, into: Int, day: Day, start: LocalDate, weeks: Int, first: LocalDate) {
+        val dots = day.events.groupBy { it.date }.mapValues { (_, events) -> events.map { it.group }.distinct().take(4) }
+        parent.addView(into, part(R.layout.widget_weekdays))
+        for (week in 0 until weeks) parent.addView(into, part(R.layout.widget_grid).apply {
+            for (weekday in 0..6) {
+                val date = start.plusDays(week * 7L + weekday)
+                val today = date == day.today
+                addView(R.id.grid, part(if (today) R.layout.widget_day_today else R.layout.widget_day).apply {
+                    setTextViewText(R.id.title, date.dayOfMonth.toString())
+                    if (date.month != first.month) setTextColor(R.id.title, context.getColor(R.color.faint))
+                    val mine = dots[date].orEmpty()
+                    for (group in mine) addView(R.id.dots, part(R.layout.widget_day_dot).apply { setImageViewResource(R.id.dot, groupDot(group)) })
+                    val spoken = "${date.dayOfMonth} de ${date.month.getDisplayName(TextStyle.FULL, PORTUGUESE)}"
+                    setContentDescription(R.id.day, listOfNotNull("Hoje,".takeIf { today }, spoken, "com datas marcadas".takeIf { mine.isNotEmpty() }).joinToString(" "))
+                    setOnClickPendingIntent(R.id.day, openIntent(context, "calendar", date.toString()))
+                })
+            }
         })
     }
 }

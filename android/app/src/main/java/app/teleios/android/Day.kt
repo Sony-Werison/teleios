@@ -25,6 +25,8 @@ data class Reading(
 data class Prayer(val ids: List<String>, val title: String, val detail: String, val done: Boolean)
 data class Sermon(val id: String, val title: String, val place: String, val lesson: Boolean, val date: LocalDate, val countdown: String)
 data class Shortcut(val id: String, val type: String, val kicker: String, val title: String, val meta: String)
+/** `kind` é o nome do tipo de data; `group`, a cor. */
+data class Event(val id: String, val group: String, val kind: String, val title: String, val detail: String, val date: LocalDate, val countdown: String, val planned: Boolean, val late: Boolean)
 data class Verse(val text: String, val ref: String, val version: String)
 
 /** Junta o último resumo enviado pela página com o que foi marcado nos widgets depois dele. */
@@ -84,6 +86,17 @@ class Day(data: JSONObject?, marks: List<JSONObject> = emptyList(), val today: L
         val date = runCatching { LocalDate.parse(item.text("date")) }.getOrNull()?.takeIf { !it.isBefore(today) } ?: return@mapNotNull null
         Sermon(item.text("id"), item.text("title"), item.text("place"), item.optBoolean("lesson"), date, countdown(date))
     }
+
+    private val calendar = this.data?.optJSONObject("calendar")
+    /** Falso quando a pessoa desligou todos os tipos de data. */
+    val calendarOn = calendar?.optBoolean("on") == true
+    val events: List<Event> = calendar?.optJSONArray("events").objects().mapNotNull { item ->
+        val date = runCatching { LocalDate.parse(item.text("date")) }.getOrNull() ?: return@mapNotNull null
+        val done = item.optBoolean("done")
+        Event(item.text("id"), item.text("group"), item.text("kind"), item.text("title"), item.text("detail"), date, countdown(date),
+            item.optBoolean("planned") && !done, item.optBoolean("deadline") && !done && date.isBefore(today))
+    }
+    val upcoming get() = events.filter { it.planned && !it.date.isBefore(today) }
 
     private fun countdown(date: LocalDate): String = when (val days = ChronoUnit.DAYS.between(today, date)) {
         0L -> "Hoje"

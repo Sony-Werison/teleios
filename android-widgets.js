@@ -1,4 +1,5 @@
 // O que os widgets do Android mostram e o que foi marcado neles com o app fechado.
+import { TYPE_BY_ID } from './calendar-events.js';
 import { createPrayerStore, dayKey, prayables } from './prayer.js';
 
 const READING_AHEAD = 20, DAYS_AHEAD = 7, PEOPLE = 12;
@@ -62,3 +63,23 @@ export function applyWidgetMarks(marks, { markPlan, markBook, storage = localSto
 }
 
 export { READING_AHEAD, DAYS_AHEAD, addDays };
+
+const FUTURE_EVENTS = 80;
+/**
+ * O calendário dos widgets: tudo desde a semana em que o mês começa, para os pontos de cada dia, e os prazos vencidos de antes.
+ * `planned` é o que entra na lista das próximas datas; `deadline`, o que vence.
+ */
+export function widgetCalendar(events, types, now = new Date()) {
+  const from = dayKey(addDays(new Date(now.getFullYear(), now.getMonth(), 1), -6)), today = dayKey(now);
+  const wanted = events.filter(event => event.date.length === 10 && (event.date >= from || event.state === 'late'));
+  // Do que passou só aparecem os pontos: basta um de cada cor por dia.
+  const dots = new Set(), isNew = ({ type, date }) => { const dot = `${date} ${TYPE_BY_ID.get(type).group}`; return !dots.has(dot) && Boolean(dots.add(dot)); };
+  const past = wanted.filter(event => event.date < today && (event.state === 'late' || isNew(event))), future = wanted.filter(event => event.date >= today).slice(0, FUTURE_EVENTS);
+  return {
+    on: types.length > 0,
+    events: [...past, ...future].map(({ id, type, date, title, detail, state }) => {
+      const { group, one, planned } = TYPE_BY_ID.get(type);
+      return { id, group, kind: one, date, title: title.slice(0, 90), detail: detail.slice(0, 90), done: state === 'done', planned: planned === true, deadline: ['plan', 'goal', 'due'].includes(type) };
+    })
+  };
+}

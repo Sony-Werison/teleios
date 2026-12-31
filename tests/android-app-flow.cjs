@@ -77,6 +77,8 @@ const fakeBridge = () => {
     assert.deepEqual([last.prayer.done, last.prayer.total, last.prayer.names], [0, 1, ['Ana']]);
     assert.deepEqual(last.readings.map(item => [item.id, item.kind, item.read, item.next.map(chapter => chapter.label)]), [['p1', 'plan', 1, ['Mateus 2', 'Mateus 3']], ['b1', 'book', 1, ['Capítulo 2', 'Capítulo 3']]]);
     assert.deepEqual(last.prayer.days[day(0)].map(item => [item.ids, item.title, item.done]), [[['i1'], 'Ana', false]]);
+    assert.equal(last.calendar.on, true);
+    assert.deepEqual(last.calendar.events.map(item => [item.id.split(':')[0], item.group, item.date, item.planned]), [['sermon', 'sermons', day(1), true], ['goal', 'books', day(20), true]]);
     assert.ok(last.verses[day(0)].text && last.verses[day(6)].ref, 'versículos dos próximos dias');
     assert.ok(last.shortcuts.length && last.shortcuts.every(item => item.id && item.title), 'sem atalhos próprios, os últimos abertos');
 
@@ -100,6 +102,9 @@ const fakeBridge = () => {
     await open('new-prayer'); await page.locator('#prayer-item-dialog[open], dialog[open]').first().waitFor();
     await open('journal'); await page.locator('.pj-entry').first().waitFor(); assert.equal(await page.locator('dialog[open]').count(), 0);
     await open('book', 'b1'); await bodyHas('bookshelf-open');
+    await open('calendar', day(1)); await bodyHas('calendar-open'); await page.locator(`[data-cal-key="day-${day(1)}"]`).first().waitFor();
+    await open('event', last.calendar.events[0].id); await bodyHas('sermon-editor-mode');
+    await open('event', 'goal:b1'); await bodyHas('bookshelf-open');
     await open('pray-now'); await bodyHas('prayer-open');
     // Com o app fechado, o toque chega assim que a página abre, junto com as Bíblias.
     await page.evaluate(bible => new Promise((resolve, reject) => { const open = indexedDB.open('teleios-offline-bibles-v1', 1); open.onupgradeneeded = () => open.result.createObjectStore('bibles', {keyPath: 'id'}); open.onerror = () => reject(open.error); open.onsuccess = () => { const tx = open.result.transaction('bibles', 'readwrite'); tx.objectStore('bibles').put(bible); tx.oncomplete = () => { open.result.close(); resolve(); }; }; }), bible);

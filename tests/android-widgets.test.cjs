@@ -60,3 +60,15 @@ test('as marcas valem no dia em que foram feitas e repetir não muda nada', asyn
   assert.equal(items().get('i2').cycleDone, false);
   assert.equal(applyWidgetMarks(null, options).length, 0);
 });
+
+test('o calendário leva os pontos do mês, as próximas datas e os prazos vencidos', () => {
+  const [{ widgetCalendar }] = load(), event = (id, type, date, state = '') => ({ id, type, date, title: id, detail: '', state, ref: id });
+  const { on, events } = widgetCalendar([
+    event('antigo', 'sermon', '2026-01-10'), event('vencido', 'due', '2026-01-20', 'late'), event('diario-1', 'journal', '2026-03-02'), event('diario-2', 'journal', '2026-03-02'),
+    event('mes-incerto', 'finished', '2026-03'), event('hoje', 'plan', '2026-03-11', 'done'), event('culto', 'sermon', '2026-03-15')
+  ], ['sermon'], new Date(2026, 2, 11, 9));
+  assert.equal(on, true);
+  assert.deepEqual(events.map(item => item.id), ['vencido', 'diario-1', 'hoje', 'culto'], 'do que passou, um ponto por cor em cada dia');
+  assert.deepEqual(events.map(item => [item.group, item.planned, item.deadline, item.done]), [['prayer', true, true, false], ['prayer', false, false, false], ['plans', true, true, true], ['sermons', true, false, false]]);
+  assert.equal(widgetCalendar([], []).on, false);
+});
