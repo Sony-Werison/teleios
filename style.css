@@ -19834,8 +19834,9 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .bookshelf-screen button.bs-view-btn { flex: none; min-height: 30px; height: 30px; padding: 0 9px; font-size: 12px; }
   .bs-toolbar-select-wrap { flex-direction: row; align-items: center; gap: 6px; font-size: 12px; }
   .bs-sort-select, body.dark-theme .bs-sort-select { flex: 1 1 0; width: 0; min-width: 0 !important; height: 32px; min-height: 32px; padding-inline: 8px 22px; font-size: 12.5px; }
-  .bs-shelf-stage, .bs-shelf-row.is-covers .bs-shelf-stage { padding: 12px 10px 0; }
-  .bs-shelf-row.is-covers .bs-shelf-stage { min-height: 150px; }
+  /* A altura da prateleira acompanha os livros, também quando a estante está agrupada */
+  .bs-shelf-stage, .bs-shelf-row.is-covers .bs-shelf-stage,
+  .bs-shelf-group .bs-shelf-stage, .bs-shelf-group .bs-shelf-row.is-covers .bs-shelf-stage { min-height: 0; padding: 14px 10px 0; }
   .bs-shelf-row.is-covers .bs-shelf-books { gap: 8px; }
   .bs-front-cover { width: 86px; height: calc(var(--cover-h, 174px) * 0.705); }
   .bookshelf-screen button.bs-add-slot.is-cover, body.dark-theme .bookshelf-screen button.bs-add-slot.is-cover { width: 86px; height: 123px; }
