@@ -20265,6 +20265,8 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   :root { --bar-top: max(3px, env(safe-area-inset-top)); --bar-height: calc(var(--bar-top) + 39px); }
   :root, body { --app-topbar-height: var(--bar-height); }
   .account-menu-mobile { display: flex !important; }
+  /* O título da tela ocupa o lugar do nome; sem isto os dois se sobrepõem em uma janela ou aba estreita. */
+  .library-header .brand-nav-brand { display: none; }
   .library-header { box-sizing: border-box; height: var(--bar-height) !important; min-height: 0 !important; padding-block: var(--bar-top) 2px !important; }
   .library-header .theme-button, .sermon-library-shell:has(.rp-detail-nav, .notebook-library-management) .library-header .quick-search-button { display: none !important; }
   .library-header:has(.brand-nav-wrap.is-open, .account-context-menu:not([hidden])) { z-index: 25; }

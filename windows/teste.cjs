@@ -35,9 +35,12 @@ async function close({app, browser}) {
   let server = spawn(process.execPath, [path.join(__dirname, '../android/test-server.cjs')], {stdio: 'ignore'});
 
   let run = await start(url), {page} = run;
-  await page.locator('#home-screen').waitFor({state: 'visible', timeout: 30000});
-  assert.ok(await page.evaluate(() => document.documentElement.classList.contains('windows-app')));
-  assert.equal(await page.locator('[data-install-app]:visible').count(), 0, 'não oferece instalar o que já é app');
+  // O app roda dentro da aba; a página é a moldura com as abas (tabs.js).
+  await page.locator('.tabs-tab').first().waitFor({state: 'visible', timeout: 30000});
+  let pane = page.frameLocator('iframe.tabs-frame').first();
+  await pane.locator('#home-screen').waitFor({state: 'visible', timeout: 30000});
+  assert.match(await pane.locator('html').getAttribute('class'), /windows-app/);
+  assert.equal(await pane.locator('[data-install-app]:visible').count(), 0, 'não oferece instalar o que já é app');
   await wait(4000); shot('inicio.png');
   step('abre a tela inicial');
 
@@ -69,6 +72,27 @@ async function close({app, browser}) {
   assert.equal(page.url(), url); step('links externos abrem no navegador');
   ps('Get-Process msedge,chrome,firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0');
 
+  // Uma aba em outra janela do app, com a mesma conta; fechar as duas encerra.
+  await page.locator('.tabs-tab').first().click({button: 'right'});
+  const names = () => Number(ps(`Add-Type 'using System;using System.Text;using System.Runtime.InteropServices;public class J{delegate bool P(IntPtr h,IntPtr l);[DllImport("user32.dll")]static extern bool EnumWindows(P p,IntPtr l);[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);public static int N(){int n=0;EnumWindows((h,l)=>{var s=new StringBuilder(99);GetWindowText(h,s,99);if(IsWindowVisible(h)&&s.ToString()=="T\u00e9leios")n++;return true;},IntPtr.Zero);return n;}}'; [J]::N()`));
+  await page.getByRole('menuitem', {name: 'outra janela'}).click();
+  // A página muda de janela logo depois do window.open, e a conexão já aberta a perde de vista; uma nova a encontra.
+  let apart, again;
+  const targets = async () => (await (await fetch('http://127.0.0.1:9222/json')).json()).map(item => `${item.type} ${item.url}`);
+  await until(() => names() === 2, 'abrir a outra janela'); await wait(3000);
+  await until(async () => {
+    again = await chromium.connectOverCDP('http://127.0.0.1:9222');
+    apart = again.contexts().flatMap(context => context.pages()).find(item => /\?janela=/.test(item.url()));
+    if (apart) return true;
+    await again.close(); await wait(1000);
+  }, 'achar a página da outra janela').catch(async error => { shot('sem-outra-janela.png'); throw new Error(`${error.message}. No navegador: ${JSON.stringify(await targets())}`); });
+  await apart.locator('.tabs-tab').first().waitFor({state: 'visible', timeout: 30000});
+  await apart.frameLocator('iframe.tabs-frame').first().locator('#home-screen').waitFor({state: 'visible', timeout: 30000});
+  assert.match(apart.url(), /\?janela=/); assert.equal(count('Teleios'), 1);
+  await wait(1500); assert.equal(names(), 2, 'duas janelas do app'); shot('outra-janela.png');
+  await apart.locator('.tabs-close').first().click({force: true});
+  await until(() => names() === 1, 'fechar a segunda janela'); await again.close(); step('abre uma aba em outra janela e a fecha com a última aba');
+
   // Tela cheia, tema e dados guardados ao fechar.
   const screen = await page.evaluate(() => [window.screen.width, window.screen.height]);
   await page.evaluate(() => { const button = document.createElement('button'); button.id = 'cheia'; button.style.cssText = 'position:fixed;top:0;left:0;z-index:2147483647;width:40px;height:40px'; button.onclick = () => document.documentElement.requestFullscreen(); document.body.append(button); });
@@ -86,7 +110,7 @@ async function close({app, browser}) {
 
   run = await start(url); ({page} = run);
   // A página pode recarregar uma vez ao trazer os dados da conta.
-  await page.locator('#home-screen').waitFor({state: 'visible', timeout: 30000}); await wait(3000);
+  await page.frameLocator('iframe.tabs-frame').first().locator('#home-screen').waitFor({state: 'visible', timeout: 30000}); await wait(3000);
   assert.equal(await page.evaluate(() => localStorage.getItem('teste-ao-fechar')), 'sim'); step('o que a página grava ao fechar continua lá');
 
   // Sem conexão.
