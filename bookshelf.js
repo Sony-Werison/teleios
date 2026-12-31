@@ -5,6 +5,7 @@ import {
   countHandwritingStrokes
 } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
+import { markdownFieldOf } from './markdown-field.js';
 import { HISTORY_ICON } from './share-history.js';
 import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
@@ -2473,7 +2474,7 @@ export function createBookshelfController({
     if (mode === 'handwriting') {
       return `<div class="bs-inline-hw-host" data-bs-inline-hw="${escapeHtml(desc.fieldKey)}" aria-label="${escapeHtml(desc.title)} (manuscrito)"></div>`;
     }
-    return `<textarea rows="${desc.rows}" ${desc.inputAttr} aria-label="${escapeHtml(desc.title)}" placeholder="${escapeHtml(desc.placeholder)}">${escapeHtml(desc.text)}</textarea>`;
+    return `<textarea data-markdown rows="${desc.rows}" ${desc.inputAttr} aria-label="${escapeHtml(desc.title)}" placeholder="${escapeHtml(desc.placeholder)}">${escapeHtml(desc.text)}</textarea>`;
   }
 
   // Traços que outra pessoa fez enquanto o quadro estava aberto entram junto com os daqui.
@@ -3427,7 +3428,7 @@ export function createBookshelfController({
     if (drawing || sorting) { setTimeout(refresh, 500); return; }
     const book = activeBookId && getBooks().find(item => item.id === activeBookId);
     if (book && refreshFields(book)) return;
-    const top = screen.scrollTop, active = document.activeElement, search = screen.contains(active) && active.matches('input[type="search"]') && [active.value, active.selectionStart];
+    const top = screen.scrollTop, active = markdownFieldOf(document.activeElement), search = screen.contains(active) && active.matches('input[type="search"]') && [active.value, active.selectionStart];
     if (screen.contains(active) && active.matches('[data-bs-hero-tag-input]')) return;
     const place = screen.contains(active) && active.matches('input, textarea') && fieldValue(active, book) !== undefined ? selectorOf(active) : '', caret = active?.selectionStart;
     render();

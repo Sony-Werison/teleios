@@ -21619,3 +21619,38 @@ body.dark-theme .module-intro[data-module="prayer"] { --intro-accent:#cf86fa; }
   .module-intro[open] { animation:module-intro-in .2s ease-out; }
   @keyframes module-intro-in { from { opacity:0;transform:translateY(8px); } }
 }
+
+/* Campos que se formatam ao digitar (markdown-field.js): o textarea guarda o texto e a folha ao lado mostra o resultado. */
+textarea.md-source { display:none!important; }
+.md-surface { min-width:0;overflow-wrap:anywhere;white-space:pre-wrap;cursor:text; }
+.md-surface[hidden] { display:none!important; }
+.md-surface:focus-visible { outline:2px solid var(--focus);outline-offset:2px; }
+.md-surface.is-empty::before,.chapter-note-editor.is-empty:not(:empty)::before { content:attr(data-placeholder);float:left;height:0;color:var(--subtle-foreground);pointer-events:none; }
+.md-surface.is-empty > :is(div,br) { min-height:1em; }
+:is(.md-surface,.md-text,.chapter-note-editor) { white-space:pre-wrap;overflow-wrap:anywhere; }
+:is(.md-surface,.md-text,.chapter-note-editor) :is(h1,h2,h3,h4,h5,h6) { margin:.45em 0 .15em;color:inherit;font-family:inherit;font-size:1em;font-weight:700;letter-spacing:0;line-height:1.35;text-transform:none; }
+:is(.md-surface,.md-text,.chapter-note-editor) h1 { font-size:1.4em; }
+:is(.md-surface,.md-text,.chapter-note-editor) h2 { font-size:1.22em; }
+:is(.md-surface,.md-text,.chapter-note-editor) h3 { font-size:1.1em; }
+:is(.md-surface,.md-text,.chapter-note-editor) > :first-child { margin-top:0; }
+:is(.md-surface,.md-text,.chapter-note-editor) :is(ul,ol) { display:block;margin:0;padding:0 0 0 1.5em;gap:0;list-style:disc outside;counter-reset:none; }
+:is(.md-surface,.md-text,.chapter-note-editor) ol { list-style-type:decimal; }
+:is(.md-surface,.md-text,.chapter-note-editor) ul ul { list-style-type:circle; }
+:is(.md-surface,.md-text,.chapter-note-editor) li { display:list-item;margin:0;padding:0;border:0; }
+:is(.md-surface,.md-text,.chapter-note-editor) li:is(::before,::after) { content:none; }
+:is(.md-surface,.md-text,.chapter-note-editor) blockquote { margin:0;padding:0 0 0 .8em;border:0;border-left:3px solid var(--border-strong);border-radius:0;background:transparent;color:inherit;font:inherit;line-height:inherit;opacity:.86; }
+:is(.md-surface,.md-text,.chapter-note-editor) hr { height:1px;margin:.7em 0;border:0;background:var(--border-strong); }
+:is(.md-surface,.md-text,.chapter-note-editor) :is(code,pre) { font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.92em; }
+:is(.md-surface,.md-text,.chapter-note-editor) code { padding:.05em .28em;border-radius:4px;background:color-mix(in srgb,currentColor 9%,transparent); }
+:is(.md-surface,.md-text,.chapter-note-editor) pre { margin:.3em 0;padding:.5em .7em;border-radius:6px;background:color-mix(in srgb,currentColor 7%,transparent);white-space:pre-wrap; }
+:is(.md-surface,.md-text,.chapter-note-editor) pre code { padding:0;background:transparent;font-size:1em; }
+:is(.md-surface,.md-text,.chapter-note-editor) mark { padding:0 .1em;border-radius:2px;background:#ffe793;color:#26231a; }
+/* Ao juntar dois blocos, o navegador copia o tamanho antigo para dentro do texto. */
+:is(.md-surface,.chapter-note-editor) :is(span,font) { background:transparent!important;color:inherit!important;font-family:inherit!important;font-size:inherit!important; }
+/* A folha pautada do diário só casa com as linhas se tudo tiver a altura de uma linha. */
+.pj-entry .pj-text + .md-surface :is(h1,h2,h3,h4,h5,h6,blockquote,pre) { margin-block:0;padding-block:0;line-height:32px; }
+.pj-entry .pj-text + .md-surface hr { height:32px;margin:0;background:linear-gradient(var(--border-strong),var(--border-strong)) center/100% 1px no-repeat; }
+.pj-entry .pj-text + .md-surface:focus-visible { outline:none; }
+.pr-dialog .md-surface { max-height:45dvh;overflow-y:auto; }
+.pr-story .pr-story-text { margin:2px 0 0;font-size:14px;line-height:1.5; }
+.pr-answer .pr-answer-text.md-text,.pr-guide-notes.md-text { white-space:pre-wrap; }

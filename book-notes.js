@@ -1,6 +1,8 @@
 // Anotações gerais de um livro da Estante: um campo livre (`typedNotes` e `handwriting`) e as seções que a pessoa cria.
 import { normalizeHandwritingData, cloneHandwritingData, countHandwritingStrokes } from './handwriting-notes.js';
 
+import { plainMarkdown } from './markdown-field.js';
+
 const tidy = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 const plain = value => tidy(value).toLocaleLowerCase('pt-BR');
 
@@ -38,7 +40,7 @@ export const todayTitle = (now = new Date()) => new Intl.DateTimeFormat('pt-BR',
 
 /** Linha de uma seção recolhida: o título e o começo do que há nela. */
 export function noteHeadline(section) {
-  const text = tidy(section.text), strokes = countHandwritingStrokes(section.handwriting) > 0;
+  const text = tidy(plainMarkdown(section.text)), strokes = countHandwritingStrokes(section.handwriting) > 0;
   return { title: tidy(section.title) || 'Sem título', detail: text ? text.slice(0, 160) : strokes ? 'Manuscrito' : 'Vazia' };
 }
 

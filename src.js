@@ -59,6 +59,7 @@ import {createDiagramPowerPoint} from './powerpoint.js';
 import {verseToGlobalIndex,globalIndexToRef,getVerseXrefs,preloadXref} from './bible-xref.js';
 import {enableOutlineMarkdown,markdownOutlineHtml} from './outline-markdown.js';
 import {richToolbarMarkup,bindRichToolbar,printButton,replaceKeepingCaret} from './rich-toolbar.js';
+import {markdownCaret,placeMarkdownCaret,plainMarkdown,readMarkdown,renderMarkdown,watchMarkdownFields} from './markdown-field.js';
 import {diagramObjectDefaults,diagramObjectSvg,diagramShapeGroups,diagramShapes,isDiagramObject} from './diagram-objects.js';
 import {createMindMap,normalizeMindMap,mindMapThemes,mindMapTemplates,mindMapSvg,mindMapEditableRegions} from './mind-map.js';
 import {ensureBibleArtToggle,updateBibleArtBackdrop,clearBibleArtBackdrop,refreshBibleArtPericope,getCachedRandomBibleArtwork,pickRandomBibleArtwork} from './bible-art.js';
@@ -9001,9 +9002,7 @@ function getChapterNoteEditor(sidebar){
 }
 function chapterNotePlainText(editor){
   if(!editor)return '';
-  if('value' in editor)return String(editor.value||'');
-  if(!editor.textContent&&!editor.querySelector('br'))return '';
-  return String(editor.innerText||'').replace(/\r/g,'').replace(/\u200b/g,'');
+  return 'value' in editor?String(editor.value||''):readMarkdown(editor);
 }
 function getChapterNoteRefContext(sidebar){
   const data=sidebar?._chapterNoteContext?.getVerseData?.();
@@ -9018,27 +9017,16 @@ function syncChapterNoteEditor(sidebar,value,force=false){
   sidebar._noteBase=text;
   if(!force&&document.activeElement===editor){
     if(chapterNotePlainText(editor)===text)return;
-    const caret=chapterNoteCaret(editor),before=chapterNotePlainText(editor);
+    const caret=markdownCaret(editor),before=chapterNotePlainText(editor);
     if(caret>=0){placeChapterNoteCaret(sidebar,editor,text,shiftCaret(before,text,caret));return}
   }
   const ctx=getChapterNoteRefContext(sidebar);
   renderLinkedNoteText(editor,text,ctx.bookName,ctx.chapter);
 }
-const NOTE_CARET='\uE000';
-/** Posição do cursor no texto da nota, contando as quebras de linha. */
-function chapterNoteCaret(editor){
-  const selection=document.getSelection();if(!selection?.rangeCount||!editor.contains(selection.focusNode))return -1;
-  const range=document.createRange(),mark=document.createTextNode(NOTE_CARET);range.setStart(selection.focusNode,selection.focusOffset);range.collapse(true);range.insertNode(mark);
-  const at=chapterNotePlainText(editor).indexOf(NOTE_CARET);mark.remove();editor.normalize();return at;
-}
 function placeChapterNoteCaret(sidebar,editor,text,caret){
   const ctx=getChapterNoteRefContext(sidebar),top=editor.scrollTop;
-  renderLinkedNoteText(editor,text.slice(0,caret)+NOTE_CARET+text.slice(caret),ctx.bookName,ctx.chapter);
-  const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);let node;
-  while((node=walker.nextNode())){
-    const at=node.data.indexOf(NOTE_CARET);if(at<0)continue;
-    node.deleteData(at,1);document.getSelection()?.collapse(node,at);break;
-  }
+  renderLinkedNoteText(editor,text,ctx.bookName,ctx.chapter);
+  placeMarkdownCaret(editor,text,caret);
   editor.scrollTop=top;
 }
 /** Salva a nota do capítulo juntando o que outra pessoa escreveu enquanto isso. */
@@ -9196,10 +9184,8 @@ function parseNoteBibleReference(raw,bookName,chapter){
 }
 function renderLinkedNoteText(target,rawText,bookName='',chapter=1){
   const text=String(rawText||'');
-  target.replaceChildren();
-  if(!text)return;
-  target.append(document.createTextNode(text));
-  linkifyBibleReferences(target,{bookName,chapter});
+  renderMarkdown(target,text);
+  if(text)linkifyBibleReferences(target,{bookName,chapter});
 }
 function ensureNoteVersePreview(){
   const host=document.fullscreenElement||document.body;
@@ -9540,9 +9526,9 @@ function renderVerseAnnotationsTab(sidebar,highlightKey){
     }
     item.append(excerptPairs);
     // Note display / edit area
-    const noteDisplay=document.createElement('p');noteDisplay.className='verse-annotation-note';noteDisplay.hidden=!group.noteText;if(group.noteText)renderLinkedNoteText(noteDisplay,group.noteText,bookName,chapter);
+    const noteDisplay=document.createElement('div');noteDisplay.className='verse-annotation-note md-text';noteDisplay.hidden=!group.noteText;if(group.noteText)renderLinkedNoteText(noteDisplay,group.noteText,bookName,chapter);
     const editForm=document.createElement('div');editForm.className='verse-annotation-edit-form';editForm.hidden=true;
-    const editArea=document.createElement('textarea');editArea.className='verse-annotation-edit-textarea';editArea.value=group.noteText;editArea.rows=3;
+    const editArea=document.createElement('textarea');editArea.className='verse-annotation-edit-textarea';editArea.dataset.markdown='';editArea.setAttribute('aria-label','Texto da nota');editArea.value=group.noteText;editArea.rows=3;
     const referenceEditor=document.createElement('div');referenceEditor.className='verse-annotation-reference-editor';
     const referenceTitle=document.createElement('strong');referenceTitle.textContent='Trechos de referência';referenceEditor.append(referenceTitle);
     const referenceStatus=document.createElement('p');referenceStatus.className='sr-only verse-annotation-reference-status';referenceStatus.setAttribute('role','status');
@@ -9620,6 +9606,7 @@ function openChapterAnnotationSidebar(reader,context){
     body.append(sidebar);
     sidebar.querySelector('[data-note-close]').onclick=()=>{hideNoteVersePreview();closeAnnotationReferenceView(sidebar,false);sidebar.hidden=true;sidebar._chapterNoteContext?.trigger?.setAttribute('aria-expanded','false')};
     if(noteEditor){
+      enableOutlineMarkdown(noteEditor,{lines:true,tabInLists:true});
       const persistEditor=()=>saveChapterNote(sidebar,noteEditor);
       noteEditor.addEventListener('compositionstart',()=>{sidebar._noteComposing=true});
       noteEditor.addEventListener('compositionend',()=>{sidebar._noteComposing=false;persistEditor()});
@@ -9633,15 +9620,6 @@ function openChapterAnnotationSidebar(reader,context){
       noteEditor.addEventListener('blur',()=>{
         const ctx=getChapterNoteRefContext(sidebar);
         linkifyBibleReferences(noteEditor,ctx);
-        persistEditor();
-      });
-      noteEditor.addEventListener('paste',event=>{
-        event.preventDefault();
-        const pasted=event.clipboardData?.getData('text/plain')||'';
-        if(!pasted)return;
-        document.execCommand('insertText',false,pasted);
-        const ctx=getChapterNoteRefContext(sidebar);
-        linkifyOutlineAtCaret(noteEditor,ctx);
         persistEditor();
       });
     }
@@ -9667,7 +9645,7 @@ function openScriptureNoteSidebar(reader,context){
   let sidebar=[...body.children].find(child=>child.classList.contains('scripture-note-sidebar'));
   if(!sidebar){
     sidebar=document.createElement('aside');sidebar.className='scripture-note-sidebar';sidebar.hidden=true;sidebar.setAttribute('aria-label','Nota de estudo');
-    sidebar.innerHTML='<header><div><strong>Nota de estudo</strong><span data-note-reference></span></div><button type="button" data-scripture-note-close aria-label="Fechar nota">×</button></header><div class="scripture-note-body"><section><h2>Trecho relacionado</h2><blockquote data-note-excerpt></blockquote></section><section><h2>Anotação</h2><p data-note-content></p></section></div>';
+    sidebar.innerHTML='<header><div><strong>Nota de estudo</strong><span data-note-reference></span></div><button type="button" data-scripture-note-close aria-label="Fechar nota">×</button></header><div class="scripture-note-body"><section><h2>Trecho relacionado</h2><blockquote data-note-excerpt></blockquote></section><section><h2>Anotação</h2><div class="md-text" data-note-content></div></section></div>';
     body.append(sidebar);
     sidebar.querySelector('[data-scripture-note-close]').onclick=()=>{hideNoteVersePreview();closeAnnotationReferenceView(sidebar,false);sidebar.hidden=true;sidebar._scriptureNoteContext?.trigger?.setAttribute('aria-expanded','false')};
   }
@@ -9747,7 +9725,7 @@ function renderScriptureNoteTooltip(popover,context){
   popover.append(...excerptLines);
   if(context.value){
     const noteLabel=document.createElement('span');noteLabel.className='popover-label';noteLabel.textContent='Anotação: ';
-    const noteText=document.createElement('span');noteText.className='popover-note';noteText.textContent=context.value;
+    const noteText=document.createElement('span');noteText.className='popover-note';noteText.textContent=plainMarkdown(context.value);
     const noteLine=document.createElement('span');noteLine.className='popover-line';noteLine.append(noteLabel,noteText);
     popover.append(noteLine);
   }
@@ -13264,6 +13242,8 @@ function changeNotebook(action,selected,name=''){
      replaceArrowInEditable(event.target, 'after');
    }, true);
  }
+
+watchMarkdownFields();
 
 // App Android: resumo do dia para os widgets e lembretes, e o que abrir quando a pessoa toca neles.
 const androidApp=isAndroidApp?connectAndroidApp({

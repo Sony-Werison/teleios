@@ -118,6 +118,17 @@ const SHORTCUTS = [
     [['Alt', '→'], 'Próxima página (na Bíblia, próximo capítulo)'],
     [['Esc'], 'Fechar janela, painel ou seleção']
   ]],
+  ['Ao escrever', [
+    [['#', 'espaço'], 'Título (## e ### para os menores)'],
+    [['-', 'espaço'], 'Lista; 1. para lista numerada e Tab para recuar'],
+    [['>', 'espaço'], 'Citação'],
+    [['**texto**'], 'Negrito'],
+    [['*texto*'], 'Itálico'],
+    [['~~texto~~'], 'Tachado'],
+    [['==texto=='], 'Realce'],
+    [['---', 'Enter'], 'Linha divisória'],
+    [['Ctrl', 'Z'], 'Desfazer a formatação e manter o que foi digitado']
+  ]],
   ['Leitor bíblico', [
     [['Alt', '←'], 'Capítulo anterior'],
     [['Alt', '→'], 'Próximo capítulo'],

@@ -134,14 +134,14 @@ const seed = {
     assert.equal(await ana.locator('[name=scope]:checked').inputValue(), 'all');
     await shot(ana, '06-compartilhar-modulo'); await invite(ana, BETO.email, 'edit');
     await acceptAll(beto); await until(beto, K.book, list => list.length === 2);
-    const openBook = async page => { await go(page, 'books'); await page.locator('.bookshelf-main', {hasText: 'O peregrino'}).waitFor(); await page.locator('[data-bs-open-book="b1"], [data-bs-open-book$="~b1"]').first().click(); await page.locator('[data-bs-flow-thesis]').waitFor(); };
+    const openBook = async page => { await go(page, 'books'); await page.locator('.bookshelf-main', {hasText: 'O peregrino'}).waitFor(); await page.locator('[data-bs-open-book="b1"], [data-bs-open-book$="~b1"]').first().click(); await page.locator('[data-bs-flow-thesis] + .md-surface').waitFor(); };
     await openBook(ana); await openBook(beto);
-    await ana.locator('[data-bs-flow-thesis]').click(); await beto.locator('[data-bs-ch-arg]').click();
+    await ana.locator('[data-bs-flow-thesis] + .md-surface').click(); await beto.locator('[data-bs-ch-arg] + .md-surface').click();
     await Promise.all([ana.keyboard.type('A graça conduz o caminho', {delay: 40}), beto.keyboard.type('A cidade não satisfaz', {delay: 40})]);
     const fields = () => document.querySelector('[data-bs-flow-thesis]').value === 'A graça conduz o caminho' && document.querySelector('[data-bs-ch-arg]').value === 'A cidade não satisfaz';
     await Promise.all([ana.waitForFunction(fields), beto.waitForFunction(fields)]); await shot(beto, '07-livro');
     // O mesmo campo, por duas pessoas
-    await ana.locator('[data-bs-flow-theme]').click(); await ana.keyboard.press('Home'); await beto.locator('[data-bs-flow-theme]').click(); await beto.keyboard.press('End');
+    await ana.locator('[data-bs-flow-theme] + .md-surface').click(); await ana.keyboard.press('Home'); await beto.locator('[data-bs-flow-theme] + .md-surface').click(); await beto.keyboard.press('End');
     await ana.keyboard.type('Ana: '); await beto.keyboard.type(' longa');
     const theme = () => document.querySelector('[data-bs-flow-theme]').value === 'Ana: Uma viagem longa';
     await Promise.all([ana.waitForFunction(theme), beto.waitForFunction(theme)]);
@@ -184,7 +184,7 @@ const seed = {
     assert.equal(Boolean((await stored(ana, K.items)).find(item => item.id === 'saude').cycleDone), false);
     assert.equal((await stored(beto, K.items)).find(item => item.id === shared('i:saude')).cycleDone, true);
     // Respondida aparece para os dois
-    await beto.locator('.pr-reason', {hasText: 'Saúde'}).locator('[data-pr="menu"]').click(); await beto.locator('.pr-menu [data-pr="resolve"]').click(); await beto.locator('.pr-dialog textarea').fill('Exame bom'); await beto.locator('.pr-dialog [type=submit]').click();
+    await beto.locator('.pr-reason', {hasText: 'Saúde'}).locator('[data-pr="menu"]').click(); await beto.locator('.pr-menu [data-pr="resolve"]').click(); await beto.locator('.pr-dialog .md-surface').fill('Exame bom'); await beto.locator('.pr-dialog [type=submit]').click();
     await until(ana, K.items, list => list.find(item => item.id === 'saude').answer === 'Exame bom');
 
     // 7. Um caderno
