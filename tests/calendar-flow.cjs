@@ -53,6 +53,11 @@ const seed = {
     assert.equal(await page.locator('.home-dock-item').count(), 7, 'o calendário não é um módulo'); assert.equal(await page.locator('[data-nav-target="calendar"]').count(), 0, 'nem entra no menu do logo'); await shot(page, 'computador-inicio');
     await openCalendar(page); await fits(page); await shot(page, 'computador-mes');
 
+    // Pelo ícone do topo, em qualquer tela
+    const top = page.locator('#calendar-screen .header-calendar-button'), other = page.locator('.reading-plans-screen .header-calendar-button').first(); assert.equal(await page.locator('.new-window-button').count(), 0); assert.equal(await top.getAttribute('aria-current'), 'page');
+    await page.evaluate(() => document.querySelector('[data-nav-target="plans"]').click()); await page.waitForFunction(() => document.body.classList.contains('reading-plans-open')); assert.equal(await other.getAttribute('aria-current'), null);
+    await other.click(); await page.locator('#calendar-screen').waitFor({state: 'visible'}); await page.waitForFunction(() => !document.body.classList.contains('reading-plans-open'));
+
     // 1. O dia escolhido e as próximas datas
     assert.match(await side(page).innerText(), /Hoje, quarta-feira, 11 de março[\s\S]*Gratidão pela semana/i);
     assert.match(await page.locator('.cal-side section').last().innerText(), /A seguir[\s\S]*O bom pastor/);

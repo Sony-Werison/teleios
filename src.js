@@ -5474,7 +5474,6 @@ function ensureHomeScreen(){
       });
     }
   });
-  screen.querySelector('.home-date').addEventListener('click',()=>navigateToAppScreen('calendar'));
   const homeDock=screen.querySelector('[data-home-dock]');
   homeDock?.addEventListener('click',event=>{
     const btn=event.target.closest('[data-home-target]');
@@ -5685,12 +5684,13 @@ function tabPlaceInfo({screen,item='',sermonId='',passage='',range=null}){
   if(screen==='notebooks'){const [name,noteId]=item.split('\n'),note=noteId&&notebookNotes(loadNotebookPages()).find(entry=>entry.id===noteId);return titled(note?noteTitle(note):name||noteId&&loadOrganizer().folder(noteId)?.name)}
   return titled('');
 }
+document.addEventListener('click',event=>{if(event.target.closest?.('.header-calendar-button,.home-date'))navigateToAppScreen('calendar')});
 /** A página que um botão ou cartão abre, para abri-la em outra aba. */
 function placeOfElement(element){
   const at=(selector,read)=>{const node=element.closest(selector);return node?read(node):undefined};
   const row=element.closest('button,a,[data-library-row],article,tr,[role="option"]');
   if(!row||element.closest('.library-row-menu,[aria-haspopup]'))return null;
-  return at('.new-window-button',()=>currentTabPlace())??at('[data-place]',node=>{try{return JSON.parse(node.dataset.place)}catch{return null}})
+  return at('[data-place]',node=>{try{return JSON.parse(node.dataset.place)}catch{return null}})
     ??at('[data-open-sermon]',node=>({screen:'editor',sermonId:node.dataset.openSermon}))
     ??at('[data-series-open]',node=>({screen:'sermons',item:node.dataset.seriesOpen}))
     ??at('[data-bs-open-book]',node=>({screen:'books',item:node.dataset.bsOpenBook}))
@@ -5851,6 +5851,7 @@ function syncUnifiedHeaderActiveNav(activeOverride){
   syncSharedReadOnly();
   const active=activeOverride||getActiveAppScreen();
   const currentLabel=inSermonEditor?'Editor':active==='home'?'Início':(APP_SCREEN_ITEMS.find(item=>item.id===active)?.label||'Sermões');
+  document.querySelectorAll('.header-calendar-button').forEach(button=>active==='calendar'?button.setAttribute('aria-current','page'):button.removeAttribute('aria-current'));
   document.querySelectorAll('.brand-nav-wrap').forEach(wrap=>{
     const currentEl=wrap.querySelector('.brand-nav-current');
     if(currentEl)currentEl.textContent=currentLabel;
@@ -6247,14 +6248,13 @@ function createUnifiedUtilitiesFragment(){
   const divider=document.createElement('span');
   divider.className='header-util-divider';
   divider.setAttribute('aria-hidden','true');
-  const newWindowLink=document.createElement('a');
-  newWindowLink.className='icon-button new-window-button';
-  newWindowLink.href='./';
-  newWindowLink.target='_blank';
-  newWindowLink.rel='noopener noreferrer';
-  newWindowLink.title='Abrir em nova janela';
-  newWindowLink.setAttribute('aria-label','Abrir app em nova janela');
-  newWindowLink.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>';
+  const calendarBtn=document.createElement('button');
+  calendarBtn.type='button';
+  calendarBtn.className='icon-button header-calendar-button';
+  calendarBtn.dataset.homeTarget='calendar';
+  calendarBtn.title='Calendário';
+  calendarBtn.setAttribute('aria-label','Abrir o calendário');
+  calendarBtn.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${CALENDAR_ICON}</svg>`;
   const themeBtn=document.createElement('button');
   themeBtn.type='button';
   themeBtn.className='icon-button theme-button';
@@ -6291,7 +6291,7 @@ function createUnifiedUtilitiesFragment(){
   searchBtn.title='Busca rápida (Ctrl+K)';
   searchBtn.setAttribute('aria-label','Abrir busca rápida');
   searchBtn.innerHTML=QUICK_SEARCH_ICON;
-  frag.append(divider,searchBtn,newWindowLink,themeBtn,accountWrap);
+  frag.append(divider,searchBtn,calendarBtn,themeBtn,accountWrap);
   return frag;
 }
 function attachUnifiedHeaderToOverlay(screen,menuId){
@@ -6861,7 +6861,7 @@ function renderStructureEditor() {
 }
 async function requestCloseStructureManager(){clearTimeout(structureAutoSaveTimer);structureAutoSaveTimer=null;if(await persistStructureDraft({flushCloud:true}))document.querySelector('#structure-manager-dialog').close()}
 function openStructureManager(){const dialog=document.querySelector('#structure-manager-dialog'),profiles=getStructureProfiles(),requested=sermonData.structureProfileId,profile=profiles.profiles.find(item=>item.id===requested)||profiles.profiles.find(item=>item.id===profiles.activeId)||profiles.profiles[0];selectedStructureProfileId=profile?.id||'';structureDraft=JSON.parse(JSON.stringify(profile?.structure||sermonOutlineSource));structureSelection={stage:0,group:0};renderStructureEditor();setStructureAutoSaveStatus('Alterações salvas automaticamente');dialog.showModal()}
-document.body.insertAdjacentHTML('beforeend','<section id="sermon-library-screen" class="sermon-library-screen" aria-labelledby="sermon-library-title"><div class="sermon-library-shell"><header class="library-header"><a class="library-brand" href="#"><span class="library-brand-mark" aria-hidden="true">✦</span> Arquitexto</a><div class="library-header-actions"><button type="button" class="icon-button quick-search-button" data-quick-search-open title="Busca rápida (Ctrl+K)" aria-label="Abrir busca rápida"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button><a class="icon-button new-window-button" href="./" target="_blank" rel="noopener noreferrer" title="Abrir em nova janela" aria-label="Abrir app em nova janela"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></a><button type="button" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button><div class="account-menu-wrap"><span class="library-account-name" data-library-account-name hidden></span><button type="button" id="cloud-library-account-button" class="account-avatar-button" data-account-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Abrir opções da conta" title="Conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg></button><div class="account-context-menu" role="menu" hidden><span class="account-email" data-account-email></span><button type="button" role="menuitem" data-account-settings>Configurações</button><button type="button" role="menuitem" data-share-center>Compartilhamentos</button><button type="button" role="menuitem" data-module-intro hidden>Como funciona</button><button type="button" role="menuitem" data-shortcuts-open>Atalhos do teclado</button><button type="button" role="menuitem" data-account-sign-out hidden>Sair da conta</button></div></div></div></header><main class="sermon-library-main"><div class="rp-head-row"><h1 id="sermon-library-title">Sermões e aulas</h1><div class="library-kind-tabs" role="group" aria-label="Tipo"><button type="button" data-library-kind="">Sermões</button><button type="button" data-library-kind="'+LESSON_KIND+'">Aulas</button></div><div class="rp-head-actions">'+shareUI.moduleButton('sermon')+'<button type="button" id="create-sermon" class="rp-primary-btn" aria-label="Novo sermão"><span>+ Novo</span></button></div></div><div id="sermon-library-list" class="sermon-library-list"></div><footer class="library-footer"><span>Salvo automaticamente neste aparelho e na sua conta.</span><button type="button" id="library-structure-link">Etapas, itens e relações</button></footer></main></div></section><dialog id="structure-manager-dialog" class="structure-manager-dialog" closedby="none"><form method="dialog" class="structure-manager-form"><header><div><span class="library-eyebrow">CONFIGURAÇÃO DO MÉTODO</span><h2>Gerenciar etapas e itens</h2><p>Selecione uma etapa e seção para editar os campos, suas opções e as respostas relacionadas.</p></div><button type="button" class="dialog-close" aria-label="Fechar">×</button></header><div id="structure-editor-app" class="structure-editor-app"></div><div class="structure-editor-error" role="alert" hidden></div><footer><span class="structure-autosave-status" id="structure-autosave-status" role="status">Alterações salvas automaticamente</span><button type="button" class="primary" id="close-structure-edit">Fechar</button></footer></form></dialog>');
+document.body.insertAdjacentHTML('beforeend','<section id="sermon-library-screen" class="sermon-library-screen" aria-labelledby="sermon-library-title"><div class="sermon-library-shell"><header class="library-header"><a class="library-brand" href="#"><span class="library-brand-mark" aria-hidden="true">✦</span> Arquitexto</a><div class="library-header-actions"><button type="button" class="icon-button quick-search-button" data-quick-search-open title="Busca rápida (Ctrl+K)" aria-label="Abrir busca rápida"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button><button type="button" class="icon-button header-calendar-button" data-home-target="calendar" title="Calendário" aria-label="Abrir o calendário"><svg viewBox="0 0 24 24" aria-hidden="true">'+CALENDAR_ICON+'</svg></button><button type="button" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button><div class="account-menu-wrap"><span class="library-account-name" data-library-account-name hidden></span><button type="button" id="cloud-library-account-button" class="account-avatar-button" data-account-trigger aria-haspopup="menu" aria-expanded="false" aria-label="Abrir opções da conta" title="Conta"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg></button><div class="account-context-menu" role="menu" hidden><span class="account-email" data-account-email></span><button type="button" role="menuitem" data-account-settings>Configurações</button><button type="button" role="menuitem" data-share-center>Compartilhamentos</button><button type="button" role="menuitem" data-module-intro hidden>Como funciona</button><button type="button" role="menuitem" data-shortcuts-open>Atalhos do teclado</button><button type="button" role="menuitem" data-account-sign-out hidden>Sair da conta</button></div></div></div></header><main class="sermon-library-main"><div class="rp-head-row"><h1 id="sermon-library-title">Sermões e aulas</h1><div class="library-kind-tabs" role="group" aria-label="Tipo"><button type="button" data-library-kind="">Sermões</button><button type="button" data-library-kind="'+LESSON_KIND+'">Aulas</button></div><div class="rp-head-actions">'+shareUI.moduleButton('sermon')+'<button type="button" id="create-sermon" class="rp-primary-btn" aria-label="Novo sermão"><span>+ Novo</span></button></div></div><div id="sermon-library-list" class="sermon-library-list"></div><footer class="library-footer"><span>Salvo automaticamente neste aparelho e na sua conta.</span><button type="button" id="library-structure-link">Etapas, itens e relações</button></footer></main></div></section><dialog id="structure-manager-dialog" class="structure-manager-dialog" closedby="none"><form method="dialog" class="structure-manager-form"><header><div><span class="library-eyebrow">CONFIGURAÇÃO DO MÉTODO</span><h2>Gerenciar etapas e itens</h2><p>Selecione uma etapa e seção para editar os campos, suas opções e as respostas relacionadas.</p></div><button type="button" class="dialog-close" aria-label="Fechar">×</button></header><div id="structure-editor-app" class="structure-editor-app"></div><div class="structure-editor-error" role="alert" hidden></div><footer><span class="structure-autosave-status" id="structure-autosave-status" role="status">Alterações salvas automaticamente</span><button type="button" class="primary" id="close-structure-edit">Fechar</button></footer></form></dialog>');
 document.querySelector('#create-sermon').onclick=()=>createSermon('',{kind:sermonLibraryKind});document.querySelectorAll('[data-library-kind]').forEach(button=>button.onclick=()=>setLibraryKind(button.dataset.libraryKind));document.querySelector('#library-structure-link').onclick=openStructureManager;document.querySelector('#structure-manager-dialog form').onsubmit=event=>event.preventDefault();
 for(const button of document.querySelectorAll('#structure-manager-dialog .dialog-close, #close-structure-edit'))button.onclick=requestCloseStructureManager;
 document.querySelector('#structure-manager-dialog').addEventListener('cancel',event=>event.preventDefault());

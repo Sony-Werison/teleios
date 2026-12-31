@@ -78,7 +78,7 @@ Um livro com **Meta de leitura** aparece sozinho em **Planos**, junto dos planos
 
 ## Calendário
 
-A tela **Calendário** abre pela data no topo da tela inicial (não é um módulo: fica fora dos ícones e do menu do logo). Ela reúne o que tem data no app: pregações, aulas, prazos de planos, metas e encerramento de livros, prazos, respostas e diário de oração. Tempo de estudo, novidades dos motivos, dias de oração e notas dos cadernos começam desligados. Cada item abre na tela dele; livros terminados só com o mês aparecem em "sem dia certo".
+A tela **Calendário** abre pelo ícone no topo de qualquer tela (no celular, só no Início) e pela data da tela inicial (não é um módulo: fica fora dos ícones e do menu do logo). Ela reúne o que tem data no app: pregações, aulas, prazos de planos, metas e encerramento de livros, prazos, respostas e diário de oração. Tempo de estudo, novidades dos motivos, dias de oração e notas dos cadernos começam desligados. Cada item abre na tela dele; livros terminados só com o mês aparecem em "sem dia certo".
 
 - **Filtrar** abre a lista de tipos. Os filtros valem na hora e somam tipos; não ficam guardados.
 - **O que aparece**, no fim dessa lista, define os tipos que entram no calendário. A escolha acompanha a conta em `canvas-biblico-calendar-v1` (`types` guarda só o que mudou do padrão; `view` é Mês ou Lista).

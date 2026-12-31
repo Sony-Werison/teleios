@@ -27,7 +27,7 @@
       } catch { return; }
       const saved = localStorage.getItem('canvas-biblico-theme') || localStorage.getItem('teleios-theme-v1');
       document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
-      document.write('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="' + (saved === 'dark' ? '#191919' : '#ffffff') + '"><title>T\u00e9leios</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="./assets/teleios-taskbar-32.png?v=20261228-2"><link rel="icon" type="image/png" sizes="192x192" href="./assets/teleios-taskbar-192.png?v=20261228-2"><link rel="stylesheet" href="./tabs.css?v=20261231-142"></head><body><script type="module" src="./tabs.js?v=20261231-142"><\/script><plaintext hidden>');
+      document.write('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="' + (saved === 'dark' ? '#191919' : '#ffffff') + '"><title>T\u00e9leios</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="./assets/teleios-taskbar-32.png?v=20261228-2"><link rel="icon" type="image/png" sizes="192x192" href="./assets/teleios-taskbar-192.png?v=20261228-2"><link rel="stylesheet" href="./tabs.css?v=20261231-143"></head><body><script type="module" src="./tabs.js?v=20261231-143"><\/script><plaintext hidden>');
     })();
   </script>
   <meta name="theme-color" content="#191919">
@@ -90,7 +90,7 @@
   <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
   <link rel="preload" href="./assets/fonts/atkinson-next-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=20261231-142">
+  <link rel="stylesheet" href="./style.css?v=20261231-143">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -280,7 +280,7 @@
       <button class="primary" id="ppt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg><span>Exportar quadro</span></button>
       <span class="header-util-divider" aria-hidden="true"></span>
       <button type="button" class="icon-button quick-search-button" data-quick-search-open title="Busca rápida (Ctrl+K)" aria-label="Abrir busca rápida"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
-      <a class="icon-button new-window-button" href="./" target="_blank" rel="noopener noreferrer" title="Abrir em nova janela" aria-label="Abrir app em nova janela"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></a>
+      <button type="button" class="icon-button header-calendar-button" data-home-target="calendar" title="Calendário" aria-label="Abrir o calendário"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="15" rx="2.5"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/><path d="M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 17.5h.01M12 17.5h.01"/></svg></button>
       <button id="theme-toggle" class="icon-button theme-button" aria-pressed="false" title="Ativar modo escuro" aria-label="Ativar modo escuro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button>
       <div class="account-menu-wrap">
         <span class="library-account-name" data-library-account-name hidden></span>
@@ -803,6 +803,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261231-142"></script>
+  <script type="module" src="./app.bundle.js?v=20261231-143"></script>
 </body>
 </html>
