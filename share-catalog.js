@@ -1,7 +1,7 @@
 // O que pode ser escolhido em cada módulo ao compartilhar só uma parte.
 // Um nó com id é um item de convite; sem id, é só um agrupador (série, "Sem categoria").
 import { isSharedId } from './cloud-codec.js';
-import { LIST_KEYS, ITEMS, CATEGORIES, collect, notebookKey } from './share-model.js';
+import { LIST_KEYS, ITEMS, CATEGORIES, collect, isPageRecord, notebookKey } from './share-model.js';
 
 const SERIES = 'canvas-biblico-sermon-series-v1', NOTEBOOK_CATALOG = 'canvas-biblico-notebook-catalog-v1';
 const count = (total, one, many) => `${total} ${total === 1 ? one : many}`;
@@ -49,12 +49,13 @@ export function shareCatalog(kind, storage = localStorage) {
   if (kind === 'plan') return own(LIST_KEYS.plan).map(plan => ({ id: plan.id, title: plan.name || 'Plano sem nome', detail: String(plan.range || '') })).sort(byTitle);
   if (kind === 'book') return own(LIST_KEYS.book).map(book => ({ id: book.id, title: book.title || 'Livro sem título', detail: String(book.author || '') })).sort(byTitle);
   const notebooks = new Map();
-  for (const name of read(NOTEBOOK_CATALOG)) if (typeof name === 'string' && notebookKey(name)) notebooks.set(notebookKey(name), { title: name, chapters: 0 });
-  for (const { parents: [id], value } of collect(storage, 'notebook', false)) {
-    const entry = notebooks.get(id) || { title: value.name, chapters: 0 };
-    entry.chapters++; notebooks.set(id, entry);
+  for (const name of read(NOTEBOOK_CATALOG)) if (typeof name === 'string' && notebookKey(name)) notebooks.set(notebookKey(name), { title: name, chapters: 0, notes: 0 });
+  for (const { recordId, parents: [id], value } of collect(storage, 'notebook', false)) {
+    const entry = notebooks.get(id) || { title: value.name, chapters: 0, notes: 0 };
+    if (!isPageRecord(recordId)) entry.chapters++; else if (value.kind !== 'cover') entry.notes++;
+    notebooks.set(id, entry);
   }
-  return [...notebooks].map(([id, { title, chapters }]) => ({ id, title, detail: chapters ? count(chapters, 'capítulo', 'capítulos') : 'vazio' })).sort(byTitle);
+  return [...notebooks].map(([id, { title, chapters, notes }]) => ({ id, title, detail: joined(chapters && count(chapters, 'capítulo', 'capítulos'), notes && count(notes, 'nota livre', 'notas livres')) || 'vazio' })).sort(byTitle);
 }
 
 /** Todos os itens de convite da árvore. */

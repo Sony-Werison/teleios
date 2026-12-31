@@ -14,7 +14,7 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Atalhos da tela inicial:** começam vazios; cada pessoa adiciona até 8 cartões e os organiza em **Personalizar**. Os automáticos seguem uma condição (próxima pregação, última passagem aberta, planos em andamento) e agrupam de 1 a 10 itens, à escolha da pessoa (as próximas pregações aparecem todas); os manuais abrem um item específico. O de oração mostra se a pessoa já orou hoje e há quantos dias seguidos.
 
-**Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). Também procura no que você digitou nos cadernos e nos livros da Estante, mostra o trecho e abre na anotação. Texto manuscrito não entra na busca. A tecla `?` mostra os atalhos.
+**Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). Também procura no que você digitou nos cadernos, nas notas livres e nos livros da Estante, mostra o trecho e abre na anotação. Texto manuscrito não entra na busca. A tecla `?` mostra os atalhos.
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
@@ -67,6 +67,14 @@ Em **Hoje**, em **Motivos** e em **Orar agora**, o botão **Diário** divide a t
 - O painel fica dentro da tela, à esquerda ou à direita (em pé, em cima ou embaixo). `panel-side.js` pergunta o lado na primeira abertura, aqui e nas notas manuscritas da Bíblia. O lado do diário fica em `canvas-biblico-prayer-journal-side-v1`; o do manuscrito, nas preferências dele.
 - A folha manuscrita tem sempre 680 de largura e muda só de escala (`pageWidth` em `createEmbeddedHandwritingPad`).
 
+## Cadernos
+
+A **Biblioteca de cadernos** abre como uma **Mesa**, com cada caderno representado pela capa. **Lista** mostra os mesmos cadernos em cartões e **Tabela** mostra uma linha por capítulo anotado ou nota livre. A escolha vale para os outros aparelhos da conta. A capa tem estilo, cor, símbolo e foto opcional; o caderno que ainda não foi personalizado recebe uma capa estável, calculada pelo nome.
+
+Dentro do caderno ficam as **Notas**, livres de qualquer passagem, digitadas ou manuscritas, e os **Capítulos da Bíblia** anotados nele. Notas salvam sozinhas, e uma nota deixada em branco não fica guardada.
+
+Notas livres e capas ficam em `canvas-biblico-notebook-pages-v1`, uma lista com um item por nota e um por capa (`kind`), ligados ao caderno pelo nome. Cada item é um registro próprio na conta, então as notas criadas em dois aparelhos sem internet se somam. As anotações de capítulo continuam em `canvas-biblico-scripture-notes-v1`.
+
 ## Compartilhamento
 
 O botão **Compartilhar**, no cabeçalho de cada módulo, envia **Tudo** (com o que for criado depois) ou **Só uma parte**: categorias, pessoas ou motivos de oração, planos, cadernos, livros, sermões ou séries inteiras. Um item só também pode ir pelo menu **⋯ > Compartilhar**, e **Conta > Compartilhamentos** convida para vários módulos de uma vez. **Alterar**, ao lado de cada pessoa, muda depois o que ela recebe. Marcar uma série compartilha os sermões que estão nela naquele momento.
@@ -77,6 +85,7 @@ O botão **Compartilhar**, no cabeçalho de cada módulo, envia **Tudo** (com o 
 - O conteúdo sai do aparelho de quem compartilha. Em listas grandes o app mostra o andamento; se for fechado antes do fim, o envio continua na próxima abertura. Um item recusado pelo servidor não segura os outros e aparece em **Compartilhamentos**.
 - Só o dono exclui. Quem recebeu pode sair do compartilhamento ou, em sermões, planos e livros, fazer uma cópia própria. Orações marcadas e destaques são de cada um.
 - **Histórico de alterações**, no menu **⋯** de cada item compartilhado, mostra quem mudou, quando e o quê. **Conta > Compartilhamentos > Alterações recentes** reúne tudo. Mudanças da mesma pessoa no mesmo item, com menos de dez minutos entre elas, viram uma entrada só.
+- Um caderno compartilhado leva os capítulos, as notas livres e a capa.
 - Compartilhados comigo, compartilhados por mim e convites ficam em **Conta > Compartilhamentos**.
 
 ## Sem internet

@@ -20,6 +20,9 @@ export function notebookAnnotations(content) {
   return result.map(({ verses, ...entry }) => verses ? { ...entry, label: `v. ${verses.join(', ')}` } : entry);
 }
 
+/** Uma nota avulsa de caderno. O título já é o nome do resultado. */
+export function pageAnnotations(note) { const text = clean(note?.text); return text ? [{ key: 'note', label: 'Nota', text }] : []; }
+
 /** Um livro da Estante. `key` é o campo do resumo ou das anotações; `named` diz que o rótulo foi escrito pela pessoa e também vale na busca. */
 export function bookAnnotations(book) {
   const result = [], summary = book?.summary || {};

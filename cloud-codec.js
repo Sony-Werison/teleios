@@ -12,7 +12,7 @@ const json=value=>JSON.stringify(stable(value));
 // Conteúdo recebido de outra pessoa mora nas mesmas chaves locais, com id "s~dono~registro".
 // Ele nunca é gravado na conta de quem recebe: sai aqui e volta em graftShared.
 export const isSharedId=id=>typeof id==='string'&&id.startsWith('s~');
-const SHARED_LISTS=new Set(['canvas-biblico-sermon-library-v1','canvas-biblico-reading-plans-v1','canvas-biblico-bookshelf-v1','canvas-biblico-prayer-items-v1','canvas-biblico-prayer-categories-v1']);
+const SHARED_LISTS=new Set(['canvas-biblico-sermon-library-v1','canvas-biblico-reading-plans-v1','canvas-biblico-bookshelf-v1','canvas-biblico-prayer-items-v1','canvas-biblico-prayer-categories-v1','canvas-biblico-notebook-pages-v1']);
 const NOTEBOOK_KEY='canvas-biblico-scripture-notes-v1',READER_PREFIX='canvas-biblico-independent-reader-v1:';
 export const mayHoldShared=key=>SHARED_LISTS.has(key)||key===NOTEBOOK_KEY||key.startsWith(READER_PREFIX);
 const isRecord=value=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value);
@@ -69,7 +69,7 @@ export function encodeCloudValue(key,value){
  if(value===null){result.set(key,null);return result}
  let parsed;try{parsed=stripSharedValue(key,JSON.parse(value))}catch{result.set(key,value);return result}
  let kind,entries,meta={};
- if((key==='canvas-biblico-sermon-library-v1'||key==='canvas-biblico-sermon-trash-v1'||key==='canvas-biblico-prayer-items-v1'||key==='canvas-biblico-prayer-journal-v1')&&Array.isArray(parsed)&&parsed.every(item=>typeof item?.id==='string')){kind='array';entries=parsed.map(item=>[item.id,item])}
+ if((key==='canvas-biblico-sermon-library-v1'||key==='canvas-biblico-sermon-trash-v1'||key==='canvas-biblico-prayer-items-v1'||key==='canvas-biblico-prayer-journal-v1'||key==='canvas-biblico-notebook-pages-v1')&&Array.isArray(parsed)&&parsed.every(item=>typeof item?.id==='string')){kind='array';entries=parsed.map(item=>[item.id,item])}
  else if(key==='canvas-biblico-sermon-structure-profiles-v1'&&Array.isArray(parsed?.profiles)){kind='profiles';entries=parsed.profiles.map(item=>[item.id,item]);meta={...parsed};delete meta.profiles}
  else if(key==='canvas-biblico-scripture-notes-v1'&&parsed&&typeof parsed==='object'&&!Array.isArray(parsed)){kind='object';entries=Object.entries(parsed).map(([id,data])=>[id,cleanChapter(data)])}
  else if(key.startsWith('canvas-biblico-independent-reader-v1:')&&parsed?.cache){kind='reader';entries=Object.entries(parsed.cache).map(([id,data])=>[id,cleanChapter(data)]);meta={...parsed};delete meta.cache;delete meta.zoom}

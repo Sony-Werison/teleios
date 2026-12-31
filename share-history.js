@@ -18,7 +18,7 @@ const LABELS = {
   plan: { name: 'Nome', title: 'Nome', range: 'Passagens', deadline: 'Prazo', notebook: 'Caderno ligado', completed: 'Capítulos lidos' },
   book: { title: 'Título', author: 'Autor', year: 'Ano', pages: 'Páginas', publisher: 'Editora', isbn: 'ISBN', coverUrl: 'Capa', status: 'Status', rating: 'Avaliação', tags: 'Etiquetas', finishedAt: 'Data de encerramento', notes: 'Observações', typedNotes: 'Anotações', handwriting: 'Escrita à mão', theme: 'Tema', thesis: 'Tese', argument: 'Argumento', name: 'Nome', chapters: 'Capítulos', sections: 'Seções' },
   sermon: { title: 'Nome', sermonTitle: 'Nome', kind: 'Tipo', sermonOutlineHtml: 'Esboço', h_texto: 'Texto bíblico', texto: 'Texto bíblico', h_livro: 'Autor do texto', h_data: 'Data', form_dataPregacao: 'Data da pregação', form_locais: 'Local', form_genre: 'Gênero do texto', preachingNotes: 'Anotações da pregação', preachings: 'Outras pregações', passages: 'Passagens', diagram: 'Diagrama' },
-  notebook: { name: 'Nome do caderno', chapterNote: 'Nota do capítulo', breaks: 'Divisão em parágrafos', handwriting: 'Escrita à mão' }
+  notebook: { name: 'Nome do caderno', title: 'Título da nota', text: 'Nota', chapterNote: 'Nota do capítulo', breaks: 'Divisão em parágrafos', handwriting: 'Escrita à mão' }
 };
 const ITEM_NAMES = { updates: ['Nova novidade', 'Novidade excluída'], chapters: ['Novo capítulo', 'Capítulo excluído'], sections: ['Nova seção', 'Seção excluída'], preachings: ['Nova pregação', 'Pregação excluída'], notes: ['Nova nota', 'Nota excluída'], tabs: ['Nova passagem', 'Passagem retirada'] };
 const HIDDEN = new Set(['preachingId', 'activeId', 'handwritingVersion', 'source', 'color']);
@@ -64,6 +64,11 @@ export function describeChanges(entry, { chapterName = (book, chapter) => `${boo
   for (const change of [...(entry.changes || [])].sort((a, b) => rank(a) - rank(b))) {
     const path = change.p || [], last = path.at(-1) || '', field = path.filter(step => !step.startsWith('#')).at(-1) || '', inItem = last.startsWith('#');
     if (change.more) { other = true; continue; }
+    // A capa é um registro próprio do caderno; a foto dela não vira texto.
+    if (entry.kind === 'notebook' && path.length === 1 && ['style', 'color', 'symbol', 'image'].includes(field)) {
+      if (!lines.some(item => item.note === 'Mudou a capa')) lines.push({ note: 'Mudou a capa' });
+      continue;
+    }
     if (HIDDEN.has(field) || (path[1] === 'sermonTitle' && paths.has('title'))) continue;
     const before = readable(change.o), after = readable(change.n), line = { before, after, mixed: Boolean(change.mixed) };
     if (entry.kind === 'prayer' && field === 'resolvedAt') { lines.push({ note: change.n ? 'Marcou como respondido' : 'Voltou a orar por este motivo' }); continue; }
@@ -123,7 +128,8 @@ export function createHistoryUI({ sharing, escapeHtml, chapterName, fieldLabel, 
     return `<li><b>${esc(line.label)}</b>${shown.map(parts => `<p>${parts.map(partMarkup).join('')}</p>`).join('') || (line.before && line.after ? '<p>Só a formatação mudou.</p>' : '')}${rows.length > MAX_ROWS ? `<small>E mais ${rows.length - MAX_ROWS} trechos.</small>` : ''}${mixed}</li>`;
   }
   function entryMarkup(entry, subject) {
-    const passage = entry.kind === 'notebook' ? passageName(entry.record_id.slice(entry.record_id.lastIndexOf('|') + 1)) : '';
+    const part = entry.kind === 'notebook' ? entry.record_id.slice(entry.record_id.lastIndexOf('|') + 1) : '';
+    const passage = part === 'capa' ? 'capa' : part.startsWith('nota:') ? 'nota livre' : part && passageName(part);
     const title = [entry.title || 'Sem título', passage].filter(Boolean).join(' · ');
     // No histórico de um item só, repetir o nome dele em cada linha não ajuda.
     const target = subject.recordId === entry.record_id ? '' : ` “${esc(title)}”`;
