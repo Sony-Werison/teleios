@@ -27,7 +27,7 @@
       } catch { return; }
       const saved = localStorage.getItem('canvas-biblico-theme') || localStorage.getItem('teleios-theme-v1');
       document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
-      document.write('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="' + (saved === 'dark' ? '#191919' : '#ffffff') + '"><title>T\u00e9leios</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="./assets/teleios-taskbar-32.png?v=20261228-2"><link rel="icon" type="image/png" sizes="192x192" href="./assets/teleios-taskbar-192.png?v=20261228-2"><link rel="stylesheet" href="./tabs.css?v=20261231-140"></head><body><script type="module" src="./tabs.js?v=20261231-140"><\/script><plaintext hidden>');
+      document.write('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="' + (saved === 'dark' ? '#191919' : '#ffffff') + '"><title>T\u00e9leios</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="./assets/teleios-taskbar-32.png?v=20261228-2"><link rel="icon" type="image/png" sizes="192x192" href="./assets/teleios-taskbar-192.png?v=20261228-2"><link rel="stylesheet" href="./tabs.css?v=20261231-150"></head><body><script type="module" src="./tabs.js?v=20261231-150"><\/script><plaintext hidden>');
     })();
   </script>
   <meta name="theme-color" content="#191919">
@@ -90,7 +90,7 @@
   <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
   <link rel="preload" href="./assets/fonts/atkinson-next-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=20261231-140">
+  <link rel="stylesheet" href="./style.css?v=20261231-150">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -804,6 +804,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261231-140"></script>
+  <script type="module" src="./app.bundle.js?v=20261231-150"></script>
 </body>
 </html>
