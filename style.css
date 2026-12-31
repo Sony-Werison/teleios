@@ -16463,9 +16463,12 @@ body.dark-theme .rp-chapter-cell.is-read .rp-chapter-btn {
   top: 5px;
   right: 5px;
   display: inline-flex;
-  color: var(--tap-read);
+  color: var(--muted-foreground);
+  opacity: 0.5;
 }
-/* O que o toque em um capítulo faz: marcar (verde) ou abrir na Bíblia (azul). */
+.rp-chapter-open svg { width: 9px; height: 9px; }
+.rp-chapter-cell.is-read .rp-chapter-open { color: inherit; }
+/* A cor de "Abrir na Bíblia" fica só no seletor; nos capítulos, a seta é um lembrete discreto. */
 .reading-plans-screen { --tap-read: #1a7fc4; }
 body.dark-theme .reading-plans-screen { --tap-read: #5cc0f7; }
 .rp-tap-mode {
@@ -16521,9 +16524,8 @@ body.dark-theme .rp-tap-mode [data-rp-tap-mode="mark"][aria-pressed="true"] svg 
 .rp-detail-toolbar .rp-search-input { min-width: 140px; flex: 1 1 140px; height: 40px; min-height: 40px; }
 .rp-tap-mode + .rp-search-input { margin-left: auto; }
 .rp-detail-toolbar .rp-btn-sm { min-height: 40px; }
-.rp-chapter-cell.opens-reader:not(.is-read, .is-next) .rp-chapter-btn,
-body.dark-theme .rp-chapter-cell.opens-reader:not(.is-read, .is-next) .rp-chapter-btn {
-  border-color: color-mix(in srgb, var(--tap-read) 42%, transparent) !important;
+@media (any-hover: hover) {
+  .rp-chapter-btn:hover .rp-chapter-open { opacity: 1; }
 }
 .reading-plans-screen button:focus-visible {
   outline: 2px solid var(--primary);
