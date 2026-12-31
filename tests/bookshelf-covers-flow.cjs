@@ -79,6 +79,13 @@ const real = ['b1', 'b2', 'b3', 'b4'];
         await page.locator('[data-bs-filter="read"]').click(); await settled(); await page.waitForTimeout(200);
         for (const state of await frames()) for (const id of real) assert.equal(state[id], 'capa', `${label}: ${id} piscou ao filtrar`);
 
+        // No celular, a prateleira acompanha as capas, com ou sem grupos.
+        if (device === 'celular') for (const group of ['none', 'tags']) {
+          await page.locator('[data-bs-group]').selectOption(group); await settled();
+          const gaps = await page.evaluate(() => [...document.querySelectorAll('.bs-shelf-stage')].map(stage => Math.min(...[...stage.querySelectorAll('.bs-front-cover, .bs-add-slot')].map(box => box.getBoundingClientRect().top)) - stage.getBoundingClientRect().top));
+          assert.ok(gaps.length && gaps.every(gap => gap >= 8 && gap <= 30), `${label}: espaço vazio acima das capas (${group}): ${gaps}`);
+        }
+
         // Na lista, a capa que falhou mostra as iniciais e as outras aparecem.
         await page.locator('[data-bs-view="cards"]').click();
         await page.waitForFunction(() => document.querySelectorAll('.bs-cover.is-fallback').length === 2 && !document.querySelector('.bs-cover.is-loading'));
