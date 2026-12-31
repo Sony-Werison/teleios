@@ -76,17 +76,22 @@ async function close({app, browser}) {
   await page.locator('.tabs-tab').first().click({button: 'right'});
   const names = () => Number(ps(`Add-Type 'using System;using System.Text;using System.Runtime.InteropServices;public class J{delegate bool P(IntPtr h,IntPtr l);[DllImport("user32.dll")]static extern bool EnumWindows(P p,IntPtr l);[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);public static int N(){int n=0;EnumWindows((h,l)=>{var s=new StringBuilder(99);GetWindowText(h,s,99);if(IsWindowVisible(h)&&s.ToString()=="T\u00e9leios")n++;return true;},IntPtr.Zero);return n;}}'; [J]::N()`));
   await page.getByRole('menuitem', {name: 'outra janela'}).click();
-  // O WebView2 troca a página provisória do window.open pela da janela nova; vale a que ficar.
-  const others = () => run.browser.contexts().flatMap(context => context.pages()).filter(item => item !== page);
-  let apart;
-  await until(async () => { for (const item of others()) if (/\?janela=/.test(item.url()) && await item.locator('.tabs-tab').count().catch(() => 0)) return apart = item; }, 'abrir a outra janela')
-    .catch(async error => { shot('sem-outra-janela.png'); throw new Error(`${error.message}. Janelas: ${names()}; páginas: ${JSON.stringify([page, ...others()].map(item => item.url()))}; aviso: ${await page.locator('.tabs-notice').textContent()}`); });
+  // A página muda de janela logo depois do window.open, e a conexão já aberta a perde de vista; uma nova a encontra.
+  let apart, again;
+  const targets = async () => (await (await fetch('http://127.0.0.1:9222/json')).json()).map(item => `${item.type} ${item.url}`);
+  await until(() => names() === 2, 'abrir a outra janela'); await wait(3000);
+  await until(async () => {
+    again = await chromium.connectOverCDP('http://127.0.0.1:9222');
+    apart = again.contexts().flatMap(context => context.pages()).find(item => /\?janela=/.test(item.url()));
+    if (apart) return true;
+    await again.close(); await wait(1000);
+  }, 'achar a página da outra janela').catch(async error => { shot('sem-outra-janela.png'); throw new Error(`${error.message}. No navegador: ${JSON.stringify(await targets())}`); });
   await apart.locator('.tabs-tab').first().waitFor({state: 'visible', timeout: 30000});
   await apart.frameLocator('iframe.tabs-frame').first().locator('#home-screen').waitFor({state: 'visible', timeout: 30000});
   assert.match(apart.url(), /\?janela=/); assert.equal(count('Teleios'), 1);
   await wait(1500); assert.equal(names(), 2, 'duas janelas do app'); shot('outra-janela.png');
   await apart.locator('.tabs-close').first().click({force: true});
-  await until(() => names() === 1, 'fechar a segunda janela'); step('abre uma aba em outra janela e a fecha com a última aba');
+  await until(() => names() === 1, 'fechar a segunda janela'); await again.close(); step('abre uma aba em outra janela e a fecha com a última aba');
 
   // Tela cheia, tema e dados guardados ao fechar.
   const screen = await page.evaluate(() => [window.screen.width, window.screen.height]);
