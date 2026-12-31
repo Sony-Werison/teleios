@@ -70,9 +70,10 @@ import {createBookshelfController} from './bookshelf.js';
 import {createJournal,createJournalInk,JOURNAL_KEY} from './prayer-journal.js';
 import {bindTouchSelection} from './touch-selection.js';
 import {createPrayerController,PRAYER_ICON} from './prayer-screen.js';
+import {widgetReadings,widgetPrayer,applyWidgetMarks,addDays,READING_AHEAD,DAYS_AHEAD as WIDGET_DAYS} from './android-widgets.js';
 import {isAndroidApp,isNativeApp,connectAndroidApp,androidSend,androidOn} from './android-app.js';
 import {createPrayerStore,progressOf,prayables,PRAYER_KEYS} from './prayer.js';
-import {createHomeShortcuts,readShortcuts,readRecents,rememberRecent,sortByRecent,AUTO_SHORTCUTS,PIN_LABELS,HOME_SHORTCUTS_KEY,RECENTS_KEY,shortcutLimit} from './home-shortcuts.js';
+import {createHomeShortcuts,readShortcuts,readRecents,rememberRecent,sortByRecent,AUTO_SHORTCUTS,PIN_LABELS,HOME_SHORTCUTS_KEY,RECENTS_KEY,shortcutLimit,shortcutId} from './home-shortcuts.js';
 import {LESSON_KIND,LESSON_PROFILE_ID,lessonOutline,isLesson,kindWords,countLabel,normalizeSeries,seriesItems,addToSeries,removeFromSeries,moveInSeries,kindOf,seriesFitsKind,setSeriesSequence,sortByDate,seriesChildren,seriesPath,seriesTree,moveSeriesTo,setSeriesOrder} from './sermon-series.js';
 import {startSort} from './drag-sort.js';
 import {PREACHING_FIELDS,preachingsOf,currentPreaching,savePreaching,removePreaching,settlePreachings,archivePreaching,dateChangeKind,knownPlaces,sameSpelling,repeatWarning,preachingSummary} from './preachings.js';
@@ -5027,7 +5028,7 @@ const LAST_OPENED_SERMON_KEY='teleios-last-opened-sermon-v1';
 function homeSermonItem(record,preaching=preachingNow(record)){
   const iso=preaching.date,countdown=preachingCountdownLabel(iso);
   const date=iso?new Intl.DateTimeFormat('pt-BR',countdown?{weekday:'short',day:'numeric',month:'short'}:{dateStyle:'medium'}).format(new Date(`${iso}T12:00:00`)):'';
-  return {id:record.id,lesson:isLesson(record),iso,countdown,title:record.title||kindWords(record).untitled,meta:[date,preaching.place].filter(Boolean).join(' · '),open(){hideHomeScreen();openSermon(record)}};
+  return {id:record.id,lesson:isLesson(record),iso,countdown,preachingPlace:preaching.place,title:record.title||kindWords(record).untitled,meta:[date,preaching.place].filter(Boolean).join(' · '),open(){hideHomeScreen();openSermon(record)}};
 }
 function homeSermonsByEdit(){
   let lastOpenedId='';
@@ -5108,8 +5109,7 @@ function homePinnedItem({type,ref,title}){
   if(type==='prayer'){const entry=getPrayerController().searchEntries().find(item=>item.id===ref);return entry?{title:entry.title,meta:entry.detail||'Motivo de oração',open(){navigateToAppScreen('prayer');getPrayerController().openItem(ref)}}:null}
   return HOME_ACTIONS[ref]||null;
 }
-function getHomeShortcutCards(){
-  const shortcuts=readShortcuts();
+function getHomeShortcutCards(shortcuts=readShortcuts()){
   return shortcuts.map(shortcut=>{
     if(shortcut.kind==='pin'){const item=homePinnedItem(shortcut);return {type:shortcut.type,kicker:item?.lesson?'Aula':PIN_LABELS[shortcut.type],items:item?[item]:[]}}
     const {type,label}=AUTO_SHORTCUTS.find(item=>item.id===shortcut.auto),items=homeAutoItems(shortcut,shortcuts);
@@ -11975,7 +11975,8 @@ let footnoteTargets=[];$('add-footnote').onclick=()=>{footnoteTargets=selectedVe
 const downloadRepoButton=$('download-repository-bibles');if(downloadRepoButton)downloadRepoButton.onclick=()=>showBibleRepositoryPicker();
 // Opening IndexedDB can be delayed or blocked by another tab. Keep that
 // optional local-library read from blocking the rest of app initialization.
-void (async()=>{offlineBibles=await readOfflineBibles();renderOfflineBibleList();await refreshBibleVersionOptions(true);await loadBooks();if(document.body.classList.contains('home-screen-open')&&document.querySelector('#home-screen:not([hidden])'))renderHomeScreen();preloadXref()})();
+const biblesLoaded=(async()=>{offlineBibles=await readOfflineBibles();renderOfflineBibleList();await refreshBibleVersionOptions(true);await loadBooks()})();
+void biblesLoaded.then(()=>{if(document.body.classList.contains('home-screen-open')&&document.querySelector('#home-screen:not([hidden])'))renderHomeScreen();preloadXref()});
 
  $('diagram-zoom-in').onclick=()=>zoomBy(1.15);$('diagram-zoom-out').onclick=()=>zoomBy(1/1.15);$('diagram-export-pptx').onclick=exportDiagramToPptx;new ResizeObserver(syncDiagramViewport).observe(diagramViewport);
 const themeToggle=$('theme-toggle');
@@ -13241,32 +13242,81 @@ function changeNotebook(action,selected,name=''){
  }
 
 // App Android: resumo do dia para os widgets e lembretes, e o que abrir quando a pessoa toca neles.
+const widgetVerses=new Map();
+/** Versículos dos próximos dias. Na versão preferida, o texto chega depois e o resumo é enviado de novo. */
+function widgetVerseDays(){
+  const preferred=getPreferredBibleVersion(),days={};
+  for(let offset=0;offset<WIDGET_DAYS;offset++){
+    const date=addDays(new Date(),offset),verse=HOME_EPIGRAPHS[getDefaultHomeEpigraphIndex(date)],key=`${verse.ref}|${preferred}`,resolved=widgetVerses.get(key);
+    if(resolved===undefined&&preferred&&!isOriginalVersion(preferred)){
+      widgetVerses.set(key,null);
+      resolveHomeEpigraphText(verse).then(value=>{if(value){widgetVerses.set(key,value);androidApp?.sync()}}).catch(()=>{});
+    }
+    days[getHomeEpigraphDateKey(date)]={text:resolved?.text||verse.text,ref:verse.ref,version:resolved?.versionCode||''};
+  }
+  return days;
+}
+// Sem atalhos na tela inicial, o widget leva ao que foi aberto por último.
+const WIDGET_SHORTCUTS=['recent-passage','recent-sermon','recent-notebook','recent-book'].map(auto=>({kind:'auto',auto}));
+const widgetShortcuts=()=>{const own=readShortcuts();return own.length?own:WIDGET_SHORTCUTS};
+const WIDGET_KICKERS={'recent-passage':'Última passagem','recent-sermon':'Último sermão','recent-notebook':'Última anotação','recent-book':'Último livro','active-plans':'Plano','reading-books':'Lendo','prayer-today':'Oração'};
+const widgetShortcutCards=()=>{const own=widgetShortcuts();return getHomeShortcutCards(own).map((card,index)=>({id:shortcutId(own[index]),type:card.type,kicker:WIDGET_KICKERS[own[index].auto]||card.kicker,item:card.items[0]})).filter(card=>card.item)};
+const WIDGET_ACTIONS={
+  search:()=>{navigateToAppScreen('home');quickSearch.open()},
+  journal:()=>{navigateToAppScreen('prayer');getPrayerController().writeJournal()},
+  'pray-now':()=>{navigateToAppScreen('prayer');getPrayerController().openGuided()},
+  prayer:()=>{navigateToAppScreen('prayer');getPrayerController().openToday()},
+  'new-lesson':()=>{hideHomeScreen();createSermon('',{kind:LESSON_KIND})}
+};
 const androidApp=isAndroidApp?connectAndroidApp({
   settingsAnchor:document.querySelector('.teleios-startup-sound-settings'),
   isReady:()=>!!cloudSession&&!isAuthGateOpen(),
   getSnapshot(){
-    const groups=createPrayerStore().today({peek:true}),prayer=progressOf(groups);
-    const plans=getReadingPlansController().getPlanSummaries(),active=sortByRecent(plans.filter(plan=>!plan.done),readRecents('plan'))[0],next=active?.nextChapter;
+    const plans=getReadingPlansController(),shelf=getBookshelfController(),queue=plans.getReadingQueue(READING_AHEAD),prayer=widgetPrayer();
+    const goals=shelf.getGoalPlans().map(book=>({...book,next:book.notStarted?[]:shelf.getGoalChapters(book.id,READING_AHEAD)}));
+    // `plan`, `prayer.done`, `prayer.total` e `prayer.names` servem à versão 1.0 do app.
+    const summaries=plans.getPlanSummaries(),active=sortByRecent(summaries.filter(plan=>!plan.done),readRecents('plan'))[0],next=active?.nextChapter;
+    const groups=createPrayerStore().today({peek:true}),progress=progressOf(groups);
     return {
+      version:2,
       date:getHomeEpigraphDateKey(),
-      chaptersRead:plans.reduce((sum,plan)=>sum+plan.completed,0),
+      chaptersRead:summaries.reduce((sum,plan)=>sum+plan.completed,0),
       plan:active?{id:active.id,title:active.title,next:next?`${next.bookName} ${next.chapter}`:'',read:active.completed,total:active.total,pct:active.pct}:null,
-      prayer:{done:prayer.done,total:prayer.total,names:groups.filter(group=>prayables(group).some(item=>!item.cycleDone)).map(group=>group.title).slice(0,8)},
-      sermons:homeUpcomingSermons().slice(0,10).map(({id,title,iso,lesson,meta})=>({id,title,date:iso,lesson,meta}))
+      readings:widgetReadings(queue,goals,[...readRecents('plan'),...summaries.map(plan=>plan.id),...readRecents('book')]),
+      prayer:{...prayer,done:progress.done,total:progress.total,names:groups.filter(group=>prayables(group).some(item=>!item.cycleDone)).map(group=>group.title).slice(0,8)},
+      sermons:homeUpcomingSermons().slice(0,10).map(({id,title,iso,lesson,meta,preachingPlace})=>({id,title,date:iso,lesson,meta,place:preachingPlace||''})),
+      shortcuts:widgetShortcutCards().map(({item,...card})=>({...card,title:item.title,meta:item.meta||''})),
+      verses:widgetVerseDays()
     };
   },
-  open({target,id}){
+  applyMarks(marks){
+    // Só leitura agora: as marcas continuam no aparelho para a próxima vez.
+    if(document.body.classList.contains('offline-readonly'))return null;
+    const done=applyWidgetMarks(marks,{markPlan:getReadingPlansController().markChapterRead,markBook(id,chapter){const shelf=getBookshelfController();if(shelf.getGoalChapters(id,300).includes(chapter))shelf.markChapterRead(id,chapter)}});
+    refreshSharedScreens();
+    return done;
+  },
+  async open({target,id}){
+    // O app pode ter sido aberto por este toque: o leitor só acha a passagem depois de carregar as Bíblias.
+    if(['read','verse','shortcut'].includes(target))await biblesLoaded.catch(()=>{});
     // O toque pode chegar com qualquer tela ou janela aberta.
     closeOpenDialogs();
     closeLibraryOverlays();
     if(target==='read'||target==='plan'){
-      const plan=getReadingPlansController().getPlanSummaries().find(item=>item.id===id),item=plan&&homePlanItem(plan);
-      if(target==='read'&&item?.action)item.action.run();else if(item)item.open();else navigateToAppScreen('plans');
+      const plan=getReadingPlansController().getPlanSummaries().find(item=>item.id===id),next=plan?.nextChapter;
+      if(target==='read'&&next){rememberRecent('plan',id);void openChapterFromReadingPlan(next.bookId,next.chapter,plan.notebookMissing?'':plan.notebook)}
+      else if(plan)homePlanItem(plan).open();else navigateToAppScreen('plans');
+    }else if(target==='book'){
+      if(getBookshelfController().getBookSummaries().some(book=>book.id===id)){hideHomeScreen();getBookshelfController().openBookById(id)}else navigateToAppScreen('books');
     }else if(target==='sermon'){
       const record=sermonLibrary.find(item=>item.id===id);
       if(record)homeSermonItem(record).open();else navigateToAppScreen('sermons');
-    }else if(Object.hasOwn(HOME_ACTIONS,target)){hideHomeScreen();HOME_ACTIONS[target].open()}
-    else if(target==='prayer'){navigateToAppScreen('prayer');getPrayerController().openToday()}
-    else if(['home','plans','sermons','bible'].includes(target))navigateToAppScreen(target);
+    }else if(target==='shortcut'){
+      const card=widgetShortcutCards().find(item=>item.id===id);
+      if(card)card.item.open();else navigateToAppScreen('home');
+    }else if(target==='verse'){void openReferenceFromQuickSearch(id)}
+    else if(Object.hasOwn(HOME_ACTIONS,target)){hideHomeScreen();HOME_ACTIONS[target].open()}
+    else if(Object.hasOwn(WIDGET_ACTIONS,target))WIDGET_ACTIONS[target]();
+    else if(target==='home'||ALL_NAV_ITEMS.some(item=>item.id===target))navigateToAppScreen(target);
   }
 }):null;

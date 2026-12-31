@@ -1,7 +1,18 @@
 <resources>
     <string name="app_name">Téleios</string>
+    <string name="mark_read">Marcar como lido</string>
     <string name="widget_today">Hoje</string>
+    <string name="widget_today_about">Sua leitura, quem está na lista de oração e a próxima pregação.</string>
     <string name="widget_reading">Leitura</string>
-    <string name="widget_prayer">Oração</string>
-    <string name="widget_sermon">Próxima pregação</string>
+    <string name="widget_reading_about">O próximo capítulo dos planos e livros. Marque como lido sem abrir o app.</string>
+    <string name="widget_prayer">Oração de hoje</string>
+    <string name="widget_prayer_about">Por quem orar hoje. Marque cada pessoa ou comece a oração guiada.</string>
+    <string name="widget_sermon">Próximas pregações</string>
+    <string name="widget_sermon_about">Pregações e aulas com data marcada.</string>
+    <string name="widget_shortcuts">Meus atalhos</string>
+    <string name="widget_shortcuts_about">Os atalhos da sua tela inicial, ou o que você abriu por último.</string>
+    <string name="widget_actions">Ações rápidas</string>
+    <string name="widget_actions_about">Buscar, escrever no diário, anotar um motivo e começar um sermão.</string>
+    <string name="widget_verse">Versículo do dia</string>
+    <string name="widget_verse_about">O mesmo versículo da tela inicial.</string>
 </resources>

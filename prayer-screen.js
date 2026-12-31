@@ -986,6 +986,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
 
   /** Atalhos de "orar hoje" vão direto à sessão do dia, sem passar pelo mural. */
   function openToday() { if (focusMode) setFocus(false); setTab('today'); }
+  function writeJournal() { openJournalEntry(); journal.writeToday(); }
+  function openGuided() { openToday(); if (todayGroups().length) setFocus(true); }
 
   /** Onde a pessoa está dentro da Oração, para os botões de voltar e avançar. */
   const getPlace = () => focusMode ? 'guided' : tab === 'list' && folder ? `folder:${folder}` : tab === 'journal' && journal.isReading() ? 'page' : '';
@@ -997,5 +999,5 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     if (tab === 'journal') journal.setReading(place === 'page');
   }
 
-  return { open, openToday, close, getPlace, setPlace, openJournalEntry, searchJournal: journal.searchEntries, refreshJournal: journal.refresh, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats, getStreak };
+  return { open, openToday, openGuided, writeJournal, close, getPlace, setPlace, openJournalEntry, searchJournal: journal.searchEntries, refreshJournal: journal.refresh, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats, getStreak };
 }

@@ -1,0 +1,17 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/reading" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="?android:attr/selectableItemBackground"
+    android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="6dp" android:paddingStart="16dp" android:paddingEnd="8dp">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="8dp">
+        <TextView android:id="@+id/kicker" android:layout_width="match_parent" android:layout_height="wrap_content" 
+        android:ellipsize="end" android:fontFamily="sans-serif-medium" android:maxLines="1" android:textColor="@color/sprout" android:textSize="12sp" />
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" 
+        android:ellipsize="end" android:fontFamily="sans-serif-medium" android:maxLines="1" android:textColor="@color/ink" android:textSize="20sp" />
+        <TextView android:id="@+id/meta" android:layout_width="match_parent" android:layout_height="wrap_content" 
+        android:ellipsize="end" android:maxLines="1" android:textColor="@color/muted" android:textSize="12sp" />
+        <TextView android:id="@+id/undo" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:minHeight="28dp" android:gravity="center_vertical"
+            android:textColor="@color/sprout" android:textSize="12sp" android:visibility="gone" />
+        <ProgressBar android:id="@+id/progress" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent"
+            android:layout_height="6dp" android:layout_marginTop="8dp" android:progressDrawable="@drawable/widget_progress" />
+    </LinearLayout>
+    <ImageView android:id="@+id/check" android:layout_width="52dp" android:layout_height="52dp" android:background="?android:attr/selectableItemBackground" android:contentDescription="@string/mark_read" android:scaleType="center" android:src="@drawable/ic_mark_read" />
+</LinearLayout>

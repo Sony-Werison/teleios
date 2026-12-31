@@ -1509,6 +1509,26 @@ export function createReadingPlansController({
     return [...plans.filter(plan => plan.id === lastId), ...plans.filter(plan => plan.id !== lastId)].map(summarize);
   }
 
+  /** Planos com os próximos capítulos a ler, para os widgets do Android. */
+  function getReadingQueue(limit) {
+    return getPlans().map(plan => {
+      const metrics = computePlanMetrics(plan, books);
+      return {
+        id: plan.id, title: plan.name || plan.title || 'Plano de leitura', read: metrics.read, total: metrics.total, done: metrics.done,
+        pace: metrics.done ? '' : metrics.paceLabel, canEdit: canEdit(plan),
+        next: metrics.parsed.ok ? metrics.parsed.chapters.filter(ch => !metrics.completedSet.has(ch.key)).slice(0, limit) : []
+      };
+    });
+  }
+
+  /** Marca um capítulo como lido fora da tela dos planos. */
+  function markChapterRead(planId, key) {
+    const plans = getPlans(), plan = plans.find(item => item.id === planId);
+    if (!plan || !canEdit(plan) || plan.completed?.includes(key)) return;
+    savePlans(plans.map(item => item === plan ? { ...plan, completed: [...(plan.completed || []), key], updatedAt: new Date().toISOString() } : item));
+    refresh();
+  }
+
   function getSummaryStats() {
     const plans = [...getPlans().map(plan => computePlanMetrics(plan, books).done), ...bookGoals.list().map(book => book.goal.state === 'done')];
     if (!plans.length) return { count: 0, meta: 'Crie seu primeiro plano' };
@@ -1530,5 +1550,5 @@ export function createReadingPlansController({
     renderPreservingScroll(key ? `[data-rp-toggle-ch="${CSS.escape(key)}"]` : '');
   }
 
-  return { open, close, render, refresh, getSummaryStats, openPlanById, getActivePlanId: () => activePlanId || '', getPlanSummaries };
+  return { open, close, render, refresh, getSummaryStats, openPlanById, getActivePlanId: () => activePlanId || '', getPlanSummaries, getReadingQueue, markChapterRead };
 }

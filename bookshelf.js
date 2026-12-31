@@ -3398,6 +3398,13 @@ export function createBookshelfController({
     });
   }
   const markChapterRead = (bookId, chapter) => flushBookSave(bookId, book => ({ ...book, readChapters: addReadChapter(book.readChapters, chapter) }));
+  /** Os próximos capítulos da meta, na ordem do livro. */
+  function getGoalChapters(bookId, limit) {
+    let book = getBooks().find(item => item.id === bookId);
+    const chapters = [];
+    for (let next; book && chapters.length < limit && (next = nextGoalChapter(book)); book = { ...book, readChapters: addReadChapter(book.readChapters, next) }) chapters.push(next);
+    return chapters;
+  }
   const startReading = bookId => flushBookSave(bookId, book => ({ ...book, status: 'reading' }));
   function openGoalEditor(bookId, onSaved) {
     const book = getBooks().find(item => item.id === bookId);
@@ -3489,5 +3496,5 @@ export function createBookshelfController({
     return true;
   }
 
-  return { open, close, render, refresh, preloadCovers, getSummaryStats, openBookById, getActiveBookId: () => activeBookId || '', getBookSummaries, getGoalPlans, markChapterRead, startReading, openGoalEditor };
+  return { open, close, render, refresh, preloadCovers, getSummaryStats, openBookById, getActiveBookId: () => activeBookId || '', getBookSummaries, getGoalPlans, getGoalChapters, markChapterRead, startReading, openGoalEditor };
 }
