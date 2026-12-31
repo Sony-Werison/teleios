@@ -138,7 +138,7 @@ const data = {
         assert.match(await second.locator('[data-bible-art-toggle]').getAttribute('title'), /uma só Bíblia/);
         assert.notEqual(await page.evaluate(() => localStorage.getItem('canvas-biblico-bible-art-v1')), '0');
         await shot('dividida');
-        const close = async pane => { await pane.locator('.passage-panel-close').click(); await page.locator('#dock-close-confirm-dialog button[value="confirm"]').click(); };
+        const close = async pane => { await pane.locator('.passage-panel-close').click(); };
         // Fechar qualquer uma delas traz a arte de volta para a que ficou.
         await close(second); await art('#stage-bible-pane', true); await shot('de-volta');
         await page.locator('#passage-tabs .passage-tab-split').first().click(); await second.waitFor(); await art('#stage-bible-pane', false);

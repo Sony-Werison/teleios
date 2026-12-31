@@ -73,7 +73,7 @@ const seed = {
     await desk.locator('.app-toast-action').click(); assert.equal((await item(desk, 'r3')).dueDate, day(-3), 'Desfazer devolve o prazo');
     await key(desk, 'change-due').click(); await dialog(desk).locator('[name="date"]').fill(day(-1)); await dialog(desk).locator('[type="submit"]').click(); await dialog(desk).getByText('Escolha uma data a partir de hoje.').waitFor();
     await dialog(desk).locator('[name="date"]').fill(day(15)); await dialog(desk).locator('[type="submit"]').click(); await closed(desk); assert.equal((await item(desk, 'r3')).dueDate, day(15));
-    await key(desk, 'resolve').click(); await dialog(desk).locator('[name="answer"]').fill('A obra terminou antes do previsto.'); await dialog(desk).locator('[type="submit"]').click(); await closed(desk);
+    await key(desk, 'resolve').click(); await dialog(desk).locator('[name="answer"] + .md-surface').fill('A obra terminou antes do previsto.'); await dialog(desk).locator('[type="submit"]').click(); await closed(desk);
     assert.ok((await item(desk, 'r4')).resolvedAt); assert.equal(await question(desk).count(), 0);
     // Na lista, a etiqueta do prazo abre a mesma pergunta
     await synced(desk); await phone.waitForFunction(([key, date]) => JSON.parse(localStorage.getItem(key)).find(entry => entry.id === 'r3').dueDate === date, [K.items, day(15)]);
@@ -85,15 +85,15 @@ const seed = {
     assert.match(await key(desk, 'story-r1').innerText(), /A cirurgia foi marcada/);
     await desk.locator('[data-pr-search]').fill('nada grave'); assert.equal(await desk.locator('.pr-reason').count(), 1, 'a busca encontra as novidades'); await desk.locator('[data-pr-search]').fill('');
     await key(desk, 'story-r1').click(); await fits(desk);
-    assert.deepEqual(await dialog(desk).locator('.pr-story li p').allInnerTexts(), ['O médico pediu novos exames antes de decidir.', 'Os exames ficaram prontos e não há nada grave.', 'A cirurgia foi marcada para o mês que vem.']); await shot(desk, '05-computador-historia');
-    await dialog(desk).locator('[data-story-edit="u2"]').click(); await dialog(desk).locator('[name="text"]').fill('A cirurgia foi marcada para o dia 12.'); await dialog(desk).locator('[type="submit"]').click(); await dialog(desk).getByText('para o dia 12').waitFor();
-    await dialog(desk).locator('[name="text"]').fill('Amanhã'); await dialog(desk).locator('[name="date"]').fill(day(1)); await dialog(desk).locator('[type="submit"]').click(); await dialog(desk).getByText('Escolha uma data até hoje.').waitFor(); assert.equal(await dialog(desk).locator('[name="text"]').inputValue(), 'Amanhã', 'o texto não se perde');
+    assert.deepEqual(await dialog(desk).locator('.pr-story-text').allInnerTexts(), ['O médico pediu novos exames antes de decidir.', 'Os exames ficaram prontos e não há nada grave.', 'A cirurgia foi marcada para o mês que vem.']); await shot(desk, '05-computador-historia');
+    await dialog(desk).locator('[data-story-edit="u2"]').click(); await dialog(desk).locator('[name="text"] + .md-surface').fill('A cirurgia foi marcada para o dia 12.'); await dialog(desk).locator('[type="submit"]').click(); await dialog(desk).getByText('para o dia 12').waitFor();
+    await dialog(desk).locator('[name="text"] + .md-surface').fill('Amanhã'); await dialog(desk).locator('[name="date"]').fill(day(1)); await dialog(desk).locator('[type="submit"]').click(); await dialog(desk).getByText('Escolha uma data até hoje.').waitFor(); assert.equal(await dialog(desk).locator('[name="text"]').inputValue(), 'Amanhã', 'o texto não se perde');
     await dialog(desk).locator('[aria-label="Fechar"]').click(); await closed(desk); await synced(desk);
     await phone.waitForFunction(key => localStorage.getItem(key).includes('para o dia 12'), K.items);
 
     // 4. O celular fica sem internet; os dois registram novidades no mesmo motivo
     await network(phone, false); await phone.waitForFunction(() => document.querySelector('[data-sync-chip]').textContent.includes('salvo neste aparelho'));
-    const write = async (page, id, text) => { await key(page, `menu-reason-list-${id}`).click(); await page.locator('.pr-menu [data-pr="update"]').click(); await dialog(page).locator('[name="text"]').fill(text); await dialog(page).locator('[type="submit"]').click(); await dialog(page).locator('.pr-story').getByText(text).waitFor(); };
+    const write = async (page, id, text) => { await key(page, `menu-reason-list-${id}`).click(); await page.locator('.pr-menu [data-pr="update"]').click(); await dialog(page).locator('[name="text"] + .md-surface').fill(text); await dialog(page).locator('[type="submit"]').click(); await dialog(page).locator('.pr-story').getByText(text).waitFor(); };
     await folder(phone, 'fam'); await write(phone, 'r1', 'A cirurgia correu bem.'); await fits(phone); await shot(phone, '06-celular-historia'); await dialog(phone).locator('[aria-label="Fechar"]').click();
     await write(desk, 'r1', 'A família chegou para ajudar.'); await dialog(desk).locator('[aria-label="Fechar"]').click(); await synced(desk);
     await network(phone, true); await synced(phone);
@@ -102,14 +102,14 @@ const seed = {
     assert.equal((await texts(phone)).length, 4); assert.deepEqual(await texts(phone), await texts(desk)); assert.equal((await item(phone, 'r1')).notes, seed[K.items][1].notes, 'as anotações continuam iguais');
 
     // 5. Pelo diálogo de edição, sem perder o que está sendo escrito
-    await folder(desk, 'igr'); await desk.locator('.pr-reason-body[data-id="r5"]').click(); await dialog(desk).locator('[name="notes"]').fill('Falta um visto.'); await shot(desk, '07-computador-editar'); await dialog(desk).locator('[data-pr-story] button').click();
-    await dialog(desk).locator('[name="text"]').fill('Um visto saiu.'); await dialog(desk).locator('[type="submit"]').click(); await dialog(desk).locator('.pr-story').getByText('Um visto saiu.').waitFor(); await dialog(desk).locator('[aria-label="Fechar"]').click();
+    await folder(desk, 'igr'); await desk.locator('.pr-reason-body[data-id="r5"]').click(); await dialog(desk).locator('[name="notes"] + .md-surface').fill('Falta um visto.'); await shot(desk, '07-computador-editar'); await dialog(desk).locator('[data-pr-story] button').click();
+    await dialog(desk).locator('[name="text"] + .md-surface').fill('Um visto saiu.'); await dialog(desk).locator('[type="submit"]').click(); await dialog(desk).locator('.pr-story').getByText('Um visto saiu.').waitFor(); await dialog(desk).locator('[aria-label="Fechar"]').click();
     await dialog(desk).getByText('Ver a história (1)').waitFor(); await dialog(desk).locator('[type="submit"]').last().click(); await closed(desk);
     assert.equal((await item(desk, 'r5')).notes, 'Falta um visto.'); assert.equal((await item(desk, 'r5')).updates.length, 1);
 
     // 6. Orar agora e a resposta, com a história inteira
     await tab(phone, 'today'); await key(phone, 'focus').click(); for (let i = 0; i < 6 && !await phone.locator('.pr-guide-latest').count(); i++) await phone.keyboard.press('ArrowLeft'); assert.equal(await phone.locator('.pr-guide-latest').count(), 1); await shot(phone, '08-celular-orar-agora'); await phone.locator('.pr-guide-top [data-pr="focus"]').click();
-    await folder(phone, 'fam'); await key(phone, 'menu-reason-list-r1').click(); await phone.locator('.pr-menu [data-pr="resolve"]').click(); assert.equal(await dialog(phone).locator('.pr-story .is-update').count(), 4); await dialog(phone).locator('textarea').fill('Marina voltou para casa curada.'); await fits(phone); await shot(phone, '09-celular-resposta');
+    await folder(phone, 'fam'); await key(phone, 'menu-reason-list-r1').click(); await phone.locator('.pr-menu [data-pr="resolve"]').click(); assert.equal(await dialog(phone).locator('.pr-story .is-update').count(), 4); await dialog(phone).locator('.md-surface').fill('Marina voltou para casa curada.'); await fits(phone); await shot(phone, '09-celular-resposta');
     await dialog(phone).locator('[type="submit"]').click(); await closed(phone); await tab(phone, 'answered'); await key(phone, 'story-r1').click();
     assert.match(await dialog(phone).locator('.pr-story li').last().innerText(), /Deus respondeu[\s\S]*curada/); assert.equal(await dialog(phone).locator('form').isVisible(), false, 'respondido, a história é para reler'); await fits(phone); await shot(phone, '10-celular-historia-completa'); await dialog(phone).locator('[aria-label="Fechar"]').click(); await synced(phone);
     // Excluir uma novidade

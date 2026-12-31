@@ -5,7 +5,7 @@
 export const LESSON_KIND = 'lesson';
 export const LESSON_PROFILE_ID = 'aula';
 
-// A aula não tem etapas de preparação: só Bíblia, Esboço e Apresentação.
+// A aula não tem etapas de preparação: só Bíblia, Diagrama, Esboço e Apresentação.
 export const lessonOutline = { schemaVersion: 2, meta: { title: 'Aula' }, parts: [], genres: {}, genreQuestions: {}, glossary: {}, stages: [] };
 
 export const isLesson = record => record?.kind === LESSON_KIND;

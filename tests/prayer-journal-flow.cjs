@@ -65,7 +65,7 @@ const scribble = (x, y, words) => Array.from({length: words}, (_, word) => Array
     const head = await panel(tablet).evaluate(node => [node.querySelector('.pj-date'), node.querySelector('.pj-modes'), node.querySelector('.pj-title')].map(item => item.getBoundingClientRect().toJSON())); assert.ok(head[1].left > head[0].right - 1 && head[1].bottom <= head[2].top + 1, 'Digitar e Manuscrito à direita da data, acima do título');
     const split = await tablet.evaluate(() => [document.querySelector('.prayer-main').getBoundingClientRect().right, document.querySelector('.pj-panel').getBoundingClientRect().left]);
     assert.ok(split[0] <= split[1] + 1, 'a tela e o diário ficam lado a lado'); assert.equal((await entries(tablet)).length, 3);
-    await panel(tablet).locator('.pj-title').fill('Pela saúde da Marina'); await panel(tablet).locator('.pj-text').fill('Senhor, cuida da Marina nesta recuperação.\nDá paciência à família e sabedoria aos médicos.');
+    await panel(tablet).locator('.pj-title').fill('Pela saúde da Marina'); await panel(tablet).locator('.pj-text + .md-surface').fill('Senhor, cuida da Marina nesta recuperação.\nDá paciência à família e sabedoria aos médicos.');
     await panel(tablet).getByText('Salvo', {exact: true}).waitFor(); await shot(tablet, '01-tablet-digitado');
     const [first] = (await entries(tablet)).filter(item => item.date === day(0)); assert.equal(first.title, 'Pela saúde da Marina');
     await synced(tablet); await phone.waitForFunction(([key, id]) => localStorage.getItem(key).includes(id), [JOURNAL, first.id]);
@@ -81,7 +81,7 @@ const scribble = (x, y, words) => Array.from({length: words}, (_, word) => Array
 
     // 3. Os dois escrevem na mesma folha e no mesmo texto; o celular está sem internet
     await network(phone, false); await phone.waitForFunction(() => document.querySelector('[data-sync-chip]').textContent.includes('salvo neste aparelho'));
-    await write(phone, scribble(40, 246, 2)); await phone.waitForTimeout(700); await panel(phone).locator('[data-pj-mode="text"]').click(); await panel(phone).locator('.pj-text').press('Control+End'); await panel(phone).locator('.pj-text').pressSequentially('\nAmém.'); await panel(phone).getByText('Salvo', {exact: true}).waitFor();
+    await write(phone, scribble(40, 246, 2)); await phone.waitForTimeout(700); await panel(phone).locator('[data-pj-mode="text"]').click(); await panel(phone).locator('.pj-text + .md-surface').press('Control+End'); await panel(phone).locator('.pj-text + .md-surface').pressSequentially('\nAmém.'); await panel(phone).getByText('Salvo', {exact: true}).waitFor();
     await write(tablet, scribble(40, 310, 3)); await inkSynced(tablet, first.id, 20); await panel(tablet).locator('.pj-title').fill('Pela saúde da Marina Exemplo'); await panel(tablet).getByText('Salvo', {exact: true}).waitFor(); await synced(tablet);
     await network(phone, true); await synced(phone); await inkSynced(phone, first.id, 22); await inkSynced(tablet, first.id, 22);
     for (const page of [phone, tablet]) { await page.waitForFunction(([key, id]) => { const item = JSON.parse(localStorage.getItem(key)).find(entry => entry.id === id); return item.text.endsWith('Amém.') && item.title.endsWith('Exemplo') && item.strokes === 22; }, [JOURNAL, first.id]); }
@@ -92,14 +92,14 @@ const scribble = (x, y, words) => Array.from({length: words}, (_, word) => Array
     // 4. Motivos e Orar agora também dividem a tela; em pé, o diário fica embaixo
     await key(tablet, 'tab-list').click(); assert.ok(await panel(tablet).isVisible()); await fits(tablet); await shot(tablet, '05-tablet-motivos');
     await key(tablet, 'tab-today').click(); await shot(tablet, '05-tablet-hoje'); await key(tablet, 'focus').click(); assert.ok(await panel(tablet).isVisible()); const step = await tablet.locator('.pr-step-count').innerText();
-    await panel(tablet).locator('[data-pj-mode="text"]').click(); await panel(tablet).locator('.pj-text').press('ArrowRight'); assert.equal(await tablet.locator('.pr-step-count').innerText(), step, 'escrever não troca o motivo'); await shot(tablet, '06-tablet-orar-agora');
+    await panel(tablet).locator('[data-pj-mode="text"]').click(); await panel(tablet).locator('.pj-text + .md-surface').press('ArrowRight'); assert.equal(await tablet.locator('.pr-step-count').innerText(), step, 'escrever não troca o motivo'); await shot(tablet, '06-tablet-orar-agora');
     at = await boxes(tablet); assert.ok(at.guide.width === 1280 && at.panel.top >= at.guide.bottom && at.panel.bottom < 800 && at.scroll.right <= at.panel.left + 1, 'o andamento fica inteiro no alto'); await panel(tablet).locator('[data-pj="side"]').click(); at = await boxes(tablet); assert.ok(at.panel.right <= at.scroll.left + 1); await shot(tablet, '06-tablet-orar-agora-esquerda'); await panel(tablet).locator('[data-pj="side"]').click();
     await tablet.setViewportSize({width: 800, height: 1280}); await tablet.waitForTimeout(200); await shot(tablet, '07-tablet-em-pe-orar-agora'); await tablet.locator('.pr-guide-top [data-pr="focus"]').click(); await fits(tablet); await shot(tablet, '08-tablet-em-pe'); at = await boxes(tablet); assert.ok(Math.abs(at.panel.bottom - 1280) < 1.5 && at.panel.top > at.bar.bottom);
     await panel(tablet).locator('[data-pj="side"]').click(); at = await boxes(tablet); assert.ok(Math.abs(at.panel.top - at.bar.bottom) < 1.5 && at.main.top >= at.panel.bottom - 1); await shot(tablet, '08-tablet-em-pe-em-cima'); await key(tablet, 'focus').click(); await shot(tablet, '08-tablet-em-pe-em-cima-orar'); at = await boxes(tablet); assert.ok(at.panel.top >= at.guide.bottom - 1 && at.scroll.top >= at.panel.bottom - 1); await tablet.locator('.pr-guide-top [data-pr="focus"]').click(); await panel(tablet).locator('[data-pj="expand"]').click(); await shot(tablet, '08-ampliado'); at = await boxes(tablet); assert.ok(Math.abs(at.panel.top - at.bar.bottom) < 1.5 && at.panel.width === 800); await panel(tablet).locator('[data-pj="expand"]').click(); await panel(tablet).locator('[data-pj="side"]').click();
     await tablet.setViewportSize({width: 1280, height: 800});
 
     // 5. Outra oração no mesmo dia e o caderno
-    await panel(tablet).locator('[data-pj="new"]').click(); assert.equal(await panel(tablet).locator('.pj-title').inputValue(), ''); await panel(tablet).locator('.pj-text').fill('Obrigado pela notícia de hoje à tarde.'); await panel(tablet).getByText('Salvo', {exact: true}).waitFor(); assert.equal((await entries(tablet)).length, 5);
+    await panel(tablet).locator('[data-pj="new"]').click(); assert.equal(await panel(tablet).locator('.pj-title').inputValue(), ''); await panel(tablet).locator('.pj-text + .md-surface').fill('Obrigado pela notícia de hoje à tarde.'); await panel(tablet).getByText('Salvo', {exact: true}).waitFor(); assert.equal((await entries(tablet)).length, 5);
     await panel(tablet).locator('[data-pj="book"]').click(); await book(tablet).waitFor(); assert.equal(await panel(tablet).isVisible(), false); await fits(tablet);
     assert.equal(await book(tablet).locator('.pj-item').count(), 5); assert.equal(await book(tablet).locator('.pj-place').innerText(), '5 de 5');
     await book(tablet).locator('[data-pj="older"]').click(); assert.equal(await book(tablet).locator('.pj-title').inputValue(), 'Pela saúde da Marina Exemplo'); await shot(tablet, '09-tablet-caderno');
@@ -131,7 +131,10 @@ const scribble = (x, y, words) => Array.from({length: words}, (_, word) => Array
     // 8. A escolha de dividir a tela vale na próxima abertura; tema escuro
     await tablet.reload(); await tablet.locator('#home-screen').waitFor({state: 'visible'}); await tablet.locator('[data-home-target="prayer"]').click(); await panel(tablet).waitFor(); assert.match(await panel(tablet).locator('.pj-text').inputValue(), /notícia de hoje/);
     await tablet.evaluate(() => document.body.classList.add('dark-theme')); await shot(tablet, '14-escuro-painel'); await key(tablet, 'tab-journal').click(); await shot(tablet, '15-escuro-caderno');
-    await key(tablet, 'tab-today').click(); await panel(tablet).locator('[data-pj="close"]').click(); assert.equal(await panel(tablet).isVisible(), false); await fits(tablet);
+    // Com o diário ao lado, os botões do cabeçalho não cobrem o título
+    await key(tablet, 'tab-today').click();
+    for (const width of [870, 1000, 1180, 1280]) { await tablet.setViewportSize({width, height: 800}); assert.ok(await tablet.evaluate(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('#prayer-title')); return range.getBoundingClientRect().right <= document.querySelector('#prayer-screen .rp-head-actions').getBoundingClientRect().left; }), 'título livre em ' + width); }
+    await panel(tablet).locator('[data-pj="close"]').click(); assert.equal(await panel(tablet).isVisible(), false); await fits(tablet);
     assert.deepEqual(errors, []);
     console.log('PASS: diário de oração, manuscrito e caderno');
   } finally { await browser?.close(); db.stop?.(); server.closeAllConnections(); server.close(); }

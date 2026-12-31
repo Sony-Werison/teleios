@@ -32,12 +32,21 @@ function comparison(version, current) {
   return box;
 }
 
+const OUTLINE_WORDS = {
+  kept: 'O esboço atual também fica guardado nesta lista.', only: 'Só no esboço atual', equal: 'Esta versão é igual ao esboço atual.',
+  format: 'O texto é o mesmo do esboço atual. Só a formatação mudou.', none: 'Ainda não há versões anteriores deste esboço. O Téleios passa a guardar uma sempre que você voltar a mudar o texto.'
+};
+export const NOTE_WORDS = {
+  kept: 'A nota atual também fica guardada nesta lista.', only: 'Só na nota atual', equal: 'Esta versão é igual à nota atual.',
+  format: 'O texto é o mesmo da nota atual. Só a formatação mudou.', none: 'Ainda não há versões anteriores desta nota. O Téleios passa a guardar uma sempre que você voltar a mudar o texto.'
+};
 /**
+ * @param words frases da janela, que mudam entre esboço e nota
  * @param load devolve { versions, complete }
  * @param current HTML do esboço de agora
  * @param restore recupera a versão escolhida; devolve false se não foi possível
  */
-export async function openOutlineVersions({ load, current, sanitize, canRestore, restore }) {
+export async function openOutlineVersions({ load, current, sanitize, canRestore, restore, words = OUTLINE_WORDS }) {
   document.querySelector('#outline-versions-dialog')?.remove();
   const dialog = document.createElement('dialog');
   dialog.id = 'outline-versions-dialog';
@@ -56,7 +65,7 @@ export async function openOutlineVersions({ load, current, sanitize, canRestore,
         </div>
         <p class="outline-version-legend"></p>
         <article class="outline-version-text" tabindex="0"></article>
-        <footer><p>O esboço atual também fica guardado nesta lista.</p><button type="button" class="primary" data-version-restore>Recuperar esta versão</button></footer>
+        <footer><p>${words.kept}</p><button type="button" class="primary" data-version-restore>Recuperar esta versão</button></footer>
       </section>
     </div>`;
   document.body.append(dialog);
@@ -73,7 +82,7 @@ export async function openOutlineVersions({ load, current, sanitize, canRestore,
     .filter((version, index, all) => version.blocks.length && version.html !== all[index + 1]?.html);
   message.textContent = complete ? '' : items.length ? 'Sem acesso à sua conta agora. Estas são as versões guardadas neste aparelho.' : 'Não foi possível carregar as versões. Confira a conexão e tente de novo.';
   if (!items.length) {
-    if (complete) message.textContent = 'Ainda não há versões anteriores deste esboço. O Téleios passa a guardar uma sempre que você voltar a mudar o texto.';
+    if (complete) message.textContent = words.none;
     return;
   }
   message.hidden = complete;
@@ -100,8 +109,8 @@ export async function openOutlineVersions({ load, current, sanitize, canRestore,
     else article.replaceChildren(comparison(chosen.blocks, nowBlocks));
     const changed = Boolean(article.querySelector('ins, del'));
     legend.hidden = mode === 'text';
-    if (changed) legend.innerHTML = '<span><del>Só nesta versão</del></span><span><ins>Só no esboço atual</ins></span>';
-    else legend.textContent = equal ? 'Esta versão é igual ao esboço atual.' : 'O texto é o mesmo do esboço atual. Só a formatação mudou.';
+    if (changed) legend.innerHTML = `<span><del>Só nesta versão</del></span><span><ins>${words.only}</ins></span>`;
+    else legend.textContent = equal ? words.equal : words.format;
     restoreButton.disabled = equal || !canRestore();
     restoreButton.title = !equal && !canRestore() ? 'Conecte-se à internet para recuperar' : '';
   }

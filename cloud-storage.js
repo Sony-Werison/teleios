@@ -56,7 +56,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   };
   let wire=new Map(),revisions=new Map(),retryCount=0,retryAt=0,retryBlocked=false,channelUserId=null,flushPromise=null,inFlight=new Map();
   // Último estado da conta por chave lógica, envios desta aba e atualizações adiadas (ver applyRealtime).
-  let settled=new Map(),sent=new Map(),deferred=new Map(),deferTimer=0;
+  let queuedFrom=new Map(),settled=new Map(),sent=new Map(),deferred=new Map(),deferTimer=0;
   // Versão da conta já incorporada ao que está neste navegador, por chave lógica: a base para juntar edições.
   // `settled` pode estar à frente dela enquanto uma atualização está adiada.
   let known=new Map(),stored=new Map(),openedFor='',trusted=false,stash=null,persisting=Promise.resolve();
@@ -68,7 +68,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   const loadCache=()=>{try{const rows=JSON.parse(sessionStorage.getItem(cacheKey())||'[]');wire=new Map(rows.map(([key,value])=>[key,value]));revisions=new Map(rows.map(([key,,version])=>[key,revision(version)]))}catch{wire=new Map();revisions=new Map()}};
 
   const settle=()=>{try{settled=logicalRows(wire)}catch{/* Coleção ainda incompleta: vale o último estado inteiro. */}};
-  const forgetAccount=()=>{wire=new Map();revisions=new Map();queued.clear();settled=new Map();sent=new Map();deferred.clear();clearTimeout(deferTimer);known=new Map();stored=new Map();openedFor='';trusted=false;stash=null;offlineUser='';verifiedAt=0};
+  const forgetAccount=()=>{wire=new Map();revisions=new Map();queued.clear();queuedFrom=new Map();settled=new Map();sent=new Map();deferred.clear();clearTimeout(deferTimer);known=new Map();stored=new Map();openedFor='';trusted=false;stash=null;offlineUser='';verifiedAt=0};
   const isBrowserOffline=()=>typeof navigator!=='undefined'&&navigator.onLine===false;
   const readLastSync=()=>{try{const raw=native.get.call(localStorage,LAST_SYNC_KEY);const parsed=raw?JSON.parse(raw):null;return parsed?.at||null}catch{return null}};
   const writeLastSync=(at=new Date().toISOString())=>{try{native.set.call(localStorage,LAST_SYNC_KEY,JSON.stringify({url:readConfig().url,userId:session?.user?.id||'',at}))}catch{}return at};
@@ -122,6 +122,17 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     onOfflineReady();
   };
 
+  // As abas e janelas deste aparelho dividem o localStorage. Conferir a conta e gravar nela é uma vez de cada:
+  // sem isso, uma aba com a cópia antiga poderia gravar por cima do que a vizinha acabou de enviar.
+  const oneAtATime=async task=>{
+    if(typeof navigator==='undefined'||!navigator.locks)return task();
+    let started=false;const waiting=new AbortController(),limit=setTimeout(()=>waiting.abort(),8000);
+    try{return await navigator.locks.request(`teleios-cloud-turn:${accountId()}`,{signal:waiting.signal},()=>{started=true;clearTimeout(limit);return task()})}
+    catch(error){if(started)throw error;return task()}
+    finally{clearTimeout(limit)}
+  };
+  // Outra aba pode ter gravado depois de a fila ser montada: o que sai é o que está neste navegador agora.
+  const refreshQueue=()=>{for(const key of new Set([...queued.keys()].map(logicalKeyOf))){const value=native.get.call(localStorage,key);if(value!==queuedFrom.get(key))enqueue(key,value)}};
   // Alguém mudou na conta algo que está na fila? Então primeiro junta, depois envia.
   const accountMoved=async()=>{
     const keys=[...new Set([...queued.keys()].flatMap(key=>[key,logicalKeyOf(key)]))];
@@ -140,9 +151,10 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(needsSync&&(queued.size||pendingKeys().size)){await resync({quiet:true});if(needsSync||awaitingReload)return false}
     if(!queued.size)return true;
     clearTimeout(timer);retryBlocked=false;syncing=true;
-    flushPromise=(async()=>{
+    const send=async()=>{
       let batch=[];
       try{
+        refreshQueue();clearTimeout(timer);
         // Ao sair da página não há tempo para conferir antes, se isso acabou de ser feito.
         if(!(urgent&&Date.now()-verifiedAt<60000)&&await accountMoved())await reconcile(deadline());
         batch=[...queued].filter(([key,value])=>!wire.has(key)||wire.get(key)!==value);queued.clear();inFlight=new Map(batch);
@@ -150,6 +162,8 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
         rememberSent(batch.map(([key])=>key),revision(updated_at));broadcast?.postMessage({sent:batch.map(([key])=>key),version:revision(updated_at)});
         if(writes.length){const {error}=await client.from(TABLE).upsert(writes,{onConflict:'user_id,storage_key'});if(error)throw error}
         for(const [key,value] of batch){wire.set(key,value);revisions.set(key,revision(updated_at))}
+        // As vizinhas passam a partir desta versão sem esperar o tempo real.
+        if(writes.length)broadcast?.postMessage({rows:writes.map(({storage_key,value})=>({storage_key,value,updated_at}))});
         settle();for(const key of new Set(batch.map(([key])=>logicalKeyOf(key))))if(settled.has(key))known.set(key,settled.get(key));
         inFlight.clear();settlePending();writeLastSync(updated_at);saveCache();retryCount=0;retryAt=0;onStatus('synced');return true;
       }catch(error){
@@ -161,7 +175,9 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
         if(isNetworkError(error)){void enableOffline();if(retryBlocked)scheduleReconnect()}
         return false;
       }finally{syncing=false;inFlight.clear();if(queued.size&&!retryBlocked&&!isBrowserOffline())queueFlush()}
-    })();
+    };
+    // Ao sair da página, esperar a vez seria perder o envio.
+    flushPromise=urgent?send():oneAtATime(send);
     try{return await flushPromise}finally{flushPromise=null}
   };
   const queueFlush=(delay=1200)=>{clearTimeout(timer);if(retryBlocked||isBrowserOffline())return;timer=setTimeout(()=>void flush(),Math.max(delay,retryAt-Date.now()))};
@@ -171,6 +187,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     // Durante uma leitura da conta ou sem conexão, basta a marca: a sincronização seguinte junta e envia.
     if(hydrating)return;
     if(known.get(key)!==settled.get(key)&&deferred.has(key)){clearTimeout(deferTimer);deferTimer=setTimeout(applyDeferred,0);return}
+    queuedFrom.set(key,value);
     const encoded=encodeCloudValue(key,value),baseline=new Map([...wire,...inFlight]);
     for(const child of ownedShardKeys(key,queued))if(!encoded.has(child)&&!baseline.has(child))queued.delete(child);
     // Um registro que chegou antes da lista que o inclui ainda não é conhecido aqui, então não foi excluído.
@@ -249,7 +266,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   const syncFromCloud=async({quiet=false}={})=>{
     if(!client||!session||syncing)return false;
     syncing=true;hydrating=true;clearTimeout(timer);if(!quiet)onStatus('syncing');
-    const syncController=new AbortController(),syncDeadline=setTimeout(()=>syncController.abort(),20000);
+    const syncController=new AbortController();let syncDeadline=0;
     try{
       const user=session.user.id,pending=readJson(PENDING_KEY);
       // Outra conta deixou edições sem enviar neste aparelho: ficam guardadas até ela voltar.
@@ -258,7 +275,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
         writeJson(PENDING_KEY,null);
       }
       await openAccount(user);
-      const {changed,live}=await reconcile(syncController.signal);
+      const {changed,live}=await oneAtATime(()=>{syncDeadline=setTimeout(()=>syncController.abort(),20000);return reconcile(syncController.signal)});
       offlineUser='';retryCount=0;retryAt=0;retryBlocked=false;reconnectCount=0;clearTimeout(reconnectTimer);
       writeLastSync();
       const reload=live?changed.some(needsReload):changed.length>0;
@@ -348,7 +365,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     if(typeof navigator==='undefined'||!navigator.locks||typeof BroadcastChannel==='undefined'){subscribe();return}
     try{
       const name='teleios-realtime-v2:'+readConfig().url+':'+channelUserId;
-      broadcast=new BroadcastChannel(name);broadcast.onmessage=event=>{if(generation!==realtimeGeneration)return;if(event.data.sent)rememberSent(event.data.sent,event.data.version);else applyRealtime(event.data)};
+      broadcast=new BroadcastChannel(name);broadcast.onmessage=event=>{if(generation!==realtimeGeneration)return;if(event.data.sent)rememberSent(event.data.sent,event.data.version);else if(event.data.rows)for(const row of event.data.rows)applyRealtime({eventType:'UPDATE',new:row});else applyRealtime(event.data)};
       const elect=()=>{if(generation!==realtimeGeneration)return;navigator.locks.request(name,{ifAvailable:true},async lock=>{
         if(generation!==realtimeGeneration)return;
         if(!lock){electionTimer=setTimeout(elect,5000);return}
@@ -380,7 +397,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
     const url=String(config?.url||'').trim(),key=String(config?.publishableKey||config?.anonKey||'').trim();
     if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key||isServiceRoleKey(key)){onStatus('not-configured');throw new Error('Use somente uma chave publicável do Supabase.')}
     try{native.set.call(localStorage,CONFIG_KEY,JSON.stringify({url,publishableKey:key}))}catch{}
-    let inIframe=false;try{inIframe=window.self!==window.top}catch{inIframe=true}
+    let inIframe=false;try{inIframe=!window.teleiosPane&&window.self!==window.top}catch{inIframe=true}
     const recoveryFromUrl=urlIndicatesRecovery();
     const pendingRecovery=(()=>{try{return sessionStorage.getItem(RECOVERY_KEY)==='1'}catch{return false}})();
     if(recoveryFromUrl){passwordRecoveryActive=true;try{sessionStorage.setItem(RECOVERY_KEY,'1')}catch{}}
@@ -464,7 +481,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
       android.send('auth',{url:data.url});
       return true;
     }
-    let inIframe=false;try{inIframe=window.self!==window.top}catch{inIframe=true}
+    let inIframe=false;try{inIframe=!window.teleiosPane&&window.self!==window.top}catch{inIframe=true}
     if(!inIframe){
       const {error}=await client.auth.signInWithOAuth({provider,options:{redirectTo:window.location.origin+window.location.pathname}});
       if(error){onStatus('error',error);throw error}
@@ -598,7 +615,7 @@ export function createCloudStorage({onStatus=()=>{},onSession=()=>{},sanitizeSto
   const resendSignUpConfirmation=async(email)=>{if(!client)throw new Error('O serviço de autenticação não está configurado.');const {error}=await client.auth.resend({type:'signup',email,options:{emailRedirectTo:window.location.origin+window.location.pathname}});if(error)throw error;return true};
   const resetPassword=async(email)=>{
     const config=readConfig();
-    let inIframe=false;try{inIframe=window.self!==window.top}catch{inIframe=true}
+    let inIframe=false;try{inIframe=!window.teleiosPane&&window.self!==window.top}catch{inIframe=true}
     // Use implicit flow when requesting reset from inside an iframe so the
     // link opens cleanly in a new top-level browser tab without needing the
     // iframe's partitioned PKCE code_verifier.

@@ -53,8 +53,9 @@ namespace Teleios
                 }
                 var window = new MainWindow();
                 window.OpenLink(link);
-                new Thread(() => Listen(window)) { IsBackground = true }.Start();
-                Application.Run(window);
+                window.Show();
+                new Thread(Listen) { IsBackground = true }.Start();
+                Application.Run(); // Termina quando a última janela fecha (MainWindow.OnFormClosed).
             }
         }
 
@@ -88,7 +89,7 @@ namespace Teleios
             catch (Exception error) when (error is IOException || error is TimeoutException || error is UnauthorizedAccessException) { }
         }
 
-        static void Listen(MainWindow window)
+        static void Listen()
         {
             var security = new PipeSecurity();
             security.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User, PipeAccessRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
@@ -103,7 +104,8 @@ namespace Teleios
                         {
                             var buffer = new char[8192];
                             var link = new string(buffer, 0, reader.ReadBlock(buffer, 0, buffer.Length));
-                            window.BeginInvoke(new Action(() => { window.OpenLink(link); window.ComeForward(); }));
+                            var window = MainWindow.Front;
+                            window?.BeginInvoke(new Action(() => { window.OpenLink(link); window.ComeForward(); }));
                         }
                     }
                 }

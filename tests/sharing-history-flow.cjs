@@ -53,7 +53,7 @@ const seed = {
     const edit = async (page, key, change) => { await page.evaluate(([key, source]) => { const value = JSON.parse(localStorage.getItem(key)); new Function('value', source)(value); localStorage.setItem(key, JSON.stringify(value)); window.dispatchEvent(new CustomEvent('teleios:cloud-update', {detail: {key}})); }, [key, change]); };
     await go(beto, 'prayer'); await beto.locator('[data-pr="tab"][data-id="list"]').click(); await beto.locator('.pr-folder-open', {hasText: 'Família'}).click();
     await beto.locator('.pr-reason', {hasText: 'Saúde'}).locator('.pr-reason-body').click();
-    await beto.locator('.pr-dialog [name=title]').fill('Saúde e recuperação'); await beto.locator('.pr-dialog [name=notes]').fill('Exames marcados para o dia 12 de março.'); await beto.locator('.pr-dialog [type=submit]').click();
+    await beto.locator('.pr-dialog [name=title]').fill('Saúde e recuperação'); await beto.locator('.pr-dialog [name=notes] + .md-surface').fill('Exames marcados para o dia 12 de março.'); await beto.locator('.pr-dialog [type=submit]').click();
     await logged('Saúde e recuperação');
     await go(ana, 'prayer'); await ana.locator('[data-pr="tab"][data-id="list"]').click(); await ana.locator('.pr-folder-open', {hasText: 'Família'}).click();
     await ana.locator('.pr-reason', {hasText: 'Saúde e recuperação'}).locator('[data-pr="menu"]').click(); await shot(ana, '1-menu');

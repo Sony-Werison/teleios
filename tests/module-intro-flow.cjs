@@ -24,7 +24,7 @@ const data={'canvas-biblico-sermon-library-v1':[{id:'s1',title:'A esperança viv
    if(url.includes('/auth/v1/user'))return route.fulfill({json:{id:'test-user',email:'test@example.invalid'}});
    return route.abort();
   });
-  await context.addInitScript(()=>{if(sessionStorage.seeded)return;sessionStorage.seeded='1';const token=btoa('{"alg":"none"}')+'.'+btoa(JSON.stringify({sub:'test-user',exp:4102444800}))+'.test';localStorage.setItem('sb-jddepijzyaiufsaaazxn-auth-token',JSON.stringify({access_token:token,refresh_token:'test',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:{id:'test-user',email:'test@example.invalid',app_metadata:{},user_metadata:{}}}))});
+  await context.addInitScript(()=>{localStorage.setItem('teleios-abas','off');if(sessionStorage.seeded)return;sessionStorage.seeded='1';const token=btoa('{"alg":"none"}')+'.'+btoa(JSON.stringify({sub:'test-user',exp:4102444800}))+'.test';localStorage.setItem('sb-jddepijzyaiufsaaazxn-auth-token',JSON.stringify({access_token:token,refresh_token:'test',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:{id:'test-user',email:'test@example.invalid',app_metadata:{},user_metadata:{}}}))});
   const page=await context.newPage();page.setDefaultTimeout(8000);
   page.errors=[];page.on('pageerror',error=>page.errors.push(error.message));
   await page.goto(base+'/');await page.locator('#home-screen').waitFor({state:'visible'});await page.locator('#app-splash').waitFor({state:'detached'});

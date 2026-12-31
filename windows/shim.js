@@ -1,8 +1,8 @@
-// Roda antes da página, só no endereço do Téleios: abre a conversa com o app e conta quando o tema muda.
+// Roda antes da página, só no endereço do Téleios: abre a conversa com o app e conta quando o tema muda. `windows` diz que este app sabe abrir abas em outra janela.
 (() => {
   const host = window.chrome?.webview;
   if (!host || window !== window.top) return;
-  const app = { onmessage: null, postMessage: text => host.postMessage(String(text)) };
+  const app = { onmessage: null, windows: true, postMessage: text => host.postMessage(String(text)) };
   host.addEventListener('message', event => app.onmessage?.({ data: event.data }));
   Object.defineProperty(window, 'TeleiosWindows', { value: app });
 
