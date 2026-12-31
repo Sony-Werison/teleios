@@ -1,5 +1,6 @@
 // Botões de página anterior e próxima em Chromium, com conta e nuvem simuladas. Dados fictícios.
 const {chromium}=require('playwright');
+const {installBible}=require('./support/install-bible.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const http=require('node:http');
@@ -46,6 +47,7 @@ const data={
   const shot=async name=>{if(shots){await page.mouse.move(640,700);await page.waitForTimeout(500);await page.screenshot({path:path.join(shots,name+'.png')})}};
 
   assert.ok(await button(-1).isDisabled()&&await button(1).isDisabled(),'sem histórico, os dois ficam desligados');
+  await installBible(page);
   // Todas as telas têm os botões, uma vez só.
   for(const screen of ['sermons','bible','notebooks','search','plans','books','prayer']){
    await go(screen);if(screen==='bible'){await page.locator('#passage-picker-dialog').waitFor({state:'visible'});await page.keyboard.press('Escape')}assert.equal(await button(-1).count(),1,screen);assert.equal(await button(1).count(),1,screen);

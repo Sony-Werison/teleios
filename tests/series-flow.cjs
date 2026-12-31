@@ -1,5 +1,6 @@
 // Séries e aulas em Chromium, com conta e nuvem simuladas.
 const {chromium}=require('playwright');
+const {installBible}=require('./support/install-bible.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const http=require('node:http');
@@ -75,6 +76,7 @@ const LIB='canvas-biblico-sermon-library-v1';
   await drag(row('O advogado'),row('Primeira'));await drag(row('Segunda'),row('Primeira'));assert.deepEqual(await folders(),['Primeira'],'pasta dentro de pasta');
   await page.locator('[data-series-open]',{hasText:'Primeira'}).click();assert.deepEqual(await folders(),['Segunda']);
   await page.locator('#create-sermon').click();assert.equal((await page.locator('#app-prompt-dialog select option:checked').textContent()).trim(),'Primeira');
+  await installBible(page);
   await page.locator('#app-prompt-input').fill('Novo na pasta');await page.keyboard.press('Enter');await page.locator('#pulpit-sermon-title').waitFor({state:'visible'});
   await page.locator('#passage-picker-dialog').waitFor({state:'visible'});await page.goBack();await page.locator('#passage-picker-dialog').waitFor({state:'hidden'});await page.goBack();await library.waitFor({state:'visible'});assert.deepEqual(await names(),['O advogado','Novo na pasta'],'nasce na pasta aberta');
   await page.locator('#sermon-library-search').fill('segunda');await page.locator('.series-folder',{hasText:'Cartas de João › Primeira › Segunda'}).waitFor();await page.locator('#sermon-library-search').fill('');

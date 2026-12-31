@@ -5581,7 +5581,7 @@ window.addEventListener('popstate',event=>{
   const stay=()=>{if(from===appHistoryIndex)return;appHistoryExpected=from;history.go(from-appHistoryIndex)};
   if(homeShortcuts?.isPanelOpen()){homeShortcuts.closePanel();stay();return}
   const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
-  if(dialog){if(dialog.id==='structure-manager-dialog')void requestCloseStructureManager();else dialog.close();stay();return}
+  if(dialog){if(dialog.id==='structure-manager-dialog')void requestCloseStructureManager();else if(!isDialogLocked(dialog))dialog.close();stay();return}
   const here=currentAppLocation();
   if(!sameAppLocation(here,target))restoreAppLocation(target,here);
   appHistoryRestoring=true;scheduleAppHistory();
@@ -6844,7 +6844,7 @@ function openPreferredVersionDialog({title='Escolha sua versão favorita',messag
     ${forceChoose?'':'<footer><button type="button" data-fav-cancel>Agora não</button></footer>'}
   </form>`;
   if(forceChoose){
-    dialog.addEventListener('cancel',event=>event.preventDefault());
+    lockDialog(dialog);
   }
   dialog.querySelectorAll('[data-fav-version]').forEach(btn=>{
     btn.addEventListener('click',()=>{
@@ -6852,6 +6852,7 @@ function openPreferredVersionDialog({title='Escolha sua versão favorita',messag
       setPreferredBibleVersion(chosen,{notify:true});
       const picker=$('bible-repository-picker');
       if(picker?.open)renderBibleRepositoryPickerList(picker);
+      unlockDialog(dialog);
       dialog.close();
       dialog.remove();
       onDone?.(chosen);
@@ -6862,7 +6863,7 @@ function openPreferredVersionDialog({title='Escolha sua versão favorita',messag
     dialog.remove();
   });
   dialog.addEventListener('close',()=>{
-    if(dialog.isConnected)dialog.remove();
+    if(dialog.isConnected&&!isDialogLocked(dialog))dialog.remove();
   });
   document.body.append(dialog);
   dialog.showModal();
@@ -6875,11 +6876,178 @@ function editionMetadata(edition){if(!edition)return '';const year=edition.year&
 function renderOfflineBibleList(){const list=$('offline-bible-list');if(!list)return;list.replaceChildren();for(const bible of offlineBibles){const item=document.createElement('li'),name=document.createElement('span'),remove=document.createElement('button'),edition=bibleEdition(bible.abbreviation||bible.id);name.textContent=bibleDisplayName(bible)+editionMetadata(edition)+' \u00b7 '+bible.books.length+' livros';remove.type='button';remove.textContent='Remover';remove.setAttribute('aria-label','Remover '+bibleDisplayName(bible));remove.onclick=()=>removeOfflineBibleVersion(bible.id);item.append(name,remove);list.append(item)}}
 async function refreshBibleVersionOptions(preferDefault=false){const selected=translationSelect.value,options=offlineBibles.map(bible=>new Option(bibleDisplayName(bible),`offline:${bible.id}`));options.push(new Option(ORIGINAL_VERSION_LABEL,ORIGINAL_VERSION_ID));translationSelect.replaceChildren(...options);const preferred=resolvePreferredBibleVersion(preferDefault?'':selected);if(!preferDefault&&[...translationSelect.options].some(option=>option.value===selected))translationSelect.value=selected;else if(preferred&&[...translationSelect.options].some(option=>option.value===preferred))translationSelect.value=preferred;else translationSelect.selectedIndex=0;const picker=$('picker-translation');if(picker){picker.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));picker.value=translationSelect.value}document.querySelectorAll('.independent-reader-pane [data-reader-copy-id="translation"]').forEach(sel=>{const prev=sel.value;sel.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));if([...sel.options].some(option=>option.value===prev))sel.value=prev;else sel.value=translationSelect.value});syncFavoriteVersionSelect()}
 async function removeOfflineBibleVersion(id,{confirmRemoval=true}={}){const bible=offlineBibles.find(item=>item.id===id);if(!bible)return false;const perform=async()=>{const wasPreferred=getPreferredBibleVersion()===`offline:${id}`;await offlineBibleTransaction('readwrite',store=>store.delete(id));if(wasPreferred){try{localStorage.removeItem(preferredBibleVersionKey)}catch{}}offlineBibles=await readOfflineBibles();persistBibleEditionSelection();await cloudStorage?.flush?.();renderOfflineBibleList();await refreshBibleVersionOptions();await loadBooks();if(document.body.classList.contains('home-screen-open'))renderHomeEpigraph();const status=$('offline-bible-status');if(status)status.textContent='Vers\u00e3o removida deste dispositivo e da lista sincronizada.';if(wasPreferred&&offlineBibles.length>0){openPreferredVersionDialog({title:'Escolha uma nova versão favorita',message:'A versão favorita anterior foi removida. Selecione qual versão deve ficar como favorita.',forceChoose:true})}return true};if(!confirmRemoval)return perform();openAppConfirmDialog({title:`Remover ${bibleDisplayName(bible)}?`,message:'Esta versão será removida deste dispositivo.',confirmLabel:'Remover',onConfirm:()=>{void perform()}});return false}
-function ensureBibleRepositoryPicker(){let dialog=$('bible-repository-picker');if(dialog)return dialog;dialog=document.createElement('dialog');dialog.id='bible-repository-picker';dialog.className='bible-repository-picker';dialog.setAttribute('aria-labelledby','bible-repository-picker-title');dialog.innerHTML='<form method="dialog"><header><div><span class="library-eyebrow">B\u00cdBLIAS OFFLINE</span><h2 id="bible-repository-picker-title">Escolha vers\u00f5es</h2><p>Os textos selecionados ser\u00e3o baixados do reposit\u00f3rio para este dispositivo. Clique em ★ para definir a vers\u00e3o preferida.</p></div><button type="button" data-repository-close aria-label="Fechar">&times;</button></header><p class="repository-license-note">O software e o cat\u00e1logo do reposit\u00f3rio s\u00e3o licenciados sob MIT; as tradu\u00e7\u00f5es podem ter termos pr\u00f3prios. <a href="'+BIBLE_REPOSITORY_LICENSE_URL+'" target="_blank" rel="noreferrer">Consultar LICENSE</a>.</p><div class="repository-edition-list" data-repository-editions></div><p data-repository-status role="status"></p><footer><button type="button" data-repository-cancel>Cancelar</button><button type="button" class="primary" data-repository-download>Baixar selecionadas</button></footer></form>';document.body.append(dialog);dialog.querySelector('[data-repository-close]').onclick=()=>dialog.close();dialog.querySelector('[data-repository-cancel]').onclick=()=>dialog.close();dialog.querySelector('[data-repository-download]').onclick=downloadSelectedRepositoryBibles;renderBibleRepositoryPickerList(dialog);return dialog}
-function renderBibleRepositoryPickerList(dialog){const list=dialog.querySelector('[data-repository-editions]');if(!list)return;list.replaceChildren();const preferred=getPreferredBibleVersion();for(const edition of BIBLE_REPOSITORY_EDITIONS){const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),description=document.createElement('span'),installed=offlineBibles.some(bible=>bible.id===edition.code.toLowerCase()),versionValue=normalizePreferredVersionValue(edition.code);row.className='repository-edition-row';row.dataset.repositoryEdition=edition.code;input.type='checkbox';input.value=edition.code;input.checked=installed;description.textContent=edition.code+' - '+edition.name+editionMetadata(edition);label.append(input,description);row.append(label);if(installed){const star=document.createElement('button'),isPreferred=Boolean(preferred)&&preferred===versionValue;star.type='button';star.className='repository-preferred-button';star.setAttribute('aria-pressed',String(isPreferred));star.setAttribute('aria-label',isPreferred?`Remover ${edition.code} como versão preferida`:`Definir ${edition.code} como versão preferida`);star.title=isPreferred?'Remover versão preferida':'Definir como versão preferida';star.textContent=isPreferred?'★':'☆';star.onclick=()=>{const next=togglePreferredBibleVersion(versionValue,{notify:false});dialog.querySelector('[data-repository-status]').textContent=next?edition.code+' definida como versão preferida.':edition.code+' removida como versão preferida.';renderBibleRepositoryPickerList(dialog);syncTranslationMenuFavoriteButtons(document)};const remove=document.createElement('button');remove.type='button';remove.textContent='Excluir';remove.setAttribute('aria-label','Excluir '+edition.code+' instalada');remove.onclick=async()=>{remove.disabled=true;try{if(await removeOfflineBibleVersion(edition.code.toLowerCase(),{confirmRemoval:false})){dialog.querySelector('[data-repository-status]').textContent=edition.code+' removida deste dispositivo.';renderBibleRepositoryPickerList(dialog);syncTranslationMenuFavoriteButtons(document)}}finally{remove.disabled=false}};row.append(star,remove)}list.append(row)}}
-function showBibleRepositoryPicker(){const dialog=ensureBibleRepositoryPicker();renderBibleRepositoryPickerList(dialog);dialog.showModal();return dialog}
-async function downloadSelectedRepositoryBibles(){const dialog=ensureBibleRepositoryPicker(),status=dialog.querySelector('[data-repository-status]'),button=dialog.querySelector('[data-repository-download]'),selected=[...dialog.querySelectorAll('[data-repository-editions] input:checked')].map(input=>input.value);if(!selected.length){status.textContent='Selecione pelo menos uma vers\u00e3o.';return}if(!acceptBibleRights())return;const toDownload=selected.filter(code=>!offlineBibles.some(bible=>bible.id===code.toLowerCase()));if(!toDownload.length){status.textContent='Todas as vers\u00f5es selecionadas j\u00e1 est\u00e3o dispon\u00edveis neste dispositivo.';return}button.disabled=true;try{for(const [index,code] of toDownload.entries()){const edition=bibleEdition(code);status.textContent='Baixando '+edition.code+' ('+(index+1)+' de '+toDownload.length+')...';const bible=normalizeOfflineBible(await downloadBibleEdition(code));await offlineBibleTransaction('readwrite',store=>store.put(bible));offlineBibles=offlineBibles.filter(item=>item.id!==bible.id);offlineBibles.push(bible)}persistBibleEditionSelection();renderOfflineBibleList();await refreshBibleVersionOptions();await loadBooks();status.textContent=toDownload.length+' vers\u00e3o(\u00f5es) baixada(s) neste dispositivo.';const settingsStatus=$('offline-bible-status');if(settingsStatus)settingsStatus.textContent=status.textContent;await cloudStorage?.flush?.();dialog.close();if(offlineBibles.length>0&&!getPreferredBibleVersion()){openPreferredVersionDialog({title:'Escolha sua versão favorita',message:'Usaremos essa versão nos versículos da tela inicial e como referência principal nas leituras.',forceChoose:true})}else if(document.body.classList.contains('home-screen-open')){renderHomeEpigraph()}}catch(error){offlineBibles=await readOfflineBibles();renderOfflineBibleList();await refreshBibleVersionOptions();await loadBooks();status.textContent=error?.message||'N\u00e3o foi poss\u00edvel baixar as vers\u00f5es.'}finally{button.disabled=false}}
-async function syncOfflineBibleLibrary(){let codes=[];try{codes=JSON.parse(localStorage.getItem(bibleEditionSyncKey)||'[]')}catch{}if(!Array.isArray(codes)||!codes.length||!acceptBibleRights())return;const missing=codes.filter(code=>bibleEdition(code)&&!offlineBibles.some(bible=>bible.id===code.toLowerCase()));for(const code of missing){const bible=normalizeOfflineBible(await downloadBibleEdition(code));await offlineBibleTransaction('readwrite',store=>store.put(bible))}if(missing.length){offlineBibles=await readOfflineBibles();renderOfflineBibleList();persistBibleEditionSelection();await refreshBibleVersionOptions();await loadBooks();if(document.body.classList.contains('home-screen-open'))renderHomeEpigraph()}}
+function hasFavoriteBibleVersion(){const preferred=getPreferredBibleVersion();return Boolean(preferred)&&(isOriginalVersion(preferred)||offlineBibles.some(bible=>`offline:${bible.id}`===preferred))}
+function isBibleReady(){return offlineBibles.length>0&&hasFavoriteBibleVersion()}
+/** Janela que só fecha quando o app libera: Esc, Voltar do celular e do navegador não a fecham. */
+function lockDialog(dialog){
+  dialog.dataset.locked='';
+  if(dialog._lockBound)return;
+  dialog._lockBound=true;
+  dialog.addEventListener('cancel',event=>{if(isDialogLocked(dialog))event.preventDefault()});
+  // No Android, o gesto de voltar pode fechar a janela sem passar pelo evento cancel.
+  dialog.addEventListener('close',()=>{if(isDialogLocked(dialog)&&dialog.isConnected&&!dialog.open)dialog.showModal()});
+}
+function unlockDialog(dialog){delete dialog.dataset.locked}
+function isDialogLocked(dialog){return dialog.dataset.locked!==undefined}
+/** Fecha o que estiver aberto para mostrar outra tela. Um download em andamento continua na frente. */
+function closeOpenDialogs(){
+  for(const dialog of document.querySelectorAll('dialog[open]')){
+    if(dialog.id==='structure-manager-dialog'||(dialog.id==='bible-repository-picker'&&bibleInstall))continue;
+    if(dialog.id==='bible-repository-picker'||dialog.id==='fav-version-dialog')bibleGateDone=null;
+    unlockDialog(dialog);dialog.close();
+  }
+}
+
+// Só existe um download de Bíblias por vez, pedido na janela ou vindo da conta; a janela mostra o que estiver em andamento.
+let bibleInstall=null,bibleInstallError='',bibleGateDone=null;
+const BIBLE_INSTALL_SLOW_MS=20000;
+/** Exige uma versão instalada e uma favorita; só então chama `done`. */
+async function requireBibleVersion(done){
+  if(!offlineBibles.length)offlineBibles=await readOfflineBibles();
+  if(isBibleReady()){done();return}
+  bibleGateDone=done;
+  advanceBibleGate();
+}
+/** Com uma só versão não há o que escolher: ela vira a favorita. */
+function adoptOnlyBibleVersion(){
+  if(offlineBibles.length!==1)return false;
+  setPreferredBibleVersion(`offline:${offlineBibles[0].id}`,{notify:false});
+  showAppToast(`${offlineBibles[0].abbreviation} é a sua versão favorita.`);
+  return true;
+}
+function advanceBibleGate(){
+  if(!bibleGateDone)return;
+  if(!offlineBibles.length||bibleInstall){if(!$('bible-repository-picker')?.open)showBibleRepositoryPicker();return}
+  const finish=()=>{const done=bibleGateDone;bibleGateDone=null;done?.()};
+  if(hasFavoriteBibleVersion()||adoptOnlyBibleVersion())finish();
+  else openPreferredVersionDialog({message:'Ela abre primeiro nas leituras e aparece na tela inicial.',forceChoose:true,onDone:finish});
+}
+function installBibleEditions(codes){
+  if(bibleInstall)return bibleInstall.promise;
+  const controller=new AbortController(),first=!offlineBibles.length,install=bibleInstall={codes,index:0,done:0,total:0,slow:false,cancel:()=>controller.abort()};
+  let slowTimer=0;
+  const alive=()=>{clearTimeout(slowTimer);install.slow=false;slowTimer=setTimeout(()=>{install.slow=true;renderBibleInstall()},BIBLE_INSTALL_SLOW_MS);renderBibleInstall()};
+  const offline=()=>controller.abort(),keepPage=event=>{if($('bible-repository-picker')?.open)event.preventDefault()};
+  window.addEventListener('offline',offline);window.addEventListener('beforeunload',keepPage);
+  bibleInstallError='';
+  install.promise=(async()=>{
+    try{
+      for(const [index,code] of codes.entries()){
+        install.index=index;install.done=0;alive();
+        const bible=normalizeOfflineBible(await downloadBibleEdition(code,(done,total)=>{install.done=done;install.total=total;alive()},{signal:controller.signal}));
+        await offlineBibleTransaction('readwrite',store=>store.put(bible));
+        offlineBibles=[...offlineBibles.filter(item=>item.id!==bible.id),bible];
+      }
+    }catch(error){
+      const code=codes[install.index];
+      bibleInstallError=isBrowserOfflineNow()?`A conexão caiu e a ${code} não foi baixada.`:controller.signal.aborted?`O download da ${code} foi cancelado.`:isNetworkSyncError(error)?`Não foi possível baixar a ${code}. Confira a conexão.`:error?.message||`Não foi possível baixar a ${code}.`;
+      throw new Error(bibleInstallError);
+    }finally{
+      clearTimeout(slowTimer);window.removeEventListener('offline',offline);window.removeEventListener('beforeunload',keepPage);
+      try{await finishBibleInstall(first)}finally{bibleInstall=null;renderBibleInstall()}
+    }
+  })();
+  renderBibleInstall();
+  return install.promise;
+}
+async function finishBibleInstall(first){
+  // Uma versão que falhou continua na lista da conta, para ser baixada depois.
+  let listed=[];try{listed=JSON.parse(localStorage.getItem(bibleEditionSyncKey)||'[]')}catch{}
+  const codes=offlineBibles.map(bible=>bibleEdition(bible.abbreviation||bible.id)?.code).filter(Boolean);
+  try{localStorage.setItem(bibleEditionSyncKey,JSON.stringify([...new Set([...(Array.isArray(listed)?listed:[]),...codes])]))}catch{}
+  renderOfflineBibleList();
+  // Na primeira instalação, o leitor passa do texto original para a versão baixada.
+  await refreshBibleVersionOptions(first);await loadBooks();
+  if(document.body.classList.contains('home-screen-open'))renderHomeEpigraph();
+}
+function ensureBibleRepositoryPicker(){
+  let dialog=$('bible-repository-picker');if(dialog)return dialog;
+  dialog=document.createElement('dialog');dialog.id='bible-repository-picker';dialog.className='bible-repository-picker';dialog.setAttribute('aria-labelledby','bible-repository-picker-title');
+  dialog.innerHTML=`<form method="dialog">
+    <header><div><span class="library-eyebrow">BÍBLIAS OFFLINE</span><h2 id="bible-repository-picker-title" tabindex="-1" autofocus></h2><p data-repository-intro></p></div><button type="button" data-repository-close aria-label="Fechar">&times;</button></header>
+    <div class="repository-edition-list" data-repository-editions></div>
+    <section class="repository-progress" data-repository-progress tabindex="-1" hidden>
+      <div class="repository-progress-head"><strong data-progress-title role="status"></strong><span data-progress-percent aria-hidden="true"></span></div>
+      <progress max="100" value="0" aria-label="Progresso do download"></progress>
+      <p data-progress-detail></p>
+    </section>
+    <p data-repository-status role="status"></p>
+    <p class="repository-license-note">O catálogo tem licença MIT; as traduções podem ter termos próprios. <a href="${BIBLE_REPOSITORY_LICENSE_URL}" target="_blank" rel="noreferrer">Ver licença</a>.</p>
+    <footer><button type="button" data-repository-cancel></button><button type="button" class="primary" data-repository-download></button></footer>
+  </form>`;
+  document.body.append(dialog);
+  const leave=()=>{
+    if(bibleInstall){bibleInstall.cancel();return}
+    unlockDialog(dialog);dialog.close();
+    if(!bibleGateDone)return;
+    if(offlineBibles.length)advanceBibleGate();else bibleGateDone=null;
+  };
+  dialog.querySelector('[data-repository-close]').onclick=leave;
+  dialog.querySelector('[data-repository-cancel]').onclick=leave;
+  dialog.querySelector('[data-repository-download]').onclick=downloadSelectedRepositoryBibles;
+  dialog.querySelector('[data-repository-editions]').addEventListener('change',()=>renderBibleInstall());
+  for(const type of ['online','offline'])window.addEventListener(type,()=>renderBibleInstall());
+  return dialog;
+}
+function selectedRepositoryEditions(dialog){return [...dialog.querySelectorAll('[data-repository-editions] input:checked:not(:disabled)')].map(input=>input.value)}
+/** Deixa a janela de versões de acordo com o momento: escolha, download em andamento, falha ou sem internet. */
+function renderBibleInstall(){
+  const dialog=$('bible-repository-picker');if(!dialog)return;
+  const find=name=>dialog.querySelector(`[data-repository-${name}]`),install=bibleInstall,gate=Boolean(bibleGateDone),offline=isBrowserOfflineNow();
+  const progress=find('progress'),started=Boolean(install)&&progress.hidden,ended=!install&&!progress.hidden;
+  dialog.classList.toggle('is-downloading',Boolean(install));
+  progress.hidden=!install;find('editions').hidden=Boolean(install);dialog.querySelector('.repository-license-note').hidden=Boolean(install);
+  find('download').hidden=Boolean(install);
+  if(install){
+    const {codes,index,done,total}=install,percent=Math.floor((index+(total?done/total:0))/codes.length*100);
+    dialog.querySelector('h2').textContent=codes.length>1?'Baixando as versões':'Baixando a versão';
+    find('intro').textContent='Espere terminar para continuar. Depois, a leitura funciona sem internet.';
+    const title=progress.querySelector('[data-progress-title]'),name=bibleDisplayName({id:codes[index]});
+    if(title.textContent!==name)title.textContent=name;
+    progress.querySelector('[data-progress-percent]').textContent=`${percent}%`;
+    progress.querySelector('progress').value=percent;
+    progress.querySelector('[data-progress-detail]').textContent=[codes.length>1?`Versão ${index+1} de ${codes.length}`:'',total&&done===total?'Guardando no aparelho':`${done} de ${total||66} livros`].filter(Boolean).join(' · ');
+    find('status').textContent=install.slow?'A conexão está lenta. Você pode esperar ou cancelar.':'';
+    find('close').hidden=true;find('cancel').hidden=!install.slow;find('cancel').textContent='Cancelar download';
+    if(dialog.open)lockDialog(dialog);
+    if(started)progress.focus({preventScroll:true});
+    return;
+  }
+  if(ended)renderBibleRepositoryPickerList(dialog);
+  const count=selectedRepositoryEditions(dialog).length,stuck=offline||Boolean(bibleInstallError);
+  dialog.querySelector('h2').textContent=gate?'Baixe uma versão para começar':'Escolha versões';
+  find('intro').textContent=gate?'Escolha uma ou mais versões da Bíblia. Elas ficam neste aparelho e abrem sem internet.':'Elas ficam neste aparelho e abrem sem internet. Toque em ☆ para definir a favorita.';
+  find('download').textContent=count>1?`Baixar ${count} versões`:'Baixar';find('download').disabled=!count||offline;
+  if(stuck)find('status').textContent=[bibleInstallError,offline?'Você está sem internet. Conecte-se para baixar.':''].filter(Boolean).join(' ');
+  else if(ended||/sem internet/.test(find('status').textContent))find('status').textContent='';
+  find('status').toggleAttribute('data-error',stuck);
+  // Quem ainda não tem versão só sai daqui se não der para baixar.
+  const leave=!gate||stuck||offlineBibles.length>0;
+  find('close').hidden=!leave;find('cancel').hidden=!leave;
+  find('cancel').textContent=!gate?'Cancelar':offlineBibles.length?'Continuar':'Voltar';
+  if(dialog.open){if(leave)unlockDialog(dialog);else lockDialog(dialog)}
+  // O download pedido pela conta também serve para quem está esperando uma versão.
+  if(ended&&gate&&dialog.open&&!bibleInstallError&&offlineBibles.length){unlockDialog(dialog);dialog.close();advanceBibleGate()}
+}
+/** Marcadas de saída: o que a pessoa já tinha escolhido aqui ou o que a conta usa em outro aparelho. */
+function wantedBibleEditions(dialog){
+  const chosen=selectedRepositoryEditions(dialog);if(chosen.length||!bibleGateDone)return new Set(chosen);
+  let codes=[];try{codes=JSON.parse(localStorage.getItem(bibleEditionSyncKey)||'[]')}catch{}
+  return new Set([...(Array.isArray(codes)?codes:[]),offlineVersionId(getPreferredBibleVersion()).toUpperCase()]);
+}
+function renderBibleRepositoryPickerList(dialog){const list=dialog.querySelector('[data-repository-editions]');if(!list)return;const preferred=getPreferredBibleVersion(),wanted=wantedBibleEditions(dialog);list.replaceChildren();for(const edition of BIBLE_REPOSITORY_EDITIONS){const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),description=document.createElement('span'),installed=offlineBibles.some(bible=>bible.id===edition.code.toLowerCase()),versionValue=normalizePreferredVersionValue(edition.code);row.className='repository-edition-row';row.dataset.repositoryEdition=edition.code;input.type='checkbox';input.value=edition.code;input.checked=installed||wanted.has(edition.code);input.disabled=installed;description.textContent=edition.code+' - '+edition.name+editionMetadata(edition);label.append(input,description);row.append(label);if(installed){const star=document.createElement('button'),isPreferred=Boolean(preferred)&&preferred===versionValue;star.type='button';star.className='repository-preferred-button';star.setAttribute('aria-pressed',String(isPreferred));star.setAttribute('aria-label',isPreferred?`Remover ${edition.code} como versão preferida`:`Definir ${edition.code} como versão preferida`);star.title=isPreferred?'Remover versão preferida':'Definir como versão preferida';star.textContent=isPreferred?'★':'☆';star.onclick=()=>{const next=togglePreferredBibleVersion(versionValue,{notify:false});dialog.querySelector('[data-repository-status]').textContent=next?edition.code+' definida como versão preferida.':edition.code+' removida como versão preferida.';renderBibleRepositoryPickerList(dialog);syncTranslationMenuFavoriteButtons(document)};const remove=document.createElement('button');remove.type='button';remove.textContent='Excluir';remove.setAttribute('aria-label','Excluir '+edition.code+' instalada');remove.onclick=async()=>{remove.disabled=true;try{if(await removeOfflineBibleVersion(edition.code.toLowerCase(),{confirmRemoval:false})){dialog.querySelector('[data-repository-status]').textContent=edition.code+' removida deste dispositivo.';renderBibleRepositoryPickerList(dialog);renderBibleInstall();syncTranslationMenuFavoriteButtons(document)}}finally{remove.disabled=false}};row.append(star,remove)}list.append(row)}}
+function showBibleRepositoryPicker(){const dialog=ensureBibleRepositoryPicker();if(!bibleInstall)bibleInstallError='';dialog.querySelector('[data-repository-status]').textContent='';renderBibleRepositoryPickerList(dialog);if(!dialog.open)dialog.showModal();renderBibleInstall();return dialog}
+async function downloadSelectedRepositoryBibles(){
+  const dialog=ensureBibleRepositoryPicker(),codes=selectedRepositoryEditions(dialog);
+  if(!codes.length||bibleInstall||!acceptBibleRights())return;
+  try{await installBibleEditions(codes)}catch{return}
+  const status=$('offline-bible-status');if(status)status.textContent=codes.length>1?`${codes.length} versões baixadas neste aparelho.`:`${codes[0]} baixada neste aparelho.`;
+  void cloudStorage?.flush?.();
+  if(dialog.open){unlockDialog(dialog);dialog.close()}
+  // Quem espera para abrir uma passagem já foi levado adiante por renderBibleInstall.
+  if(!bibleGateDone&&!hasFavoriteBibleVersion()&&!adoptOnlyBibleVersion())openPreferredVersionDialog({forceChoose:true});
+}
+async function syncOfflineBibleLibrary(){let codes=[];try{codes=JSON.parse(localStorage.getItem(bibleEditionSyncKey)||'[]')}catch{}if(!Array.isArray(codes)||!codes.length||!acceptBibleRights())return;const missing=codes.filter(code=>bibleEdition(code)&&!offlineBibles.some(bible=>bible.id===code.toLowerCase()));if(missing.length)await installBibleEditions(missing)}
 function appendBibleManagementActions(menu){const separator=document.createElement('div');separator.className='translation-menu-separator';menu.append(separator);const choose=document.createElement('button');choose.type='button';choose.className='translation-menu-action';choose.textContent='Escolher vers\u00f5es do reposit\u00f3rio...';choose.onclick=()=>{menu.remove();showBibleRepositoryPicker()};menu.append(choose)}
 
 function normalizeRef(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');}
@@ -8526,7 +8694,7 @@ function shouldAutoFocusPassageSearch(openedByKeyboard=false){
   if(hardwareKeyboardState.lastHardwareKeyAt>0)return true;
   return false;
 }
-function showPassagePicker(target='bible',{openedByKeyboard=false}={}){passagePickerTarget=target;const dialog=$('passage-picker-dialog');dialog.classList.toggle('diagram-passage-picker',target==='diagram');const title=$('passage-picker-title');if(title)title.textContent=target==='diagram'?'Adicionar passagem ao diagrama':target==='notebook'?`Novo capítulo · ${passagePickerNotebookName}`:'Selecionar passagem';const description=dialog.querySelector('header p');if(description)description.textContent=target==='diagram'?'Busque uma referência completa ou escolha livro, capítulo e intervalo de versículos.':target==='notebook'?'Escolha uma referência bíblica para abrir no caderno selecionado.':'Busque pelo nome ou abreviação, ou escolha um livro e capítulo.';const picker=$('picker-translation');if(picker){picker.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));const fallbackVersion=target==='parallel'?parallelPassagePicker?.version||translationSelect.value:translationSelect.value;const preferredVersion=resolvePreferredBibleVersion(fallbackVersion);picker.value=[...picker.options].some(option=>option.value===preferredVersion)?preferredVersion:fallbackVersion;}$('passage-picker-books').hidden=false;$('passage-picker-chapters').hidden=true;$('passage-picker-chapters').classList.remove('picker-range-step');delete $('passage-picker-chapters').dataset.category;$('passage-picker-search').value='';renderPassagePicker();dialog.showModal();const shouldFocusSearch=shouldAutoFocusPassageSearch(openedByKeyboard);const focusTarget=shouldFocusSearch?$('passage-picker-search'):$('close-passage-picker');requestAnimationFrame(()=>focusTarget?.focus({preventScroll:true}))}
+function showPassagePicker(target='bible',{openedByKeyboard=false}={}){if(!isBibleReady()){void requireBibleVersion(()=>showPassagePicker(target,{openedByKeyboard}));return}passagePickerTarget=target;const dialog=$('passage-picker-dialog');dialog.classList.toggle('diagram-passage-picker',target==='diagram');const title=$('passage-picker-title');if(title)title.textContent=target==='diagram'?'Adicionar passagem ao diagrama':target==='notebook'?`Novo capítulo · ${passagePickerNotebookName}`:'Selecionar passagem';const description=dialog.querySelector('header p');if(description)description.textContent=target==='diagram'?'Busque uma referência completa ou escolha livro, capítulo e intervalo de versículos.':target==='notebook'?'Escolha uma referência bíblica para abrir no caderno selecionado.':'Busque pelo nome ou abreviação, ou escolha um livro e capítulo.';const picker=$('picker-translation');if(picker){picker.replaceChildren(...[...translationSelect.options].map(option=>option.cloneNode(true)));const fallbackVersion=target==='parallel'?parallelPassagePicker?.version||translationSelect.value:translationSelect.value;const preferredVersion=resolvePreferredBibleVersion(fallbackVersion);picker.value=[...picker.options].some(option=>option.value===preferredVersion)?preferredVersion:fallbackVersion;}$('passage-picker-books').hidden=false;$('passage-picker-chapters').hidden=true;$('passage-picker-chapters').classList.remove('picker-range-step');delete $('passage-picker-chapters').dataset.category;$('passage-picker-search').value='';renderPassagePicker();dialog.showModal();const shouldFocusSearch=shouldAutoFocusPassageSearch(openedByKeyboard);const focusTarget=shouldFocusSearch?$('passage-picker-search'):$('close-passage-picker');requestAnimationFrame(()=>focusTarget?.focus({preventScroll:true}))}
 function renderReferenceOptions(){const list=$('bible-reference-options');list.replaceChildren();for(const entry of bibleReferenceBooks){const option=document.createElement('option');option.value=`${entry.id} 1`;option.label=entry.name;list.append(option)}}
 function readableReference(book,chapter,start,end,endChapter=chapter){const title=`${book} ${chapter}`;if(!start)return title;if(endChapter!==chapter)return `${title}:${start}-${endChapter}:${end}`;if(start===end)return `${title}:${start}`;return `${title}:${start}-${end}`;}
 const passageTabsRoot=$('passage-tabs'),sermonPassageStateKey='canvas-biblico-passages-v1',standalonePassageStateKey='canvas-biblico-reader-passages-v1',standaloneActivePassageIdKey='canvas-biblico-reader-active-passage-v1';let passageStateKey=sermonPassageStateKey,passageTabs=[],standaloneBibleWorkspace=false,currentPassageId='';migrateLegacyPassagesToSermon();if(activeSermonId){const activeOwner=sermonLibrary.find(item=>item.id===activeSermonId);const savedPassages=normalizeSermonPassages(activeOwner?.data?.passages);activePassageSermonId=activeSermonId;if(savedPassages){passageTabs=savedPassages.tabs;currentPassageId=savedPassages.activeId}}else{try{const storedPassageTabs=JSON.parse(localStorage.getItem(passageStateKey)||'[]');if(Array.isArray(storedPassageTabs))passageTabs=storedPassageTabs}catch{}}let passageCache={};renderSermonLibrary();try{passageCache=JSON.parse(localStorage.getItem('canvas-biblico-scripture-notes-v1')||'{}');let _deduped=false;for(const data of Object.values(passageCache)){if(data?.notes&&typeof data.notes==='object')if(deduplicateLinkedNotes(data.notes))_deduped=true}if(_deduped)localStorage.setItem('canvas-biblico-scripture-notes-v1',JSON.stringify(passageCache))}catch{}
@@ -9559,7 +9727,7 @@ function closeEscapeSurface(event){
   if(event.key!=='Escape')return;
   if(noteVersePreviewAnchor||noteVersePreviewPendingLink){event.preventDefault();event.stopImmediatePropagation();hideNoteVersePreview();return}
   const dialog=[...document.querySelectorAll('dialog[open]')].at(-1);
-  if(dialog){if(dialog.id==='structure-manager-dialog')return;event.preventDefault();event.stopImmediatePropagation();dialog.close();return}
+  if(dialog){if(dialog.id==='structure-manager-dialog')return;event.preventDefault();event.stopImmediatePropagation();if(!isDialogLocked(dialog))dialog.close();return}
   const footnoteEditor=[...document.querySelectorAll('.footnote-editor:not([hidden])')].at(-1);
   if(footnoteEditor){event.preventDefault();event.stopImmediatePropagation();footnoteEditor.querySelector('button')?.click();return}
   const floatingMenu=[...document.querySelectorAll('.translation-version-menu,.independent-reader-presets')].at(-1);
@@ -13097,7 +13265,7 @@ const androidApp=isAndroidApp?connectAndroidApp({
   },
   open({target,id}){
     // O toque pode chegar com qualquer tela ou janela aberta.
-    for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog.id!=='structure-manager-dialog')dialog.close();
+    closeOpenDialogs();
     closeLibraryOverlays();
     if(target==='read'||target==='plan'){
       const plan=getReadingPlansController().getPlanSummaries().find(item=>item.id===id),item=plan&&homePlanItem(plan);

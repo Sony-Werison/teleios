@@ -5182,6 +5182,21 @@ body.dark-theme .stage-bible-pane .verse-text.is-selected { border-color:#8d948a
 .repository-edition-list input { flex:0 0 auto;margin-top:2px; }
 .repository-edition-row>button { min-height:28px;padding:4px 8px;font-size:10px; }
 .bible-repository-picker [data-repository-status] { min-height:18px;margin:8px 0;color:var(--muted-foreground);font-size:11px; }
+.bible-repository-picker h2:focus { outline:none; }
+.bible-repository-picker [data-repository-status]:empty { display:none; }
+.bible-repository-picker [data-repository-status][data-error] { color:#b42318;font-size:13px; }
+body.dark-theme .bible-repository-picker [data-repository-status][data-error] { color:#f2a59c; }
+.bible-repository-picker .repository-license-note { margin:10px 0;padding:0;border:0; }
+.repository-progress { display:grid;gap:10px;padding:18px 0 10px;outline:none; }
+.bible-repository-picker footer:not(:has(button:not([hidden]))) { display:none; }
+.repository-progress-head { display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px; }
+.repository-progress-head span { font-variant-numeric:tabular-nums;font-weight:650;color:var(--primary); }
+.repository-progress progress { width:100%;height:10px;border:0;border-radius:99px;overflow:hidden;background:var(--surface-muted);appearance:none; }
+.repository-progress progress::-webkit-progress-bar { background:var(--surface-muted); }
+.repository-progress progress::-webkit-progress-value { border-radius:99px;background:var(--primary);transition:width .25s ease; }
+.repository-progress progress::-moz-progress-bar { border-radius:99px;background:var(--primary); }
+.repository-progress p { margin:0;color:var(--muted-foreground);font-size:12.5px;font-variant-numeric:tabular-nums; }
+@media(prefers-reduced-motion:reduce) { .repository-progress progress::-webkit-progress-value { transition:none; } }
 .bible-repository-picker footer { display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:12px; }
 .shared-profiles-empty { grid-column:1/-1;margin:8px 0;color:var(--muted-foreground);font-size:12px; }
 .shared-profiles-picker .repository-edition-row { flex-wrap:wrap; }

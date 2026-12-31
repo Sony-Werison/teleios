@@ -94,6 +94,12 @@ No **Reverso** do painel do original, cada palavra da tradução aparece com a h
 
 A numeração hebraica é convertida para a das traduções (títulos dos salmos, Joel, Malaquias etc.) em `original-versification.js`. Para refazer as tabelas, veja `scripts/alignment/README.md`.
 
+## Versões da Bíblia
+
+O seletor de passagem só abre com uma versão instalada e uma favorita. Sem isso, o app pede para baixar; com uma só versão, ela vira a favorita, e com várias a pessoa escolhe. Durante o download, a janela mostra o progresso e não fecha. Sem internet, com falha ou com a conexão parada por 20 segundos, aparece uma saída.
+
+Há um só download por vez (`installBibleEditions` em `src.js`), pedido na janela ou vindo da conta em um aparelho novo. Em testes que abrem o seletor, use `installBible` de `tests/support/install-bible.cjs`.
+
 ## O que já tenho sobre este texto
 
 Ao abrir uma passagem no leitor, um aviso acima do texto mostra quantos sermões, aulas, anotações e livros já tratam dela ou a citam. O toque abre o painel com a lista. Entram o texto base, as passagens e o esboço de cada sermão ou aula, as anotações de todos os cadernos e os resumos da Estante. Tudo do capítulo aparece; o que toca nos versículos abertos vem primeiro. A busca fica em `passage-studies.js`, que reconhece referências escritas por extenso ou abreviadas (`Jo 3:16, 18; 4:2`).
