@@ -131,7 +131,10 @@ const scribble = (x, y, words) => Array.from({length: words}, (_, word) => Array
     // 8. A escolha de dividir a tela vale na próxima abertura; tema escuro
     await tablet.reload(); await tablet.locator('#home-screen').waitFor({state: 'visible'}); await tablet.locator('[data-home-target="prayer"]').click(); await panel(tablet).waitFor(); assert.match(await panel(tablet).locator('.pj-text').inputValue(), /notícia de hoje/);
     await tablet.evaluate(() => document.body.classList.add('dark-theme')); await shot(tablet, '14-escuro-painel'); await key(tablet, 'tab-journal').click(); await shot(tablet, '15-escuro-caderno');
-    await key(tablet, 'tab-today').click(); await panel(tablet).locator('[data-pj="close"]').click(); assert.equal(await panel(tablet).isVisible(), false); await fits(tablet);
+    // Com o diário ao lado, os botões do cabeçalho não cobrem o título
+    await key(tablet, 'tab-today').click();
+    for (const width of [870, 1000, 1180, 1280]) { await tablet.setViewportSize({width, height: 800}); assert.ok(await tablet.evaluate(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('#prayer-title')); return range.getBoundingClientRect().right <= document.querySelector('#prayer-screen .rp-head-actions').getBoundingClientRect().left; }), 'título livre em ' + width); }
+    await panel(tablet).locator('[data-pj="close"]').click(); assert.equal(await panel(tablet).isVisible(), false); await fits(tablet);
     assert.deepEqual(errors, []);
     console.log('PASS: diário de oração, manuscrito e caderno');
   } finally { await browser?.close(); db.stop?.(); server.closeAllConnections(); server.close(); }
