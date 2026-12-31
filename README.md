@@ -85,6 +85,10 @@ A **Biblioteca de cadernos** abre como uma **Mesa**, com cada caderno representa
 
 Dentro do caderno ficam as **Notas**, livres de qualquer passagem, digitadas ou manuscritas, e os **Capítulos da Bíblia** anotados nele. Notas salvam sozinhas, e uma nota deixada em branco não fica guardada.
 
+A nota digitada tem a mesma barra de ferramentas do esboço dos sermões (`rich-toolbar.js`), com versões anteriores e impressão. Referências com o nome do livro, como `Jo 3.16`, viram links que mostram o texto bíblico e permitem inseri-lo; é preciso ter uma Bíblia instalada. O texto formatado fica em `html`, e `text` guarda o mesmo conteúdo sem formatação, usado na busca e nos resumos.
+
+O botão **Folha** muda a cor de fundo de uma nota, e **Usar como cor do caderno** a aplica às folhas sem cor própria (também em **Personalizar**). A cor fica em `paperColor`, na nota ou na capa. Sem cor escolhida, a folha segue o tema claro ou escuro. No computador, o botão ao lado de **Folha** alterna entre a largura padrão e a largura da tela; a escolha vale para todas as notas daquele aparelho.
+
 Notas livres e capas ficam em `canvas-biblico-notebook-pages-v1`, uma lista com um item por nota e um por capa (`kind`), ligados ao caderno pelo nome. Cada item é um registro próprio na conta, então as notas criadas em dois aparelhos sem internet se somam. As anotações de capítulo continuam em `canvas-biblico-scripture-notes-v1`.
 
 ## Compartilhamento
