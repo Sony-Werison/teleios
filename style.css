@@ -10489,35 +10489,22 @@ body.auth-pending .sync-status-dock {
   line-height: 1.88;
 }
 
-@keyframes occurrence-verse-flash {
-  0% { background-color: rgba(182, 87, 50, 0.28); outline-color: rgba(182, 87, 50, 0.55); }
-  70% { background-color: rgba(182, 87, 50, 0.20); outline-color: rgba(182, 87, 50, 0.35); }
-  100% { background-color: transparent; outline-color: transparent; }
+/* Trecho aberto por um link: realce leve que some sozinho. É sombra, e não fundo, para não cobrir os realces da pessoa.
+   A duração acompanha VERSE_ARRIVAL_MS em src.js. */
+@keyframes verse-arrival {
+  0%, 100% { --arrival-tint: transparent; }
+  8%, 65% { --arrival-tint: var(--arrival-color); }
 }
-@keyframes occurrence-verse-flash-dark {
-  0% { background-color: rgba(227, 148, 116, 0.30); outline-color: rgba(227, 148, 116, 0.62); }
-  70% { background-color: rgba(227, 148, 116, 0.20); outline-color: rgba(227, 148, 116, 0.38); }
-  100% { background-color: transparent; outline-color: transparent; }
+@property --arrival-tint { syntax: '<color>'; inherits: false; initial-value: transparent; }
+.verse-text.is-arrival {
+  --arrival-color: rgba(214, 164, 62, 0.26);
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 100vmax var(--arrival-tint), 0 2px var(--arrival-tint), 0 -2px var(--arrival-tint);
+  animation: verse-arrival 4.5s ease-in-out var(--arrival-delay, 0ms) both;
 }
-.verse-text.is-occurrence-flash {
-  outline: 1px solid transparent;
-  outline-offset: 2px;
-  border-radius: 4px;
-  animation: occurrence-verse-flash 2.8s ease-out forwards;
-}
-body.dark-theme .verse-text.is-occurrence-flash {
-  animation-name: occurrence-verse-flash-dark;
-}
+body.dark-theme .verse-text.is-arrival { --arrival-color: rgba(230, 188, 96, 0.22); }
 @media (prefers-reduced-motion: reduce) {
-  .verse-text.is-occurrence-flash {
-    animation: none;
-    background-color: rgba(182, 87, 50, 0.20);
-    outline-color: rgba(182, 87, 50, 0.45);
-  }
-  body.dark-theme .verse-text.is-occurrence-flash {
-    background-color: rgba(227, 148, 116, 0.22);
-    outline-color: rgba(227, 148, 116, 0.50);
-  }
+  .verse-text.is-arrival { --arrival-tint: var(--arrival-color); animation: none; }
 }
 
 /* ── Configurações: toggle do Modo foco (Pomodoro) ── */

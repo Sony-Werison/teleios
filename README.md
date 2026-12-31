@@ -20,6 +20,8 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
+**Destaque ao abrir um texto:** quem chega à Bíblia por uma busca, pela imagem da tela inicial, por uma referência ou por uma nota vê o trecho no meio da tela com um realce leve, que some em 4,5 segundos (`revealVerses` em `src.js`). Nada fica selecionado nem é gravado.
+
 ## Primeira visita a cada módulo
 
 Na primeira vez em cada módulo (e no editor), uma janela curta diz para que ele serve e por onde começar. **Conta > Como funciona** mostra de novo. Os textos ficam em `module-intro.js`, e o que já foi visto acompanha a conta (`canvas-biblico-module-intros-v1`). A explicação espera qualquer janela aberta fechar; o que abre janela ao entrar em um módulo deve passar por `moduleIntro.after(tela, função)`. Os testes usam `tests/support/browser.cjs`, que desliga essas janelas.

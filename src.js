@@ -5216,10 +5216,8 @@ function bindHomeArtPassage(root,art,beforeOpen){
   root.querySelector('[data-home-art-passage]')?.addEventListener('click',async()=>{
     beforeOpen?.();
     // A lista de livros pode ainda não ter carregado quando o crédito foi desenhado; por isso a referência é resolvida no clique.
-    const ref=homeArtReaderRef(art)||formatHomeArtPassageRef(art),start=parseReference(ref)?.start;
-    await openReferenceFromQuickSearch(ref);
-    // Cenas do meio do capítulo já abrem no primeiro versículo delas.
-    if(start>1&&document.body.classList.contains('standalone-bible-mode'))scrollSelectedVerseIntoView($('passage-text'),start);
+    const ref=homeArtReaderRef(art)||formatHomeArtPassageRef(art),toEnd=/\+$/.test(formatHomeArtPassageRef(art));
+    await openReferenceFromQuickSearch(ref,{toEnd});
   });
 }
 function renderHomeArtCredit(credit,art){
@@ -7265,8 +7263,10 @@ function createXrefPanel(){
         const bookId_=apiBooks.find(a=>normalizeRef(a.name)===normalizeRef(bookRow.name))?.abbrev?.pt;
         if(!bookId_)return;
         const tab=passageTabs.find(t=>t.version===version&&t.book===bookId_&&t.chapter===ref.chapter1);
-        if(tab){currentPassageId=tab.id;translationSelect.value=version;bookSelect.value=bookId_;chapterInput.value=String(ref.chapter1);renderPassageTabs();loadPassage()}
-        else{bookSelect.value=bookId_;chapterInput.value=String(ref.chapter1);translationSelect.value=version;loadPassage(true)}
+        translationSelect.value=version;bookSelect.value=bookId_;chapterInput.value=String(ref.chapter1);
+        if(tab){currentPassageId=tab.id;renderPassageTabs()}
+        const loaded=loadPassage(!tab),id=currentPassageId;
+        loaded.then(()=>{if(currentPassageId===id)revealSearchResult(passageRoot,ref.verse1)});
       });
       list.append(item);
     }
@@ -7640,16 +7640,7 @@ function createOriginalPanel(){
     if(tab)renderPassageTabs();
     await loadPassage(false);
     refreshBibleArtPericope($('stage-bible-pane'));
-    requestAnimationFrame(()=>{
-      passageRoot.querySelectorAll('.verse-text.is-occurrence-flash').forEach(el=>el.classList.remove('is-occurrence-flash'));
-      const verseEl=passageRoot.querySelector(`.verse-text[data-verse="${targetVerse}"]`);
-      if(!verseEl)return;
-      verseEl.scrollIntoView({block:'center',behavior:'smooth'});
-      void verseEl.offsetWidth;
-      verseEl.classList.add('is-occurrence-flash');
-      clearTimeout(verseEl._occFlashTimer);
-      verseEl._occFlashTimer=window.setTimeout(()=>verseEl.classList.remove('is-occurrence-flash'),2800);
-    });
+    revealVerses(passageRoot,targetVerse);
   }
 
   function occurrencePreviewVersion(){
@@ -10114,12 +10105,33 @@ function findBookOptionValue(selectEl,bookId,bookName){
     ||options.find(option=>option.value.toLocaleLowerCase('pt-BR')===exact)
     ||options.find(option=>normalizeRef(option.value)===normId))?.value||bookId;
 }
-function scrollSelectedVerseIntoView(container,verseNum){
+const VERSE_ARRIVAL_MS=4500;
+/** Quem chega ao texto por um link (busca, imagem, referência) vê o trecho na tela, com um realce leve que some sozinho. */
+function revealVerses(container,start,end=start){
+  if(!container||!start)return;
   requestAnimationFrame(()=>{
-    const target=container?.querySelector(`.verse-text[data-verse="${Number(verseNum)}"]`);
-    if(target)target.scrollIntoView({behavior:'smooth',block:'center'});
+    const verses=()=>[...container.querySelectorAll('.verse-text')].filter(el=>{const number=Number(el.dataset.verse);return Array.isArray(start)?start.includes(number):number>=start&&number<=end});
+    if(!verses().length)return;
+    container._stopVerseArrival?.();
+    const began=performance.now(),still=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const paint=()=>{container.style.setProperty('--arrival-delay',`${Math.round(began-performance.now())}ms`);verses().forEach(el=>el.classList.add('is-arrival'))};
+    // Uma nota ou um realce redesenha os versículos e o destaque continua; trocar de capítulo esvazia o texto e o encerra.
+    const observer=new MutationObserver(()=>container.querySelector('.verse-text')?paint():stop());
+    // A arte do capítulo pode mudar a largura do texto logo depois de abrir e tirar o trecho do lugar.
+    let width=container.clientWidth;
+    const resize=new ResizeObserver(()=>{if(container.clientWidth===width)return;width=container.clientWidth;if(performance.now()-began<1500)center()});
+    const center=()=>verses()[0]?.scrollIntoView({behavior:still?'auto':'smooth',block:'center'});
+    const timer=setTimeout(()=>stop(),VERSE_ARRIVAL_MS);
+    const stop=container._stopVerseArrival=()=>{
+      observer.disconnect();resize.disconnect();clearTimeout(timer);container._stopVerseArrival=null;container.style.removeProperty('--arrival-delay');
+      container.querySelectorAll('.is-arrival').forEach(el=>el.classList.remove('is-arrival'));
+    };
+    paint();observer.observe(container,{childList:true});
+    resize.observe(container);center();
   });
 }
+/** Resultado de busca: só o realce passageiro, sem deixar o versículo selecionado. */
+function revealSearchResult(container,verse){clearAllBibleSelections();revealVerses(container,verse)}
 function mainBibleSearchContext(trigger){
   const root=$('stage-bible-pane'),book=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookSelect.value);
   return {
@@ -10135,7 +10147,7 @@ function mainBibleSearchContext(trigger){
       chapterInput.value=match.chapter;
       selectedRange={book:targetBook,chapter:match.chapter,start:match.verse,end:match.verse,endChapter:match.chapter};
       await loadPassage(true);
-      scrollSelectedVerseIntoView(passageRoot,match.verse);
+      revealSearchResult(passageRoot,match.verse);
     }
   };
 }
@@ -10886,7 +10898,7 @@ async function openBibleSearchLibrary(){
       chapterInput.value=match.chapter;
       selectedRange={book:targetBook,chapter:match.chapter,start:match.verse,end:match.verse,endChapter:match.chapter};
       await loadPassage(false);
-      scrollSelectedVerseIntoView(passageRoot,match.verse);
+      revealSearchResult(passageRoot,match.verse);
     }
   };
   // Enquanto as Bíblias carregam, a tela de baixo aparece por um instante e não conta como página visitada.
@@ -11015,7 +11027,7 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
   function automaticLocalRanges(preset){const ranges=[],keywords=(preset.keywords||[]).map(value=>value.trim()).filter(Boolean),frequency=new Map(),words=[];for(const verse of activeVerses){const regex=/[\p{L}][\p{L}\p{M}'’\-]*/gu;for(const match of verse.text.matchAll(regex)){const term=normalizeRef(match[0]);if(!term||highlightStopWords.has(term))continue;frequency.set(term,(frequency.get(term)||0)+1);words.push({number:verse.number,start:match.index,end:match.index+match[0].length,term})}}if(preset.autoMode==='keywords'){for(const verse of activeVerses)ranges.push(...keywordRangesForText(verse.text,keywords,verse.number))}else if(preset.autoMode==='recurring')for(const word of words)if(frequency.get(word.term)>=preset.minOccurrences)ranges.push({number:word.number,start:word.start,end:word.end});return ranges}
   function recordTab(replaceActive){const version=versionSelect.value,book=bookSelect.value,chapter=Number(chapterInput.value),id=passageId(version,book,chapter),old=currentTab(),bookName=bookFor(book)?.name||book,label=selectedRange?.book===book?readableReference(bookShortName(bookFor(book)||{name:book}),selectedRange.chapter,selectedRange.start,selectedRange.end,selectedRange.endChapter||selectedRange.chapter):`${bookName} ${chapter}`;let tab;if(replaceActive&&old&&old.id!==id){const existing=localTabs.find(item=>item.id===id);if(existing&&existing!==old)localTabs=localTabs.filter(item=>item!==existing);Object.assign(old,{id,version,book,chapter,range:selectedRange,label});tab=old}else{tab=localTabs.find(item=>item.id===id);if(!tab){tab={id,version,book,chapter,range:selectedRange,label};localTabs.push(tab)}else Object.assign(tab,{version,book,chapter,range:selectedRange,label})}activeId=tab.id;return tab}
   async function loadPassage(replaceActive=false){const request=++requestSerial,version=versionSelect.value,book=bookSelect.value,chapter=Math.max(1,Number(chapterInput.value)||1);chapterInput.value=chapter;const syncEntry=bibleScrollSyncPanes.get(passageRoot),prevRef=syncEntry?.lastRef?{...syncEntry.lastRef}:null;if(syncEntry)syncEntry.lastRef={book,chapter};recordTab(replaceActive);updateHeader();renderTabs();persistLocal();if(replaceActive)syncBiblePassageChange(passageRoot,prevRef,{book,chapter});passageRoot.replaceChildren();applyOriginalPassageMeta(passageRoot,null);passageRoot.setAttribute('aria-busy','true');setStatus('Carregando texto bíblico…');try{const data=await fetchChapter(version,book,chapter);if(request!==requestSerial||!root.isConnected)return;activeVerses=(data.verses||[]).map(item=>({number:Number(item.number??item.verse),text:item.text||''})).filter(item=>item.text);if(selectedRange&&selectedRange.book===book&&chapter>=selectedRange.chapter&&chapter<=(selectedRange.endChapter||chapter)){const from=chapter===selectedRange.chapter?selectedRange.start:1,to=chapter===(selectedRange.endChapter||chapter)?selectedRange.end:Infinity;currentData().selected=activeVerses.filter(item=>item.number>=from&&item.number<=to).map(item=>item.number)}passageRoot.removeAttribute('aria-busy');if(!activeVerses.length){passageRoot.innerHTML='<p class="reader-error">Não encontramos essa passagem. Confira livro e capítulo.</p>';setStatus('Nenhum versículo encontrado.');return}applyOriginalPassageMeta(passageRoot,data.originalMeta||null);updateHeader();renderVerses();const credit=$reader('api-credit-link');if(credit){if(data.originalMeta){credit.href=data.originalMeta.sourceUrl;credit.target='_blank';credit.rel='noreferrer';credit.textContent=`${data.originalMeta.sourceName} (${data.originalMeta.license})`}else{const edition=bibleEdition(offlineVersionId(version));credit.removeAttribute('href');credit.textContent=edition?[edition.year,edition.publisher].filter(value=>value&&value!==String.fromCharCode(8212)).join(' \u00b7 '):''}}persistLocal()}catch(error){if(request!==requestSerial)return;passageRoot.removeAttribute('aria-busy');applyOriginalPassageMeta(passageRoot,null);passageRoot.innerHTML=`<p class="reader-error">${error.status===401?'Chave da API inválida.':error.status===403?'Esta versão não está disponível.':error.status===429?'Limite da API atingido. Tente mais tarde.':'Não foi possível carregar esta passagem.'}</p>`;setStatus('Não foi possível carregar a passagem.')} }
-  function openReference(raw,version=resolvePreferredBibleVersion(versionSelect.value)){const parsed=parseReference(raw);if(!parsed){setStatus('Use uma referência como João 3:16.');return false}const book=parsed.book.abbrev?.pt||parsed.book.abbrev;const resolvedVersion=[...versionSelect.options].some(option=>option.value===version)?version:resolvePreferredBibleVersion(versionSelect.value);versionSelect.value=resolvedVersion;bookSelect.value=book;chapterInput.value=parsed.chapter;selectedRange=parsed.start?{book,chapter:parsed.chapter,start:parsed.start,end:parsed.end||parsed.start,endChapter:parsed.endChapter||parsed.chapter}:null;const id=passageId(resolvedVersion,book,parsed.chapter),existing=localTabs.find(tab=>tab.id===id);if(existing){existing.range=selectedRange;existing.label=readableReference(bookShortName(parsed.book),parsed.chapter,parsed.start,parsed.end,parsed.endChapter||parsed.chapter);activeId=existing.id}else activeId='';loadPassage(false);return true}
+  function openReference(raw,version=resolvePreferredBibleVersion(versionSelect.value)){const parsed=parseReference(raw);if(!parsed){setStatus('Use uma referência como João 3:16.');return false}const book=parsed.book.abbrev?.pt||parsed.book.abbrev;const resolvedVersion=[...versionSelect.options].some(option=>option.value===version)?version:resolvePreferredBibleVersion(versionSelect.value);versionSelect.value=resolvedVersion;bookSelect.value=book;chapterInput.value=parsed.chapter;selectedRange=parsed.start?{book,chapter:parsed.chapter,start:parsed.start,end:parsed.end||parsed.start,endChapter:parsed.endChapter||parsed.chapter}:null;const id=passageId(resolvedVersion,book,parsed.chapter),existing=localTabs.find(tab=>tab.id===id);if(existing){existing.range=selectedRange;existing.label=readableReference(bookShortName(parsed.book),parsed.chapter,parsed.start,parsed.end,parsed.endChapter||parsed.chapter);activeId=existing.id}else activeId='';const range=selectedRange;loadPassage(false).then(()=>{if(range&&selectedRange===range)revealVerses(passageRoot,range.start,range.endChapter>range.chapter?Infinity:range.end)});return true}
   function showReferencePicker(opts){parallelPassagePicker={version:resolvePreferredBibleVersion(versionSelect.value),setVersion(version){this.version=version},openReference:(reference,version)=>openReference(reference,version)};showPassagePicker('parallel',opts)}
   root._openPassagePicker=showReferencePicker;
   root._navigateBibleChapter=direction=>{const chapter=Number(chapterInput.value)||1,nextChapter=chapter+direction,book=bookFor(bookSelect.value);if(nextChapter<1||book?.chapters&&nextChapter>book.chapters)return false;chapterInput.value=nextChapter;if(!selectedRange||nextChapter<selectedRange.chapter||nextChapter>(selectedRange.endChapter||selectedRange.chapter))selectedRange=null;loadPassage(true);return true};
@@ -11090,7 +11102,7 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
     const id=passageId(versionSelect.value,targetBook,match.chapter),existing=localTabs.find(tab=>tab.id===id);
     if(existing){existing.range=selectedRange;activeId=existing.id}else activeId='';
     await loadPassage(false);
-    scrollSelectedVerseIntoView(passageRoot,match.verse);
+    revealSearchResult(passageRoot,match.verse);
   };
   function closeLocalTab(item){
     if(localTabs.length===1){
@@ -11169,7 +11181,7 @@ function renderPassageTabs(){
   }
   if(stageRoot&&document.querySelector('.sermon-step.active[data-stage]'))renderStage(currentStage,stageRoot);
 }
-function openPassageReference(raw,requestedVersion=''){const parsed=parseReference(raw);if(!parsed){const match=String(raw||'').trim();const book=findApiBook(match);if(book){const row=bibleReferenceBooks.find(item=>normalizeRef(item.name)===normalizeRef(book.name));if(row){$('passage-picker-dialog').showModal();$('passage-picker-books').hidden=true;showPickerChapters(row);return;}}return report('Use uma refer\u00eancia como Jo 1:1-2.');}const {book,chapter,start,end,endChapter}=parsed;const bookId=book.abbrev?.pt||book.abbrev;const hasVersionOption=value=>Boolean(value)&&[...translationSelect.options].some(option=>option.value===value);const preferredVersion=resolvePreferredBibleVersion(translationSelect.value);const version=hasVersionOption(requestedVersion)?requestedVersion:(hasVersionOption(preferredVersion)?preferredVersion:translationSelect.value);if(hasVersionOption(version))translationSelect.value=version;const id=passageId(version,bookId,chapter);bookSelect.value=bookId;chapterInput.value=chapter;selectedRange=start?{book:bookId,chapter,start,end:end||start,endChapter:endChapter||chapter}:null;const label=`${book.name} ${chapter}`;const tab=passageTabs.find(item=>item.id===id);if(!tab)passageTabs.push({id,book:bookId,chapter,version,range:selectedRange,label});else Object.assign(tab,{book:bookId,chapter,version,range:selectedRange,label});currentPassageId=id;persistPassageData();renderPassageTabs();return loadPassage()}
+function openPassageReference(raw,requestedVersion='',{toEnd=false}={}){const parsed=parseReference(raw);if(!parsed){const match=String(raw||'').trim();const book=findApiBook(match);if(book){const row=bibleReferenceBooks.find(item=>normalizeRef(item.name)===normalizeRef(book.name));if(row){$('passage-picker-dialog').showModal();$('passage-picker-books').hidden=true;showPickerChapters(row);return;}}return report('Use uma refer\u00eancia como Jo 1:1-2.');}const {book,chapter,start,end,endChapter}=parsed;const bookId=book.abbrev?.pt||book.abbrev;const hasVersionOption=value=>Boolean(value)&&[...translationSelect.options].some(option=>option.value===value);const preferredVersion=resolvePreferredBibleVersion(translationSelect.value);const version=hasVersionOption(requestedVersion)?requestedVersion:(hasVersionOption(preferredVersion)?preferredVersion:translationSelect.value);if(hasVersionOption(version))translationSelect.value=version;const id=passageId(version,bookId,chapter);bookSelect.value=bookId;chapterInput.value=chapter;selectedRange=start?{book:bookId,chapter,start,end:end||start,endChapter:endChapter||chapter}:null;const label=`${book.name} ${chapter}`;const tab=passageTabs.find(item=>item.id===id);if(!tab)passageTabs.push({id,book:bookId,chapter,version,range:selectedRange,label});else Object.assign(tab,{book:bookId,chapter,version,range:selectedRange,label});currentPassageId=id;persistPassageData();renderPassageTabs();return loadPassage().then(()=>{if(start&&currentPassageId===id)revealVerses(passageRoot,start,toEnd||endChapter>chapter?Infinity:end||start)})}
 /** Caderno recebido com este nome, se houver: dono e identificação, para abrir ou criar capítulos nele. */
 function sharedNotebookNamed(name){
   for(const data of Object.values(passageCache))for(const profile of data?.studyNotebooks||[]){
@@ -11245,10 +11257,11 @@ function bibleBookNumber(bookId){
   const name=normalizeRef(canonicalBibleBookName(bookId));
   return bibleReferenceBooks.find(book=>[book.name,...book.altNames].some(value=>normalizeRef(value)===name))?.num||0;
 }
-function whenVerseAppears(container,verse){
-  const find=()=>container.querySelector(verse?`.verse-text[data-verse="${verse}"]`:'.verse-text');
-  if(find()){if(verse)scrollSelectedVerseIntoView(container,verse);return}
-  const observer=new MutationObserver(()=>{if(!find())return;observer.disconnect();if(verse)scrollSelectedVerseIntoView(container,verse)});
+function whenVersesAppear(container,verses){
+  const find=()=>container.querySelector(verses.length?`.verse-text[data-verse="${Math.min(...verses)}"]`:'.verse-text');
+  const reveal=()=>{if(verses.length)revealVerses(container,verses)};
+  if(find())return reveal();
+  const observer=new MutationObserver(()=>{if(!find())return;observer.disconnect();reveal()});
   observer.observe(container,{childList:true});setTimeout(()=>observer.disconnect(),8000);
 }
 /** O que já tenho sobre este texto: liga o aviso e o painel ao leitor. */
@@ -11275,9 +11288,8 @@ function attachPassageStudies(root,{passageRoot,source,cache,passage,notebooks})
       // Sem a versão instalada, ou se a nota ficou em um leitor já fechado, o texto só aparece no painel.
       notePlace:note=>note.places.find(isHere)||note.places.find(place=>place.source===SCRIPTURE_NOTES_KEY&&[...translationSelect.options].some(option=>option.value===place.version)),
       openNote(note,place){
-        const verse=note.verses.length?Math.min(...note.verses):0;
-        if(isHere(place)){notebooks().select(place.profileId);whenVerseAppears(passageRoot,verse);return true}
-        openNotebookChapter(place.bookId,place.chapter,place.version,note.notebook);whenVerseAppears($('passage-text'),verse);
+        if(isHere(place)){notebooks().select(place.profileId);whenVersesAppear(passageRoot,note.verses);return true}
+        openNotebookChapter(place.bookId,place.chapter,place.version,note.notebook);whenVersesAppear($('passage-text'),note.verses);
       }
     }});
 }
@@ -12472,7 +12484,7 @@ document.addEventListener('click',event=>{
   else if(target?.closest('[data-module-intro]')){closeAccountMenus();moduleIntro.open()}
   else if(target?.closest('[data-shortcuts-open]')){closeAccountMenus();quickSearch.openShortcuts()}
 });
-function openReferenceFromQuickSearch(reference){hideHomeScreen();openStandaloneBible(false);return openPassageReference(reference)}
+async function openReferenceFromQuickSearch(reference,options){hideHomeScreen();openStandaloneBible(false);await openPassageReference(reference,'',options);if(document.body.classList.contains('standalone-bible-mode'))clearAllBibleSelections()}
 function quickSearchItems(){
   const read=key=>{try{const value=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(value)?value.filter(item=>item?.id):[]}catch{return []}};
   const nav=Object.fromEntries(ALL_NAV_ITEMS.map(item=>[item.id,item]));
