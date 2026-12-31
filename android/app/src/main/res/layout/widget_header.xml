@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:background="?android:attr/selectableItemBackground"
+    android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="12dp" android:paddingTop="6dp">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/header_title" android:layout_width="match_parent" android:layout_height="wrap_content" 
+        android:ellipsize="end" android:fontFamily="sans-serif-medium" android:maxLines="1" android:textColor="@color/sprout" android:textSize="15sp" />
+        <TextView android:id="@+id/header_meta" android:layout_width="match_parent" android:layout_height="wrap_content" 
+        android:ellipsize="end" android:maxLines="1" android:textColor="@color/muted" android:textSize="12sp" />
+    </LinearLayout>
+    <TextView android:id="@+id/header_button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:minHeight="36dp"
+        android:background="@drawable/widget_pill" android:fontFamily="sans-serif-medium" android:gravity="center" android:maxLines="1" android:paddingHorizontal="14dp" android:textColor="@color/sprout" android:textSize="13sp" android:visibility="gone" />
+</LinearLayout>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teleios-shell-v331';
+const CACHE_NAME = 'teleios-shell-v341';
 const BIBLE_ART_CACHE = 'teleios-bible-art-v2';
 const BIBLE_ART_MAX_ENTRIES = 150;
 const BIBLE_ART_PUBLIC_PREFIX = '/storage/v1/object/public/bible-art/';
@@ -10,6 +10,12 @@ const APP_SHELL = [
   './tabs.js',
   './tabs.css',
   './manifest.webmanifest',
+  './assets/fonts/atkinson-next-latin-ext-italic.woff2',
+  './assets/fonts/atkinson-next-latin-ext-normal.woff2',
+  './assets/fonts/atkinson-next-latin-italic.woff2',
+  './assets/fonts/atkinson-next-latin-normal.woff2',
+  './assets/fonts/gentium-plus-greek-400-normal.woff2',
+  './assets/fonts/gentium-plus-greek-ext-400-normal.woff2',
   './assets/fonts/libre-baskerville-latin-400-italic.woff2',
   './assets/fonts/libre-baskerville-latin-400-normal.woff2',
   './assets/fonts/libre-baskerville-latin-700-italic.woff2',
@@ -18,6 +24,11 @@ const APP_SHELL = [
   './assets/fonts/lora-latin-400-normal.woff2',
   './assets/fonts/lora-latin-700-italic.woff2',
   './assets/fonts/lora-latin-700-normal.woff2',
+  './assets/fonts/noto-sans-greek-ext.woff2',
+  './assets/fonts/noto-sans-greek.woff2',
+  './assets/fonts/noto-sans-translit-italic.woff2',
+  './assets/fonts/noto-sans-translit-normal.woff2',
+  './assets/fonts/noto-serif-hebrew.woff2',
   './assets/fonts/poppins-latin-400-italic.woff2',
   './assets/fonts/poppins-latin-400-normal.woff2',
   './assets/fonts/poppins-latin-700-italic.woff2',

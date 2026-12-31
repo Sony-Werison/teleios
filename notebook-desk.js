@@ -2,6 +2,7 @@
 import { createEmbeddedHandwritingPad } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
 import { HISTORY_ICON } from './share-history.js';
+import { textSizeControl } from './text-size.js';
 import { enableOutlineMarkdown } from './outline-markdown.js';
 import { outlineText } from './outline-versions.js';
 import { NOTE_WORDS, openOutlineVersions, versionLabel } from './outline-versions-ui.js';
@@ -400,7 +401,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       return `${part.first && section.tools ? `<div class="nb-page-head">${head}${section.tools}</div>` : head}${section.list.length ? `<div class="nb-lines">${part.lines.map(index => section.line(section.list[index])).join('')}</div>` : `<p class="nb-page-empty">${section.empty}</p>`}${part.first ? section.button : ''}`;
     };
     const before = turn && [...spread.querySelectorAll('.nb-page')].map(node => node.outerHTML), oldLeaf = leaf;
-    const columns = matchMedia('(max-width: 760px)').matches ? 1 : 2, { room, height, measured } = measure(spread, sections, columns, partMarkup);
+    const columns = matchMedia('(max-width: 760px), (max-width: 960px) and (max-height: 500px)').matches ? 1 : 2, { room, height, measured } = measure(spread, sections, columns, partMarkup);
     const pages = layoutPages(measured, room, columns), openings = Math.ceil(pages.length / columns);
     const opening = Math.max(0, Math.min(openings - 1, turn ? leaf.opening : openingOf(pages, columns, leaf.anchor)));
     const shown = pages.slice(opening * columns, opening * columns + columns);
@@ -505,7 +506,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
         <div class="nb-sheet-head">
           <input type="text" class="nb-note-title" data-nb-note-title id="study-notebook-library-title" maxlength="160" placeholder="Título (opcional)" aria-label="Título da nota" value="${esc(editor.known.title)}" ${readOnly ? 'readonly' : ''}>
           <div class="nb-sheet-tools"><span class="nb-sheet-date">${esc(dateText(note.createdAt))}</span>
-            <div class="nb-sheet-controls"><button type="button" class="nb-paper-button nb-width-button" data-nb-width>${ICONS.width}</button>${readOnly ? '' : paperPicker(book)}
+            <div class="nb-sheet-controls">${textSizeControl()}<button type="button" class="nb-paper-button nb-width-button" data-nb-width>${ICONS.width}</button>${readOnly ? '' : paperPicker(book)}
               <div class="bs-field-mode-switch" role="group" aria-label="Formato da nota">
                 <button type="button" data-nb-mode="text">Digitar</button><button type="button" data-nb-mode="handwriting">Manuscrito</button>
               </div></div></div>

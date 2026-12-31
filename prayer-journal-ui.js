@@ -4,6 +4,7 @@ import { createEmbeddedHandwritingPad, normalizeHandwritingData } from './handwr
 import { DOCK_ICONS, askPanelSide, oppositeSide } from './panel-side.js';
 import { mergeText, setFieldKeepingCaret } from './share-merge.js';
 import { dayKey } from './prayer.js';
+import { addTextSize, textSizeControl } from './text-size.js';
 import { plainMarkdown } from './markdown-field.js';
 
 const svg = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -170,6 +171,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
       if (next === 'text') text.focus({ preventScroll: true });
     });
     new ResizeObserver(() => grow()).observe(element);
+    window.addEventListener('teleios:text-size', grow);
     return { element, open, close, flush, refresh, refreshInk, get id() { return id; }, get date() { return date; }, get blank() { return !id && !typed; }, focus: () => (mode === 'text' ? text : title).focus({ preventScroll: true }) };
   }
 
@@ -180,7 +182,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
 
   /* Painel */
   // O lado é o mesmo em todos os aparelhos da conta; em pé, a escolha é entre em cima e embaixo.
-  const stacked = window.matchMedia('(max-width: 859px), (orientation: portrait)');
+  const stacked = window.matchMedia('(max-width: 559px), (max-width: 859px) and (min-height: 501px), (orientation: portrait)');
   function sideChoice() {
     let saved = null;
     try { saved = JSON.parse(recall(JOURNAL_SIDE_KEY)); } catch { /* Sem escolha guardada, vale o padrão. */ }
@@ -216,6 +218,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
         <button type="button" class="pj-icon" data-pj="expand" aria-pressed="false" aria-label="Ampliar o diário" title="Ampliar">${ICONS.expand}</button>
         <button type="button" class="pj-icon" data-pj="close" aria-label="Fechar o diário" title="Fechar">${ICONS.close}</button></header>
       <div class="pj-panel-body"></div>`;
+    addTextSize(panel, '[data-pj="new"]');
     const editor = createEditor({ onGone: () => editor.open(todayEntry()) });
     panel.editor = editor;
     panel.querySelector('.pj-panel-body').append(editor.element);
@@ -277,8 +280,8 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
         <section class="pr-card pr-calendar" aria-label="Orações por data"></section>
         <div class="pj-list" aria-live="polite"></div></div>
       <section class="pj-page" aria-label="Página do caderno">
-        <div class="pj-page-nav"><button type="button" class="rp-secondary-btn pj-back" data-pj="back">${ICONS.prev}<span>Caderno</span></button>
-          <button type="button" class="pj-icon" data-pj="older" aria-label="Oração anterior" title="Oração anterior">${ICONS.prev}</button><span class="pj-place"></span><button type="button" class="pj-icon" data-pj="newer" aria-label="Próxima oração" title="Próxima oração">${ICONS.next}</button>
+        <div class="pj-page-nav"><button type="button" class="rp-secondary-btn pj-back" data-pj="back" aria-label="Voltar ao caderno">${ICONS.prev}<span>Caderno</span></button>
+          <button type="button" class="pj-icon" data-pj="older" aria-label="Oração anterior" title="Oração anterior">${ICONS.prev}</button><span class="pj-place"></span><button type="button" class="pj-icon" data-pj="newer" aria-label="Próxima oração" title="Próxima oração">${ICONS.next}</button>${textSizeControl()}
           <button type="button" class="pj-icon" data-pj="delete" aria-label="Excluir esta oração" title="Excluir">${ICONS.trash}</button></div>
       </section>`;
     const editor = createEditor({ onSaved: () => paintBook(), onGone: () => openPage(journal.entries()[0]) });
@@ -363,6 +366,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
       if (!bookShown) { bookShown = true; openPage(todayEntry()); }
     } else if (bookShown) { bookShown = false; reading = false; book.classList.remove('is-reading'); book.editor.close(); }
   }
+  function writeToday() { if (!book || !bookShown) return; openPage(todayEntry(), { read: true }); book.editor.focus(); }
   function openEntry(id) { const entry = journal.get(id); if (book && bookShown && entry) openPage(entry, { read: true }); }
 
   const flush = () => { panel?.editor.flush(); book?.editor.flush(); };
@@ -382,7 +386,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
   window.addEventListener('storage', event => { if (event.key === JOURNAL_KEY) refresh(); });
 
   return {
-    place, mountBook, leave, toggle, refresh, newDay, openEntry, setReading,
+    place, mountBook, leave, toggle, refresh, newDay, openEntry, writeToday, setReading,
     isOpen: () => panelOpen, count: () => journal.entries().length,
     // Só em telas estreitas a página do caderno é um lugar a que o Voltar retorna.
     isReading: () => bookShown && reading && getComputedStyle(book.querySelector('.pj-side')).display === 'none',

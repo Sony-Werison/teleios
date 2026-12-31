@@ -46,6 +46,11 @@ export const MODULE_INTROS = {
     title: 'Oração',
     summary: 'Guarde seus motivos e ore por alguns deles a cada dia.',
     steps: ['Em “Motivos”, cadastre pessoas e pedidos.', 'Em “Hoje”, escolha por quem orar e toque em “Orar agora”.', 'Escreva no diário e marque o que Deus respondeu.']
+  },
+  calendar: {
+    title: 'Calendário',
+    summary: 'Veja em um só lugar tudo o que tem data no app.',
+    steps: ['Toque em um dia para ver o que há nele e em um item para abri-lo.', 'Use os filtros para ver só um tipo de data.', 'Em “O que aparece”, escolha o que entra no calendário.']
   }
 };
 
