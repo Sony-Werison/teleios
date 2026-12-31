@@ -1,5 +1,5 @@
 // Diário de oração: painel dividido, texto e manuscrito, caderno por data e busca, em dois aparelhos. Dados fictícios.
-const {chromium} = require('playwright');
+const {chromium} = require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const {startDatabase} = require('./support/sharing-db.cjs'), {createBackend} = require('./support/fake-supabase.cjs');

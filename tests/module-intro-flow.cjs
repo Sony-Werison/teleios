@@ -1,5 +1,6 @@
 // Explicação de cada módulo na primeira visita, em Chromium, com conta e nuvem simuladas.
 const {chromium}=require('playwright');
+const {installBible}=require('./support/install-bible.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const http=require('node:http');
@@ -45,6 +46,7 @@ const data={'canvas-biblico-sermon-library-v1':[{id:'s1',title:'A esperança viv
   }
   // Na Bíblia, o seletor de passagem só abre depois da explicação.
   const picker=page.locator('#passage-picker-dialog');
+  await installBible(page);
   await page.go('bible');await page.locator('.module-intro[data-module="bible"]').waitFor();
   assert.equal(await picker.isVisible(),false);assert.equal(await opened(page),1);await shot(page,'computador-bible');
   await page.keyboard.press('Escape');await picker.waitFor({state:'visible'});assert.equal(await opened(page),1);await page.keyboard.press('Escape');
@@ -72,8 +74,10 @@ const data={'canvas-biblico-sermon-library-v1':[{id:'s1',title:'A esperança viv
   await phone.evaluate(()=>{const dialog=document.createElement('dialog');dialog.id='outra';document.body.append(dialog);dialog.showModal()});
   await phone.go('prayer');await none(phone);await phone.evaluate(()=>document.querySelector('#outra').close());
   await intro(phone).waitFor();await shot(phone,'celular-prayer');await phone.getByRole('button',{name:'Entendi'}).click();
-  await phone.go('bible');await intro(phone).waitFor();await shot(phone,'celular-bible');await phone.getByRole('button',{name:'Entendi'}).click();await phone.locator('#passage-picker-dialog').waitFor({state:'visible'});
-  await phone.evaluate(()=>document.querySelector('#passage-picker-dialog').close());
+  await phone.go('bible');await intro(phone).waitFor();await shot(phone,'celular-bible');await phone.getByRole('button',{name:'Entendi'}).click();
+  // Sem Bíblia no aparelho, depois da explicação vem a escolha da versão, e não o seletor de passagem.
+  await phone.locator('#bible-repository-picker').waitFor({state:'visible'});assert.equal(await opened(phone),1);await shot(phone,'celular-versoes');
+  await installBible(phone);await phone.reload();await phone.locator('#home-screen').waitFor({state:'visible'});await phone.locator('#app-splash').waitFor({state:'detached'});
   await phone.evaluate(()=>document.body.classList.add('dark-theme'));await phone.go('books');await intro(phone).waitFor();await shot(phone,'celular-escuro');
   for(const size of [{width:820,height:1180},{width:640,height:320}]){await phone.setViewportSize(size);assert.ok(await intro(phone).evaluate(box=>{const r=box.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth}),'cabe em '+size.width)}
   await phone.getByRole('button',{name:'Entendi'}).click();await none(phone);

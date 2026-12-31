@@ -1,5 +1,5 @@
 // Histórico de alterações nas telas: duas contas mudam os mesmos itens e veem quem mudou o quê. Nomes fictícios.
-const {chromium} = require('playwright');
+const {chromium} = require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const {startDatabase} = require('./support/sharing-db.cjs'), {createBackend} = require('./support/fake-supabase.cjs');
@@ -51,11 +51,11 @@ const seed = {
 
     // 1. Oração: o Beto muda um motivo da Ana; os dois veem quem foi
     const edit = async (page, key, change) => { await page.evaluate(([key, source]) => { const value = JSON.parse(localStorage.getItem(key)); new Function('value', source)(value); localStorage.setItem(key, JSON.stringify(value)); window.dispatchEvent(new CustomEvent('teleios:cloud-update', {detail: {key}})); }, [key, change]); };
-    await go(beto, 'prayer'); await beto.locator('[data-pr="tab"][data-id="list"]').click();
+    await go(beto, 'prayer'); await beto.locator('[data-pr="tab"][data-id="list"]').click(); await beto.locator('.pr-folder-open', {hasText: 'Família'}).click();
     await beto.locator('.pr-reason', {hasText: 'Saúde'}).locator('.pr-reason-body').click();
     await beto.locator('.pr-dialog [name=title]').fill('Saúde e recuperação'); await beto.locator('.pr-dialog [name=notes]').fill('Exames marcados para o dia 12 de março.'); await beto.locator('.pr-dialog [type=submit]').click();
     await logged('Saúde e recuperação');
-    await go(ana, 'prayer'); await ana.locator('[data-pr="tab"][data-id="list"]').click();
+    await go(ana, 'prayer'); await ana.locator('[data-pr="tab"][data-id="list"]').click(); await ana.locator('.pr-folder-open', {hasText: 'Família'}).click();
     await ana.locator('.pr-reason', {hasText: 'Saúde e recuperação'}).locator('[data-pr="menu"]').click(); await shot(ana, '1-menu');
     await ana.locator('.pr-menu [data-pr="log"]').click();
     const first = history(ana).locator('.history-entry').first();
@@ -63,7 +63,7 @@ const seed = {
     assert.match(await history(ana).locator('.history-entry').last().textContent(), /Você compartilhou/);
     await shot(ana, '2-oracao'); await close(ana);
     // Categoria reúne o que há dentro dela, e o nome do motivo aparece
-    await ana.locator('[data-pr-key="menu-category-fam"]').click(); await ana.locator('.pr-menu [data-pr="log-category"]').click();
+    await ana.locator('[data-pr-key="menu-category-fam"]:visible').first().click(); await ana.locator('.pr-menu [data-pr="log-category"]').click();
     await history(ana).getByText('alterou “Saúde e recuperação”').waitFor(); await close(ana);
 
     // 2. Sermão, livro, plano e caderno
@@ -86,9 +86,17 @@ const seed = {
     await ana.locator('.share-dialog [data-share-history]').click(); await history(ana).getByText('Argumento de “A cidade”').waitFor(); assert.match(await history(ana).textContent(), /Quero ler.*Lendo/s); await shot(ana, '4-livro'); await close(ana);
 
     await edit(beto, K.notes, "const data=value['offline:acf:jo:3'],entry=data.studyNotebooks[0];entry.content.chapterNote='Nascer de novo, da água e do Espírito';entry.content.marks={3:[{start:0,end:4,backgroundColor:'#ffee88'}]};data.chapterNote=entry.content.chapterNote;data.marks=entry.content.marks"); await logged('da água e do');
-    await go(ana, 'notebooks'); const value = await ana.locator('[data-notebook-library-select] option', {hasText: 'Estudo de João'}).first().getAttribute('value'); await ana.locator('[data-notebook-library-select]').selectOption(value);
-    await ana.locator('[data-notebook-manage-menu] summary').click(); await ana.locator('[data-notebook-manage="history"]').click();
+    const notebookLog = async () => { await go(ana, 'notebooks'); await ana.locator('[data-nb-menu="Estudo de João"]:visible').first().click(); await ana.locator('.nb-menu [data-nb-act="history"]').click(); };
+    await notebookLog();
     await history(ana).getByText('Nota do capítulo').waitFor(); assert.match(await history(ana).textContent(), /João 3.*realces do versículo 3/s); await close(ana);
+    // Nota livre e capa fazem parte do caderno
+    const page = (part, extra) => ({id: shared('estudo de joao|' + part), notebook: 'Estudo de João', createdAt: at, updatedAt: at, ...extra}), pages = 'canvas-biblico-notebook-pages-v1';
+    const put = items => beto.evaluate(([key, value]) => { localStorage.setItem(key, value); window.dispatchEvent(new CustomEvent('teleios:cloud-update', {detail: {key}})); }, [pages, JSON.stringify(items)]);
+    const cover = {kind: 'cover', style: 'couro', color: 'verde', symbol: '', image: ''}, note = {kind: 'note', title: 'Ideias', text: 'Primeira linha'};
+    await put([page('nota:n9', note), page('capa', cover)]);
+    for (let i = 0; i < 50 && db.psql("select count(*) from public.shared_history where record_id like '%|nota:n9' or record_id like '%|capa'") !== '2'; i++) await beto.waitForTimeout(150);
+    await put([page('nota:n9', {...note, text: 'Segunda linha'}), page('capa', {...cover, color: 'vinho'})]); await logged('Segunda linha'); await logged('vinho');
+    await notebookLog(); await history(ana).getByText('Mudou a capa').waitFor(); assert.match(await history(ana).textContent(), /Ideias · nota livre/); assert.match(await history(ana).textContent(), /Estudo de João · capa/); await shot(ana, '4b-caderno'); await close(ana);
 
     // 3. Atividade recente, no celular de quem recebeu
     const phone = await enter(BETO, {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});

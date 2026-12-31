@@ -20479,6 +20479,10 @@ body.shared-readonly :is(.pulpit-editor-toolbar, .diagram-command-group:not([ari
   .rp-head-row .rp-head-actions .share-module { flex: none; width: 34px; min-width: 34px !important; padding: 0 !important; }
   .share-module:not([data-count=""])::after { top: -3px; right: -5px; }
 }
+/* No celular, a barra da oração já tem o diário: Compartilhar fica no menu ⋯, e o título aparece inteiro. */
+@media (max-width: 480px) {
+  .prayer-screen .rp-head-row .rp-head-actions .share-module { display: none; }
+}
 
 /* ===========================
    Séries e aulas

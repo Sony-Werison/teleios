@@ -1,5 +1,5 @@
 // Escolher tudo ou uma parte em cada módulo, com uma lista de oração grande. Duas contas, nomes fictícios.
-const {chromium} = require('playwright');
+const {chromium} = require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const {startDatabase} = require('./support/sharing-db.cjs'), {createBackend} = require('./support/fake-supabase.cjs');
@@ -46,7 +46,7 @@ const seed = {
     const stored = (page, key) => page.evaluate(name => JSON.parse(localStorage.getItem(name) || '[]'), key);
     const count = (page, key, total) => page.waitForFunction(([key, total]) => JSON.parse(localStorage.getItem(key) || '[]').length === total, [key, total], {timeout: 60000});
     const go = async (page, target) => { await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(item => item.close())); await page.evaluate(name => document.querySelector(`[data-home-target="${name}"], [data-nav-target="${name}"]`).click(), target); };
-    const openShare = async (page, screen, kind) => { await go(page, screen); await page.locator(`[data-share-module][data-share-kind="${kind}"]:visible`).first().click(); };
+    const openShare = async (page, screen, kind) => { await go(page, screen); if (kind === 'prayer' && page.viewportSize().width <= 480) { await page.locator('[data-pr-key="menu-head-"]').click(); await page.locator('.pr-menu [data-pr="share-all"]').click(); return; } await page.locator(`[data-share-module][data-share-kind="${kind}"]:visible`).first().click(); };
     const node = title => dialog.locator('.share-node-row label', {has: ana.getByText(title, {exact: true})}).locator('input');
     const send = async (email = BETO.email) => { await dialog.locator('[name=email]').fill(email); await dialog.locator('[type=submit]').click(); await dialog.getByText('Convite criado').waitFor(); };
     const acceptAll = async () => {

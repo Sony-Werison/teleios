@@ -1,5 +1,5 @@
 // Biblioteca de cadernos: mesa com capas, notas livres, lista, tabela, histórico, busca e celular. Nomes fictícios.
-const {chromium} = require('playwright');
+const {chromium} = require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const root = path.resolve(__dirname, '..'), shots = process.env.SHOTS;
@@ -92,7 +92,7 @@ async function run(browser, base, device, viewport, theme, reducedMotion) {
   await page.waitForFunction(() => document.querySelector('[data-nb-note-text]')?.value.includes('Levar o hinário'));
   await page.locator('[data-nb-act="delete-note"]').click(); await confirm(); await page.locator('.nb-spread').waitFor(); assert.ok(!(await stored()).some(item => item.title === 'Visita à família'));
   await page.evaluate(() => document.querySelector('[data-nb-back]').click()); await page.locator('[data-nb-view="cards"]').click(); await page.waitForTimeout(1500);
-  assert.ok(rows.some(row => row.value.includes('Desenho')), 'a nota vai para a conta');
+  assert.ok(rows.some(row => row.value?.includes('Desenho')), 'a nota vai para a conta');
   await page.reload(); await page.locator('#home-screen, .notebook-library-screen').first().waitFor(); await open(); await page.locator('.notebook-library-screen .bs-grid').waitFor();
   assert.ok((await stored()).some(item => item.title === 'Desenho')); assert.deepEqual(errors, []);
   await context.close();

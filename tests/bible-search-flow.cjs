@@ -1,5 +1,5 @@
 // Pesquisar na Bíblia: versões numa lista recolhida e letra igual em todos os controles.
-const {chromium} = require('playwright');
+const {chromium} = require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const root = path.resolve(__dirname, '..'), shots = process.env.SHOTS;
