@@ -9,7 +9,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>Teleios</AssemblyName>
     <RootNamespace>Teleios</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>Téleios</Product>
     <AssemblyTitle>Téleios</AssemblyTitle>
     <Company>Téleios</Company>

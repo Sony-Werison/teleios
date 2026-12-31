@@ -24,6 +24,9 @@ namespace Teleios
         readonly System.Windows.Forms.Timer closing = new System.Windows.Forms.Timer { Interval = 3000 };
         Settings settings;
         string pendingAuth;
+        CoreWebView2Environment environment;
+        readonly CoreWebView2NewWindowRequestedEventArgs request;
+        readonly CoreWebView2Deferral requestDeferral;
         bool authReady, leaving, canClose, fullscreen;
         FormWindowState stateBeforeFullscreen;
 
@@ -38,14 +41,46 @@ namespace Teleios
             public double Zoom { get; set; } = 1;
         }
 
-        public MainWindow()
+        static readonly List<MainWindow> Open = new List<MainWindow>();
+        /// <summary>Quem recebe a volta do login e o segundo clique no ícone: a janela principal ou, sem ela, a que restar.</summary>
+        public static volatile MainWindow Front;
+
+        /// <summary>Uma aba que saiu da janela: a página pediu com window.open e continua do outro lado.</summary>
+        MainWindow(MainWindow owner, CoreWebView2NewWindowRequestedEventArgs args) : this(true)
         {
+            environment = owner.environment;
+            request = args;
+            requestDeferral = args.GetDeferral();
+            settings.Dark = owner.settings.Dark;
+            settings.Zoom = owner.web.ZoomFactor;
+            ApplyTheme(settings.Dark);
+            var features = args.WindowFeatures;
+            var scale = owner.DeviceDpi / 96.0;
+            var area = Screen.FromControl(owner).WorkingArea;
+            var spot = area.Location + new Size(area.Width / 8, area.Height / 12);
+            if (features.HasPosition)
+            {
+                spot = new Point((int)(features.Left * scale), (int)(features.Top * scale));
+                area = Screen.FromPoint(spot).WorkingArea;
+            }
+            var size = features.HasSize ? new Size((int)(features.Width * scale), (int)(features.Height * scale)) : new Size(area.Width * 3 / 4, area.Height * 5 / 6);
+            size = new Size(Math.Min(area.Width, Math.Max(MinimumSize.Width, size.Width)), Math.Min(area.Height, Math.Max(MinimumSize.Height, size.Height)));
+            StartPosition = FormStartPosition.Manual;
+            Bounds = new Rectangle(Math.Max(area.Left, Math.Min(spot.X, area.Right - size.Width)), Math.Max(area.Top, Math.Min(spot.Y, area.Bottom - size.Height)), size.Width, size.Height);
+        }
+
+        public MainWindow() : this(false) { }
+
+        MainWindow(bool detached)
+        {
+            Open.Add(this);
+            Front = Open[0];
             settings = LoadSettings();
             Text = "Téleios";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             AutoScaleMode = AutoScaleMode.Dpi;
             MinimumSize = new Size(380, 480);
-            PlaceWindow();
+            if (!detached) PlaceWindow();
             BuildOffline();
             Controls.Add(offline);
             Controls.Add(web);
@@ -62,7 +97,7 @@ namespace Teleios
             {
                 // O som da abertura toca junto com o broto, sem esperar um clique.
                 var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required" + Program.TestArguments, "pt-BR");
-                var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.DataFolder, "WebView2"), options);
+                if (environment == null) environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.DataFolder, "WebView2"), options);
                 await web.EnsureCoreWebView2Async(environment);
                 var core = web.CoreWebView2;
                 core.Settings.IsStatusBarEnabled = false;
@@ -71,8 +106,14 @@ namespace Teleios
                 await core.AddScriptToExecuteOnDocumentCreatedAsync($"if (location.origin === {Json.Serialize(Origin(Program.Base))}) {{ {ReadShim()} }}");
                 core.WebMessageReceived += (s, args) => Receive(args);
                 core.NavigationStarting += OnNavigationStarting;
+                core.FrameNavigationStarting += OnNavigationStarting; // Cada aba é um quadro da página.
                 core.NavigationCompleted += OnNavigationCompleted;
-                core.NewWindowRequested += (s, args) => { args.Handled = true; if (args.IsUserInitiated) OpenExternal(args.Uri); };
+                core.NewWindowRequested += (s, args) =>
+                {
+                    args.Handled = true;
+                    if (!args.IsUserInitiated) return;
+                    if (IsApp(args.Uri)) new MainWindow(this, args).Show(); else OpenExternal(args.Uri);
+                };
                 core.ContainsFullScreenElementChanged += (s, args) => SetFullscreen(core.ContainsFullScreenElement);
                 core.WindowCloseRequested += (s, args) => Close();
                 core.ProcessFailed += (s, args) =>
@@ -80,7 +121,8 @@ namespace Teleios
                     if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Program.Restart();
                     else if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) core.Reload();
                 };
-                core.Navigate(Program.Base.AbsoluteUri);
+                if (request == null) core.Navigate(Program.Base.AbsoluteUri);
+                else { request.NewWindow = core; requestDeferral.Complete(); }
             }
             catch (Exception error) when (!leaving)
             {
@@ -104,9 +146,9 @@ namespace Teleios
         void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs args)
         {
             if (leaving) return;
-            if (IsApp(args.Uri)) { authReady = false; return; }
+            if (IsApp(args.Uri)) { if (!args.Uri.Contains("?aba=")) authReady = false; return; }
             // Endereços blob: e data: são arquivos que a própria página gerou para baixar.
-            if (args.Uri.StartsWith("blob:", StringComparison.Ordinal) || args.Uri.StartsWith("data:", StringComparison.Ordinal)) return;
+            if (args.Uri.StartsWith("about:", StringComparison.Ordinal) || args.Uri.StartsWith("blob:", StringComparison.Ordinal) || args.Uri.StartsWith("data:", StringComparison.Ordinal)) return;
             args.Cancel = true;
             OpenExternal(args.Uri);
         }
@@ -273,6 +315,7 @@ namespace Teleios
                 if (WindowState != FormWindowState.Minimized) settings.Maximized = WindowState == FormWindowState.Maximized;
             }
             else settings.Maximized = stateBeforeFullscreen == FormWindowState.Maximized;
+            if (request != null) return; // O tamanho lembrado é o da janela principal.
             try
             {
                 if (web.CoreWebView2 != null) settings.Zoom = web.ZoomFactor;
@@ -297,6 +340,14 @@ namespace Teleios
             Hide();
             web.CoreWebView2.Navigate("about:blank");
             closing.Start();
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            base.OnFormClosed(e);
+            Open.Remove(this);
+            Front = Open.FirstOrDefault();
+            if (Front == null) Application.ExitThread();
         }
 
         void FinishClosing()

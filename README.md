@@ -20,6 +20,18 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
+## Abas
+
+No computador e no tablet, a janela tem abas (`tabs.js` e `tabs.css`); no celular o app continua com uma tela só. **Configurações > Abas** desliga.
+
+- **Abrir:** o **+** da tira, `Ctrl` + clique ou o botão do meio em um item, ou o menu do botão direito (nova aba, à direita, abaixo, outra janela).
+- **Dividir:** arraste a aba para uma beirada da tela; a linha entre as áreas muda o tamanho.
+- **Empilhar:** no menu **∨** da tira. As abas viram folhas que deslizam, com o título na lombada.
+- **Outra janela:** arraste a aba para fora ou use o menu dela.
+- **Atalhos:** `Alt+T` nova, `Alt+W` fechar, `Alt+Shift+T` reabrir, `Ctrl+Tab` próxima, `Alt+1` a `Alt+9`, `Alt+\` dividir. No aplicativo do Windows, `Ctrl` também vale.
+
+Cada aba é o app inteiro em um iframe da mesma origem, com histórico e sessão próprios. O script do início de `index.html` escolhe entre a moldura e o app; `tabs-pane.js` é o lado do app. O que uma aba grava chega às outras pelo evento `storage`, e `cloud-storage.js` deixa uma aba por vez falar com a conta.
+
 ## Primeira visita a cada módulo
 
 Na primeira vez em cada módulo (e no editor), uma janela curta diz para que ele serve e por onde começar. **Conta > Como funciona** mostra de novo. Os textos ficam em `module-intro.js`, e o que já foi visto acompanha a conta (`canvas-biblico-module-intros-v1`). A explicação espera qualquer janela aberta fechar; o que abre janela ao entrar em um módulo deve passar por `moduleIntro.after(tela, função)`. Os testes usam `tests/support/browser.cjs`, que desliga essas janelas.
