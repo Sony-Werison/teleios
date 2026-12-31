@@ -4871,6 +4871,7 @@ function getBookshelfController(){
       confirmDialog:openAppConfirmDialog,
       showToast:showAppToast,
       syncNav:syncUnifiedHeaderActiveNav,
+      initMobileToolbar:toolbar=>initMobileToolbarCategories(toolbar,['Texto','Blocos','Mais'],'below'),
       share:shareUI
     });
   }

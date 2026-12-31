@@ -79,11 +79,16 @@ export function markdownOutlineHtml(raw, {lines: exact=false}={}) {
   return html.join('');
 }
 
+/** Nos campos editáveis o realce é uma cor de fundo: o navegador sabe tirá-la, mas não sabe desfazer um <mark>. */
+export const HIGHLIGHT = 'rgb(255, 231, 147)';
+export const editableMarks = html => html.replace(/<mark>/g,`<span style="background-color: ${HIGHLIGHT};">`).replace(/<\/mark>/g,'</span>');
+
 const visible = value => String(value||'').replace(/\u200b/g,'');
 const BLOCKS = 'p,div,h1,h2,h3,h4,h5,h6,li,blockquote,pre';
 
 /** Formata enquanto a pessoa digita ou cola. `lines` mantém cada linha colada como está; `tabInLists` deixa o Tab sair do campo fora das listas. */
 export function enableOutlineMarkdown(editor, {lines=false, tabInLists=false}={}) {
+  const marks=lines?editableMarks:html=>html;
   editor.addEventListener('paste',event=>{
     const text=event.clipboardData?.getData('text/plain');
     if(text===undefined)return;
@@ -103,8 +108,8 @@ export function enableOutlineMarkdown(editor, {lines=false, tabInLists=false}={}
         selection.collapse(editor,0);
       }
       const html=markdownOutlineHtml(text,{lines});
-      document.execCommand('insertHTML',false,!text.includes('\n')&&!/^<(?:h[1-6]|ul|ol|pre|hr|blockquote)\b/.test(html)
-        ?inlineMarkdown(text):html);
+      document.execCommand('insertHTML',false,marks(!text.includes('\n')&&!/^<(?:h[1-6]|ul|ol|pre|hr|blockquote)\b/.test(html)
+        ?inlineMarkdown(text):html));
     }
   });
 
@@ -185,7 +190,7 @@ export function enableOutlineMarkdown(editor, {lines=false, tabInLists=false}={}
     replaced=node.data.slice(start,offset);
     const range=document.createRange();range.setStart(node,start);range.setEnd(node,offset);
     selection.removeAllRanges();selection.addRange(range);
-    if(command==='insertHTML'){document.execCommand(command,false,value);dropCopiedLook(['font-size','font-family','font-weight','font-style']);}
+    if(command==='insertHTML'){document.execCommand(command,false,marks(value));dropCopiedLook(['font-size','font-family','font-weight','font-style']);}
     else {document.execCommand('delete');document.execCommand(command,false,value);}
   }
 
