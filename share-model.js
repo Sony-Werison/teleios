@@ -127,10 +127,13 @@ function collectPrayer(storage, shared) {
     if (Boolean(remote) !== shared || category.id === orphanCategory(remote?.owner)) continue;
     out.push({ owner: remote?.owner || '', recordId: remote?.recordId || `c:${category.id}`, parents: [], value: toShared('prayer', category) });
   }
-  for (const item of list(storage, ITEMS)) {
+  const items = list(storage, ITEMS), people = new Map(items.filter(item => item.kind === 'person').map(item => [item.id, item]));
+  for (const item of items) {
     const remote = parseLocalId(item.id);
     if (Boolean(remote) !== shared) continue;
-    const value = toShared('prayer', item);
+    const value = toShared('prayer', item), person = !remote && item.kind !== 'person' && people.get(item.personId);
+    // Nas telas, o motivo aparece onde a pessoa dele está: a categoria dela é a que vale.
+    if (person && person.categoryId !== item.categoryId) value.categoryId = isSharedId(person.categoryId) ? '' : person.categoryId || '';
     if (remote) {
       value.categoryId = originalId(item.categoryId, remote.owner, 'c:');
       value.personId = originalId(item.personId, remote.owner, 'i:');
@@ -155,6 +158,23 @@ function applyPrayer(storage, changes, nameFor) {
     } else for (const name of [...PRAYER_PERSONAL, 'source']) if (current && name in current) entry[name] = current[name];
     put(items, entry);
   }
+  return writePrayer(storage, categories, items, nameFor);
+}
+/** Refaz os vínculos que faltavam quando o motivo chegou antes da pessoa ou da categoria dele. */
+export function relinkPrayer(storage, originalOf, nameFor) {
+  const categories = list(storage, CATEGORIES), items = list(storage, ITEMS), ids = new Set([...categories, ...items].map(item => item.id));
+  let changed = false;
+  for (const item of items) {
+    const owner = parseLocalId(item.id)?.owner, value = owner && originalOf(item.id);
+    if (!value) continue;
+    const person = value.personId && localId(owner, `i:${value.personId}`), category = value.categoryId && localId(owner, `c:${value.categoryId}`);
+    if (!item.personId && ids.has(person)) { item.personId = person; changed = true; }
+    if (item.categoryId === orphanCategory(owner) && ids.has(category)) { item.categoryId = category; changed = true; }
+  }
+  return changed ? writePrayer(storage, categories, items, nameFor) : [];
+}
+function writePrayer(storage, categories, items, nameFor) {
+  const put = (target, entry) => { const at = target.findIndex(item => item.id === entry.id); if (at < 0) target.push(entry); else target[at] = entry; };
   // Pessoa ou categoria que não foi compartilhada: o motivo aparece sob o nome de quem compartilhou.
   const known = new Set(categories.map(item => item.id)), people = new Set(items.map(item => item.id));
   const orphans = new Set();

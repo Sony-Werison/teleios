@@ -24,6 +24,7 @@ import expositorySermonOutline from './sermon-outline-expositiva.js';
 const sharing=createSharing({
   onChange:()=>{shareUI?.refresh();syncSharedReadOnly();refreshSharedScreens()},
   onBlocked:message=>notifySharedReadOnly(message),
+  onProgress:()=>shareUI?.syncProgress(),
   onApplied:keys=>{for(const key of keys)window.dispatchEvent(new CustomEvent('teleios:cloud-update',{detail:{key,source:'sharing'}}))}
 });
 // Versões anteriores do esboço, guardadas na conta fora da sincronização geral.
