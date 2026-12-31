@@ -2,6 +2,7 @@ import { merge3, same } from './share-merge.js';
 import { isAndroidApp, androidSend, androidOn } from './android-app.js';
 import { DOCK_ICONS, askPanelSide, oppositeSide } from './panel-side.js';
 import { attachToolbarOverflow } from './toolbar-overflow.js';
+import { MAX_SDOCX_FILE_BYTES, SdocxFormatError, parseSdocxToStrokes } from './sdocx-import.js';
 
 // O app Android lê o botão da S Pen direto do sistema, inclusive com a ponta encostada, o que o navegador não informa.
 let nativePenErase = false;
@@ -103,6 +104,7 @@ const ICONS = {
   grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>',
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
   download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
+  importFile: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18v-6m-3 3 3-3 3 3"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   palette: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="14" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="14" r="1.2" fill="currentColor" stroke="none"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>',
@@ -699,6 +701,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
           <span class="hw-color-dot" data-hw-color-dot></span>
         </button>
         <button type="button" class="hw-tool-btn" data-hw-popover="template" title="Papel, espaço e exportação" aria-label="Papel e opções da página">${ICONS.grid}</button>
+        <button type="button" class="hw-tool-btn" data-hw-import-sdocx title="Importar nota do Samsung Notes (.sdocx)" aria-label="Importar nota do Samsung Notes (.sdocx)">${ICONS.importFile}</button>
         <span class="hw-rail-sep" aria-hidden="true"></span>
         <button type="button" class="hw-tool-btn" data-hw-undo title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>${ICONS.undo}</button>
         <button type="button" class="hw-tool-btn" data-hw-redo title="Refazer (Ctrl+Y)" aria-label="Refazer" disabled>${ICONS.redo}</button>
@@ -753,6 +756,14 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     const hwRail = sidebar.querySelector('.hw-rail');
     if (hwRail) attachToolbarOverflow(hwRail, { preferDirection: 'below', skipWhenMobileCats: false });
   }
+  const importSdocxBtn = sidebar.querySelector('[data-hw-import-sdocx]');
+  const importSdocxInput = document.createElement('input');
+  importSdocxInput.type = 'file';
+  importSdocxInput.accept = '.sdocx,application/zip';
+  importSdocxInput.className = 'sr-only';
+  importSdocxInput.setAttribute('aria-hidden', 'true');
+  importSdocxInput.tabIndex = -1;
+  sidebar.append(importSdocxInput);
 
   // Uma folha com cor própria (`data-paper`) decide o tom da tinta no lugar do tema.
   const isDarkTheme = () => { const paper = sidebar.closest('[data-paper]')?.dataset.paper; return paper ? paper === 'dark' : document.body.classList.contains('dark-theme'); };
@@ -1975,6 +1986,56 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
 
   undoBtn.addEventListener('click', performUndo);
   redoBtn.addEventListener('click', performRedo);
+
+  async function importSdocxFile(file) {
+    if (!file) return;
+    if (!/\.sdocx$/i.test(file.name || '') && file.type && !/zip|octet-stream/i.test(file.type)) {
+      showTransientNotice('Selecione um arquivo .sdocx do Samsung Notes.', 2800);
+      return;
+    }
+    if (file.size > MAX_SDOCX_FILE_BYTES) {
+      showTransientNotice('Arquivo .sdocx grande demais (máx. 25 MB).', 2800);
+      return;
+    }
+    showTransientNotice('Importando Samsung Notes…', 4000);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const existing = allStrokesBounds(data.strokes);
+      const targetWidth = Math.max(320, canvasCssWidth || scrollEl.clientWidth || 720);
+      const offsetY = existing ? existing.maxY + 24 : 0;
+      const result = parseSdocxToStrokes(bytes, { targetWidth, offsetY });
+      const importedStrokes = normalizeHandwritingData({ template: data.template, strokes: result.strokes }, data.template).strokes;
+      if (!importedStrokes.length) {
+        showTransientNotice('Nenhum traço manuscrito encontrado no arquivo.', 2800);
+        return;
+      }
+      pushUndo();
+      data.strokes = [...data.strokes, ...importedStrokes];
+      selectedIds.clear();
+      if (!embedded) canvasCssHeight = Math.max(canvasCssHeight, computeNeededHeight());
+      refit();
+      scheduleSave(true);
+      if (!embedded && existing) scrollEl.scrollTo({ top: Math.max(0, offsetY * viewScale - 24), behavior: 'smooth' });
+      const pagesNote = result.pages > 1 ? ` (${result.pages} páginas)` : '';
+      const limitNote = result.truncated ? ' · limite atingido' : '';
+      showTransientNotice(`${importedStrokes.length} traços importados${pagesNote}${limitNote}.`, 3400);
+    } catch (err) {
+      const msg = err instanceof SdocxFormatError
+        ? err.message
+        : 'Não foi possível ler este arquivo .sdocx.';
+      showTransientNotice(msg, 3400);
+    }
+  }
+  importSdocxBtn?.addEventListener('click', () => {
+    closePopover();
+    importSdocxInput.value = '';
+    importSdocxInput.click();
+  });
+  importSdocxInput.addEventListener('change', () => {
+    const file = importSdocxInput.files?.[0];
+    importSdocxInput.value = '';
+    if (file) void importSdocxFile(file);
+  });
 
   sidebar.querySelector('[data-hw-clear]').addEventListener('click', () => {
     if (!data.strokes.length) return;

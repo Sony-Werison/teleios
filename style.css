@@ -21582,12 +21582,27 @@ body.dark-theme .nb-spread { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.07), 3px 
 .nb-spread.is-paged .nb-page { height: 100%; box-sizing: border-box; overflow: hidden; }
 .nb-page-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .nb-page .nb-page-head h2 { margin: 0; }
+.nb-page-tools { display: flex; align-items: center; gap: 6px; }
+.notebook-library-screen button.nb-select-toggle, body.dark-theme .notebook-library-screen button.nb-select-toggle { height: 28px; min-height: 28px; padding: 0 9px; border: 1px solid transparent; border-radius: 7px; background: none !important; color: var(--paper-soft); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.notebook-library-screen button.nb-select-toggle.is-active, body.dark-theme .notebook-library-screen button.nb-select-toggle.is-active { border-color: color-mix(in srgb, #77a889 55%, transparent); background: color-mix(in srgb, #77a889 16%, transparent) !important; color: var(--paper-ink); }
+@media (any-hover: hover) { .notebook-library-screen button.nb-select-toggle:hover { border-color: var(--paper-line) !important; color: var(--paper-ink) !important; } }
 .notebook-library-screen .nb-note-sort select, body.dark-theme .notebook-library-screen .nb-note-sort select { width: auto; max-width: 160px; height: 32px; min-height: 32px; padding: 0 6px; border: 1px solid transparent; border-radius: 8px; background-color: transparent; color: var(--paper-soft); font-size: 12.5px; font-weight: 550; cursor: pointer; }
 .nb-note-sort select option { background: var(--paper); color: var(--paper-ink); }
 @media (any-hover: hover) { .notebook-library-screen .nb-note-sort select:hover { border-color: var(--paper-line) !important; color: var(--paper-ink) !important; } }
 .nb-row, .nb-lines.is-sorting { position: relative; }
 .notebook-library-screen .nb-row button.nb-line, body.dark-theme .notebook-library-screen .nb-row button.nb-line { padding-right: 36px; }
-.notebook-library-screen button.nb-grip, body.dark-theme .notebook-library-screen button.nb-grip { position: absolute; top: 0; right: 0; bottom: 1px; display: grid; place-items: center; width: 32px; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: none !important; color: var(--paper-soft); opacity: 0.55; cursor: grab; touch-action: none; }
+.notebook-library-screen .nb-row button.nb-line.is-selecting, body.dark-theme .notebook-library-screen .nb-row button.nb-line.is-selecting { grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 10px; padding-right: 10px; }
+.notebook-library-screen .nb-row button.nb-line.is-selecting .nb-line-text { grid-column: 2 / -1; }
+.nb-note-check { grid-row: 1; grid-column: 1; align-self: center; display: grid; place-items: center; width: 18px; height: 18px; box-sizing: border-box; border: 1.6px solid var(--paper-soft); border-radius: 5px; background: transparent; color: #fff; transition: background-color 0.14s ease, border-color 0.14s ease; }
+.nb-note-check.is-checked { border-color: #4f8564; background: #4f8564; }
+body.dark-theme .nb-note-check.is-checked { border-color: #77a889; background: #77a889; color: #16221b; }
+.nb-row.is-selected { background: color-mix(in srgb, #77a889 14%, transparent); box-shadow: inset 3px 0 0 #77a889; }
+.nb-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--foreground); box-shadow: 0 8px 22px -12px rgb(0 0 0 / 0.25); }
+.nb-bulk-bar[hidden] { display: none; }
+.nb-bulk-count { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.nb-bulk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.notebook-library-screen button.nb-grip, body.dark-theme .notebook-library-screen button.nb-grip { position: absolute; top: 0; right: 0; bottom: 1px; display: grid; place-items: center; width: 32px; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: none !important; color: var(--paper-soft); opacity: 0.62; cursor: grab; touch-action: none; }
+.notebook-library-screen button.nb-grip.is-static, body.dark-theme .notebook-library-screen button.nb-grip.is-static { cursor: pointer; touch-action: auto; }
 .notebook-library-screen button.nb-grip:is(:focus-visible, [aria-expanded="true"]) { opacity: 1; }
 @media (any-hover: hover) { .notebook-library-screen button.nb-grip:hover { opacity: 1; color: var(--paper-ink) !important; } }
 .is-sorting .nb-row.is-drop-preview { border-radius: 6px; }

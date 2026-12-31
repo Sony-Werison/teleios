@@ -52,6 +52,8 @@ const ICONS = {
   pen: '<svg class="nb-pen-badge" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Inclui escrita à mão"><title>Inclui escrita à mão</title><path d="m12 19 7-7 3 3-7 7-3-3Z"/><path d="m18 13-1.5-7.500L2 2l3.5 14.500L13 18l5-5Z"/></svg>',
   width: icon('<path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/>', 15),
   importMd: icon('<path d="M12 3v12m-4-4 4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>', 14),
+  check: icon('<path d="m5 12 4.5 4.5L19 7"/>', 12),
+  checkSq: icon('<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="m8 12.2 2.8 2.8L16.2 9.5"/>', 14),
   dots: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>'
 };
 /* O que fica em volta dos cadernos, visto de cima. */
@@ -135,6 +137,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   let leaf = { opening: 0, anchor: null, columns: 2, pages: [] }; // onde o caderno está aberto
   let editor = null, lastMode = 'text', drawing = false, composing = false, toolbar = null, toolbarState = null;
   let importInput = null, importTarget = '';
+  let selectMode = false, selectedNotes = new Set(), lastSelectedNoteId = '';
 
   /* ---------- dados ---------- */
   function notebooks() {
@@ -223,6 +226,15 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     screen.addEventListener('compositionstart', () => { composing = true; });
     screen.addEventListener('compositionend', () => { composing = false; });
     screen.addEventListener('contextmenu', event => {
+      const noteRow = event.target.closest('[data-nb-row], [data-nb-note]');
+      if (noteRow && !editor) {
+        const noteId = noteRow.dataset.nbRow || noteRow.dataset.nbNote;
+        const nbName = noteRow.dataset.nbIn || active;
+        if (noteId && nbName && find(nbName)) {
+          event.preventDefault();
+          return openNoteMenu(noteId, noteRow, event.clientX, event.clientY, nbName);
+        }
+      }
       const item = event.target.closest('[data-nb-open]'), place = event.target.closest('.nb-folder[data-nb-folder]');
       if (!item && !place) return;
       event.preventDefault();
@@ -231,7 +243,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     });
     screen.addEventListener('pointerdown', event => { drawing = Boolean(event.target.closest('[data-nb-pad]')); });
     for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { drawing = false; });
-    document.addEventListener('click', event => { if (menu && !event.target.closest('.nb-menu, [data-nb-menu], [data-nb-folder-menu], .nb-grip')) closeMenu(); if (!event.target.closest('.nb-paper')) closePaper(); });
+    document.addEventListener('click', event => { if (menu && !event.target.closest('.nb-menu, [data-nb-menu], [data-nb-folder-menu], .nb-grip, [data-nb-note-menu]')) closeMenu(); if (!event.target.closest('.nb-paper')) closePaper(); });
     document.addEventListener('keydown', onKeydown);
     window.addEventListener('pagehide', saveNote);
     window.addEventListener('teleios:flush-edits', saveNote);
@@ -452,6 +464,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
         </div>
         ${book.size >= SEARCH_FROM || innerQuery ? `<input type="search" class="rp-search-input nb-inner-search" data-nb-inner-search placeholder="Buscar neste caderno…" aria-label="Buscar neste caderno" value="${esc(innerQuery)}">` : ''}
       </section>
+      <div class="nb-bulk-bar" data-nb-bulk-bar role="toolbar" aria-label="Ações para notas selecionadas" hidden></div>
       <section class="nb-spread" data-nb-spread ${paperAttributes(book.cover.paperColor)}></section>
       <nav class="nb-leafs" data-nb-leafs aria-label="Páginas do caderno" hidden></nav>`;
     renderSpread(book);
@@ -460,12 +473,26 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   function renderSpread(book, turn = 0) {
     const spread = screen.querySelector('[data-nb-spread]');
     if (!spread || !book) return;
+    if (!book.canEdit) clearNoteSelection();
+    const validIds = new Set(book.notes.map(note => note.id));
+    for (const id of [...selectedNotes]) if (!validIds.has(id)) selectedNotes.delete(id);
+    if (!book.notes.length) { selectMode = false; lastSelectedNoteId = ''; }
     const text = innerQuery.trim(), notes = book.notes.filter(note => !text || noteMatches(note, text)), entries = book.entries.filter(entry => !text || matchesChapter(entry, text)).sort(chapterOrder);
+    const canReorder = book.notes.length > 1 && !text && !selectMode;
+    const renderNoteRow = note => {
+      const checked = selectedNotes.has(note.id);
+      const more = selectMode ? '' : `<button type="button" class="nb-grip${canReorder ? '' : ' is-static'}" ${canReorder ? `data-nb-grip="${esc(note.id)}"` : ''} data-nb-note-menu="${esc(note.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Opções de ${esc(noteTitle(note))}" title="${canReorder ? 'Clique para opções ou arraste para reordenar' : 'Opções da nota'}">${ICONS.dots}</button>`;
+      return `<div class="nb-row${checked ? ' is-selected' : ''}" data-nb-row="${esc(note.id)}">${noteLine(note, checked)}${more}</div>`;
+    };
+    const selectBtn = book.canEdit && notes.length ? `<button type="button" class="nb-select-toggle${selectMode ? ' is-active' : ''}" data-nb-note-act="select-toggle" aria-pressed="${selectMode}">${selectMode ? 'Concluir' : 'Selecionar'}</button>` : '';
+    const sortSelect = book.notes.length > 1 && !selectMode ? `<label class="nb-note-sort"><span class="sr-only">Ordenar notas</span><select data-nb-note-sort title="Ordenar notas">${options(NOTE_SORTS, book.noteOrder.sort)}</select></label>` : '';
+    const tools = selectBtn || sortSelect ? `<div class="nb-page-tools">${selectBtn}${sortSelect}</div>` : '';
     const sections = [
-      { id: 'notes', title: 'Notas', list: notes, line: book.notes.length > 1 && !text ? note => `<div class="nb-row" data-nb-row="${esc(note.id)}">${noteLine(note)}<button type="button" class="nb-grip" data-nb-grip="${esc(note.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Mudar a posição de ${esc(noteTitle(note))}" title="Arraste para mudar a ordem">${ICONS.grip}</button></div>` : noteLine, tools: book.notes.length > 1 ? `<label class="nb-note-sort"><span class="sr-only">Ordenar notas</span><select data-nb-note-sort title="Ordenar notas">${options(NOTE_SORTS, book.noteOrder.sort)}</select></label>` : '', empty: text ? 'Nenhuma nota com esse trecho.' : book.canEdit ? 'Escreva livremente, digitando ou à mão. Cada nota pode ter um título.' : 'Este caderno ainda não tem notas.', button: book.canEdit && !text ? '<button type="button" class="nb-write" data-nb-act="new-note">+ Escrever uma nota</button>' : '' },
+      { id: 'notes', title: 'Notas', list: notes, line: renderNoteRow, tools, empty: text ? 'Nenhuma nota com esse trecho.' : book.canEdit ? 'Escreva livremente, digitando ou à mão. Cada nota pode ter um título.' : 'Este caderno ainda não tem notas.', button: book.canEdit && !text && !selectMode ? '<button type="button" class="nb-write" data-nb-act="new-note">+ Escrever uma nota</button>' : '' },
       // Um caderno só de notas usa as duas páginas para elas.
       ...(book.bible || book.entries.length ? [{ id: 'entries', title: 'Capítulos da Bíblia', list: entries, line: chapterLine, name: entry => `${entry.book} ${entry.chapter}`, empty: text ? 'Nenhum capítulo encontrado.' : 'Os capítulos que você anotar neste caderno aparecem aqui.', button: '' }] : [])
     ];
+    renderBulkBar(book, notes);
     const partMarkup = part => {
       const section = sections.find(item => item.id === part.id);
       const head = `<h2 class="${part.first ? '' : 'is-next'}">${section.title} <span>${section.list.length || ''}</span></h2>`;
@@ -534,9 +561,11 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     spread.append(stage);
     stage.querySelector('.nb-turning-leaf').animate([{ transform: 'rotateY(0)' }, { transform: `rotateY(${forward ? -180 : 180}deg)` }], { duration: 460, easing: 'cubic-bezier(0.45, 0.05, 0.3, 1)', fill: 'forwards' }).finished.finally(() => stage.remove());
   }
-  function noteLine(note) {
+  function noteLine(note, checked = false) {
     const title = noteTitle(note), body = String(note.text || '').replace(/\s+/g, ' ').trim(), excerpt = String(note.title || '').trim() ? body : body.slice(title.replace(/…$/, '').length).trim();
-    return `<button type="button" class="nb-line" data-nb-note="${esc(note.id)}"><span class="nb-line-title">${cleanPaper(note.paperColor) ? `<i class="nb-line-paper" style="background:${cleanPaper(note.paperColor)}" title="Folha com cor própria"></i>` : ''}${esc(title)}${strokesOf(note) ? ICONS.pen : ''}</span><span class="nb-line-date">${esc(dateText(note.updatedAt))}</span>${excerpt ? `<span class="nb-line-text">${esc(excerpt.slice(0, 160))}</span>` : ''}</button>`;
+    const check = selectMode ? `<span class="nb-note-check${checked ? ' is-checked' : ''}" aria-hidden="true">${checked ? ICONS.check : ''}</span>` : '';
+    const state = selectMode ? ` aria-pressed="${checked}"` : '';
+    return `<button type="button" class="nb-line${selectMode ? ' is-selecting' : ''}" data-nb-note="${esc(note.id)}"${state}>${check}<span class="nb-line-title">${cleanPaper(note.paperColor) ? `<i class="nb-line-paper" style="background:${cleanPaper(note.paperColor)}" title="Folha com cor própria"></i>` : ''}${esc(title)}${strokesOf(note) ? ICONS.pen : ''}</span><span class="nb-line-date">${esc(dateText(note.updatedAt))}</span>${excerpt ? `<span class="nb-line-text">${esc(excerpt.slice(0, 160))}</span>` : ''}</button>`;
   }
   function chapterLine(entry) {
     const count = entry.noteCount + Number(entry.chapterNote), marks = entry.markCount + entry.breakCount;
@@ -969,6 +998,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   function openNotebook(name) {
     const source = !active && screen && !screen.hidden && [...screen.querySelectorAll('[data-nb-item]')].find(node => node.dataset.nbItem === name)?.querySelector('.nb-cover'), box = source?.getBoundingClientRect(), html = source?.outerHTML;
     closeEditor();
+    clearNoteSelection();
     innerQuery = active ? '' : query.trim();
     const book = find(name);
     if (book && fold(book.name).includes(fold(innerQuery))) innerQuery = '';
@@ -1045,12 +1075,181 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     closeMenu();
     if (at >= 0) placeNote(id, step === 'start' ? 0 : step === 'end' ? ids.length - 1 : at + Number(step));
   }
-  function openNoteMenu(id, anchor) {
-    const notes = find(active)?.notes || [], at = notes.findIndex(note => note.id === id), again = menu && menuFor === anchor;
+  function clearNoteSelection() {
+    selectMode = false;
+    selectedNotes.clear();
+    lastSelectedNoteId = '';
+  }
+  function renderBulkBar(book, visibleNotes) {
+    const bar = screen?.querySelector('[data-nb-bulk-bar]');
+    if (!bar) return;
+    if (!selectMode || !book?.canEdit) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.hidden = false;
+    const count = selectedNotes.size;
+    const allSelected = visibleNotes.length > 0 && visibleNotes.every(note => selectedNotes.has(note.id));
+    bar.innerHTML = `
+      <span class="nb-bulk-count">${count ? plural(count, 'selecionada', 'selecionadas') : 'Selecione notas'}</span>
+      <div class="nb-bulk-actions">
+        <button type="button" class="rp-secondary-btn rp-btn-sm" data-nb-note-act="select-all">${allSelected ? 'Desmarcar todas' : 'Selecionar todas'}</button>
+        ${count === 1 ? `<button type="button" class="rp-secondary-btn rp-btn-sm" data-nb-note-act="bulk-edit">${ICONS.note}<span>Editar</span></button><button type="button" class="rp-secondary-btn rp-btn-sm" data-nb-note-act="bulk-rename">${ICONS.cover}<span>Renomear</span></button>` : ''}
+        <button type="button" class="rp-secondary-btn rp-btn-sm" data-nb-note-act="bulk-duplicate"${count ? '' : ' disabled'}>${ICONS.copy}<span>Duplicar</span></button>
+        ${book.received ? '' : `<button type="button" class="rp-secondary-btn rp-btn-sm is-danger" data-nb-note-act="bulk-delete"${count ? '' : ' disabled'}>${ICONS.trash}<span>Excluir</span></button>`}
+        <button type="button" class="rp-secondary-btn rp-btn-sm" data-nb-note-act="select-cancel">Cancelar</button>
+      </div>`;
+  }
+  function toggleNoteSelection(id, { shift = false } = {}) {
+    const book = find(active);
+    if (!book?.canEdit) return;
+    const text = innerQuery.trim();
+    const visible = book.notes.filter(note => !text || noteMatches(note, text));
+    selectMode = true;
+    if (shift && lastSelectedNoteId) {
+      const a = visible.findIndex(note => note.id === lastSelectedNoteId);
+      const b = visible.findIndex(note => note.id === id);
+      if (a >= 0 && b >= 0) {
+        const [from, to] = a < b ? [a, b] : [b, a];
+        for (let i = from; i <= to; i++) selectedNotes.add(visible[i].id);
+        lastSelectedNoteId = id;
+        renderSpread(book);
+        return;
+      }
+    }
+    if (selectedNotes.has(id)) selectedNotes.delete(id);
+    else selectedNotes.add(id);
+    lastSelectedNoteId = id;
+    renderSpread(book);
+  }
+  function renameNoteDialog(note, book) {
+    smallDialog(
+      `${dialogHead('Renomear nota')}<label class="rp-field"><span>Título da nota</span><input type="text" name="title" maxlength="160" placeholder="${esc(noteTitle(note))}" value="${esc(note.title || '')}" autocomplete="off"></label>${dialogFoot('Salvar')}`,
+      fields => {
+        const nextTitle = fields.title.value.replace(/\s+/g, ' ').trim().slice(0, 160);
+        const current = loadPages().find(item => item.id === note.id && item.kind !== 'cover');
+        if (!current) { render(); return; }
+        const saved = { ...current, title: nextTitle, updatedAt: new Date().toISOString() };
+        try { putNote(saved); } catch { showToast('Não há espaço neste aparelho para salvar a mudança.'); return false; }
+        organized();
+        syncNav('notebooks');
+        render();
+        showToast('Nota renomeada.');
+      }
+    );
+    const input = small.querySelector('input[name="title"]');
+    input?.focus(); input?.select();
+  }
+  function duplicateNotes(ids, book) {
+    if (!book?.canEdit || !ids.length) return;
+    const pages = loadPages();
+    const baseTime = Date.now();
+    let count = 0;
+    for (const id of ids) {
+      const source = pages.find(item => item.id === id && item.kind !== 'cover');
+      if (!source) continue;
+      const stamp = new Date(baseTime + count).toISOString();
+      const rawTitle = String(source.title || '').trim();
+      const copyTitle = rawTitle ? `${rawTitle.slice(0, 152)} (cópia)` : '';
+      const copy = {
+        ...newNote(book.name, book.received, stamp),
+        title: copyTitle,
+        text: String(source.text || ''),
+        updatedAt: stamp,
+      };
+      if (source.html) copy.html = source.html;
+      const paper = cleanPaper(source.paperColor);
+      if (paper) copy.paperColor = paper;
+      const ink = cleanHandwriting(source.handwriting);
+      if (ink) copy.handwriting = ink;
+      try { putNote(copy); count++; }
+      catch { showToast('Não há espaço neste aparelho para duplicar mais notas.'); break; }
+    }
+    if (!count) return;
+    clearNoteSelection();
+    organized();
+    syncNav('notebooks');
+    render();
+    showToast(count === 1 ? 'Nota duplicada.' : `${plural(count, 'nota duplicada', 'notas duplicadas')}.`);
+  }
+  function deleteNotes(ids, book) {
+    if (!book?.canEdit || book.received || !ids.length) return;
+    const notes = book.notes.filter(note => ids.includes(note.id));
+    if (!notes.length) return;
+    const single = notes.length === 1;
+    confirmDialog({
+      title: single ? `Excluir “${noteTitle(notes[0])}”?` : `Excluir ${plural(notes.length, 'nota', 'notas')}?`,
+      message: single ? 'O texto e o manuscrito desta nota serão removidos.' : 'O texto e o manuscrito das notas selecionadas serão removidos.',
+      confirmLabel: single ? 'Excluir nota' : `Excluir ${notes.length} notas`,
+      onConfirm: () => {
+        for (const note of notes) removeNote(note.id);
+        versions.forget(notes.map(note => versionId(note.id)));
+        clearNoteSelection();
+        organized();
+        syncNav('notebooks');
+        render();
+        showToast(single ? 'Nota excluída.' : `${plural(notes.length, 'nota excluída', 'notas excluídas')}.`);
+      }
+    });
+  }
+  function noteAct(action, id = '', nbName = active) {
+    closeMenu();
+    const book = find(nbName);
+    if (!book) return;
+    const text = innerQuery.trim();
+    const visibleNotes = book.notes.filter(note => !text || noteMatches(note, text));
+    if (action === 'select-toggle') {
+      if (!book.canEdit) return notifyReadOnly();
+      if (selectMode) clearNoteSelection();
+      else { selectMode = true; selectedNotes.clear(); lastSelectedNoteId = ''; }
+      renderSpread(book);
+      return;
+    }
+    if (action === 'select-cancel') { clearNoteSelection(); renderSpread(book); return; }
+    if (action === 'select-all') {
+      const allSelected = visibleNotes.length > 0 && visibleNotes.every(note => selectedNotes.has(note.id));
+      if (allSelected) selectedNotes.clear();
+      else for (const note of visibleNotes) selectedNotes.add(note.id);
+      renderSpread(book);
+      return;
+    }
+    if (action === 'bulk-edit' && selectedNotes.size === 1) return openNote([...selectedNotes][0]);
+    if (action === 'bulk-rename' && selectedNotes.size === 1) {
+      const note = book.notes.find(item => item.id === [...selectedNotes][0]);
+      if (note) renameNoteDialog(note, book);
+      return;
+    }
+    if (action === 'bulk-duplicate') return duplicateNotes([...selectedNotes], book);
+    if (action === 'bulk-delete') return deleteNotes([...selectedNotes], book);
+    const note = book.notes.find(item => item.id === id);
+    if (!note) return;
+    if (action === 'edit') {
+      if (active !== book.name) { active = book.name; innerQuery = ''; }
+      clearNoteSelection();
+      openNote(note.id);
+      return;
+    }
+    if (!book.canEdit) return notifyReadOnly();
+    if (action === 'rename') return renameNoteDialog(note, book);
+    if (action === 'duplicate') return duplicateNotes([note.id], book);
+    if (action === 'delete') return deleteNotes([note.id], book);
+    if (action === 'select') {
+      if (active !== book.name) { active = book.name; innerQuery = ''; render(); }
+      toggleNoteSelection(note.id);
+    }
+  }
+  function openNoteMenu(id, anchor, x, y, nbName = active) {
+    const book = find(nbName), notes = book?.notes || [], at = notes.findIndex(note => note.id === id), again = menu && menuFor === anchor && x === undefined;
     closeMenu();
     if (at < 0 || again) return;
-    const entry = (step, glyph, label) => `<button type="button" class="bs-card-menu-item" role="menuitem" data-nb-note-move="${step}" data-nb-id="${esc(id)}">${glyph}<span>${label}</span></button>`;
-    showMenu(`<div class="bs-floating-menu-head">${esc(noteTitle(notes[at]))}</div>${at ? entry('start', ICONS.top, 'Para o começo') + entry(-1, ICONS.up, 'Subir') : ''}${at < notes.length - 1 ? entry(1, ICONS.down, 'Descer') + entry('end', ICONS.bottom, 'Para o fim') : ''}`, anchor);
+    const note = notes[at];
+    const inSpread = active === book.name && !innerQuery.trim() && notes.length > 1 && view !== 'table';
+    const actItem = (action, glyph, label, danger = false) => `<button type="button" class="bs-card-menu-item${danger ? ' is-danger' : ''}" role="menuitem" data-nb-note-act="${action}" data-nb-id="${esc(id)}" data-nb-name="${esc(book.name)}">${glyph}<span>${label}</span></button>`;
+    const moveItem = (step, glyph, label) => `<button type="button" class="bs-card-menu-item" role="menuitem" data-nb-note-move="${step}" data-nb-id="${esc(id)}">${glyph}<span>${label}</span></button>`;
+    showMenu(`<div class="bs-floating-menu-head">${esc(noteTitle(note))}</div>
+      ${actItem('edit', ICONS.note, book.canEdit ? 'Editar' : 'Abrir')}
+      ${book.canEdit ? actItem('rename', ICONS.cover, 'Renomear') : ''}
+      ${book.canEdit ? actItem('duplicate', ICONS.copy, 'Duplicar') : ''}
+      ${book.canEdit && active === book.name ? actItem('select', ICONS.checkSq, selectedNotes.has(id) ? 'Desmarcar' : 'Selecionar') : ''}
+      ${inSpread ? `${at ? moveItem('start', ICONS.top, 'Para o começo') + moveItem(-1, ICONS.up, 'Subir') : ''}${at < notes.length - 1 ? moveItem(1, ICONS.down, 'Descer') + moveItem('end', ICONS.bottom, 'Para o fim') : ''}` : ''}
+      ${book.canEdit && !book.received ? actItem('delete', ICONS.trash, 'Excluir', true) : ''}`, anchor, x, y);
   }
   let dropped = 0; // o clique que fecha um arraste não abre o menu
   /** Pela alça, a nota troca de lugar na página, vai para a página ao lado ou, sobre as setas, para outra folha. */
@@ -1307,7 +1506,9 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     if (node = on('[data-nb-folder-act]')) return folderAct(node.dataset.nbFolderAct, node.dataset.nbFolderId || '');
     if (node = on('[data-nb-folder-menu]')) return openFolderMenu(node.dataset.nbFolderMenu, node);
     if (node = on('[data-nb-folder]')) return openFolder(node.dataset.nbFolder);
+    if (node = on('[data-nb-note-act]')) return noteAct(node.dataset.nbNoteAct, node.dataset.nbId || '', node.dataset.nbName || active);
     if (node = on('[data-nb-note-move]')) return moveNote(node.dataset.nbId, node.dataset.nbNoteMove);
+    if (node = on('[data-nb-note-menu]')) { if (performance.now() - dropped > 400) openNoteMenu(node.dataset.nbNoteMenu, node); return; }
     if (node = on('[data-nb-grip]')) { if (performance.now() - dropped > 400) openNoteMenu(node.dataset.nbGrip, node); return; }
     if (node = on('[data-nb-leaf]')) return turnLeaf(Number(node.dataset.nbLeaf));
     if (node = on('[data-nb-act]')) return act(node.dataset.nbAct, node.dataset.nbName || active);
@@ -1315,7 +1516,14 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     if (node = on('[data-nb-menu]')) return openMenu(node.dataset.nbMenu, node);
     if (node = on('[data-nb-open]')) return openNotebook(node.dataset.nbOpen);
     if (on('[data-nb-back]')) return back();
-    if (node = on('[data-nb-note]')) { if (node.dataset.nbIn) { active = node.dataset.nbIn; innerQuery = ''; } return openNote(node.dataset.nbNote); }
+    if (node = on('[data-nb-note]')) {
+      if (!editor && active && !node.dataset.nbIn && find(active)?.canEdit && (selectMode || event.ctrlKey || event.metaKey || event.shiftKey)) {
+        return toggleNoteSelection(node.dataset.nbNote, { shift: event.shiftKey });
+      }
+      clearNoteSelection();
+      if (node.dataset.nbIn) { active = node.dataset.nbIn; innerQuery = ''; }
+      return openNote(node.dataset.nbNote);
+    }
     if (node = on('[data-notebook-library-entry]')) {
       const { entry: id, profile, source } = node.dataset, entry = getEntries().find(item => item.id === id && item.profileId === profile && item.source === source);
       if (entry) openEntry(entry);
@@ -1357,6 +1565,28 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   }
   function onKeydown(event) {
     if (!screen || screen.hidden || document.querySelector('dialog[open]')) return;
+    if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && !event.defaultPrevented && editor && !editor.readOnly && event.target.matches?.('[data-nb-note-title]')) {
+      const field = textField();
+      if (editor.mode === 'text' && field) {
+        event.preventDefault();
+        field.focus();
+        const sel = window.getSelection?.();
+        if (sel && !field.contains(sel.anchorNode)) {
+          const range = document.createRange();
+          const first = field.firstChild;
+          if (!first || (first.nodeType === 1 && (first.tagName === 'BR' || first.tagName === 'HR'))) {
+            range.setStart(field, 0);
+          } else {
+            range.selectNodeContents(first);
+          }
+          range.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        toolbarState?.sync();
+        return;
+      }
+    }
     if (menu && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
       const items = [...menu.querySelectorAll('[role="menuitem"]')], at = items.indexOf(document.activeElement);
       event.preventDefault();
@@ -1369,6 +1599,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     if (active && !editor && !menu && ['ArrowLeft', 'ArrowRight'].includes(event.key) && !event.altKey && !event.ctrlKey && !event.metaKey && !event.defaultPrevented && !event.target.closest?.('input, select, textarea, [contenteditable]')) { event.preventDefault(); return turnLeaf(event.key === 'ArrowRight' ? 1 : -1); }
     if (event.key !== 'Escape' || event.defaultPrevented || screen.querySelector('.brand-nav-menu:not([hidden])')) return;
     if (menu) { event.preventDefault(); closeMenu(true); return; }
+    if (selectMode && active && !editor) { event.preventDefault(); clearNoteSelection(); renderSpread(find(active)); return; }
     if (event.target.matches?.('input[type="search"]') && event.target.value) return;
     if (editor?.pad && screen.querySelector('.hw-popover:not([hidden])')) return;
     if (active || folder) { event.preventDefault(); back(); }
