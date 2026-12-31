@@ -28,7 +28,7 @@ const data={'canvas-biblico-sermon-library-v1':[{id:'s1',title:'A esperança viv
   const page=await context.newPage();page.setDefaultTimeout(8000);
   page.errors=[];page.on('pageerror',error=>page.errors.push(error.message));
   await page.goto(base+'/');await page.locator('#home-screen').waitFor({state:'visible'});await page.locator('#app-splash').waitFor({state:'detached'});
-  page.go=target=>page.evaluate(target=>document.querySelector(`.brand-nav-wrap [data-nav-target="${target}"]`).click(),target);
+  page.go=target=>page.evaluate(target=>document.querySelector(target==='calendar'?'#home-screen .home-date':`.brand-nav-wrap [data-nav-target="${target}"]`).click(),target);
   return page;
  };
  const shot=async(page,name)=>{if(shots){await page.waitForTimeout(500);await page.screenshot({path:path.join(shots,name+'.png')})}};

@@ -6,6 +6,7 @@ const svg = body => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none"
 export const CALENDAR_ICON = '<rect x="4" y="5.5" width="16" height="15" rx="2.5"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/><path d="M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 17.5h.01M12 17.5h.01"/>';
 const ICONS = {
   prev: svg('<path d="m15 18-6-6 6-6"/>'), next: svg('<path d="m9 18 6-6-6-6"/>'), close: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
+  filter: svg('<path d="M4 7h16M7 12h10M10 17h4"/>'), check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   choose: svg('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>')
 };
 const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -19,7 +20,7 @@ const plural = count => `${count} ${count === 1 ? 'item' : 'itens'}`;
 
 /** `getEvents(tipos)` devolve os eventos desses tipos e `openEvent(evento)` abre o item na tela dele. */
 export function createCalendarController({ escapeHtml, attachHeader, showToast, syncNav, getEvents, openEvent, isReadOnly = () => false }) {
-  let screen = null, selected = dayKey(), renderedDay = '', events = [];
+  let screen = null, panel = null, selected = dayKey(), renderedDay = '', events = [];
   // O filtro vale enquanto o app está aberto; o que aparece no calendário é a escolha guardada na conta.
   const filter = new Set();
   const esc = value => escapeHtml(String(value ?? ''));
@@ -40,6 +41,20 @@ export function createCalendarController({ escapeHtml, attachHeader, showToast, 
         </header>
         <main class="sermon-library-main bookshelf-main calendar-main" data-cal-main></main>
       </div>`;
+    // Fica fora do conteúdo redesenhado: escolher um filtro não fecha a lista.
+    panel = document.createElement('div');
+    panel.id = 'cal-filters';
+    panel.className = 'cal-filters';
+    panel.popover = 'auto';
+    panel.setAttribute('role', 'group');
+    panel.setAttribute('aria-label', 'Filtrar por tipo');
+    panel.addEventListener('toggle', event => {
+      if (event.newState === 'open') { placePanel(); panel.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); }
+      // O botão é redesenhado a cada filtro, então o foco volta para o atual.
+      else if ((document.activeElement === document.body || panel.contains(document.activeElement)) && !screen.hidden) screen.querySelector('.cal-filter-button')?.focus({ preventScroll: true });
+    });
+    screen.append(panel);
+    window.addEventListener('resize', () => { if (isFilterOpen()) panel.hidePopover(); });
     document.body.append(screen);
     attachHeader(screen, 'calendar-header-nav');
     screen.addEventListener('click', onClick);
@@ -50,6 +65,14 @@ export function createCalendarController({ escapeHtml, attachHeader, showToast, 
       if (selected === renderedDay) selected = dayKey();
       render();
     });
+  }
+
+  const isFilterOpen = () => panel.matches(':popover-open');
+  function placePanel() {
+    const box = screen.querySelector('.cal-filter-button').getBoundingClientRect(), gap = 8;
+    panel.style.top = `${box.bottom + 6}px`;
+    panel.style.left = `${Math.max(gap, Math.min(box.right, innerWidth - gap) - panel.offsetWidth)}px`;
+    panel.style.maxHeight = `${innerHeight - box.bottom - 6 - gap}px`;
   }
 
   const typeMark = type => `<i class="cal-mark" data-group="${TYPE_BY_ID.get(type).group}" aria-hidden="true"></i>`;
@@ -111,24 +134,26 @@ export function createCalendarController({ escapeHtml, attachHeader, showToast, 
     events = filter.size ? all.filter(event => filter.has(event.type)) : all;
     for (const event of events) byDate.set(event.date, [...(byDate.get(event.date) || []), event]);
 
-    const main = screen.querySelector('[data-cal-main]'), top = screen.scrollTop, chips = main.querySelector('.cal-filters'), left = chips?.scrollLeft || 0;
-    const focused = main.contains(document.activeElement) ? document.activeElement.dataset.calKey : '';
+    const main = screen.querySelector('[data-cal-main]'), top = screen.scrollTop;
+    const focused = screen.contains(document.activeElement) ? document.activeElement.dataset.calKey : '';
     const view = (id, label) => `<button type="button" class="${settings.view === id ? 'is-active' : ''}" data-cal="view" data-id="${id}" data-cal-key="view-${id}" aria-pressed="${settings.view === id}">${label}</button>`;
-    const chip = (id, label, count, active, mark = '') => `<button type="button" class="rp-filter-tab${active ? ' is-active' : ''}" data-cal="filter" data-id="${id}" data-cal-key="filter-${id}" aria-pressed="${active}">${mark}${label}${count ? ` <span>${count}</span>` : ''}</button>`;
+    const option = (id, label, count, active, mark = '') => `<button type="button" class="cal-option" data-cal="filter" data-id="${id}" data-cal-key="filter-${id}" aria-pressed="${active}">${mark}<span>${label}</span>${count ? `<small>${count}</small>` : ''}${ICONS.check}</button>`;
+    const filterLabel = !filter.size ? 'Filtrar' : filter.size === 1 ? TYPE_BY_ID.get([...filter][0]).label : `${filter.size} filtros`;
     main.innerHTML = `
       <div class="rp-head-row cal-head"><div><h1 id="calendar-title">Calendário</h1></div>
-        <div class="rp-head-actions"><button type="button" class="rp-secondary-btn" data-cal="choose" data-cal-key="choose" aria-haspopup="dialog">${ICONS.choose}<span>O que aparece</span></button></div></div>
+        <div class="rp-head-actions"><button type="button" class="rp-secondary-btn cal-filter-button${filter.size ? ' is-active' : ''}" popovertarget="cal-filters" data-cal-key="filters"${filter.size ? ` aria-label="Filtros: ${esc([...filter].map(type => TYPE_BY_ID.get(type).label).join(', '))}"` : ''}>${ICONS.filter}<span>${esc(filterLabel)}</span></button></div></div>
       <div class="cal-toolbar">
         <div class="cal-month"><button type="button" class="rp-icon-btn" data-cal="month" data-id="-1" data-cal-key="month-prev" aria-label="Mês anterior">${ICONS.prev}</button><strong aria-live="polite">${esc(monthName(selected))}</strong><button type="button" class="rp-icon-btn" data-cal="month" data-id="1" data-cal-key="month-next" aria-label="Próximo mês">${ICONS.next}</button></div>
         <button type="button" class="rp-secondary-btn rp-btn-sm" data-cal="go" data-id="${dayKey()}" data-cal-key="today">Hoje</button>
         <div class="bs-field-mode-switch cal-view" role="group" aria-label="Visualização">${view('month', 'Mês')}${view('list', 'Lista')}</div>
       </div>
-      ${types.length ? `<div class="cal-filters" role="group" aria-label="Filtrar por tipo">${chip('', 'Tudo', 0, !filter.size)}${types.map(type => chip(type, TYPE_BY_ID.get(type).label, counts.get(type), filter.has(type), typeMark(type))).join('')}</div>
-        ${settings.view === 'list' ? listMarkup(byDate) : monthMarkup(byDate)}`
+      ${types.length ? `${settings.view === 'list' ? listMarkup(byDate) : monthMarkup(byDate)}`
         : '<div class="cal-empty"><h2>Seu calendário está vazio</h2><p>Nenhum tipo de data está ligado.</p><button type="button" class="rp-primary-btn" data-cal="choose">Escolher o que aparece</button></div>'}`;
     screen.scrollTop = top;
-    if (main.querySelector('.cal-filters')) main.querySelector('.cal-filters').scrollLeft = left;
-    if (focused) main.querySelector(`[data-cal-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    panel.innerHTML = `${option('', 'Tudo', 0, !filter.size)}${types.map(type => option(type, TYPE_BY_ID.get(type).label, counts.get(type), filter.has(type), typeMark(type))).join('')}
+      <button type="button" class="cal-option is-choose" data-cal="choose" data-cal-key="choose" aria-haspopup="dialog">${ICONS.choose}<span>O que aparece…</span></button>`;
+    if (isFilterOpen()) placePanel();
+    if (focused) screen.querySelector(`[data-cal-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
 
   function select(day, focus = false) {
@@ -153,7 +178,7 @@ export function createCalendarController({ escapeHtml, attachHeader, showToast, 
     else if (action === 'month') select(shiftMonth(selected, Number(id)));
     else if (action === 'view') save({ view: id });
     else if (action === 'filter') { if (!id) filter.clear(); else if (!filter.delete(id)) filter.add(id); render(); }
-    else if (action === 'choose') openChooser();
+    else if (action === 'choose') { if (isFilterOpen()) panel.hidePopover(); openChooser(); }
     else if (action === 'open') { const found = events.find(item => item.id === id); if (found) openEvent(found); }
   }
 
@@ -177,7 +202,7 @@ export function createCalendarController({ escapeHtml, attachHeader, showToast, 
       <button type="button" class="rp-primary-btn" data-close>Concluir</button></div>`;
     dialog.addEventListener('change', event => { const input = event.target; if (!save({ types: { [input.value]: input.checked } })) input.checked = !input.checked; });
     dialog.addEventListener('click', event => { if (event.target === dialog || event.target.closest('[data-close]')) dialog.close(); });
-    dialog.addEventListener('close', () => { dialog.remove(); screen.querySelector('[data-cal="choose"]')?.focus({ preventScroll: true }); });
+    dialog.addEventListener('close', () => { dialog.remove(); screen.querySelector('.cal-filter-button')?.focus({ preventScroll: true }); });
     document.body.append(dialog);
     dialog.showModal();
   }
@@ -190,6 +215,7 @@ export function createCalendarController({ escapeHtml, attachHeader, showToast, 
   }
   function close() {
     if (!screen || screen.hidden) return;
+    if (isFilterOpen()) panel.hidePopover();
     screen.hidden = true;
     document.body.classList.remove('calendar-open');
     syncNav();

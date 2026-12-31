@@ -50,7 +50,7 @@ export const MODULE_INTROS = {
   calendar: {
     title: 'Calendário',
     summary: 'Veja em um só lugar tudo o que tem data no app.',
-    steps: ['Toque em um dia para ver o que há nele e em um item para abri-lo.', 'Use os filtros para ver só um tipo de data.', 'Em “O que aparece”, escolha o que entra no calendário.']
+    steps: ['Toque em um dia para ver o que há nele e em um item para abri-lo.', 'Em “Filtrar”, veja só um ou alguns tipos de data.', 'Ali mesmo, em “O que aparece”, escolha o que entra no calendário.']
   }
 };
 
