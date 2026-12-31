@@ -5512,7 +5512,7 @@ let appHistoryTimer=0,appHistoryReady=false,appHistoryIndex=0,appHistoryTrail=[]
 const APP_HISTORY_TRAIL_KEY='teleios-history';
 function currentAppLocation(){
   if(document.body.classList.contains('sermon-editor-mode')&&activeSermonId)return {screen:'editor',sermonId:activeSermonId};
-  const screen=getActiveAppScreen(),item=screen==='books'?bookshelfController?.getActiveBookId():screen==='plans'?readingPlansController?.getActivePlanId():screen==='prayer'?prayerController?.getLocation():screen==='sermons'&&sermonLibraryView==='series'?currentFolder()?.id:'';
+  const screen=getActiveAppScreen(),item=screen==='books'?bookshelfController?.getActiveBookId():screen==='plans'?readingPlansController?.getActivePlanId():screen==='prayer'?(prayerController?.getPlace()||''):screen==='sermons'&&sermonLibraryView==='series'?currentFolder()?.id:'';
   return item?{screen,item}:{screen};
 }
 function isAuthGateOpen(){return document.body.classList.contains('auth-pending')||document.body.classList.contains('auth-required')}
@@ -5560,7 +5560,7 @@ function restoreAppLocation(target,here){
   if((currentAppLocation().item||'')===item)return;
   if(screen==='books')getBookshelfController().openBookById(item);
   else if(screen==='plans')getReadingPlansController().openPlanById(item);
-  else if(screen==='prayer')getPrayerController().restoreLocation(item);
+  else if(screen==='prayer')getPrayerController().setPlace(item);
   else if(screen==='sermons')openFolder('');
 }
 window.addEventListener('popstate',event=>{
@@ -12610,7 +12610,7 @@ window.addEventListener('teleios:cloud-update',event=>{
   if(updatedKey===SHARED_PRAYER_STATE)sharing.personalChanged();
   if(updatedKey===SHARED_SERIES_STATE)sharing.seriesChanged();
   if(updatedKey===SCRIPTURE_NOTES_KEY||String(updatedKey).startsWith(READER_STATE_PREFIX))applyIncomingNotebooks(updatedKey);
-  if([SCRIPTURE_NOTES_KEY,SHARE_LIST_KEYS.plan,SHARE_LIST_KEYS.book,PRAYER_ITEMS_KEY,PRAYER_CATEGORIES_KEY].includes(updatedKey))refreshSharedScreens();
+  if([SCRIPTURE_NOTES_KEY,SHARE_LIST_KEYS.plan,SHARE_LIST_KEYS.book,PRAYER_ITEMS_KEY,PRAYER_CATEGORIES_KEY,PRAYER_KEYS.session].includes(updatedKey))refreshSharedScreens();
   if(updatedKey===JOURNAL_KEY){void prayerInk.sync();prayerController?.refreshJournal()}
   if(updatedKey===sermonLibraryKey){
     const incoming=readSermonStorage(sermonLibraryKey);

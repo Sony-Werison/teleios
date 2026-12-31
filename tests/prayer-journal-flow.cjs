@@ -15,6 +15,7 @@ const at = `${day(-40)}T12:00:00.000Z`;
 const reason = (id, title, categoryId, extra = {}) => ({id, kind: 'reason', title, categoryId, personId: '', notes: '', dueDate: '', starred: false, cycleDone: false, prayedAt: '', resolvedAt: '', createdAt: at, updatedAt: at, ...extra});
 const entry = (id, offset, title, text) => ({id, date: day(offset), title, text, strokes: 0, inkAt: '', createdAt: `${day(offset)}T09:00:00.000Z`, updatedAt: at});
 const seed = {
+  'canvas-biblico-prayer-session-v1': {configured: true},
   'canvas-biblico-prayer-categories-v1': [{id: 'fam', name: 'Família', updatedAt: at}, {id: 'igr', name: 'Igreja', updatedAt: at}],
   'canvas-biblico-prayer-items-v1': [{id: 'p1', kind: 'person', title: 'Marina Exemplo', categoryId: 'fam', createdAt: at, updatedAt: at}, reason('r1', 'Recuperação da cirurgia', 'fam', {personId: 'p1', notes: 'O médico pediu novos exames.'}), reason('r2', 'Paciência com os filhos', 'fam', {personId: 'p1'}), reason('r3', 'Novo emprego do Otávio', 'igr'), reason('r4', 'Reforma do templo', 'igr'), reason('r5', 'Viagem missionária', 'igr', {notes: 'Falta o visto de duas pessoas.'})],
   [JOURNAL]: [entry('e1', -1, 'Gratidão pela família', 'Pai, obrigado por mais um dia ao lado dos meus.\nGuarda cada um deles.'), entry('e2', -3, '', 'Senhor, dá-me sabedoria para a conversa de amanhã.'), entry('e3', -36, 'Direção para o ano novo', 'Mostra-me por onde andar.')]

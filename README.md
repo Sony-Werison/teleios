@@ -44,7 +44,19 @@ Cada motivo guarda novidades com data em `updates`, à parte das anotações. **
 
 Quando o prazo de um motivo passa, a aba **Hoje** pergunta se Deus respondeu, se é para mudar a data ou continuar sem prazo. A pergunta aparece uma por vez e só para quem pode editar o motivo.
 
+Na primeira vez, a aba **Hoje** pergunta como montar a sessão: pedidos sorteados entre todos, sorteados só em algumas categorias ou sempre as mesmas pessoas. **Mudar**, abaixo de **Orar agora**, reabre a escolha. Ela fica em `canvas-biblico-prayer-session-v1` (`mode`, `size`, `categoryIds`, `personIds`, `configured`). Os motivos das pessoas escolhidas voltam a ficar pendentes a cada dia, pela mesma regra dos de "todos os dias". Com categorias, o novo ciclo recomeça só nelas.
+
+A aba **Motivos** mostra uma pasta por categoria, mais **Todos os dias** e **Sem categoria** quando há algo nelas. A busca nas pastas alcança todas; dentro de uma, só ela.
+
 Em **Hoje**, quem já foi orado se recolhe em **Já orados**. **Respondidas** é uma linha do tempo com o tempo entre o pedido e a resposta; uma resposta com mais de 30 dias reaparece em **Hoje** no aniversário dela e em cerca de um a cada três dias.
+
+### Diário e caderno de oração
+
+Em **Hoje**, em **Motivos** e em **Orar agora**, o botão **Diário** divide a tela com uma folha para digitar ou escrever à mão a oração do dia. Tudo fica na aba **Caderno**, com calendário, lista e busca por título e texto (a busca rápida também encontra). Um dia pode ter mais de uma oração, e o diário nunca entra nos compartilhamentos.
+
+- Título, texto e data ficam em `canvas-biblico-prayer-journal-v1`. Cada entrada tem `id` próprio, então as que foram escritas em dois aparelhos sem internet se somam.
+- Os traços não vão para o `localStorage`: cada folha é um registro da conta (`canvas-biblico-prayer-ink-v1:<id>`) com cópia no IndexedDB (`teleios-prayer-ink-v1`). `inkAt`, na entrada, diz qual versão da folha vale; ver `prayer-journal.js`.
+- A folha manuscrita tem sempre 680 de largura e muda só de escala (`pageWidth` em `createEmbeddedHandwritingPad`).
 
 ## Compartilhamento
 

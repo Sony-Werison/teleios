@@ -41,21 +41,32 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   await screen.locator('.pr-tabs [data-id="list"]').click();
   await screen.locator('[data-pr-key="menu-head-"]').click();assert.equal(await screen.locator('.pr-menu').getByText('Elo').count(),0);await page.keyboard.press('Escape');
   await fits();await shot('04-motivos');
-  // Pessoa sem motivo conta como um motivo, no total e na categoria
-  const total=key=>screen.locator(`[data-pr-key="${key}"] span`).innerText();
-  assert.deepEqual([await total('tab-list'),await total('filter-all'),await total('filter-c1')],['5','5','2']);
+  // Uma pasta por categoria. Pessoa sem motivo conta como um motivo, no total e na pasta
+  const total=()=>screen.locator('[data-pr-key="tab-list"] span').innerText(),folder=id=>screen.locator(`[data-pr-key="folder-${id}"]`),inFolder=id=>folder(id).locator('.pr-when').innerText().then(text=>text.replace(/\u00a0/g,' ')),back=()=>folder('back').click(),again=()=>screen.locator('.pr-tabs [data-id="list"]').click();
+  assert.deepEqual(await screen.locator('.pr-folder strong').allInnerTexts(),['Todos os dias','Família','Igreja','Sem categoria']);assert.equal(await screen.locator('.pr-reason').count(),0);
+  assert.deepEqual([await total(),await inFolder('c1'),await inFolder('c2')],['5','1 pessoa · 2 motivos','1 pessoa · 2 motivos']);
   await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));items.push({id:'p3',kind:'person',title:'Sem Motivo',categoryId:'c1'});localStorage.setItem(key,JSON.stringify(items))});
-  await screen.locator('[data-pr-key="filter-all"]').click();assert.deepEqual([await total('tab-list'),await total('filter-all'),await total('filter-c1')],['6','6','3']);
-  await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));localStorage.setItem(key,JSON.stringify(items.filter(item=>item.id!=='p3')))});await screen.locator('[data-pr-key="filter-all"]').click();
+  await again();assert.deepEqual([await total(),await inFolder('c1')],['6','2 pessoas · 3 motivos']);
+  await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));localStorage.setItem(key,JSON.stringify(items.filter(item=>item.id!=='p3')))});await again();
 
-  // Nenhuma linha de cartões deixa sobra à direita, com três, duas ou uma coluna
-  const gaps=()=>page.evaluate(()=>{const list=document.querySelector('[data-pr-list]'),right=list.getBoundingClientRect().right,rows={};for(const card of list.querySelectorAll('.pr-card, .rp-empty-inline')){const box=card.getBoundingClientRect();rows[Math.round(box.top)]=Math.max(rows[Math.round(box.top)]||0,box.right)}return Object.values(rows).filter(edge=>right-edge>2).length});
-  for(const width of [1280,820,375]){await page.setViewportSize({width,height:800});await page.waitForTimeout(100);assert.equal(await gaps(),0,'sem sobra em '+width);await fits()}
-  await page.setViewportSize({width:1280,height:800});await page.waitForTimeout(100);
+  // Dentro da pasta, os cartões; sair pelo botão, pelo Voltar e pela aba
+  const place=item=>page.waitForFunction(item=>(history.state.teleios.item||'')===item,item);
+  await folder('c2').click();await screen.getByRole('heading',{name:'Igreja'}).waitFor();assert.equal(await screen.locator('.pr-card').count(),2);assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'folder-back');await shot('04-pasta');await place('folder:c2');
+  await back();await place('');assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'folder-c2');
+  await page.goForward();await screen.getByRole('heading',{name:'Igreja'}).waitFor();await page.goBack();await folder('c1').waitFor();assert.ok(await screen.isVisible());
+  await folder('c1').click();await place('folder:c1');await again();await place('');await folder('c1').waitFor();
+
+  // Todas as linhas têm as mesmas colunas, com a mesma largura, nas pastas e nos cartões
+  await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));for(let i=0;i<5;i++)items.push({id:'x'+i,kind:'reason',title:'Motivo '+i,categoryId:'c2',personId:''});localStorage.setItem(key,JSON.stringify(items))});await again();await folder('c2').click();
+  const columns=()=>page.evaluate(()=>{const rows={};for(const card of document.querySelector('#prayer-screen .pr-grid').children){const box=card.getBoundingClientRect();(rows[Math.round(box.top)]||=[]).push([Math.round(box.left),Math.round(box.width)].join())}const list=Object.values(rows);return {count:list[0].length,aligned:list.every(row=>row.every((cell,index)=>cell===list[0][index]))}});
+  for(const [width,count] of [[1280,3],[820,2],[375,1]]){await page.setViewportSize({width,height:800});await page.waitForTimeout(100);assert.deepEqual(await columns(),{count,aligned:true},'colunas em '+width);await fits()}
+  await page.setViewportSize({width:1280,height:800});
+  await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));localStorage.setItem(key,JSON.stringify(items.filter(item=>!item.id.startsWith('x'))))});await again();
 
   // Busca sem acento e filtro
-  await screen.locator('[data-pr-search]').fill('cirurgia');assert.equal(await screen.locator('.pr-reason').count(),1);await screen.locator('[data-pr-search]').fill('');
-  await screen.locator('[data-pr-key="filter-starred"]').click();assert.equal(await screen.locator('.pr-reason').count(),1);await screen.locator('[data-pr-key="filter-all"]').click();
+  await screen.locator('[data-pr-search]').fill('cirurgia');assert.equal(await screen.locator('.pr-reason').count(),1);assert.deepEqual(await screen.locator('.pr-section h2').allInnerTexts(),['Família'],'a busca mostra a pasta');await screen.locator('[data-pr-search]').fill('');
+  await folder('starred').click();assert.equal(await screen.locator('.pr-reason').count(),1);await back();
+  await folder('c2').click();await screen.locator('[data-pr-search]').fill('cirurgia');assert.equal(await screen.locator('.pr-reason').count(),0,'na pasta, a busca fica nela');await back();await folder('c1').click();
 
   // Na lista o círculo marca a resposta, com Desfazer; a oração fica no menu
   const stored=id=>page.evaluate(id=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).find(item=>item.id===id),id);
@@ -68,14 +79,27 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.pr-grid')].every(grid=>{const rows={};for(const card of grid.children){const box=card.getBoundingClientRect();(rows[Math.round(box.top)]||=new Set()).add(Math.round(box.height))}return Object.values(rows).every(set=>set.size===1)})));
   const more1=screen.locator('[data-pr-key="more-r1"]');assert.equal(await more1.isVisible(),false);
   await page.evaluate(()=>{const key='canvas-biblico-prayer-items-v1',items=JSON.parse(localStorage.getItem(key));items.find(item=>item.id==='r1').notes='Primeira linha\n\nSegunda linha\nTerceira linha\nÚltima linha';localStorage.setItem(key,JSON.stringify(items))});
-  await screen.locator('[data-pr-key="filter-all"]').click();await more1.click();assert.equal(await more1.innerText(),'Ver menos');assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'more-r1');
+  await again();await folder('c1').click();await more1.click();assert.equal(await more1.innerText(),'Ver menos');assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'more-r1');
   assert.ok(await page.evaluate(()=>{const notes=document.querySelector('.pr-notes[data-id="r1"]');return notes.scrollHeight<=notes.clientHeight+1&&notes.textContent.includes('Última linha')}));await more1.click();assert.equal(await more1.innerText(),'Ver mais');
 
   // Sessão do dia
-  await screen.locator('[data-id="today"]').click();await shot('05-hoje');await fits();
-  assert.equal(await screen.locator('.pr-card').count(),3);await screen.getByText('0 de 4 orados',{exact:true}).waitFor();
+  // Na primeira vez, pergunta quantos pedidos e de onde; sem escolher, nada muda
+  const choice=screen.locator('.pr-choice'),pick=name=>choice.getByRole('button',{name,exact:true}).click(),saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-session-v1')||'{}')),startNote=screen.locator('.pr-start-note span');
+  await screen.locator('.pr-tabs [data-id="today"]').click();await choice.waitFor();await shot('05-escolha');await fits();assert.equal(await screen.locator('.pr-card').count(),0);
+  await screen.locator('.pr-tabs [data-id="answered"]').click();await screen.locator('.pr-tabs [data-id="today"]').click();await choice.waitFor();assert.ok(!(await saved()).configured,'sair sem responder pergunta de novo');
+  await screen.locator('[data-pr-key="choice-mode-people"]').click();assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'choice-mode-people');
+  await screen.locator('[data-pr="choice-save"]').click();await page.getByText('Escolha pelo menos uma pessoa.').waitFor();
+  await pick('Marina Exemplo');await shot('05-escolha-pessoas');await screen.locator('[data-pr="choice-save"]').click();
+  await screen.getByText('Marina Exemplo, todos os dias').waitFor();assert.equal(await screen.locator('.pr-card').count(),1);
+  await screen.locator('[data-pr-key="menu-head-"]').click();assert.equal(await screen.locator('.pr-menu [data-pr="shuffle"]').count(),0);await page.keyboard.press('Escape');
+  await screen.locator('[data-pr-key="choose"]').click();await screen.locator('[data-pr-key="choice-mode-categories"]').click();await pick('Igreja');await pick('3');await shot('05-escolha-categorias');await screen.locator('[data-pr="choice-save"]').click();
+  assert.equal(await startNote.innerText(),'3 pedidos por dia, de Igreja');assert.equal(await screen.locator('.pr-card').count(),3,'duas da igreja e a que tem motivo diário');
+  await screen.locator('[data-pr-key="choose"]').click();await screen.locator('[data-pr-key="choice-mode-random"]').click();await screen.locator('[data-pr="choice-cancel"]').click();assert.equal((await saved()).mode,'categories','cancelar mantém a escolha');
+  await screen.locator('[data-pr-key="choose"]').click();await screen.locator('[data-pr-key="choice-mode-random"]').click();await pick('5');await screen.locator('[data-pr="choice-save"]').click();
+  assert.equal(await startNote.innerText(),'5 pedidos por dia, sorteados entre todos');await shot('05-hoje');await fits();assert.equal(await screen.getByText(/\d+ de \d+ orados/).count(),0);
+  assert.equal(await screen.locator('.pr-card').count(),3);const count=async done=>assert.equal(await screen.locator('.pr-check.is-done').count(),done);await count(0);
   const check=screen.locator('[data-pr-key="pray-r2"]');await check.focus();await page.keyboard.press('Enter');
-  await screen.getByText('1 de 4 orados',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'pray-r2','o foco continua no mesmo motivo');
+  await count(1);assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'pray-r2','o foco continua no mesmo motivo');
   await screen.locator('[data-pr-key="focus"]').click();await shot('06-foco');assert.equal(await screen.locator('.library-header').isVisible(),false);
   const step=screen.locator('.pr-step-count');assert.equal(await step.innerText(),'1/3');
   // Como nos stories: toque à direita avança, à esquerda volta, e arrastar também funciona
@@ -89,10 +113,10 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   for(const count of ['1/3','2/3','3/3']){assert.equal(await step.innerText(),count);await shot('06-passo-'+count[0]);await tap(.6)}
   await screen.getByText('Você chegou ao fim').waitFor();await shot('06-fim');await tap(.1);assert.equal(await step.innerText(),'3/3','do fim também se volta');await tap(.9);
   await page.goBack();assert.ok(await screen.locator('.library-header').isVisible(),'Voltar sai da oração guiada');assert.ok(await screen.isVisible());
-  await screen.getByText('1 de 4 orados',{exact:true}).waitFor();
+  await count(1);
   await screen.locator('[data-pr-key="focus"]').click();while(await step.innerText())await tap(.9);
   await screen.locator('[data-pr="guide-finish"]').click();await screen.getByText('Oração de hoje completa').waitFor();assert.ok(await screen.locator('.library-header').isVisible());assert.ok((await stored('r3')).cycleDone);
-  await page.locator('.app-toast-action').click();await screen.getByText('1 de 4 orados',{exact:true}).waitFor();
+  await page.locator('.app-toast-action').click();await count(1);
   await screen.locator('[data-pr="finish"]').click();await screen.getByText('Oração de hoje completa').waitFor();
 
   const done=screen.locator('[data-pr-key="done"]');
@@ -110,9 +134,9 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   await screen.locator('[data-pr-key^="menu-reason"][data-id="r4"]').click();await screen.locator('.pr-menu [data-pr="resolve"]').click();await dialog.locator('textarea').fill('Portas abertas');await dialog.locator('[type="submit"]').click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).find(item=>item.id==='r4').resolvedAt);assert.equal((await answers()).answer,'Portas abertas');await page.locator('.app-toast-action').click();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).find(item=>item.id==='r4').resolvedAt),'');
-  await screen.locator('[data-pr="organize"]').click();await screen.locator('.pr-reason-body').click();
+  await screen.locator('[data-pr="organize"]').click();await screen.getByRole('heading',{name:'Sem categoria'}).waitFor();await screen.locator('.pr-reason-body').click();
   await dialog.locator('[name="categoryId"]').selectOption('+');await dialog.locator('[name="newCategory"]').fill('Vizinhos');await shot('07-editar');await dialog.locator('[type="submit"]').click();
-  await screen.locator('[data-pr-key="filter-all"]').click();await screen.getByRole('heading',{name:'Vizinhos'}).waitFor();
+  await screen.locator('.pr-folder').getByText('Vizinhos',{exact:true}).waitFor();assert.equal(await folder('none').count(),0,'a pasta vazia some');
   await screen.locator('[data-id="answered"]').click();await screen.getByText('Viagem missionária').waitFor();
   await screen.locator('[data-id="history"]').click();assert.ok(await screen.locator('.pr-day-list li').count()>=3);await shot('08-historico');
 
@@ -124,8 +148,8 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   // Busca rápida, sincronização e recarga
   await page.keyboard.press('Control+k');await page.keyboard.type('otavio');await page.keyboard.press('Enter');await dialog.locator('[name="title"]').waitFor();assert.equal(await dialog.locator('[name="title"]').inputValue(),'Otávio Exemplo');await dialog.locator('[aria-label="Fechar"]').click();
   await page.waitForTimeout(1600);assert.ok(rows.some(row=>row.storage_key.includes('prayer-items')&&row.storage_key.endsWith(':r1')),'os motivos vão para a conta');
-  await page.goBack();await home.waitFor({state:'visible'});
-  await page.reload();await home.waitFor({state:'visible'});assert.match(await page.locator('[data-home-target="prayer"]').getAttribute('aria-label'),/orados hoje/);await shot('09-inicio');
+  await place('folder:c2');await page.goBack();await place('');await page.goBack();await home.waitFor({state:'visible'});
+  await page.reload();await home.waitFor({state:'visible'});assert.match(await page.locator('[data-home-target="prayer"]').getAttribute('aria-label'),/Oração de hoje completa|Motivos de hoje para orar/);await shot('09-inicio');
   await page.locator('.home-screen .brand-nav-trigger').click();await shot('10-menu');await page.locator('.home-screen [data-nav-target="prayer"]').click();await screen.waitFor({state:'visible'});
   await page.locator('#prayer-screen .brand-nav-trigger').click();await page.locator('#prayer-screen [data-nav-target="books"]').click();assert.equal(await screen.isVisible(),false);assert.ok(await page.locator('#bookshelf-screen').isVisible());
 
@@ -134,6 +158,7 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   await page.goBack();await screen.waitFor({state:'visible'});
   assert.ok(await screen.locator('#prayer-title').evaluate(title=>title.getBoundingClientRect().width>40),'o título aparece no celular');
   for(const id of ['today','list','answered','history']){await screen.locator(`.pr-tabs [data-id="${id}"]`).click();await fits();await shot('12-celular-'+id)}
+  await screen.locator('.pr-tabs [data-id="list"]').click();await folder('c2').click();await fits();await shot('12-celular-pasta');await back();await screen.locator('.pr-tabs [data-id="today"]').click();await screen.locator('[data-pr-key="choose"]').click();await fits();await shot('12-celular-escolha');await screen.locator('.pr-tabs [data-id="history"]').click();
   await page.evaluate(()=>document.body.classList.remove('dark-theme'));await page.goBack();await home.waitFor({state:'visible'});await shot('13-celular-inicio');
   // No celular, o broto abre o seletor e só no segundo toque leva ao início
   await page.locator('[data-home-target="prayer"]').click();await screen.waitFor({state:'visible'});

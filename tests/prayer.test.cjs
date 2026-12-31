@@ -6,7 +6,7 @@ const load=name=>{
  const {outputFiles}=buildSync({entryPoints:[path.join(__dirname,'..',name)],bundle:true,format:'cjs',platform:'node',write:false});
  const module={exports:{}};new Function('module','exports','require',outputFiles[0].text)(module,module.exports,require);return module.exports;
 };
-const {createPrayerStore,generateSession,updatesOf,PRAYER_KEYS,cardRows,packSections,elapsedText,pickMemory}=load('prayer.js');
+const {createPrayerStore,generateSession,updatesOf,PRAYER_KEYS,elapsedText,pickMemory}=load('prayer.js');
 const {mergeCloudValue}=load('offline-store.js');
 const {encodeCloudValue,decodeCloudRows}=load('cloud-codec.js');
 const memory=()=>{const map=new Map();return {getItem:key=>map.get(key)??null,setItem:(key,value)=>map.set(key,String(value)),removeItem:key=>map.delete(key)}};
@@ -27,7 +27,7 @@ test('motivo novo ocupa a vaga da sessão no mesmo dia',()=>{
  store.saveItem({title:'Novo',categoryId:store.categories()[0].id});assert.equal(store.today().length,3);
 });
 test('destaque entra sempre e motivo sem categoria fica fora',()=>{
- const store=seed(8);store.reshuffle(1);
+ const store=seed(8);store.saveSessionChoice({mode:'random',size:1});
  const star=store.saveItem({title:'Diário',categoryId:store.categories()[0].id,starred:true}),loose=store.saveItem({title:'Solto'});
  assert.ok(store.today().some(group=>group.id===star.id));
  assert.ok(!generateSession(store.groups(),{size:50}).some(group=>group.id===loose.id));
@@ -108,10 +108,32 @@ test('prazo vencido pergunta só pelos motivos abertos',()=>{
  store.saveItem({id:older.id,dueDate:''});store.apply([late.id],'resolve');assert.deepEqual(store.overdue(),[]);
  clock.day='2026-03-11';assert.deepEqual(store.overdue().map(item=>item.id),[today.id]);
 });
-test('as linhas de cartões não deixam um sozinho nem vagas entre seções pequenas',()=>{
- assert.deepEqual([0,1,3,4,5,7].map(count=>cardRows(count,3)),[[],[1],[3],[2,2],[3,2],[3,2,2]]);assert.deepEqual(cardRows(3,2),[2,1]);
- const pack=(sizes,columns)=>packSections(sizes,columns).map(row=>row.map(entry=>entry.index));
- assert.deepEqual(pack([1,8,2,1],3),[[0,2],[1],[3]]);assert.deepEqual(pack([1,1,2],2),[[0,1],[2]]);assert.deepEqual(pack([0,4],1),[[0],[1]]);
+test('a primeira escolha fica guardada e só refaz a lista de hoje se mudar algo',()=>{
+ const store=seed(12),first=store.today().map(group=>group.id);assert.equal(store.sessionChoice().configured,false);
+ store.saveSessionChoice({...store.sessionChoice()});assert.equal(store.sessionChoice().configured,true);assert.deepEqual(store.today().map(group=>group.id),first,'confirmar o padrão mantém a lista');
+ store.saveSessionChoice({mode:'random',size:7});assert.equal(store.today().length,7);
+ store.apply([store.today()[0].id],'pray');store.swap(store.today()[1].id);assert.deepEqual([store.sessionChoice().size,store.sessionChoice().configured],[7,true],'a lista do dia não apaga a escolha');
+ assert.throws(()=>store.saveSessionChoice({mode:'categories',size:5}),/categoria/);assert.throws(()=>store.saveSessionChoice({mode:'people',size:5}),/pessoa/);
+});
+test('com categorias escolhidas, sorteio, troca e novo ciclo ficam dentro delas',()=>{
+ const clock=at(),store=seed(8,clock),[a,b]=store.categories(),star=store.saveItem({title:'Diário',categoryId:b.id,starred:true}),inA=id=>store.items().find(item=>item.id===id).categoryId===a.id;
+ store.saveSessionChoice({mode:'categories',size:3,categoryIds:[a.id]});
+ const ids=()=>store.today().map(group=>group.id),drawn=()=>ids().filter(id=>id!==star.id);
+ assert.ok(ids().includes(star.id),'o de todos os dias entra sempre');assert.equal(drawn().length,2);assert.ok(drawn().every(inA));
+ store.swap(drawn()[0]);assert.ok(drawn().every(inA));
+ const other=store.items().find(item=>item.categoryId===b.id&&!item.starred);store.apply([other.id],'pray');
+ for(const day of ['2026-03-10','2026-03-11']){clock.day=day;store.apply(ids(),'pray')}
+ clock.day='2026-03-12';assert.deepEqual(ids(),[star.id],'as categorias escolhidas acabaram');store.resetCycle();assert.equal(drawn().length,2);
+ assert.equal(store.items().find(item=>item.id===other.id).cycleDone,true,'a outra categoria não recomeça');
+ store.removeCategory(a.id);assert.equal(store.sessionChoice().mode,'random','sem categoria válida, volta o sorteio geral');
+});
+test('as pessoas escolhidas voltam todos os dias, pendentes',()=>{
+ const clock=at(),store=seed(6,clock),[a]=store.categories(),person=title=>store.saveItem({kind:'person',title,categoryId:a.id}),one=person('Ana'),two=person('Beto'),out=person('Caio');
+ const motive=store.saveItem({title:'Saúde',personId:one.id});store.saveSessionChoice({mode:'people',size:5,personIds:[two.id,one.id,'sumiu']});
+ const ids=()=>store.today().map(group=>group.id),done=id=>store.items().find(item=>item.id===id).cycleDone;
+ assert.deepEqual(ids(),[one.id,two.id]);store.apply([motive.id,two.id],'pray');assert.deepEqual([done(motive.id),done(two.id)],[true,true]);
+ clock.day='2026-03-11';assert.deepEqual(ids(),[one.id,two.id]);assert.deepEqual([Boolean(done(motive.id)),Boolean(done(two.id))],[false,false]);assert.equal(store.apply([motive.id],'pray'),1);
+ store.removeItem(two.id);assert.deepEqual(ids(),[one.id]);assert.ok(!ids().includes(out.id));
 });
 test('o tempo até a resposta sai em palavras',()=>{
  const cases=[['2026-03-10','2026-03-10','no mesmo dia'],['2026-03-10','2026-03-11','1 dia'],['2026-01-31','2026-02-28','28 dias'],['2026-01-10','2026-05-09','3 meses'],['2025-01-10','2026-03-10','1 ano e 2 meses'],['2024-03-10','2026-03-10','2 anos'],['2026-03-10','2026-03-01',''],['','2026-03-01','']];
