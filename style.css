@@ -21794,10 +21794,8 @@ body:not(.is-phone-viewport) .nb-note-body .pulpit-editor-toolbar { gap: 1px; pa
 .nb-pad > .handwriting-sidebar .hw-sheet[data-template="dotted"] { background-image: radial-gradient(color-mix(in srgb, var(--paper-soft) 60%, transparent) 1.1px, transparent 1.1px); }
 .nb-pad > .handwriting-sidebar .hw-sheet[data-template="grid"] { background-image: linear-gradient(to right, var(--paper-line) 1px, transparent 1px), linear-gradient(to bottom, var(--paper-line) 1px, transparent 1px); }
 .nb-pad .hw-empty-hint { color: var(--paper-soft); }
-.nb-pad > .handwriting-sidebar.hw-embedded[data-dock-side] .hw-rail { --surface: color-mix(in srgb, var(--paper) 94%, var(--paper-ink)); --surface-muted: color-mix(in srgb, var(--paper) 84%, var(--paper-ink)); --foreground: var(--paper-ink); --muted-foreground: var(--paper-soft); --border: color-mix(in srgb, var(--paper-ink) 20%, transparent); --border-strong: color-mix(in srgb, var(--paper-ink) 34%, transparent); position: sticky; top: 62px; z-index: 5; box-sizing: border-box; flex-wrap: nowrap; justify-content: flex-start; width: auto; margin: 6px 12px 14px 17px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: auto hidden; }
+.nb-pad > .handwriting-sidebar.hw-embedded[data-dock-side] .hw-rail { --surface: color-mix(in srgb, var(--paper) 94%, var(--paper-ink)); --surface-muted: color-mix(in srgb, var(--paper) 84%, var(--paper-ink)); --foreground: var(--paper-ink); --muted-foreground: var(--paper-soft); --border: color-mix(in srgb, var(--paper-ink) 20%, transparent); --border-strong: color-mix(in srgb, var(--paper-ink) 34%, transparent); position: sticky; top: 62px; z-index: 5; box-sizing: border-box; flex-wrap: nowrap; justify-content: center; justify-content: safe center; width: auto; margin: 6px 12px 14px 17px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: auto hidden; }
 .nb-pad .hw-rail > * { flex: none; }
-.nb-pad .hw-rail > :first-child { margin-inline-start: auto; }
-.nb-pad .hw-rail > :last-child { margin-inline-end: auto; }
 .nb-pad .hw-rail :is(.hw-tool-btn, .hw-quick-pen-btn), body.dark-theme .nb-pad .hw-rail :is(.hw-tool-btn, .hw-quick-pen-btn) { border-color: transparent; background: none; color: var(--foreground); }
 .nb-pad .hw-rail .hw-tool-btn:is(.is-active, .is-popover-open), body.dark-theme .nb-pad .hw-rail .hw-tool-btn:is(.is-active, .is-popover-open), body.dark-theme .nb-pad .hw-rail .hw-quick-pen-btn.is-active { border-color: var(--border-strong) !important; background: var(--surface-muted) !important; color: var(--foreground) !important; box-shadow: none; }
 .nb-pad > .handwriting-sidebar.hw-embedded .hw-popover { max-height: none; }
@@ -22182,12 +22180,6 @@ body:not(.is-phone-viewport) .nb-note-body .pulpit-editor-toolbar .pulpit-toolba
   overflow-y: hidden !important;
   justify-content: flex-start !important;
   scrollbar-width: none;
-}
-.nb-pad .hw-rail.has-tb-overflow > :first-child {
-  margin-inline-start: 0 !important;
-}
-.nb-pad .hw-rail.has-tb-overflow > :last-child {
-  margin-inline-end: 0 !important;
 }
 .is-tb-overflow,
 .is-tb-overflow-empty {
