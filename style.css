@@ -20387,11 +20387,20 @@ body.dark-theme .bs-drag-ghost.bs-section-row { background: #2a2a28; }
 }
 
 /* Abas Sermões e Aulas, e sequência das séries */
-.rp-head-row > .library-kind-tabs { display: flex; flex: none !important; gap: 2px; margin: 0 auto 0 20px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-.rp-head-row:has(.library-kind-tabs) > h1 { flex: 0 1 auto; }
-.sermon-library-screen .library-kind-tabs button { min-height: 32px; padding: 4px 16px; border: 0; border-radius: 7px; background: transparent; color: var(--muted-foreground); font-size: 13px; font-weight: 600; }
-.sermon-library-screen .library-kind-tabs button.active { background: var(--primary); color: var(--primary-foreground); }
-.library-kind-tabs button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Sermões e Aulas são o próprio título da tela: o aberto fica em destaque, com um traço verde. */
+.sermon-library-main .rp-head-row:has(.library-kind-tabs) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rp-head-row > .library-kind-tabs { display: flex; flex: none !important; gap: 28px; margin: -4px auto 0 0; }
+.sermon-library-screen .library-kind-tabs button,
+body.dark-theme .sermon-library-screen .library-kind-tabs button { position: relative; display: inline-flex; align-items: baseline; gap: 8px; min-height: 0; height: auto; padding: 0 0 9px; border: 0 !important; border-radius: 0; background: transparent !important; box-shadow: none !important; color: color-mix(in srgb, var(--muted-foreground) 82%, transparent) !important; font-family: "Lora", Georgia, serif; font-size: clamp(24px, 3.2vw, 32px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; transition: color .16s ease; }
+.sermon-library-screen .library-kind-tabs button.active,
+body.dark-theme .sermon-library-screen .library-kind-tabs button.active { color: var(--foreground) !important; font-weight: 700; }
+.library-kind-tabs button::before { position: absolute; right: 0; bottom: 0; left: 0; height: 3px; border-radius: 3px; background: var(--primary); transform: scaleX(0); transform-origin: left; transition: transform .2s cubic-bezier(.3, .7, .2, 1); content: ""; }
+body.dark-theme .library-kind-tabs button::before { background: #77a889; }
+.library-kind-tabs button.active::before { transform: none; }
+.library-kind-tabs button::after { color: var(--muted-foreground); font-family: var(--font-sans); font-size: 13px; font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; content: attr(data-count) / ""; }
+@media (any-hover: hover) { .sermon-library-screen .library-kind-tabs button:hover, body.dark-theme .sermon-library-screen .library-kind-tabs button:hover { color: var(--foreground) !important; } }
+.library-kind-tabs button:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) { .library-kind-tabs button, .library-kind-tabs button::before { transition: none !important; } }
 .library-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 .sermon-library-screen .series-sequence-button { flex: none; gap: 5px; min-height: 30px; height: 30px; padding: 0 10px; font-size: 12px; font-weight: 600; }
 .series-sequence-button svg, .series-sequence-item svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -20412,9 +20421,10 @@ body.dark-theme .bs-drag-ghost.bs-section-row { background: #2a2a28; }
 .series-sequence-item button:disabled { opacity: .3; cursor: default; }
 .library-series-dialog footer .series-sequence-date { margin-right: auto; padding-inline: 4px; }
 @media (max-width: 640px) {
-  .rp-head-row > .library-kind-tabs { margin: 0 auto 0 0; padding: 2px; }
-  .sermon-library-screen .library-kind-tabs button { min-height: 28px; padding: 2px 11px; font-size: 12.5px; }
-  .sermon-library-main .rp-head-row:has(.library-kind-tabs) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rp-head-row > .library-kind-tabs { gap: 16px; align-self: stretch; margin: 0 auto 0 4px; }
+  .sermon-library-screen .rp-head-row > .library-kind-tabs button, body.dark-theme .sermon-library-screen .rp-head-row > .library-kind-tabs button { align-items: center; height: 100% !important; min-height: 0 !important; padding: 0; font-size: 17px; }
+  .library-kind-tabs button::before { bottom: 0; height: 2.5px; }
+  .library-kind-tabs button::after { display: none; }
   .series-sequence-button span { display: none; }
   .sermon-library-screen .series-sequence-button { width: 34px; height: 32px !important; min-height: 32px !important; padding: 0; }
   .series-sequence-item { gap: 4px; }

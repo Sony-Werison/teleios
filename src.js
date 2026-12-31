@@ -4137,7 +4137,7 @@ function renderSermonLibrary(){
   pruneSermonTrash(true);
   const pageSize=libraryPageSize(),rawQuery=list.querySelector('#sermon-library-search')?.value||'',query=normalizeSearchText(rawQuery),monthStart=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth(),1),monthEnd=new Date(sermonLibraryMonth.getFullYear(),sermonLibraryMonth.getMonth()+1,1);
   const isTrash=sermonLibraryView==='trash',trashCount=sermonTrash.filter(item=>kindOf(item)===sermonLibraryKind).length,words=kindWords({kind:sermonLibraryKind}),kindPlural=sermonLibraryKind?'aulas':'serm\u00f5es';
-  document.querySelectorAll('[data-library-kind]').forEach(button=>{const active=button.dataset.libraryKind===sermonLibraryKind;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});
+  document.querySelectorAll('[data-library-kind]').forEach(button=>{const active=button.dataset.libraryKind===sermonLibraryKind;button.classList.toggle('active',active);button.dataset.count=sermonLibrary.filter(item=>kindOf(item)===button.dataset.libraryKind).length||'';button.setAttribute('aria-pressed',String(active))});
   const createLabel=document.querySelector('#create-sermon');createLabel.setAttribute('aria-label',words.new);
   const esc=escapeHtml;
   const sermonPassagesSummary=item=>{
