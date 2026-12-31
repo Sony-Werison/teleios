@@ -401,14 +401,226 @@ function hashString(str) {
   return h >>> 0;
 }
 
-/** Faz título e autor caberem em coluna vertical única na lombada: diminui um pouco a letra antes de truncar com reticências. */
+const COVER_COLOR_CACHE_KEY = 'canvas-biblico-bookshelf-cover-colors-v3';
+const coverImageInflight = new Map();
+let coverColorCacheMem = null;
+
+function readCoverColorCache() {
+  if (coverColorCacheMem) return coverColorCacheMem;
+  try {
+    const parsed = JSON.parse(localStorage.getItem(COVER_COLOR_CACHE_KEY) || '{}');
+    coverColorCacheMem = parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    coverColorCacheMem = {};
+  }
+  return coverColorCacheMem;
+}
+
+function writeCoverColorCache(url, rgb) {
+  if (!url || !Array.isArray(rgb) || rgb.length < 3) return;
+  const cache = readCoverColorCache();
+  cache[url] = rgb.slice(0, 3).map(v => Math.max(0, Math.min(255, Math.round(v))));
+  const keys = Object.keys(cache);
+  if (keys.length > 220) {
+    for (const k of keys.slice(0, keys.length - 220)) delete cache[k];
+  }
+  try { localStorage.setItem(COVER_COLOR_CACHE_KEY, JSON.stringify(cache)); } catch {}
+}
+
+function spineLuminance([r, g, b]) {
+  const f = v => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+
+function spineContrast(a, b) {
+  const la = spineLuminance(a);
+  const lb = spineLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+const rgbCss = rgb => `rgb(${rgb.map(Math.round).join(',')})`;
+const mixRgb = (from, to, t) => from.map((v, i) => Math.round(v + (to[i] - v) * t));
+
+function parseHexRgb(hex) {
+  const m = String(hex || '').trim().match(/^#([0-9a-f]{6})$/i);
+  if (!m) return [38, 49, 72];
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function buildSpineTheme(bgRgb) {
+  const bg = bgRgb.map(v => Math.max(0, Math.min(255, Math.round(v))));
+  const shade = bg.map(v => Math.round(v * 0.74));
+  const ivory = [246, 241, 230];
+  const deepInk = [26, 22, 20];
+  const useLightText = spineContrast(bg, ivory) >= spineContrast(bg, deepInk);
+  let ink = useLightText ? ivory : deepInk;
+  if (spineContrast(bg, ink) < 4.5) {
+    ink = useLightText ? [255, 255, 255] : [10, 9, 8];
+  }
+  const softAuthor = mixRgb(bg, ink, 0.8);
+  const authorInk = spineContrast(bg, softAuthor) >= 4.5 ? softAuthor : ink;
+  return {
+    bg: rgbCss(bg),
+    shade: rgbCss(shade),
+    ink: rgbCss(ink),
+    authorInk: rgbCss(authorInk),
+    bandHi: useLightText ? 'rgba(255, 250, 240, 0.24)' : 'rgba(24, 20, 16, 0.22)',
+    bandLo: useLightText ? 'rgba(0, 0, 0, 0.2)' : 'rgba(255, 255, 255, 0.34)',
+    textShadow: useLightText ? '0 1px 2px rgba(0, 0, 0, 0.38)' : '0 1px 0 rgba(255, 255, 255, 0.28)',
+    sheen: useLightText ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.26)',
+    edgeShade: useLightText ? 'rgba(0, 0, 0, 0.34)' : 'rgba(0, 0, 0, 0.18)'
+  };
+}
+
+function extractCoverAccentRgb(img) {
+  const c = document.createElement('canvas');
+  c.width = 48;
+  c.height = 72;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, 48, 72);
+  const data = ctx.getImageData(0, 0, 48, 72).data;
+  const buckets = new Map();
+  let total = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const key = `${r >> 4},${g >> 4},${b >> 4}`;
+    const entry = buckets.get(key) || [0, 0, 0, 0];
+    entry[0] += r;
+    entry[1] += g;
+    entry[2] += b;
+    entry[3] += 1;
+    buckets.set(key, entry);
+    total += 1;
+  }
+  if (!total) return null;
+  const ranked = [...buckets.values()]
+    .map(([r, g, b, n]) => {
+      const rgb = [r / n, g / n, b / n];
+      const chroma = Math.max(...rgb) - Math.min(...rgb);
+      const lum = spineLuminance(rgb);
+      return { rgb, n, chroma, lum };
+    })
+    .sort((a, b) => b.n - a.n);
+  const dominant = ranked[0];
+  const isNearNeutral = (dominant.lum > 0.72 && dominant.chroma < 34)
+    || (dominant.lum < 0.04 && dominant.chroma < 26)
+    || dominant.chroma < 22;
+  if (isNearNeutral) {
+    const pickAccent = minRatio => ranked
+      .filter(item => item.n >= total * minRatio && item.chroma >= 42)
+      .sort((a, b) => (b.chroma * Math.pow(b.n, 0.55)) - (a.chroma * Math.pow(a.n, 0.55)))[0];
+    const accent = pickAccent(0.05) || pickAccent(0.025);
+    if (accent) return accent.rgb.map(Math.round);
+  }
+  return dominant.rgb.map(Math.round);
+}
+
+function isAllowListedCoverProxyUrl(raw) {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'covers.openlibrary.org' ||
+      host === 'books.google.com' ||
+      host === 'books.googleusercontent.com' ||
+      /^is\d+-ssl\.mzstatic\.com$/.test(host)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function loadCorsCoverImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('load-failed'));
+    img.src = src;
+  });
+}
+
+function resolveCoverAccentRgb(url) {
+  if (!url) return Promise.resolve(null);
+  const cached = readCoverColorCache()[url];
+  if (Array.isArray(cached) && cached.length >= 3) return Promise.resolve(cached);
+  if (coverImageInflight.has(url)) return coverImageInflight.get(url);
+
+  const task = (async () => {
+    const candidates = [url];
+    if (isAllowListedCoverProxyUrl(url)) {
+      candidates.push(`/api/book-cover?url=${encodeURIComponent(url)}`);
+    }
+    for (const src of candidates) {
+      try {
+        const img = await loadCorsCoverImage(src);
+        const rgb = extractCoverAccentRgb(img);
+        if (rgb) {
+          writeCoverColorCache(url, rgb);
+          return rgb;
+        }
+      } catch {
+        // Try next candidate (same-origin proxy fallback when CDN omits CORS headers)
+      }
+    }
+    return null;
+  })().finally(() => {
+    coverImageInflight.delete(url);
+  });
+
+  coverImageInflight.set(url, task);
+  return task;
+}
+
+function applySpineThemeVars(wrapEl, theme) {
+  if (!wrapEl || !theme) return;
+  wrapEl.style.setProperty('--spine-bg', theme.bg);
+  wrapEl.style.setProperty('--spine-shade', theme.shade);
+  wrapEl.style.setProperty('--spine-ink', theme.ink);
+  wrapEl.style.setProperty('--spine-author-color', theme.authorInk);
+  wrapEl.style.setProperty('--spine-band-hi', theme.bandHi);
+  wrapEl.style.setProperty('--spine-band-lo', theme.bandLo);
+  wrapEl.style.setProperty('--spine-text-shadow', theme.textShadow);
+  wrapEl.style.setProperty('--spine-sheen', theme.sheen);
+  wrapEl.style.setProperty('--spine-edge-shade', theme.edgeShade);
+}
+
+function hydrateSpineCoverColors(container) {
+  if (!container) return;
+  const cache = readCoverColorCache();
+  container.querySelectorAll('.bs-spine-btn[data-bs-cover-url]').forEach(btn => {
+    const wrap = btn.closest('.bs-spine-wrap');
+    const url = btn.getAttribute('data-bs-cover-url') || '';
+    if (!url || !wrap) return;
+    const cached = cache[url];
+    if (Array.isArray(cached) && cached.length >= 3) {
+      applySpineThemeVars(wrap, buildSpineTheme(cached));
+      return;
+    }
+    resolveCoverAccentRgb(url).then(rgb => {
+      if (!rgb || !wrap.isConnected) return;
+      applySpineThemeVars(wrap, buildSpineTheme(rgb));
+    });
+  });
+}
+
+/** Faz título e autor caberem confortavelmente em duas linhas verticais paralelas; em lombadas finas demais, mostra só o título. */
 function fitSpineLabel(label) {
   const title = label?.querySelector('.bs-spine-title');
   if (!title || label.clientHeight <= 40) return;
   const author = label.querySelector('.bs-spine-author');
   const style = getComputedStyle(label);
-  const gap = parseFloat(style.rowGap) || 0;
+  const gap = parseFloat(style.columnGap) || 0;
   const roomY = label.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const roomX = label.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   const fullLength = el => {
     const prevMax = el.style.maxHeight;
     const prevFlex = el.style.flexShrink;
@@ -419,23 +631,42 @@ function fitSpineLabel(label) {
     el.style.flexShrink = prevFlex;
     return h;
   };
+  label.classList.remove('is-single-line');
   title.style.fontSize = '';
   if (author) author.style.fontSize = '';
-  let authorHeight = 0;
-  if (author) {
-    const authorCap = Math.min(roomY * 0.36, 78);
-    let size = parseFloat(getComputedStyle(author).fontSize);
-    while (size > 6.5 && fullLength(author) > authorCap) {
+
+  const shrinkToFitY = (el, minSize) => {
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    while (size > minSize && fullLength(el) > roomY - 2) {
       size -= 0.5;
-      author.style.fontSize = `${size}px`;
+      el.style.fontSize = `${size}px`;
     }
-    authorHeight = Math.min(fullLength(author), roomY * 0.38);
-  }
-  const titleRoom = Math.max(24, roomY - authorHeight - (author ? gap : 0) - 2);
-  let titleSize = parseFloat(getComputedStyle(title).fontSize);
-  while (titleSize > 10 && fullLength(title) > titleRoom) {
-    titleSize -= 0.5;
-    title.style.fontSize = `${titleSize}px`;
+    return size;
+  };
+
+  if (author) {
+    // Lombadas finas (< 40 px) ficam bem mais legíveis só com o nome do livro.
+    if (label.clientWidth < 40) {
+      label.classList.add('is-single-line');
+      shrinkToFitY(title, 10.5);
+      return;
+    }
+    shrinkToFitY(author, 7.5);
+    const tSize = shrinkToFitY(title, 10.5);
+    if (title.offsetWidth + gap + author.offsetWidth > roomX - 2) {
+      label.classList.add('is-single-line');
+      title.style.fontSize = '';
+      shrinkToFitY(title, 10.5);
+      return;
+    }
+    // Se ainda estiver bem apertado com fonte pequena, prioriza uma linha só legível.
+    if (tSize <= 11 && title.offsetWidth + gap + author.offsetWidth > roomX - 6) {
+      label.classList.add('is-single-line');
+      title.style.fontSize = '';
+      shrinkToFitY(title, 10.5);
+    }
+  } else {
+    shrinkToFitY(title, 10.5);
   }
 }
 
@@ -1308,7 +1539,7 @@ export function createBookshelfController({
         groupToggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
         section?.classList.toggle('is-collapsed', isCollapsed);
         if (body) body.hidden = isCollapsed;
-        if (!isCollapsed && body) { fitAddSlots(body); fitSpineLabels(body); }
+        if (!isCollapsed && body) { fitAddSlots(body); fitSpineLabels(body); hydrateSpineCoverColors(body); }
       }
       return;
     }
@@ -1855,12 +2086,14 @@ export function createBookshelfController({
     const statusLabel = STATUS_LABEL[book.status] || 'Lido';
     const coverSrc = safeHttpsUrl(book.coverUrl || '');
     const authorName = String(book.author || '').trim();
+    const cachedRgb = coverSrc ? readCoverColorCache()[coverSrc] : null;
+    const theme = buildSpineTheme(Array.isArray(cachedRgb) && cachedRgb.length >= 3 ? cachedRgb : parseHexRgb(palette.bg));
     const popoverThumbHtml = coverSrc
       ? `<span class="bs-popover-thumb" aria-hidden="true"><img src="${escapeHtml(coverSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.remove();"></span>`
       : '';
     return `
-      <div class="bs-spine-wrap" style="--spine-w:${spineWidth}px;--spine-h:${spineHeight}px;--spine-bg:${palette.bg};--spine-shade:${palette.shade};--spine-accent:${palette.accent};--spine-ink:${palette.ink};">
-        <button type="button" class="bs-spine-btn" data-bs-open-book="${escapeHtml(book.id)}" aria-label="${escapeHtml(book.title)} — ${escapeHtml(authorName || 'Autor não informado')} (${escapeHtml([statusLabel, goalLabel].filter(Boolean).join('. '))})">
+      <div class="bs-spine-wrap" style="--spine-w:${spineWidth}px;--spine-h:${spineHeight}px;--spine-bg:${theme.bg};--spine-shade:${theme.shade};--spine-ink:${theme.ink};--spine-author-color:${theme.authorInk};--spine-band-hi:${theme.bandHi};--spine-band-lo:${theme.bandLo};--spine-text-shadow:${theme.textShadow};--spine-sheen:${theme.sheen};--spine-edge-shade:${theme.edgeShade};">
+        <button type="button" class="bs-spine-btn" ${coverSrc ? `data-bs-cover-url="${escapeHtml(coverSrc)}"` : ''} data-bs-open-book="${escapeHtml(book.id)}" aria-label="${escapeHtml(book.title)} — ${escapeHtml(authorName || 'Autor não informado')} (${escapeHtml([statusLabel, goalLabel].filter(Boolean).join('. '))})">
           <span class="bs-spine-label" aria-hidden="true">
             <span class="bs-spine-title">${escapeHtml(book.title)}</span>
             ${authorName ? `<span class="bs-spine-author">${escapeHtml(authorName)}</span>` : ''}
@@ -2154,6 +2387,7 @@ export function createBookshelfController({
     settleCovers(host);
     fitAddSlots(host);
     fitSpineLabels(host);
+    hydrateSpineCoverColors(host);
   }
 
   /** Baixa as capas antes de a estante abrir, das mexidas mais recentemente para as mais antigas. */
@@ -2161,6 +2395,7 @@ export function createBookshelfController({
     const changed = book => String(book.updatedAt || book.createdAt || '');
     const urls = [...getBooks()].sort((a, b) => changed(b).localeCompare(changed(a))).map(book => safeHttpsUrl(book.coverUrl || '')).filter(Boolean);
     urls.forEach(warmCover);
+    if (viewMode === 'spines') urls.slice(0, MAX_WARM_COVERS).filter(url => !readCoverColorCache()[url]).forEach(resolveCoverAccentRgb);
   }
 
   function renderShelfGridOnly() {
