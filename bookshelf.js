@@ -14,6 +14,7 @@ import { countSelection, createReadingRanges, describeReading } from './reading-
 import { playChapterChime } from './chapter-chime.js';
 import { addReadChapter, describeGoal, goalBadgeMarkup, goalPanelMarkup, nextGoalChapter, openGoalDialog, readingGoalStatus } from './reading-goals.js';
 import { startSort } from './drag-sort.js';
+import { TAG_ICON, listTags, normalizeTags, openTagManager } from './book-tags.js';
 import { textSizeControl } from './text-size.js';
 import { applyNoteOrder, nextChapterTitle, normalizeNoteSections, noteHasContent, noteHeadline, noteStats, todayTitle } from './book-notes.js';
 import {
@@ -136,26 +137,6 @@ function normalizeSummary(summary) {
   };
 }
 
-function normalizeTags(raw) {
-  const source = Array.isArray(raw)
-    ? raw
-    : typeof raw === 'string'
-      ? raw.split(',')
-      : [];
-  const seen = new Set();
-  const result = [];
-  for (const entry of source) {
-    const cleaned = String(entry ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
-    if (!cleaned) continue;
-    const key = cleaned.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(cleaned);
-    if (result.length >= 24) break;
-  }
-  return result;
-}
-
 /** Aplica a ordem mostrada na tela; o que entrou por outro lado fica no capítulo onde está. */
 export function applyOutlineOrder(summary, order) {
   const chapters = new Map(summary.chapters.map(ch => [ch.id, ch])), sections = new Map(summary.chapters.flatMap(ch => ch.sections.map(sec => [sec.id, sec])));
@@ -214,16 +195,7 @@ function bindFinishedField(root, onChange = () => {}) {
 
 const GRIP_ICON = '<svg viewBox="0 0 16 20" width="14" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="4" r="1.6"/><circle cx="11" cy="4" r="1.6"/><circle cx="5" cy="10" r="1.6"/><circle cx="11" cy="10" r="1.6"/><circle cx="5" cy="16" r="1.6"/><circle cx="11" cy="16" r="1.6"/></svg>';
 
-function collectAllTags(books) {
-  const map = new Map();
-  for (const book of books || []) {
-    for (const tag of normalizeTags(book?.tags)) {
-      const key = tag.toLowerCase();
-      if (!map.has(key)) map.set(key, tag);
-    }
-  }
-  return [...map.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-}
+const collectAllTags = books => listTags(books || []).map(tag => tag.name);
 
 function getBookFinishedYear(book) {
   const raw = String(book?.finishedAt || '').trim();
@@ -1419,6 +1391,11 @@ export function createBookshelfController({
       return;
     }
 
+    if (event.target.closest('[data-bs-manage-tags]')) {
+      manageTags();
+      return;
+    }
+
     const addBtn = event.target.closest('[data-bs-add]');
     if (addBtn) {
       closeCardMenus();
@@ -2350,6 +2327,7 @@ export function createBookshelfController({
                 <option value="year" ${sortBy === 'year' ? 'selected' : ''}>Ano de publicação</option>
               </select>
             </label>
+            ${all.some(book => book.tags.length) ? `<button type="button" class="rp-secondary-btn bs-manage-tags" data-bs-manage-tags aria-label="Gerenciar tags" title="Gerenciar tags">${TAG_ICON}<span>Tags</span></button>` : ''}
           </div>
         </div>
       </div>
@@ -2935,6 +2913,29 @@ export function createBookshelfController({
         renderShelfGridOnly();
         showToast(spineCrop ? 'Lombada personalizada.' : 'Lombada padrão restaurada.');
         return true;
+      }
+    });
+  }
+
+  function manageTags() {
+    const redraw = () => {
+      const top = screen.scrollTop;
+      render();
+      screen.scrollTop = top;
+    };
+    openTagManager({
+      getBooks, canEdit, escapeHtml, confirmDialog, showToast,
+      onApply: books => {
+        if (!saveBooks(books)) return false;
+        redraw();
+        return true;
+      },
+      onRenamed: (from, to) => {
+        if (collapsedGroups.has(`tags:tag:${from}`)) collapsedGroups.add(`tags:tag:${to}`);
+      },
+      onClose: () => {
+        redraw();
+        screen.querySelector('[data-bs-manage-tags]')?.focus({ preventScroll: true });
       }
     });
   }

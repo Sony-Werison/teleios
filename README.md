@@ -66,6 +66,10 @@ A pregação principal (a próxima marcada ou, sem nenhuma, a última feita) con
 
 **Estante > Adicionar livro** consulta Google Books, Apple Books e Open Library (e BrasilAPI para ISBN). Na Vercel, a consulta passa pelas funções em `api/`, que usam o mesmo código do `server.mjs`; no GitHub Pages, que não tem servidor, o navegador consulta os catálogos direto. O Google Books recusa consultas sem chave: para incluí-lo, crie a variável `GOOGLE_BOOKS_API_KEY` no projeto da Vercel. Sem ela, os outros catálogos respondem.
 
+## Tags dos livros
+
+O botão **Tags**, ao lado de Agrupar e Ordenar na Estante, lista as tags com a quantidade de livros e permite renomear e excluir. A mudança vale para todos os livros que usam a tag, e o aviso no fim permite desfazer. Dar a uma tag o nome de outra junta as duas. Excluir tira a tag dos livros, sem apagar nenhum. Livros recebidos só para leitura ficam como estão. O código está em `book-tags.js`.
+
 ## Anotações dos livros
 
 Na ficha de cada livro, a aba **Anotações** tem um campo geral e seções criadas pela pessoa: o próximo capítulo (sugerido pelo Fluxo de resumo), o dia de hoje ou um título livre. Cada uma aceita texto e escrita à mão, pode ser recolhida e muda de lugar pela alça. Uma nota nova começa no formato usado por último naquele aparelho. O texto entra na busca rápida e em "O que já tenho sobre este texto".
