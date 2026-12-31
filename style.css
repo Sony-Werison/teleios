@@ -14881,9 +14881,9 @@ body.dark-theme .hw-sheet[data-template="margin"] {
   display: none;
 }
 .hw-cursor-ring.is-eraser {
-  border-style: dashed;
+  border-width: 1px;
   border-color: var(--foreground);
-  background: color-mix(in srgb, var(--surface) 45%, transparent);
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
 /* Lasso extra action buttons */

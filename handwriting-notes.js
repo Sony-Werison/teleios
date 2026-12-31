@@ -5,6 +5,9 @@ import { DOCK_ICONS, askPanelSide, oppositeSide } from './panel-side.js';
 // O app Android lê o botão da S Pen direto do sistema, inclusive com a ponta encostada, o que o navegador não informa.
 let nativePenErase = false;
 androidOn('pen', message => { nativePenErase = message.erase === true; });
+// O Android já desenha um anel sob a caneta no ar, sem atraso, e o navegador não consegue escondê-lo.
+// Com "Site para computador" ligado, o Chrome do tablet se apresenta como Linux.
+const systemDrawsPenHover = () => /Android/i.test(navigator.userAgent) || (/Linux/i.test(navigator.platform) && navigator.maxTouchPoints > 0);
 
 const PREFS_KEY = 'canvas-biblico-handwriting-prefs-v1';
 const PREFS_VERSION = 3;
@@ -1434,6 +1437,12 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
       return;
     }
     const isEraser = forceEraser || tempEraserActive || prefs.tool === 'eraser' || isPenEraserButtons(event);
+    canvas.classList.toggle('is-pen', event.pointerType === 'pen');
+    // Como no Samsung Notes: escrevendo, só a tinta aparece; no ar, um anel só. A borracha mostra a área que apaga.
+    if (!isEraser && (activePointerId !== null || (event.pointerType === 'pen' && systemDrawsPenHover()))) {
+      hideCursorRing();
+      return;
+    }
     const size = isEraser
       ? 26 * viewScale
       : Math.max(6, Math.min(44, currentStrokeWidth() * viewScale * (prefs.tool === 'highlighter' ? 1 : 1.4)));
@@ -1453,8 +1462,6 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     } else if (!ringFrame) {
       ringFrame = window.requestAnimationFrame(placeRing);
     }
-    // O sistema também desenha um ícone para a caneta; aqui só o nosso aparece.
-    canvas.classList.toggle('is-pen', event.pointerType === 'pen');
     if (event.pointerType === 'pen') scheduleRingHide();
     else window.clearTimeout(ringTimer);
   }

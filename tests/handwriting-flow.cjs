@@ -133,6 +133,17 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
       // Cursor: some quando a caneta para de mandar sinal, inclusive depois de escrever.
       await page.mouse.move(0, 0); await page.waitForTimeout(60); // o mouse do teste não pode sair da folha no meio da conferência
       await hover(60, 60); assert.equal(await ring.isVisible(), true);
+      // Escrevendo, só a tinta aparece; ao levantar a caneta, o anel volta.
+      await pen('pointerdown', 60, 60); assert.equal(await ring.isVisible(), false, 'sem anel no contato');
+      await pen('pointermove', 90, 70); assert.equal(await ring.isVisible(), false, 'sem anel durante o traço');
+      await pen('pointerup', 90, 70); await hover(95, 70); assert.equal(await ring.isVisible(), true);
+      // No Android o sistema já desenha o anel da caneta: o do app aparece só para a borracha.
+      await page.evaluate(() => Object.defineProperty(navigator, 'userAgent', {configurable: true, value: 'Mozilla/5.0 (Linux; Android 16)'}));
+      await hover(96, 70); assert.equal(await ring.isVisible(), false, 'um anel só no Android');
+      await hover(96, 72, 2); assert.equal(await ring.isVisible(), true, 'a borracha mostra a área');
+      if (shots) await page.screenshot({path: path.join(shots, `${device}-borracha.png`)});
+      await hover(96, 74); assert.equal(await ring.isVisible(), false, 'soltar o botão tira a borracha na hora');
+      await page.evaluate(() => { delete navigator.userAgent; }); await clear(); await hover(60, 60);
       await page.waitForTimeout(500); assert.equal(await ring.isVisible(), false, 'sem sinal da caneta o cursor some');
       await draw(60); await page.waitForTimeout(500); assert.equal(await ring.isVisible(), false);
       await saved(); assert.equal(await stored(), 1);
