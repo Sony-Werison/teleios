@@ -348,7 +348,7 @@ body.dark-theme .item.note { border-color: #827a54; background: #fff3bf; color: 
   .passage-reader { padding-right: 22px; padding-left: 22px; }
   #viewport { padding: 18px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 960px) and (max-height: 500px) {
   html, body { height: auto; min-height: 100%; }
   body { min-height: 100dvh; overflow: auto; }
   .app-header { position: sticky; top: 0; min-height: 56px; flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
@@ -469,7 +469,7 @@ body.dark-theme .previous-notes p span { color:#d0b36b; }
 body.dark-theme .stage-meta input { background:var(--surface); }
 .curve-preview { border-top:2px solid var(--primary); border-radius:50% 50% 0 0; transform:scaleY(.6); }
 .elbow-preview { border-top:2px solid var(--primary); border-right:2px solid var(--primary); }
-@media(max-width:760px) { .sermon-steps { position:sticky; top:56px; z-index:2; padding:0 8px; } .stage-meta { grid-template-columns:repeat(2,minmax(0,1fr)); } .stage-fields { grid-template-columns:1fr; } .pulpit-layout { grid-template-columns:1fr; gap:20px; } .pulpit-outline { position:static; flex-direction:row; overflow-x:auto; } .pulpit-outline .eyebrow { display:none; } .pulpit-outline button { min-width:130px; } .stage-heading { flex-direction:column; gap:8px; } .sermon-stage { padding-top:24px; } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) { .sermon-steps { position:sticky; top:56px; z-index:2; padding:0 8px; } .stage-meta { grid-template-columns:repeat(2,minmax(0,1fr)); } .stage-fields { grid-template-columns:1fr; } .pulpit-layout { grid-template-columns:1fr; gap:20px; } .pulpit-outline { position:static; flex-direction:row; overflow-x:auto; } .pulpit-outline .eyebrow { display:none; } .pulpit-outline button { min-width:130px; } .stage-heading { flex-direction:column; gap:8px; } .sermon-stage { padding-top:24px; } }
 
 /* Bible-first sermon workspace */
 .sermon-steps { justify-content:center; gap:8px; min-height:48px; padding-inline:14px; }
@@ -540,8 +540,8 @@ body.dark-theme .scripture-quick-tools { background:#242521; }
 body.dark-theme .passage-tab.active { background:var(--surface); border-bottom-color:var(--surface); }
 #production-workspace { width:100%; height:100%; min-height:0; }
 #production-workspace[hidden] { display:none; }
-@media(max-width:900px) { .workflow-layout { grid-template-columns:minmax(0,1fr) minmax(320px,.92fr); } .sermon-stage { padding-inline:18px; } }
-@media(max-width:760px) { .sermon-steps { justify-content:flex-start; top:56px; } .workflow-view .app-layout { display:block; min-height:0; overflow:auto; } .workflow-view .workspace { height:calc(100dvh - 104px); min-height:0; overflow:auto; } .workflow-layout { height:auto; min-height:100%; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(54dvh,auto) auto; } .stage-bible-pane { min-height:54dvh; border-right:0; border-bottom:1px solid var(--border); } .passage-reader { min-height:0; } .sermon-stage { height:auto; min-height:46dvh; overflow:visible; } .stage-meta { grid-template-columns:repeat(2,minmax(0,1fr)); } .stage-fields { grid-template-columns:1fr; } .stage-footer { position:static; margin:0; } .workflow-view.reader-view .app-layout { min-height:0; } }
+@media(max-width:900px), (max-width: 960px) and (max-height: 500px) { .workflow-layout { grid-template-columns:minmax(0,1fr) minmax(320px,.92fr); } .sermon-stage { padding-inline:18px; } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) { .sermon-steps { justify-content:flex-start; top:56px; } .workflow-view .app-layout { display:block; min-height:0; overflow:auto; } .workflow-view .workspace { height:calc(100dvh - 104px); min-height:0; overflow:auto; } .workflow-layout { height:auto; min-height:100%; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(54dvh,auto) auto; } .stage-bible-pane { min-height:54dvh; border-right:0; border-bottom:1px solid var(--border); } .passage-reader { min-height:0; } .sermon-stage { height:auto; min-height:46dvh; overflow:visible; } .stage-meta { grid-template-columns:repeat(2,minmax(0,1fr)); } .stage-fields { grid-template-columns:1fr; } .stage-footer { position:static; margin:0; } .workflow-view.reader-view .app-layout { min-height:0; } }
 
 /* Passage selection, visible verse numbers, and precise inline annotations */
 .reader-toolbar { display:grid; grid-template-columns:minmax(150px,.7fr) minmax(240px,1.3fr); align-items:end; gap:14px; padding:4px 0 10px; }
@@ -606,7 +606,7 @@ body.dark-theme .passage-tabs,body.dark-theme .passage-tab.active { background:#
 body.dark-theme .scripture-quick-tools { background:#fff; }
 body.dark-theme .scripture-quick-tools button { color:#20211f; }
 body.dark-theme .reference-state button { color:#315b49; }
-@media(max-width:760px) { .reader-toolbar { grid-template-columns:1fr; gap:8px; } .reference-state { align-items:flex-start; flex-wrap:wrap; } .passage-picker-dialog { padding:15px; } .picker-book-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) { .reader-toolbar { grid-template-columns:1fr; gap:8px; } .reference-state { align-items:flex-start; flex-wrap:wrap; } .passage-picker-dialog { padding:15px; } .picker-book-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
 .form-section-fields { grid-template-columns:minmax(0,1fr)!important; }
 .form-section-fields>.application-point,.form-section-fields>.sermon-field,.form-section-fields>.sermon-check,.form-section-fields>.genre-questions { grid-column:1; }
@@ -825,7 +825,7 @@ body.dark-theme .reader-toolbar select,body.dark-theme .reference-picker input {
  .workflow-layout { grid-template-columns:minmax(310px,.85fr) minmax(0,1.15fr); }
  .sermon-steps { justify-content:flex-start; }
 }
-@media(max-width:760px) {
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) {
  .app-header { gap:10px;padding:0 12px; }
  .workspace-context { max-width:32vw; }
  .sermon-steps { min-height:44px;padding:0 10px; }
@@ -919,14 +919,14 @@ body.dark-theme .stage-passage-tabs button.active { border-bottom-color:#8eae98;
 .diagram-heading { flex:0 0 auto; padding:12px 16px; border-bottom:1px solid #e5eae6; background:#f8faf8; color:#34453a; font-size:12px; font-weight:650; }
 .dock-pane-body>#production-workspace #viewport { width:100%; min-width:0; flex:1; padding:12px; }
 .dock-pane-body>#production-workspace #board { transform-origin:top left; }
-@media(max-width:760px) { .sermon-steps { justify-content:flex-start; } .app-header .dock-layout-hint { display:none; } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) { .sermon-steps { justify-content:flex-start; } .app-header .dock-layout-hint { display:none; } }
 body.dark-theme .pane-toggle { border-color:#414b43;background:#242b26;color:#dbe5dd; }
 body.dark-theme .passage-picker-dialog { border-color:#424950;background:#1e2228;color:#f0f2f4; }
 body.dark-theme .passage-picker-dialog p,body.dark-theme .picker-search-label,body.dark-theme .picker-book-group h3 { color:#aeb6bf; }
 body.dark-theme .picker-search input,body.dark-theme .picker-search select { border-color:#48515c;background:#292f38;color:#eef1f4; }
 body.dark-theme .picker-breadcrumb { color:#b8c0c8; }
 body.dark-theme .passage-picker-dialog>header>button { border-color:#49525c;background:#292f38;color:#eef1f4; }
-@media(max-width:760px) {
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) {
  .workflow-layout.reader-collapsed { grid-template-columns:34px minmax(0,1fr); grid-template-rows:minmax(48dvh,auto) auto; }
  .workflow-layout.reader-collapsed .stage-bible-pane { min-height:48dvh; }
  .workflow-layout.reader-collapsed .pane-toggle { position:absolute; }
@@ -945,7 +945,7 @@ body.dark-theme .passage-picker-dialog>header>button { border-color:#49525c;back
 }
 .form-question-body { grid-template-columns:minmax(0,1fr); grid-auto-flow:row; }
 .form-question-body textarea { grid-column:1; }
-@media(max-width:760px) {
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) {
  .sermon-steps { position:relative;top:auto; }
  .passage-tabs { min-height:41px;overflow-x:auto; }
  .scripture-quick-tools { width:100%;justify-content:flex-start;gap:2px;overflow-x:auto;overflow-y:hidden; }
@@ -996,7 +996,7 @@ body.dark-theme .stage-bible-pane .scripture-quick-tools button { border-color:t
 ::-webkit-scrollbar-track { background:#edf0ed;border-radius:8px; }
 ::-webkit-scrollbar-thumb { border:2px solid #edf0ed;border-radius:8px;background:#bac5bc; }
 @media (any-hover: hover) { ::-webkit-scrollbar-thumb:hover { background:#94a398; } }
-@media(max-width:700px){.picker-book-grid{grid-template-columns:repeat(5,minmax(0,1fr));}.passage-picker-books{max-height:60dvh;overflow:auto;}}
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px){.picker-book-grid{grid-template-columns:repeat(5,minmax(0,1fr));}.passage-picker-books{max-height:60dvh;overflow:auto;}}
 .workspace-layout-controls { display:flex; flex:0 0 34px; align-items:center; justify-content:flex-end; gap:4px; padding:3px 10px; border-bottom:1px solid #e3e8e4; background:#fbfcfb; }
 .workspace-layout-controls button { min-width:30px;min-height:26px;padding:3px 8px;border-color:transparent;background:transparent;color:#657168;font-size:11px; }
 .workspace-layout-controls button[aria-pressed="true"] { border-color:#d5dfd7;background:#edf2ee;color:#294e36; }
@@ -1006,7 +1006,7 @@ body.dark-theme .stage-bible-pane .scripture-quick-tools button { border-color:t
 .workflow-layout.layout-reader #sermon-stage { display:none; }
 .workflow-layout.layout-sermon { grid-template-columns:minmax(0,1fr); }
 .workflow-layout.layout-sermon #stage-bible-pane { display:none; }
-@media(max-width:760px){.workspace-layout-controls{position:sticky;top:0;z-index:8}.workflow-layout.layout-rows{grid-template-rows:minmax(35dvh,.9fr) minmax(45dvh,1.1fr)}}
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px){.workspace-layout-controls{position:sticky;top:0;z-index:8}.workflow-layout.layout-rows{grid-template-rows:minmax(35dvh,.9fr) minmax(45dvh,1.1fr)}}
 .workspace-layout-controls { min-height:42px;flex-wrap:nowrap;justify-content:flex-start;gap:7px;padding:5px 12px;background:#fbfcfb; }
 .workspace-layout-controls label { color:#69766d;font-size:11px;font-weight:600; }
 .workspace-layout-controls select { width:auto;min-width:150px;min-height:30px;padding:4px 8px;border:1px solid #dce4dd;border-radius:6px;background:#fff;color:#26372c;font-size:12px; }
@@ -1040,9 +1040,9 @@ body.dark-theme .dock-close-confirm-dialog { background:#232623;border-color:#3f
 body.dark-theme .dock-close-confirm-dialog h2 { color:#f2f4f0; }
 body.dark-theme .dock-close-confirm-dialog p { color:#b2b8b3; }
 body.canvas-mode .workspace-layout-controls { display:none; }
-@media(max-width:760px){.dock-layout-hint{display:none}.workflow-layout.dock-grid{grid-template-columns:repeat(var(--dock-count,2),minmax(0,1fr));}.dock-pane-bar{flex-basis:36px;}}
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px){.dock-layout-hint{display:none}.workflow-layout.dock-grid{grid-template-columns:repeat(var(--dock-count,2),minmax(0,1fr));}.dock-pane-bar{flex-basis:36px;}}
 
-@media(max-width:760px){.picker-book-grid{grid-template-columns:repeat(4,minmax(0,1fr));}.application-point>header{align-items:flex-start;flex-direction:column;}.application-controls{margin-left:0;flex-wrap:wrap;}.pulpit-top>div{flex-wrap:wrap;}}
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px){.picker-book-grid{grid-template-columns:repeat(4,minmax(0,1fr));}.application-point>header{align-items:flex-start;flex-direction:column;}.application-controls{margin-left:0;flex-wrap:wrap;}.pulpit-top>div{flex-wrap:wrap;}}
 
 /* Index selector: compact, book-first grid modeled on the supplied reference. */
 .passage-picker-dialog { width:min(560px,calc(100vw - 24px)); max-height:min(88vh,820px); padding:14px; border:1px solid #343b43; border-radius:12px; background:#1d2228; color:#f1f3f5; box-shadow:0 24px 70px #0008; }
@@ -1112,7 +1112,7 @@ body.canvas-mode .workspace-layout-controls { display:none; }
 .picker-book[data-category="gospels"],.picker-book[data-category="acts"] { background:#344f69; }
 .picker-book[data-category*="epistles"] { background:#315543; }
 .passage-picker-books { max-height:none; overflow:visible; }
-@media(max-width:700px) {
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px) {
  .picker-book-grid { grid-template-columns:repeat(6,minmax(0,1fr)); }
  .passage-picker-books { max-height:none; overflow:visible; }
  .diagram-toolbar { flex-wrap:wrap; }
@@ -1126,7 +1126,7 @@ body.canvas-mode .workspace-layout-controls { display:none; }
 .new-workspace-tab { display:inline-flex; flex:0 0 28px; width:28px; min-width:28px; height:28px; min-height:28px; align-items:center; justify-content:center; padding:0; border:1px solid #e4e9e5; border-radius:50%; background:transparent; color:#68776d; font-size:16px; line-height:1; }
 @media (any-hover: hover) { .new-workspace-tab:hover { border-color:#cbd8ce; background:#f1f5f2; color:#315840; } }
 .sermon-step.is-open:not(.active) { border-color:#dce5de; background:#f7faf7; color:#395c45; }
-@media(max-width:760px) { .workspace-tab-strip { position:sticky; top:56px; z-index:4; justify-content:flex-start; padding-right:8px; } .workspace-tab-strip .sermon-steps { position:static; flex:1 1 auto; max-width:none; } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) { .workspace-tab-strip { position:sticky; top:56px; z-index:4; justify-content:flex-start; padding-right:8px; } .workspace-tab-strip .sermon-steps { position:static; flex:1 1 auto; max-width:none; } }
 
 /* Center the scripture editing bar and let the selected marker tool own its color picker. */
 .stage-bible-pane .passage-reader>.scripture-quick-tools { position:sticky; top:0; left:auto; align-self:center; width:max-content; max-width:100%; justify-content:center; flex-wrap:wrap; overflow:visible; margin:8px auto; transform:none; border-radius:7px; }
@@ -1152,7 +1152,7 @@ body.canvas-mode .workspace-layout-controls { display:none; }
 .diagram-tool-popover .tool-content { padding-top:0; }
 .diagram-tool-popover .connection-choice { min-height:31px; }
 .diagram-toolbar #diagram-zoom-out,.diagram-toolbar #diagram-zoom-in { min-width:29px; padding:3px; font-size:16px; }
-@media(max-width:760px) { .stage-bible-pane .passage-reader>.scripture-quick-tools { width:100%; max-width:100%; flex-wrap:nowrap; justify-content:center; overflow-x:auto; } .diagram-toolbar { flex-wrap:wrap; } .diagram-tool-popover { max-height:calc(100dvh - 150px); } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) { .stage-bible-pane .passage-reader>.scripture-quick-tools { width:100%; max-width:100%; flex-wrap:nowrap; justify-content:center; overflow-x:auto; } .diagram-toolbar { flex-wrap:wrap; } .diagram-tool-popover { max-height:calc(100dvh - 150px); } }
 
 /* Diagram tools: direct, PowerPoint-like interaction. */
 #board.connection-mode, #board.connection-mode .item { cursor:crosshair!important; }
@@ -1410,7 +1410,7 @@ body.dark-theme .diagram-toolbar-actions { border-color:#3b3b3b; background:#252
 body.dark-theme .diagram-toolbar-actions button { color:#dededb; }
 @media (any-hover: hover) { body.dark-theme .diagram-toolbar-actions button:hover { border-color:#464646; background:#303030; } }
 body.dark-theme .selection-marquee { border-color:#9bc9a9; background:#83b99133; box-shadow:inset 0 0 0 1px #ffffff55; }
-@media(max-width:850px) {
+@media(max-width:850px), (max-width: 960px) and (max-height: 500px) {
   .diagram-toolbar { grid-template-columns:minmax(0,1fr); gap:4px; min-height:0; }
   .diagram-toolbar-actions { justify-self:end; }
   .diagram-toolbar-tools { min-height:68px; }
@@ -1524,7 +1524,7 @@ body.dark-theme .diagram-ribbon>.tabs button[aria-selected="true"] {
   background:#202020;
   color:#e9e9e7;
 }
-@media(max-width:850px) {
+@media(max-width:850px), (max-width: 960px) and (max-height: 500px) {
   .diagram-toolbar {
     height:120px;
     min-height:120px;
@@ -1613,7 +1613,7 @@ body.dark-theme .diagram-ribbon>.tabs button[aria-selected="true"] { border-colo
 .pulpit-reading[data-reader-theme="sepia"] { padding:28px;border-radius:12px;background:#f3ead8;color:#433b2e; }
 .pulpit-reading[data-reader-theme="sepia"] .pulpit-block>span { color:#8f7049; }
 .pulpit-reading[data-reader-theme="dark"] .pulpit-block p,.pulpit-reading[data-reader-theme="sepia"] .pulpit-block p { color:inherit; }
-@media(max-width:850px) { .pulpit-presentation-actions { flex-wrap:wrap;justify-content:flex-end; } }
+@media(max-width:850px), (max-width: 960px) and (max-height: 500px) { .pulpit-presentation-actions { flex-wrap:wrap;justify-content:flex-end; } }
 
 /* Esboço editável integrado à tela do púlpito */
 .pulpit-heading { align-items:center; }
@@ -1705,7 +1705,7 @@ body.dark-theme .sermon-field { border-bottom-color:#3b433d!important; }
 .pulpit-reading#pulpit-reading[data-reader-theme="sepia"] { background:#f4eddd;color:#433b2e; }
 body.dark-theme .pulpit-reading#pulpit-reading:not([data-reader-theme="paper"]) { border-color:#454b46; }
 @media(max-width:1150px) { .stage-fields.form-sections { grid-template-columns:minmax(0,1fr); }.stage-fields.form-sections .form-section-fields { grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))!important; } }
-@media(max-width:760px) { .stage-fields.form-sections .form-section-fields { grid-template-columns:minmax(0,1fr)!important; }.diagram-toolbar { grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;height:auto!important;min-height:0!important;max-height:none!important;gap:6px!important; }.diagram-toolbar-tools,.diagram-ribbon { height:auto!important;min-height:92px!important;max-height:none!important; }.diagram-toolbar-actions { justify-self:start; }.diagram-ribbon>.tabs { overflow-x:auto; }.pulpit-layout { grid-template-columns:minmax(0,1fr)!important;gap:12px!important; }.pulpit-outline { position:static;max-height:none; }.pulpit-top { position:static;align-items:flex-start;flex-wrap:wrap; }.pulpit-presentation-actions { flex-wrap:wrap;justify-content:flex-start; }.pulpit-format-toolbar { position:static; }.pulpit-reading#pulpit-reading { min-height:55vh;padding:22px;font-size:calc(var(--pulpit-font,30px) * .82); } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) { .stage-fields.form-sections .form-section-fields { grid-template-columns:minmax(0,1fr)!important; }.diagram-toolbar { grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;height:auto!important;min-height:0!important;max-height:none!important;gap:6px!important; }.diagram-toolbar-tools,.diagram-ribbon { height:auto!important;min-height:92px!important;max-height:none!important; }.diagram-toolbar-actions { justify-self:start; }.diagram-ribbon>.tabs { overflow-x:auto; }.pulpit-layout { grid-template-columns:minmax(0,1fr)!important;gap:12px!important; }.pulpit-outline { position:static;max-height:none; }.pulpit-top { position:static;align-items:flex-start;flex-wrap:wrap; }.pulpit-presentation-actions { flex-wrap:wrap;justify-content:flex-start; }.pulpit-format-toolbar { position:static; }.pulpit-reading#pulpit-reading { min-height:55vh;padding:22px;font-size:calc(var(--pulpit-font,30px) * .82); } }
 
 .sermon-stage:has(#pulpit-reading[contenteditable="false"]) .pulpit-outline { display:none; }
 .sermon-stage:has(#pulpit-reading[contenteditable="false"]) .pulpit-layout { grid-template-columns:minmax(0,1000px)!important; }
@@ -1776,7 +1776,7 @@ body.dark-theme .pulpit-reading#pulpit-reading:not([data-reader-theme="paper"]) 
 .viewer-font-list button { display:flex;gap:7px;align-items:center; }.viewer-font-list button span { font-size:11px; }
 .viewer-size-row { display:grid;grid-template-columns:repeat(5,minmax(0,1fr)); }.viewer-size-row button { padding-inline:2px; }
 #viewer-wpm { min-width:46px;color:var(--viewer-muted);text-align:center;font-variant-numeric:tabular-nums; }
-@media(max-width:700px) { .sermon-viewer-header,.sermon-viewer-footer { gap:6px;padding:8px 10px; }.viewer-title { font-size:12px; }.viewer-icon-button { min-width:34px;min-height:34px; }.sermon-viewer-content { padding:36px 20px 44px; }.viewer-footer-progress { width:calc(100% - 110px); }.viewer-clock { font-size:12px; } }
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px) { .sermon-viewer-header,.sermon-viewer-footer { gap:6px;padding:8px 10px; }.viewer-title { font-size:12px; }.viewer-icon-button { min-width:34px;min-height:34px; }.sermon-viewer-content { padding:36px 20px 44px; }.viewer-footer-progress { width:calc(100% - 110px); }.viewer-clock { font-size:12px; } }
 
 /* Canvas Biblical workspace system — consistent, flat, and content-first */
 :root {
@@ -1943,7 +1943,7 @@ th,td { padding:10px 12px;border-bottom:1px solid var(--border); }
   .sermon-step { padding-inline:9px; }
   .dock-pane-body>.sermon-stage { padding-inline:22px; }
 }
-@media(max-width:760px) {
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) {
   .app-header { min-height:52px;flex-basis:52px;padding-inline:12px; }
   .workspace-tab-strip { top:52px;gap:4px;padding-inline:8px; }
   .sermon-steps { min-height:42px; }
@@ -2051,15 +2051,15 @@ body.dark-theme .sermon-step.active>span,body.dark-theme .sermon-step.is-open>sp
 body.dark-theme .dock-pane-focused .dock-pane-tab { background:transparent!important;color:#e9e9e7!important; }
 body.dark-theme .verse-text.is-selected { outline-color:#777!important;background:#303030!important; }
 body.dark-theme .passage-title-button>span { border-color:#454545;background:#292929;color:#c5c5c0; }
-@media(max-width:760px) {
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) {
   .pulpit-editor-toolbar { position:static;gap:3px;padding:6px 4px; }
   .pulpit-editor-toolbar #open-pulpit-viewer { margin-left:0; }
 }
-@media(max-width:700px) {
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px) {
   .sermon-viewer-footer { grid-template-columns:36px minmax(0,1fr) 72px; }
   .viewer-footer-progress { grid-column:2; }
 }
-@media(max-width:760px) {
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) {
   .workspace-tab-strip { justify-content:flex-start; }
   .workspace-tab-strip .sermon-steps { flex:1 1 auto;margin-inline:0; }
   .workspace-tab-strip>.new-workspace-tab { position:static; }
@@ -2412,7 +2412,7 @@ body.dark-theme .pulpit-editor-toolbar .pulpit-toolbar-divider { background:#454
 body.dark-theme .pulpit-editor-toolbar .outline-style-control select { background:#202020;color:#e9e9e7; }
 body.dark-theme .pulpit-editor-toolbar .outline-style-control select option { background:#202020;color:#e9e9e7; }
 body.dark-theme .pulpit-editor-toolbar .outline-color-control::after { background:var(--outline-color,#d4d4cf); }
-@media(max-width:760px) {
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) {
   .scripture-quick-tools { width:100%;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin; }
   .scripture-quick-tools .toolbar-group { flex:0 0 auto; }
   .pulpit-editor-toolbar { position:sticky;top:0;z-index:5;width:100%; }
@@ -2688,7 +2688,7 @@ body.dark-theme .pulpit-editor-toolbar .outline-color-control::after { backgroun
 body.dark-theme .diagram-ribbon>.tabs { border-right-color:#414141!important; }
 body.dark-theme .diagram-ribbon>.tabs button[aria-selected="true"] { border-color:#414141!important;background:#303030!important;color:#f1f1ee!important; }
 body.dark-theme .diagram-ribbon .tool-details>summary { border-color:#414141;color:#bdbdb8; }
-@media(max-width:760px) {
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) {
   .pulpit-editor-toolbar { flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto; }
   .diagram-toolbar { height:auto!important;min-height:50px!important;max-height:none!important;overflow-x:auto!important;overflow-y:visible!important;padding-inline:6px!important; }
   .diagram-toolbar-tools,.diagram-ribbon { width:max-content;min-width:max-content;height:40px!important;min-height:40px!important;max-height:40px!important;flex:0 0 auto; }
@@ -2707,7 +2707,7 @@ body.dark-theme .diagram-ribbon .tool-details>summary { border-color:#414141;col
 .repeat-item+.repeat-item { margin-top:12px; }
 .repeat-item-title { margin:0 0 10px; color:var(--muted-foreground); font-size:12px; font-weight:650; }
 .repeat-item .sermon-field:last-child { margin-bottom:0; }
-@media(max-width:760px) { .stage-heading p { white-space:normal; } .stage-footer { padding:10px 12px; } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) { .stage-heading p { white-space:normal; } .stage-footer { padding:10px 12px; } }
 
 /* Navegação da leitura e presets do Bible Highlights */
 .passage-heading { display:flex; align-items:center; justify-content:flex-start; }
@@ -2808,7 +2808,7 @@ body.dark-theme .passage-heading .reader-notebook-select:hover {
 .stage-fields.form-sections .form-section-fields>.repeat-item { display:block; grid-column:1/-1; }
 .stage-fields.form-sections .repeat-item-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); align-items:start; gap:0 clamp(18px,2.4vw,36px); }
 .stage-fields.form-sections .repeat-item-title { grid-column:1/-1; }
-@media(max-width:760px) { .stage-fields.form-sections .form-section-fields,.stage-fields.form-sections .repeat-item-fields,.stage-fields.form-sections .form-section-fields>.repeat-item { grid-template-columns:minmax(0,1fr)!important; } .stage-fields.form-sections .repeat-item-title { grid-column:1; } .highlight-preset-menu { grid-template-columns:1fr; } .passage-heading-reference { flex-wrap:wrap; } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) { .stage-fields.form-sections .form-section-fields,.stage-fields.form-sections .repeat-item-fields,.stage-fields.form-sections .form-section-fields>.repeat-item { grid-template-columns:minmax(0,1fr)!important; } .stage-fields.form-sections .repeat-item-title { grid-column:1; } .highlight-preset-menu { grid-template-columns:1fr; } .passage-heading-reference { flex-wrap:wrap; } }
 
 /* Viewer width presets and full book names in sermon passage tabs. */
 .sermon-viewer-slide { width:min(100%,var(--viewer-content-width,1050px)); }
@@ -2943,7 +2943,7 @@ body.dark-theme .related-question-links a { color:#88bfff; }
 }
 .viewer-settings-button { border-color:var(--viewer-border);font-family:Arial,sans-serif;font-size:21px!important; }
 .viewer-footer-actions [data-viewer-action="history"] svg { width:18px;height:18px; }
-@media(max-width:700px) {
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px) {
   .sermon-viewer-footer { grid-template-columns:minmax(0,1fr) minmax(70px,auto);gap:6px; }
   .viewer-footer-actions { grid-column:1/-1;grid-row:1; }
   .viewer-footer-progress { grid-column:1;grid-row:2;width:100%; }
@@ -3029,7 +3029,7 @@ body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-cate
 .passage-picker-chapters button.is-notebook-annotated:hover {
   opacity:.78;
 } }
-@media(max-width:700px) {
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px) {
   .passage-picker-dialog[open] {
     display:flex !important;
     flex-direction:column;
@@ -3141,7 +3141,7 @@ body:not(.dark-theme) .passage-picker-chapters:not(.picker-range-step)[data-cate
 .stage-fields.form-sections .form-section-fields { grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))!important; }
 .sermon-viewer,.sermon-viewer-main,.sermon-viewer-content,.sermon-viewer-slide { min-width:0;max-width:100%;overflow-x:hidden; }
 .sermon-viewer-header-end { display:flex;min-width:38px;justify-content:flex-end; }
-@media(max-width:900px) { .pulpit-record-fields { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:900px), (max-width: 960px) and (max-height: 500px) { .pulpit-record-fields { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:560px) { .pulpit-record-fields { grid-template-columns:minmax(0,1fr); } .pulpit-record-fields label:first-child { grid-column:1; } }
 
 /* Ajustes de navegação, enquadramento e campos de resposta */
@@ -3212,7 +3212,7 @@ body.dark-theme .library-brand-icon { border-color:#3a453c;background:#292d29; }
 .pulpit-heading .pulpit-record-fields label:first-child { grid-column:auto; }
 .pulpit-heading .pulpit-record-fields input { min-height:32px;padding:5px 8px;font-size:11px; }
 .pulpit-heading>.stage-save { flex:0 0 auto;align-self:flex-start; }
-@media(max-width:900px) { .pulpit-heading { flex-wrap:wrap; }.pulpit-heading>div:first-child { flex:1 1 240px; }.pulpit-heading .pulpit-record-fields { flex:1 1 100%; } }
+@media(max-width:900px), (max-width: 960px) and (max-height: 500px) { .pulpit-heading { flex-wrap:wrap; }.pulpit-heading>div:first-child { flex:1 1 240px; }.pulpit-heading .pulpit-record-fields { flex:1 1 100%; } }
 @media(max-width:560px) { .pulpit-heading .pulpit-record-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }.pulpit-heading .pulpit-record-fields label:first-child { grid-column:span 2; }.pulpit-heading>.stage-save { display:none; } }
 .app-header .workspace-context { max-width:none;flex:1 1 auto;min-width:0;align-items:center;gap:10px; }
 .app-header .workspace-context #workspace-title { flex:0 0 auto;max-width:180px; }
@@ -3259,7 +3259,7 @@ body.dark-theme .library-row-menu .library-menu-danger { color:#d58c87; }
 .library-calendar-event-title { font-weight:600;line-height:1.25; }
 .library-calendar-event-location { color:var(--muted-foreground);font-size:8.5px;font-weight:400;line-height:1.2; }
 .library-calendar-empty { margin:0;padding:10px;color:var(--muted-foreground);font-size:10px; }
-@media(max-width:900px) { .app-header .workspace-context>.pulpit-record-fields { flex-basis:100%; }.app-header .workspace-context { flex-wrap:wrap; }.app-header .workspace-context #workspace-title { max-width:160px; } }
+@media(max-width:900px), (max-width: 960px) and (max-height: 500px) { .app-header .workspace-context>.pulpit-record-fields { flex-basis:100%; }.app-header .workspace-context { flex-wrap:wrap; }.app-header .workspace-context #workspace-title { max-width:160px; } }
 @media(max-width:600px) { .app-header .workspace-context>.pulpit-record-fields { grid-template-columns:repeat(3,minmax(0,1fr));gap:4px; }.app-header .pulpit-record-fields label { font-size:8px; }.app-header .pulpit-record-fields input { height:26px;min-height:26px;font-size:10px; }.app-header .workspace-context #workspace-title { max-width:125px;font-size:11px; }.library-calendar-day { min-height:64px;padding:3px; }.library-calendar-day>button { font-size:8px; }.library-sort-label { flex:1 1 100%; }.library-table-toolbar .library-search { flex:1 1 100%; }.library-month-nav { margin-left:auto; } }
 .structure-manager-dialog { width:min(920px,calc(100vw - 28px));max-width:none;max-height:min(92vh,1000px);padding:0;border:1px solid var(--border-strong);border-radius:16px;background:var(--surface);color:var(--foreground);box-shadow:0 24px 80px #0005; }
 .structure-manager-dialog::backdrop { background:#080a0bcc;backdrop-filter:blur(4px); }
@@ -3309,7 +3309,7 @@ body.dark-theme #structure-json-editor { background:#171717; }
 .library-table th:last-child { width:1%; }
 body.dark-theme .library-table th { background:#242424; }
 @media (any-hover: hover) { body.dark-theme .library-table tbody tr:hover { background:#252525; } }
-@media(max-width:680px) { .library-table th:nth-child(3),.library-table td:nth-child(3) { display:none; }.library-table td { padding-inline:9px; }.library-table th { padding-inline:9px; }.library-passage-cell { max-width:130px;overflow:hidden;text-overflow:ellipsis; }.library-actions-cell [data-rename-sermon] { display:none; } }
+@media(max-width:680px), (max-width: 960px) and (max-height: 500px) { .library-table th:nth-child(3),.library-table td:nth-child(3) { display:none; }.library-table td { padding-inline:9px; }.library-table th { padding-inline:9px; }.library-passage-cell { max-width:130px;overflow:hidden;text-overflow:ellipsis; }.library-actions-cell [data-rename-sermon] { display:none; } }
 
 /* Guided visual editor for sermon steps, groups, fields and relations */
 .structure-manager-dialog { overflow:auto; }
@@ -3377,9 +3377,9 @@ body.dark-theme .library-table th { background:#242424; }
 .structure-options textarea { resize:vertical; }
 .structure-empty-note,.structure-empty-group { color:var(--muted-foreground);font-size:11px; }
 .structure-empty-group { display:grid;min-height:200px;place-content:center;justify-items:center;gap:8px; }
-@media(max-width:720px) { .structure-workspace { grid-template-columns:1fr; }.structure-groups { border-right:0;border-bottom:1px solid var(--border); }.structure-groups { display:flex;align-items:center;gap:5px;overflow:auto; }.structure-subheading { flex:0 0 auto; }.structure-group-option { width:auto;flex:0 0 auto; }.structure-group-option small { display:none; }.structure-field-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.structure-field-grid>label:nth-child(3) { grid-column:1/-1; }.structure-relation-grid { grid-template-columns:1fr; } }
+@media(max-width:720px), (max-width: 960px) and (max-height: 500px) { .structure-workspace { grid-template-columns:1fr; }.structure-groups { border-right:0;border-bottom:1px solid var(--border); }.structure-groups { display:flex;align-items:center;gap:5px;overflow:auto; }.structure-subheading { flex:0 0 auto; }.structure-group-option { width:auto;flex:0 0 auto; }.structure-group-option small { display:none; }.structure-field-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.structure-field-grid>label:nth-child(3) { grid-column:1/-1; }.structure-relation-grid { grid-template-columns:1fr; } }
 body.dark-theme .stage-passage-tabs button { background:transparent!important; }
-@media(max-width:760px) { .diagram-ribbon { border-radius:9px!important; } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) { .diagram-ribbon { border-radius:9px!important; } }
 @media(max-width:560px) { .stage-fields.form-sections .repeat-item[data-repeat-group="aplicacoes"]>.repeat-item-heading { grid-template-columns:minmax(0,1fr) auto;gap:8px; }.stage-fields.form-sections .repeat-item[data-repeat-group="aplicacoes"]>.repeat-item-heading>.form-question { grid-column:1/-1; }.stage-fields.form-sections .repeat-item[data-repeat-group="aplicacoes"]>.repeat-item-heading>.form-question .form-question-body { grid-template-columns:minmax(0,1fr);align-items:stretch;gap:5px; } }
 
 /* Keep each docked stage responsive to its own pane width. */
@@ -3422,7 +3422,7 @@ body.dark-theme .stage-passage-tabs button { background:transparent!important; }
 .structure-link-result strong { color:var(--foreground);font-size:12px;font-weight:550; }
 .structure-link-result small { font-size:10px;font-weight:400; }
 body.dark-theme .structure-profile-toolbar { background:#242424; }
-@media(max-width:640px) { .structure-profile-toolbar { align-items:stretch;flex-direction:column; }.structure-profile-toolbar>label { min-width:0; }.structure-profile-actions button { flex:1 1 auto; } }
+@media(max-width:640px), (max-width: 960px) and (max-height: 500px) { .structure-profile-toolbar { align-items:stretch;flex-direction:column; }.structure-profile-toolbar>label { min-width:0; }.structure-profile-actions button { flex:1 1 auto; } }
 
 /* Keep the structure editor focused on the selected stage and its sections. */
 .structure-manager-form { gap:9px;padding:16px; }
@@ -3473,7 +3473,7 @@ body.dark-theme .structure-profile-toolbar { background:#242424; }
 .structure-editor-list>#structure-stage-details { grid-column:1/-1;grid-row:4;max-height:30dvh;overflow:auto; }
 .structure-editor-list>.structure-workspace { grid-column:1/-1;grid-row:5;min-height:0; }
 .structure-editor-list>.structure-workspace>.structure-groups,.structure-editor-list>.structure-workspace>.structure-group-editor { min-height:0;overflow:auto; }
-@media(max-width:640px) {
+@media(max-width:640px), (max-width: 960px) and (max-height: 500px) {
  .structure-manager-fullscreen .structure-manager-form { padding:5px; }
  .structure-editor-map>.structure-profile-toolbar>label { gap:6px;font-size:10px; }
  .structure-editor-map>.structure-view-switch { gap:2px; }
@@ -3492,7 +3492,7 @@ body.dark-theme .structure-transfer-status[data-error="true"] { color:#fca5a5; }
 .structure-field-list { gap:5px; }
 .structure-field-card>header { min-height:33px;padding:3px 6px; }
 .structure-field-card>header .structure-context-menu>summary { width:28px;height:28px;border-color:transparent;background:transparent; }
-@media(max-width:640px) {
+@media(max-width:640px), (max-width: 960px) and (max-height: 500px) {
   .structure-manager-form { padding:12px; }
   .structure-profile-toolbar { flex-direction:row; }
   .structure-toolbar { grid-template-columns:minmax(0,1fr) 30px 30px 30px; }
@@ -3571,8 +3571,8 @@ body.dark-theme :is(.sermon-properties-grid input,.sermon-properties-grid select
 }
 .sermon-properties-dialog footer { display:flex;justify-content:flex-end;gap:8px;padding-top:14px;border-top:1px solid var(--border); }
 @media(max-width:1050px) { .library-header { padding-inline:14px; } }
-@media(max-width:900px) { .app-header .workspace-context>.pulpit-record-fields { grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr)); }.app-header .workspace-context { flex-wrap:nowrap; } }
-@media(max-width:760px) {
+@media(max-width:900px), (max-width: 960px) and (max-height: 500px) { .app-header .workspace-context>.pulpit-record-fields { grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr)); }.app-header .workspace-context { flex-wrap:nowrap; } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) {
   .app-header { flex:0 0 auto; }
   .library-header { padding-inline:12px; }
   .library-brand-icon { width:28px;height:28px;padding:1px; }
@@ -4182,7 +4182,7 @@ body.dark-theme .inline-footnote-ref { border-color:#202020;background:#ffd54f;c
 body.dark-theme .pulpit-bible-reference-sidebar { background:#202020;color:#e9e9e7;border-color:#343434; }
 body.dark-theme .pulpit-bible-reference-sidebar>header { border-color:#343434; }
 body.dark-theme .pulpit-bible-reference { color:#a8d4b4; }
-@media(max-width:720px) { .dock-pane-body:has(> .pulpit-bible-reference-sidebar:not([hidden])) { flex-direction:column; }.dock-pane-body:has(> .pulpit-bible-reference-sidebar:not([hidden])) > :not(.pulpit-bible-reference-sidebar) { flex:1 1 0;min-height:40%;width:100%; }.pulpit-bible-reference-sidebar { flex:0 1 60%;width:100%;min-width:0;height:60%;border-inline-start:0;border-top:1px solid var(--border); } }
+@media(max-width:720px), (max-width: 960px) and (max-height: 500px) { .dock-pane-body:has(> .pulpit-bible-reference-sidebar:not([hidden])) { flex-direction:column; }.dock-pane-body:has(> .pulpit-bible-reference-sidebar:not([hidden])) > :not(.pulpit-bible-reference-sidebar) { flex:1 1 0;min-height:40%;width:100%; }.pulpit-bible-reference-sidebar { flex:0 1 60%;width:100%;min-width:0;height:60%;border-inline-start:0;border-top:1px solid var(--border); } }
 
 /* Refinements requested for Bible study and reference insertion. */
 .shared-preset-swatch { flex:0 0 30px;width:30px;height:30px;border-radius:5px;font-size:12px;font-weight:700; }
@@ -4252,12 +4252,12 @@ body.dark-theme .pulpit-reference-insert select { background:#252525;border-colo
   padding:8px 11px;
   font-size:13px;
 }
-@media (max-width:700px) {
+@media (max-width:700px), (max-width: 960px) and (max-height: 500px) {
   .sermon-stage[data-stage="sermon-properties"] .form-section-fields.sermon-properties-inline-grid {
     grid-template-columns:minmax(0,1fr)!important;
   }
 }
-@media(max-width:720px) {
+@media(max-width:720px), (max-width: 960px) and (max-height: 500px) {
   .dock-pane-body:has(> .shared-highlight-preset-sidebar:not([hidden])),.dock-pane-body:has(> .chapter-annotation-sidebar:not([hidden])) { flex-direction:column; }
   .dock-pane-body:has(> .shared-highlight-preset-sidebar:not([hidden])) > :not(.shared-highlight-preset-sidebar),.dock-pane-body:has(> .chapter-annotation-sidebar:not([hidden])) > :not(.shared-highlight-preset-sidebar):not(.chapter-annotation-sidebar) { flex:1 1 0;min-height:40%;width:100%; }
   .shared-highlight-preset-sidebar,.chapter-annotation-sidebar { flex:0 1 60%;width:100%;min-width:0;height:60%;border-inline-start:0;border-top:1px solid var(--border-strong); }
@@ -4279,7 +4279,7 @@ body.dark-theme .pulpit-reference-insert select { background:#252525;border-colo
 body.dark-theme .parallel-passage-content { background:#202020;color:#e9e9e7; }
 body.dark-theme .parallel-passage-content p.bible-paragraph { color:#e9e9e7; }
 body.dark-theme .parallel-passage-content .verse-number { background:#2b2b2b;color:#a6a6a2; }
-@media (max-width:720px) { .workflow-layout.dock-grid:has(.parallel-passage-pane) { grid-template-columns:repeat(var(--dock-count,2),minmax(300px,1fr));overflow-x:auto; } }
+@media (max-width:720px), (max-width: 960px) and (max-height: 500px) { .workflow-layout.dock-grid:has(.parallel-passage-pane) { grid-template-columns:repeat(var(--dock-count,2),minmax(300px,1fr));overflow-x:auto; } }
 .passage-heading-reference.passage-heading-empty .chapter-nav-button { display:none; }
 .passage-heading #passage-title-trigger { min-height:38px;padding:5px 10px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.04);color:var(--foreground); }
 .chapter-note-reference-indicator { display:inline-grid;flex:0 0 30px;width:30px;height:30px;min-height:30px;place-items:center;padding:5px;border:1px solid var(--border-strong);border-radius:7px;background:transparent;color:var(--muted-foreground); }
@@ -4332,7 +4332,7 @@ body.dark-theme .annotation-badge-verses { border-color:#202020;background:#2d7d
 .stage-bible-pane .passage-tab.is-dragging { opacity:.45; }
 .stage-bible-pane .passage-tab-drop-target { outline:2px solid var(--primary);outline-offset:-2px; }
 .stage-bible-pane.passage-drop-target { outline:2px dashed var(--primary);outline-offset:-4px; }
-@media (max-width:720px) { .workflow-layout.dock-grid:has(.independent-reader-pane) { grid-template-columns:repeat(var(--dock-count,2),minmax(300px,1fr));overflow-x:auto; } }
+@media (max-width:720px), (max-width: 960px) and (max-height: 500px) { .workflow-layout.dock-grid:has(.independent-reader-pane) { grid-template-columns:repeat(var(--dock-count,2),minmax(300px,1fr));overflow-x:auto; } }
 .parallel-bible-picker { display:flex;align-items:end;flex-wrap:wrap;gap:10px;padding:14px 20px;border-bottom:1px solid var(--border); }
 .parallel-bible-picker label { display:flex;flex:1;min-width:180px;flex-direction:column;gap:5px;color:var(--muted-foreground);font-size:12px; }
 .parallel-bible-picker input { min-height:36px;padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface);color:var(--foreground); }
@@ -4575,7 +4575,7 @@ body.dark-theme .inline-footnote-ref.is-highlighted { border-color:#202020!impor
 .inline-footnote-popover:not(.is-positioned) { display:none!important; }
 .inline-footnote-popover.is-positioned { display:block!important; }
 .viewer-footer-progress #viewer-remaining[hidden] { display:none; }
-@media(max-width:720px) {
+@media(max-width:720px), (max-width: 960px) and (max-height: 500px) {
   .dock-pane-body:has(> .scripture-note-sidebar:not([hidden])),.dock-pane-body:has(> .study-notebook-sidebar:not([hidden])) { flex-direction:column; }
   .dock-pane-body:has(> .scripture-note-sidebar:not([hidden])) > :not(.scripture-note-sidebar),.dock-pane-body:has(> .study-notebook-sidebar:not([hidden])) > :not(.study-notebook-sidebar) { flex:1 1 0;min-height:40%;width:100%; }
   .scripture-note-sidebar,.study-notebook-sidebar { flex:0 1 60%;width:100%;min-width:0;height:60%;border-inline-start:0;border-top:1px solid var(--border); }
@@ -4623,7 +4623,7 @@ body.dark-theme .diagram-command-strip .diagram-export-button { border-color:#47
 @media (any-hover: hover) { body.dark-theme .diagram-command-strip .diagram-export-button:hover:not(:disabled) { border-color:#5b946b;background:#3b6a4b;color:#fff; } }
 #viewport { cursor:grab!important; }
 #viewport.is-panning,#viewport.is-panning * { cursor:grabbing!important;user-select:none!important; }
-@media(max-width:720px) { .dock-pane-body:has(> .diagram-animation-pane:not([hidden])) { flex-direction:column; }.dock-pane-body:has(> .diagram-animation-pane:not([hidden])) > :not(.diagram-animation-pane) { flex:1 1 0;min-height:40%;width:100%; }.diagram-animation-pane { flex:0 1 60%;width:100%;min-width:0;height:60%;border-inline-start:0;border-top:1px solid var(--border-strong); } }
+@media(max-width:720px), (max-width: 960px) and (max-height: 500px) { .dock-pane-body:has(> .diagram-animation-pane:not([hidden])) { flex-direction:column; }.dock-pane-body:has(> .diagram-animation-pane:not([hidden])) > :not(.diagram-animation-pane) { flex:1 1 0;min-height:40%;width:100%; }.diagram-animation-pane { flex:0 1 60%;width:100%;min-width:0;height:60%;border-inline-start:0;border-top:1px solid var(--border-strong); } }
 @media(max-width:560px) { .diagram-animation-list { padding-inline:8px; }.diagram-animation-item,.diagram-animation-ghost { grid-template-columns:16px 20px minmax(0,1fr) minmax(78px,88px)!important;gap:5px!important;padding-inline:6px!important; }.diagram-animation-title { font-size:10px; }.diagram-animation-start { font-size:9px; } }
 
 .cloud-account-button { max-width:190px;overflow:hidden;text-overflow:ellipsis; }
@@ -4827,7 +4827,7 @@ body.dark-theme .product-tutorial-dialog { border-color:#414141;box-shadow:0 28p
 body.dark-theme .tutorial-sidebar { border-color:#414141; }
 body.dark-theme .tutorial-sidebar nav button[aria-current="step"] { border-color:#414141;box-shadow:0 1px 4px #0004; }
 body.dark-theme .tutorial-page>header,body.dark-theme .tutorial-page>footer { border-color:#414141; }
-@media(max-width:680px) { .product-tutorial-dialog { max-height:calc(100dvh - 20px); }.tutorial-layout { display:flex;max-height:calc(100dvh - 22px);flex-direction:column; }.tutorial-sidebar { padding:14px 14px 10px;border-right:0;border-bottom:1px solid var(--border); }.tutorial-sidebar h2 { display:none; }.tutorial-sidebar nav { display:flex;gap:6px;overflow-x:auto;padding-bottom:3px; }.tutorial-sidebar nav button { min-width:40px;min-height:36px;flex:none;padding:5px; }.tutorial-sidebar nav button>span { width:27px;height:24px; }.tutorial-sidebar nav button:not([aria-current="step"]) { font-size:0; }.tutorial-sidebar nav button:not([aria-current="step"])>span { font-size:9px; }.tutorial-sidebar .tutorial-eyebrow { margin:0 0 8px 5px; }.tutorial-sidebar .tutorial-duration { display:none; }.tutorial-page { min-height:0;flex:1; }.tutorial-page>header { padding:21px 20px 16px; }.tutorial-page-body { padding:18px 20px 22px; }.tutorial-page>footer { padding:12px 14px; }.tutorial-page>footer button { padding-inline:9px;font-size:11px; } }
+@media(max-width:680px), (max-width: 960px) and (max-height: 500px) { .product-tutorial-dialog { max-height:calc(100dvh - 20px); }.tutorial-layout { display:flex;max-height:calc(100dvh - 22px);flex-direction:column; }.tutorial-sidebar { padding:14px 14px 10px;border-right:0;border-bottom:1px solid var(--border); }.tutorial-sidebar h2 { display:none; }.tutorial-sidebar nav { display:flex;gap:6px;overflow-x:auto;padding-bottom:3px; }.tutorial-sidebar nav button { min-width:40px;min-height:36px;flex:none;padding:5px; }.tutorial-sidebar nav button>span { width:27px;height:24px; }.tutorial-sidebar nav button:not([aria-current="step"]) { font-size:0; }.tutorial-sidebar nav button:not([aria-current="step"])>span { font-size:9px; }.tutorial-sidebar .tutorial-eyebrow { margin:0 0 8px 5px; }.tutorial-sidebar .tutorial-duration { display:none; }.tutorial-page { min-height:0;flex:1; }.tutorial-page>header { padding:21px 20px 16px; }.tutorial-page-body { padding:18px 20px 22px; }.tutorial-page>footer { padding:12px 14px; }.tutorial-page>footer button { padding-inline:9px;font-size:11px; } }
 @media(max-width:400px) { .tutorial-page>footer { align-items:flex-start;flex-direction:column; }.tutorial-page>footer>div { width:100%;justify-content:flex-end; }.tutorial-welcome { padding:42px 22px 28px; }.tutorial-welcome h1 { font-size:24px; } }
 
 .install-app-button { display:flex;width:100%;min-height:40px;align-items:center;justify-content:center;gap:9px;padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--primary);font-size:12px;font-weight:600;cursor:pointer; }
@@ -4987,7 +4987,7 @@ body.dark-theme .field-dependencies a[data-related-question] { color:#8cbfff; }
 .scripture-context-menu button[role="menuitem"]:focus-visible { outline:none;background:var(--surface-muted); }
 @media (any-hover: hover) { .scripture-context-menu button[role="menuitem"]:hover { outline:none;background:var(--surface-muted); } }
 body.dark-theme .scripture-context-menu { border-color:#424242;background:#222322;color:#ededeb;box-shadow:0 16px 40px rgba(0,0,0,.52); }
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   .scripture-context-menu {
     position:fixed;
     left:10px;
@@ -5058,9 +5058,9 @@ body.dark-theme .scripture-context-menu { border-color:#424242;background:#22232
 body.dark-theme .translation-comparison-panel { border-color:#454545;background:#202020;color:#e9e9e7; }
 body.dark-theme .comparison-controls select { border-color:#414141;background:#252525;color:#e9e9e7; }
 body.dark-theme .comparison-verse-text mark { background:#c8913666; }
-@media(max-width:700px) { .translation-comparison-panel { width:calc(100vw - 12px);max-height:94dvh;padding:14px; } .comparison-controls { grid-template-columns:1fr; } .comparison-result { max-height:55dvh; } .translation-comparison-table th,.translation-comparison-table td { min-width:210px;padding:9px; } }
-@media(max-width:700px) { .translation-comparison-panel { width:calc(100vw - 12px);height:94dvh;padding:14px; } .comparison-selection { grid-template-columns:1fr;gap:10px;padding:10px; } .comparison-version-list { max-height:92px; } .scripture-quick-tools .toolbar-group>button.translation-compare-trigger { padding-inline:7px;font-size:10px; } }
-@media(max-width:700px) {
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px) { .translation-comparison-panel { width:calc(100vw - 12px);max-height:94dvh;padding:14px; } .comparison-controls { grid-template-columns:1fr; } .comparison-result { max-height:55dvh; } .translation-comparison-table th,.translation-comparison-table td { min-width:210px;padding:9px; } }
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px) { .translation-comparison-panel { width:calc(100vw - 12px);height:94dvh;padding:14px; } .comparison-selection { grid-template-columns:1fr;gap:10px;padding:10px; } .comparison-version-list { max-height:92px; } .scripture-quick-tools .toolbar-group>button.translation-compare-trigger { padding-inline:7px;font-size:10px; } }
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px) {
  .sermon-viewer-footer { flex-wrap:wrap;gap:6px; }
  .viewer-footer-progress { order:3;width:100%; }
  .viewer-zoom { font-size:11px;gap:5px; }
@@ -5071,7 +5071,7 @@ body.dark-theme .comparison-verse-text mark { background:#c8913666; }
 .translation-comparison-panel { display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0;max-width:none;max-height:none;gap:12px;padding:16px;overflow:hidden;border:0;border-radius:0;background:var(--surface);color:var(--foreground);box-shadow:none; }
 .translation-comparison-panel .comparison-result { min-height:0; }
 .translation-comparison-panel .comparison-options { flex:0 0 auto; }
-@media(max-width:700px) { .translation-comparison-panel { padding:10px; } }
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px) { .translation-comparison-panel { padding:10px; } }
 
 /* Keep the comparison controls compact so the selected verses stay in view. */
 .translation-comparison-panel { gap:7px;padding:10px; }
@@ -5107,7 +5107,7 @@ body.dark-theme .comparison-verse-text mark { background:#c8913666; }
 #offline-bible-list { display:grid;gap:4px;margin:0;padding:0;list-style:none; }
 #offline-bible-list li { display:flex;align-items:center;justify-content:space-between;gap:8px; }
 #offline-bible-status { min-height:1em; }
-@media(max-width:700px) {
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px) {
  .translation-comparison-panel .comparison-selection { grid-template-columns:minmax(0,1fr);gap:6px; }
  .translation-comparison-panel .comparison-base-picker { display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center; }
  .translation-comparison-panel .comparison-version-list { max-height:62px; }
@@ -5126,7 +5126,7 @@ body.dark-theme .comparison-verse-text mark { background:#c8913666; }
 .structure-empty-state p { margin:0 0 4px;font-size:13px; }
 .stage-bible-pane .verse-text.is-selected { border:1px solid #777a73!important;border-radius:3px;outline:none!important;-webkit-box-decoration-break:clone;box-decoration-break:clone; }
 body.dark-theme .stage-bible-pane .verse-text.is-selected { border-color:#8d948a!important;background:#303030!important; }
-@media(max-width:640px) { .flow-profile-picker { grid-template-columns:1fr;gap:6px; }.flow-map { min-height:220px; } }
+@media(max-width:640px), (max-width: 960px) and (max-height: 500px) { .flow-profile-picker { grid-template-columns:1fr;gap:6px; }.flow-map { min-height:220px; } }
 .sermon-stage[data-stage="flow"] { display:flex;flex-direction:column;min-height:0;padding:8px!important;overflow:hidden!important;scrollbar-gutter:auto!important; }
 .sermon-stage[data-stage="flow"]>.flow-profile-picker { display:flex;flex:0 0 30px;align-items:center;gap:8px;margin:0 0 6px;padding:0;border:0;border-radius:0;background:transparent;font-size:11px; }
 .sermon-stage[data-stage="flow"]>.flow-profile-picker label { flex:none; }
@@ -5153,7 +5153,7 @@ body.dark-theme .stage-bible-pane .verse-text.is-selected { border-color:#8d948a
 .flow-profile-menu[open]>.flow-profile-actions { display:flex; }
 .flow-profile-picker .flow-profile-actions button { width:100%;min-height:32px;justify-content:flex-start;padding:6px 9px;font-size:12px;text-align:left; }
 .flow-profile-picker .flow-profile-actions button:disabled { opacity:.45;cursor:not-allowed; }
-@media(max-width:760px) { .sermon-stage[data-stage="flow"]>.flow-profile-picker { height:auto;min-height:30px;flex-wrap:wrap; } }
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px) { .sermon-stage[data-stage="flow"]>.flow-profile-picker { height:auto;min-height:30px;flex-wrap:wrap; } }
 .comparison-header-actions { display:flex;flex:0 0 auto;align-items:center;gap:6px; }
 .comparison-header-actions button { min-width:34px;min-height:32px;padding:4px 8px; }
 #translation-comparison-dialog:fullscreen { width:100vw;height:100dvh;max-width:none;max-height:none;padding:clamp(12px,2vw,28px);overflow:hidden;background:var(--surface); }
@@ -5226,7 +5226,7 @@ body.dark-theme .bible-rights-consent-dialog { border-color:#454545;background:#
 .sermon-viewer-footer .viewer-footer-actions,.sermon-viewer-footer .viewer-zoom,.sermon-viewer-footer .viewer-footer-nav { position:relative;z-index:2;flex:0 0 auto; }
 .sermon-viewer-footer .viewer-footer-actions { margin-inline-end:auto; }
 .sermon-viewer-footer .viewer-zoom { margin-inline-start:0; }
-@media(max-width:700px) { .sermon-viewer-footer .viewer-footer-progress { position:static;left:auto;top:auto;transform:none;order:3;flex:1 1 100%;width:100%;max-width:none;margin:0; } }
+@media(max-width:700px), (max-width: 960px) and (max-height: 500px) { .sermon-viewer-footer .viewer-footer-progress { position:static;left:auto;top:auto;transform:none;order:3;flex:1 1 100%;width:100%;max-width:none;margin:0; } }
 
 .shared-highlight-preset-sidebar.is-annotation-mode .preset-controls { grid-template-columns:minmax(0,1fr); }
 .shared-highlight-preset-sidebar.is-annotation-mode .preset-search { grid-column:1; }
@@ -5475,7 +5475,7 @@ body.dark-theme .original-occ-bar.is-nt.is-active .original-occ-bar-fill { backg
 @media (any-hover: hover) { body.dark-theme .original-occ-bar.is-nt:hover .original-occ-bar-fill { background:#8ec49c; } }
 body.dark-theme .original-occ-hit { background:color-mix(in srgb,var(--original-accent) 30%,transparent);box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--original-accent) 55%,transparent);color:#fff7f2; }
 
-@media(max-width:640px) {
+@media(max-width:640px), (max-width: 960px) and (max-height: 500px) {
   .original-panel { padding:12px 12px 10px;gap:8px; }
   .original-header h2 { font-size:18px; }
   .original-translation { font-size:14.5px; }
@@ -5597,7 +5597,7 @@ body.dark-theme .diagram-mindmap-fields .diagram-mindmap-field-wide textarea { b
 .diagram-mindmap-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 20px; border-top:1px solid var(--border); }
 .diagram-mindmap-footer [data-mindmap-status] { color:var(--muted-foreground); font-size:11.5px; }
 .diagram-mindmap-footer>div { display:flex; gap:8px; }
-@media(max-width:880px){.diagram-mindmap-dialog{max-height:95dvh}.diagram-mindmap-content{grid-template-columns:1fr;overflow:auto}.diagram-mindmap-settings{max-height:50dvh;border-right:0;border-bottom:1px solid var(--border)}.diagram-mindmap-preview{min-height:260px}.diagram-mindmap-preview [data-mindmap-canvas]{max-width:720px;align-self:center}.diagram-mindmap-footer{flex-wrap:wrap}}
+@media(max-width:880px), (max-width: 960px) and (max-height: 500px){.diagram-mindmap-dialog{max-height:95dvh}.diagram-mindmap-content{grid-template-columns:1fr;overflow:auto}.diagram-mindmap-settings{max-height:50dvh;border-right:0;border-bottom:1px solid var(--border)}.diagram-mindmap-preview{min-height:260px}.diagram-mindmap-preview [data-mindmap-canvas]{max-width:720px;align-self:center}.diagram-mindmap-footer{flex-wrap:wrap}}
 @media(max-width:560px){.diagram-mindmap-fields,.diagram-mindmap-topic-fields,.diagram-mindmap-subitem,.diagram-mindmap-scales-grid{grid-template-columns:1fr}.diagram-mindmap-subitem{position:relative;padding-right:26px}.diagram-mindmap-subitem button{position:absolute;right:0;top:2px}.diagram-mindmap-header,.diagram-mindmap-settings,.diagram-mindmap-preview{padding-inline:12px}}
 body.dark-theme .diagram-mindmap-fields input,body.dark-theme .diagram-mindmap-fields select,body.dark-theme .diagram-mindmap-topic-card input,body.dark-theme .diagram-mindmap-topic-card textarea,body.dark-theme .diagram-mindmap-template-list button,body.dark-theme .diagram-mindmap-topics-heading button,body.dark-theme .diagram-mindmap-preview-toolbar button,body.dark-theme .diagram-mindmap-subtopics-head button,body.dark-theme .diagram-mindmap-reset-color,body.dark-theme .diagram-mindmap-scales-head button{background:#252525;color:#e9e9e7;border-color:#414141}
 body.dark-theme .diagram-mindmap-scales{background:#1f1f1f;border-color:#343434}
@@ -5668,7 +5668,7 @@ body.dark-theme .mm-footer-shortcuts{color:#b6bbb6}
 body.dark-theme .mm-footer-shortcuts kbd{background:#2a2d2b!important;border-color:#464b47!important;color:#f0f2f0!important}
 body.dark-theme .diagram-mindmap-drag-ghost{background:rgba(248,250,252,.95);color:#0f172a}
 body.dark-theme .diagram-mindmap-promote-zone{background:color-mix(in srgb,var(--focus) 14%,#1f1f1f);color:#e9e9e7}
-@media(max-width:760px){.mm-footer-shortcuts{display:none}}
+@media(max-width:760px), (max-width: 960px) and (max-height: 500px){.mm-footer-shortcuts{display:none}}
 
 /* Bible search sidebar inside the Bible reader pane */
 .dock-pane-body:has(> .bible-search-sidebar:not([hidden])) { display:flex;flex-direction:row;align-items:stretch; }
@@ -5801,11 +5801,11 @@ body.dark-theme .original-panel-embedded { --original-accent:#e39474;--original-
 body.dark-theme .bible-search-hit { background:#6b5917;color:#fff7d1; }
 body.dark-theme .bible-search-library-results .bible-search-status-bar { border-color:#343434; }
 
-@media(max-width:860px){
+@media(max-width:860px), (max-width: 960px) and (max-height: 500px){
   .bible-search-library-layout { grid-template-columns:minmax(0,1fr);gap:18px; }
   .bible-search-library-controls { position:static; }
 }
-@media(max-width:720px){
+@media(max-width:720px), (max-width: 960px) and (max-height: 500px){
   .dock-pane-body:has(> .bible-search-sidebar:not([hidden])) { flex-direction:column; }
   .dock-pane-body:has(> .bible-search-sidebar:not([hidden])) > :not(.bible-search-sidebar) { flex:1 1 0;min-height:40%;width:100%; }
   .bible-search-sidebar { flex:0 1 62%;width:100%;min-width:0;height:62%;border-inline-start:0;border-top:1px solid var(--border); }
@@ -5829,10 +5829,10 @@ body:not(.is-phone-viewport) .diagram-command-strip .diagram-command-group > .mo
 .bible-search-options-body { display:grid;gap:10px; }
 /* Só o iOS aproxima a tela ao focar um campo com letra menor que 16px. */
 @supports (-webkit-touch-callout:none) {
-  @media (max-width:768px) { .bible-search-form :is(input[type="search"],input[type="text"],input[type="number"],select) { font-size:16px !important; } }
+  @media (max-width:768px), (max-width: 960px) and (max-height: 500px) { .bible-search-form :is(input[type="search"],input[type="text"],input[type="number"],select) { font-size:16px !important; } }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   html, body {
     max-width:100%;
     overflow-x:clip;
@@ -7472,7 +7472,7 @@ body.dark-theme .library-trash-delete-forever {
   align-items:center;
   justify-content:center;
 }
-@media(max-width:680px) {
+@media(max-width:680px), (max-width: 960px) and (max-height: 500px) {
   .sermon-library-list .library-trash-table th:nth-child(2),
   .sermon-library-list .library-trash-table td:nth-child(2) {
     display:none !important;
@@ -8268,7 +8268,7 @@ body.dark-theme .bible-zoom-statusbar .bible-art-toggle[aria-disabled="true"]:ho
   cursor: pointer;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 960px) and (max-height: 500px) {
   /* Suppress background art and all its controls on mobile for clean, full-width reading */
   .stage-bible-pane .passage-reader.has-bible-art > .bible-art-backdrop,
   .bible-zoom-statusbar .bible-art-center-group,
@@ -10007,7 +10007,7 @@ body.sermon-editor-mode .app-header .workspace-context > .pulpit-record-fields {
 }
 
 /* Tablet (769px–1079px): uniform top row + slim metadata strip when editing a sermon */
-@media (min-width: 769px) and (max-width: 1079px) {
+@media (min-width: 769px) and (max-width: 1079px) and (min-height: 501px) {
   .app-header {
     display: flex;
     flex-wrap: wrap;
@@ -10051,7 +10051,7 @@ body.sermon-editor-mode .app-header .workspace-context > .pulpit-record-fields {
 }
 
 /* Hide account display name below 900px so controls always breathe */
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-width: 960px) and (max-height: 500px) {
   .app-header .library-account-name,
   .library-header .library-account-name {
     display: none !important;
@@ -10059,7 +10059,7 @@ body.sermon-editor-mode .app-header .workspace-context > .pulpit-record-fields {
 }
 
 /* Mobile & tablet (<= 768px): logo switcher IS the navigation button */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   .app-header,
   .library-header {
     display: flex !important;
@@ -10450,7 +10450,7 @@ body.auth-pending .sync-status-dock {
   display: none !important;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 960px) and (max-height: 500px) {
   .sync-status-chip {
     min-height: 22px;
     height: 22px;
@@ -11653,7 +11653,7 @@ body.dark-theme button.focus-save-btn:focus-visible:not(:disabled) {
   color: var(--muted-foreground);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 960px) and (max-height: 500px) {
   .focus-pomodoro-root {
     right: 12px;
     bottom: calc(146px + env(safe-area-inset-bottom));
@@ -13816,7 +13816,7 @@ body.dark-theme .home-resume-more { position: absolute; top: 0; right: 0; displa
 .home-resume-panel li + li { border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent); }
 .home-resume-panel .home-resume-main { flex: 1 1 0; justify-content: center; min-height: 48px; padding: 6px 10px; border-radius: 8px; gap: 1px; }
 .home-resume-panel .home-resume-title { font-size: 14px; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   /* No celular o contador desce para a última linha e não disputa espaço com o rótulo */
   .home-resume-item.has-more .home-resume-kicker { padding-right: 0; }
 }
@@ -13925,7 +13925,7 @@ body.dark-theme .home-resume-add { display: flex; align-items: center; justify-c
   .home-resume-item, .home-resume-list > .home-resume-add { min-height: 92px; }
   .library-footer.home-footer { position: absolute; right: 24px; bottom: 14px; left: 24px; margin: 0; }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .shortcut-editor input[type="search"] { font-size: 16px; }
 }
 
@@ -14171,7 +14171,7 @@ body.dark-theme .home-start-pref-btn.is-active {
 @media (prefers-reduced-motion: reduce) {
   .home-art-view { animation: none; }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .home-art-credit { gap: 4px; }
   .home-art-credit .home-art-credit-extra { display: none; }
   .home-art-credit .home-art-credit-text {
@@ -14230,7 +14230,7 @@ body.dark-theme .home-art-credit a:focus-visible {
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 960px), (max-width: 960px) and (max-height: 500px) {
   .home-main {
     padding: clamp(12px, 2.2vh, 28px) clamp(16px, 3vw, 28px) clamp(10px, 1.6vh, 18px);
     gap: clamp(12px, 2vh, 22px);
@@ -14287,7 +14287,7 @@ body.dark-theme .home-art-credit a:focus-visible {
     gap: 2px;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .home-screen {
     height: 100dvh;
   }
@@ -15104,7 +15104,7 @@ body.dark-theme .home-secondary-icon {
 body.dark-theme .home-secondary-meta {
   color: rgba(206, 218, 210, 0.78);
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .home-secondary-row {
     gap: 8px;
     margin-top: 8px;
@@ -16530,7 +16530,7 @@ body.dark-theme .rp-chapter-cell.opens-reader:not(.is-read, .is-next) .rp-chapte
   outline-offset: 2px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .rp-plan-grid {
     grid-template-columns: 1fr;
   }
@@ -18731,7 +18731,7 @@ body.dark-theme .bs-book-popover {
   text-overflow: ellipsis;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 960px), (max-width: 960px) and (max-height: 500px) {
   .bs-notes-workspace.is-split .bs-notes-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -18742,7 +18742,7 @@ body.dark-theme .bs-book-popover {
     min-height: 260px;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .bs-hero {
     flex-direction: column;
     align-items: flex-start;
@@ -19288,7 +19288,7 @@ body.dark-theme .bs-modal-card button.bs-tag-suggest-btn {
   border-color: rgba(255, 255, 255, 0.12);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .bs-group-select {
     flex: 1 1 140px;
     min-width: 132px;
@@ -19385,7 +19385,7 @@ body.dark-theme .preaching-countdown.is-soon { background: rgba(74, 222, 128, .1
 .library-calendar-add:focus-visible .library-calendar-plus { opacity: 1; }
 .library-calendar-day.is-empty { background: color-mix(in srgb, var(--surface) 96%, var(--foreground)); }
 .library-month-nav .library-month-today { width: auto; padding-inline: 10px; font-size: 12px; }
-@media (max-width: 680px) {
+@media (max-width: 680px), (max-width: 960px) and (max-height: 500px) {
   .preaching-countdown { display: table; margin: 3px 0 0; }
   .library-calendar-plus { display: none; }
 }
@@ -19403,7 +19403,7 @@ body.dark-theme .preaching-countdown.is-soon { background: rgba(74, 222, 128, .1
 .home-epigraph-footer .home-epigraph-share:hover svg { transform: none; }
 
 /* Púlpito: o título ocupa só o espaço livre entre o relógio e os botões */
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-width: 960px) and (max-height: 500px) {
   .sermon-viewer-header { grid-template-columns: auto minmax(0, 1fr) auto; }
   .viewer-title { justify-self: stretch; }
 }
@@ -19420,7 +19420,7 @@ body.dark-theme .preaching-countdown.is-soon { background: rgba(74, 222, 128, .1
 .teleios-backup-import input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .teleios-backup-settings .cloud-account-status:empty { display: none; }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .passage-picker-chapters:not(.picker-range-step) { align-content: start; grid-auto-rows: minmax(46px, max-content); }
   .library-header .new-window-button,
   .app-header .new-window-button { display: none; }
@@ -19889,7 +19889,7 @@ body.dark-theme .pr-dialog { --pr-accent: #cf86fa; }
 .pr-story-field > div { min-width: 0; font-size: 13px; }
 .pr-story-field p { display: -webkit-box; margin: 1px 0 0; overflow: hidden; color: var(--muted-foreground); line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .pr-story-field button { flex: none; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .pr-overdue { padding: 10px 12px; }
   .pr-overdue-actions { width: 100%; }
   .pr-overdue-actions button { flex: 1 1 auto; justify-content: center; min-height: 38px !important; }
@@ -19909,8 +19909,8 @@ body.dark-theme .pr-dialog { --pr-accent: #cf86fa; }
 .pr-sizes { display: flex; flex-wrap: wrap; gap: 8px; }
 .pr-sizes button.pr-filter { justify-content: center; min-width: 48px; height: 40px; font-size: 14px; }
 
-@media (max-width: 720px) { .pr-history { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
-@media (max-width: 640px) {
+@media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .pr-history { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   /* Abaixo de 16px o iPhone amplia a página ao focar o campo. */
   .prayer-screen input, .pr-dialog input, .pr-dialog select, .pr-dialog textarea { font-size: 16px; }
   .pr-tabs { display: flex; flex-wrap: nowrap; gap: 4px; }
@@ -20026,7 +20026,7 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .picker-search { margin-right: 42px; }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .rp-head-row { align-items: center; gap: 10px; }
   .rp-head-row h1 { margin: 0; font-size: 22px; }
   .sermon-library-main > .rp-head-row { margin-bottom: 12px; }
@@ -20060,7 +20060,7 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .bs-flow-tabs-row .bs-filter-tab { flex: 1 1 auto; justify-content: center; }
 
 }
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-width: 960px) and (max-height: 500px) {
   .passage-picker-dialog .picker-search { margin: 0 0 6px !important; gap: 6px !important; }
   .passage-picker-dialog .picker-search input { width: calc(100% - 40px) !important; height: 36px !important; }
   .passage-picker-dialog > header { top: calc(max(6px, env(safe-area-inset-top)) + 3px) !important; }
@@ -20074,7 +20074,7 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
    =========================== */
 /* Menos espaço vazio e filtros em uma linha, com alvos de toque de pelo menos 32px nas ações. */
 .label-plus, .account-menu-mobile, .record-more-toggle { display: none !important; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .label-extra { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .label-plus { display: inline !important; }
   .rp-head-row h1:has(.label-extra)::first-letter { text-transform: uppercase; }
@@ -20234,7 +20234,7 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
    Cabeçalhos em uma linha no celular
    =========================== */
 /* Título e ações da tela ocupam a barra do topo, ao lado do logo e da conta; busca e tema também ficam no menu da conta. */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   :root { --bar-top: max(3px, env(safe-area-inset-top)); --bar-height: calc(var(--bar-top) + 39px); }
   :root, body { --app-topbar-height: var(--bar-height); }
   .account-menu-mobile { display: flex !important; }
@@ -20474,7 +20474,7 @@ body.shared-readonly :is(.pulpit-editor-toolbar, .diagram-command-group:not([ari
   .share-row:has(select) > select { margin-right: auto; }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .share-module-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .rp-head-row .rp-head-actions .share-module { flex: none; width: 34px; min-width: 34px !important; padding: 0 !important; }
   .share-module:not([data-count=""])::after { top: -3px; right: -5px; }
@@ -20524,7 +20524,7 @@ body.dark-theme .library-kind-badge { color: var(--foreground); }
 .library-series-choices small { overflow: hidden; color: var(--muted-foreground); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .library-series-dialog footer button:disabled { opacity: .5; cursor: default; }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .library-table-toolbar .library-sort-label { flex: 1 1 0 !important; min-width: 0 !important; }
   .library-table-toolbar .library-sort-label select { min-width: 0 !important; }
   .library-view-switch button { padding: 0 6px !important; }
@@ -20739,7 +20739,7 @@ body.dark-theme .bs-drag-ghost.bs-section-row { background: #2a2a28; }
 .bs-card.is-just-added::after { inset: -2px; border-radius: 16px; }
 @keyframes bs-just-added { 0% { opacity: 0; } 18% { opacity: 1; } 60% { opacity: 1; } 100% { opacity: 0; } }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .bs-hero { gap: 12px; align-items: start; }
   .bs-hero > .bs-cover-lg { grid-row: 1; }
   .bs-hero-fields { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; width: 100%; gap: 10px 14px; }
@@ -20807,7 +20807,7 @@ body.dark-theme .library-kind-tabs button::before { background: #77a889; }
 .series-sequence-item button { flex: none; width: 32px; min-height: 32px; padding: 0; border-color: transparent; background: transparent; }
 .series-sequence-item button:disabled { opacity: .3; cursor: default; }
 .library-series-dialog footer .series-sequence-date { margin-right: auto; padding-inline: 4px; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .rp-head-row > .library-kind-tabs { gap: 16px; align-self: stretch; margin: 0 auto 0 4px; }
   .sermon-library-screen .rp-head-row > .library-kind-tabs button, body.dark-theme .sermon-library-screen .rp-head-row > .library-kind-tabs button { align-items: center; height: 100% !important; min-height: 0 !important; padding: 0; font-size: 17px; }
   .library-kind-tabs button::before { bottom: 0; height: 2.5px; }
@@ -20865,7 +20865,7 @@ body.dark-theme .bs-goal-dialog input[type="date"] { color-scheme: dark; }
 .bs-goal-error { margin: 0; color: #b3392b; font-size: 13px; font-weight: 600; }
 body.dark-theme .bs-goal-error { color: #f2998d; }
 .bs-goal-dialog .bs-goal-remove { margin-right: auto; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .bs-hero-goal { width: 100%; padding-top: 12px; }
   .bs-goal-badge { padding: 4px 5px 5px 6px; font-size: 10.5px; }
   .bs-goal-dialog #bs-goal-deadline { min-height: 42px; font-size: 16px; }
@@ -20894,7 +20894,7 @@ body.dark-theme .bs-goal-error { color: #f2998d; }
 .bs-drag-ghost:is(.series-item, .series-sequence-item) { border: 1px solid var(--border-strong, var(--border)); border-radius: 8px; background: var(--surface); list-style: none; opacity: 0.94; }
 body.dark-theme .bs-drag-ghost:is(.series-item, .series-sequence-item) { background: #2a2a28; }
 .bs-drag-ghost.is-over-target :is(.library-delete, .series-item-date, .series-item-number, small) { display: none; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .series-block > header { min-height: 40px; }
   .series-path > :not(strong) { display: none; }
   .series-item { padding-inline: 8px 4px; }
@@ -20942,7 +20942,7 @@ body.dark-theme .preaching-warning { color: #f0a988; }
 .preaching-dialog[open] { display: grid; gap: 18px; align-content: start; overflow: auto; }
 .preaching-dialog > header h2 { margin: 0; overflow-wrap: anywhere; }
 .sermon-library-screen .library-table button.preaching-count { display: block; width: auto; min-width: 0; height: auto; min-height: 0; margin: 2px 0 0; padding: 0; border: 0; background: transparent; color: var(--primary); font-size: 11.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .preaching-form { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .preaching-form :is(input, textarea) { font-size: 16px !important; }
   .preaching-dialog { padding: 16px; }
@@ -20953,7 +20953,7 @@ body.dark-theme .preaching-warning { color: #f0a988; }
 @media (any-hover: hover) { .app-header .pulpit-record-fields .record-history:hover { background: var(--surface-muted); color: var(--primary); } }
 .app-header .workspace-context > .pulpit-record-fields:has(.record-history) { grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)) 30px !important; }
 .standalone-bible-mode .record-history { display: none !important; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .app-header .pulpit-record-fields .record-history { order: 6; width: 34px; min-width: 34px; height: 30px; min-height: 30px; }
   body.sermon-editor-mode .app-header:not(.is-record-open) .record-history { display: none !important; }
 }
@@ -21009,7 +21009,7 @@ body.dark-theme .outline-versions-dialog del { background: #4a2724; color: #f5b9
 body.dark-theme .outline-versions-dialog ins { background: #21402d; color: #b4e2c4; }
 .outline-version-view > footer { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 14px; padding: 12px 20px; border-top: 1px solid var(--border); }
 .outline-version-view > footer p { margin: 0; color: var(--muted-foreground); font-size: 12.5px; }
-@media (max-width: 720px) {
+@media (max-width: 720px), (max-width: 960px) and (max-height: 500px) {
   .outline-versions-dialog { width: 100vw; height: 100dvh; margin: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); border: 0; border-radius: 0; }
   .outline-versions-body { grid-template-columns: minmax(0, 1fr); }
   .outline-versions-dialog[data-view="list"] .outline-version-view, .outline-versions-dialog[data-view="version"] .outline-versions-list { display: none; }
@@ -21055,7 +21055,7 @@ button.passage-study-item>span { display:-webkit-box;overflow:hidden;-webkit-box
 .passage-studies-empty { margin:18px 8px;color:var(--muted-foreground);font-size:13px;line-height:1.5; }
 body.dark-theme .passage-studies-sidebar { border-color:#343434;background:#202020;color:#e9e9e7; }
 body.dark-theme .passage-studies-sidebar>header { border-color:#343434; }
-@media (max-width:768px) {
+@media (max-width:768px), (max-width: 960px) and (max-height: 500px) {
   .passage-heading .passage-studies-chip { position:relative;order:3;width:36px;min-width:36px;height:36px;min-height:36px;margin-right:4px;padding:0;border-radius:999px; }
   .passage-studies-chip>span { position:absolute;top:-3px;right:-6px;min-width:15px;padding:0 3px;box-sizing:border-box;border-radius:999px;background:#3f7a55;color:#fff;font-size:10px;font-weight:700;line-height:15px;text-align:center; }
   .passage-studies-sidebar { position:fixed;inset:auto 0 0 0;z-index:1200;flex:none;width:100%;max-width:100vw;height:min(74dvh,100dvh);border-inline-start:0;border-top:1px solid var(--border-strong);border-radius:16px 16px 0 0;box-shadow:0 -14px 44px rgba(0,0,0,.28);padding-bottom:env(safe-area-inset-bottom); }
@@ -21117,7 +21117,7 @@ body.dark-theme :is(.pj-panel, .pj-book) { --pr-accent: #cf86fa; --pj-paper: #20
 .has-journal.is-focus[data-journal-side="left"] .pj-panel { right: auto; left: 0; margin-block: 0; }
 .has-journal.is-focus[data-journal-side="left"] .pr-guide-scroll { margin: 0 0 0 var(--pj-width); }
 
-@media (max-width: 859px), (orientation: portrait) {
+@media (max-width: 559px), (max-width: 859px) and (min-height: 501px), (orientation: portrait) {
   .prayer-screen { --pj-gap: 0px; }
   .prayer-screen.has-journal[data-journal-side] .sermon-library-shell { grid-template: "bar" auto "main" 1fr "journal" auto / minmax(0, 1fr); }
   .prayer-screen.has-journal[data-journal-side="top"] .sermon-library-shell { grid-template: "bar" auto "journal" auto "main" 1fr / minmax(0, 1fr); }
@@ -21134,7 +21134,7 @@ body.dark-theme :is(.pj-panel, .pj-book) { --pr-accent: #cf86fa; --pj-paper: #20
 .prayer-screen.is-journal-expanded { overflow: hidden; }
 .is-journal-expanded.is-bar-hidden .library-header { transform: none !important; }
 /* Com o teclado do celular aberto, o painel ocupa o espaço que sobra acima dele. */
-@media (max-width: 859px), (orientation: portrait) {
+@media (max-width: 859px), (orientation: portrait), (max-width: 960px) and (max-height: 500px) {
   .has-journal[data-journal-side] .pj-panel.is-typing { position: fixed; z-index: 30; inset: var(--pj-top, 0) 0 auto; height: var(--pj-typing, 100dvh); border-width: 0; border-radius: 0; }
 }
 
@@ -21218,7 +21218,7 @@ body.dark-theme .pj-entry .pj-modes button.is-active { background: #3a3a37; }
   .pj-page-nav [data-pj="delete"] { margin-left: 4px; }
   .pj-page .pj-entry { padding: 14px 14px 28px 22px; }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .pj-panel-head { padding: 1px 4px 1px 14px; }
   .pj-entry .pj-modes button { padding: 0 10px; }
   .pj-entry { gap: 6px; padding: 10px 14px 24px; }
@@ -21241,7 +21241,7 @@ body.dark-theme .bookshelf-screen button.bs-note-summary { display: flex; flex: 
 .bs-note-summary svg { flex: none; color: var(--muted-foreground); fill: none; }
 .bs-note-collapse svg { fill: none; transform: rotate(180deg); }
 .bs-note-summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .bs-note-card:not(.is-open) { padding: 4px 4px 4px 12px; }
   .bookshelf-screen button.bs-note-summary { flex-wrap: wrap; align-content: center; gap: 1px 8px; padding-block: 6px; position: relative; padding-right: 28px !important; }
   .bs-note-summary :is(strong, span) { flex: 1 1 100%; max-width: 100%; }
@@ -21457,13 +21457,13 @@ body.dark-theme :is(.nb-spread, .nb-sheet, .nb-opening) { --paper: #25241f; --pa
 .nb-photo-btn { position: relative; cursor: pointer; }
 .nb-photo-btn:focus-within { outline: 2px solid var(--focus, var(--primary)); outline-offset: 2px; }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 960px) and (max-height: 500px) {
   .nb-spread { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .nb-page { padding: 18px 18px 20px; }
   .nb-page { background: none !important; }
   .nb-page.is-right { border-top: 1px solid var(--paper-line); }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .nb-only-phone { display: inline; }
   .notebook-library-screen .rp-detail-nav-actions .rp-btn-sm:is(.nb-more-btn, [data-nb-act="share"]) { flex: none; width: 34px; padding: 0; }
   .notebook-library-screen .rp-detail-nav-actions .rp-btn-sm:is(.nb-more-btn, [data-nb-act="share"]) svg { display: block !important; }
@@ -21530,4 +21530,61 @@ body.dark-theme .module-intro[data-module="prayer"] { --intro-accent:#cf86fa; }
 @media (prefers-reduced-motion:no-preference) {
   .module-intro[open] { animation:module-intro-in .2s ease-out; }
   @keyframes module-intro-in { from { opacity:0;transform:translateY(8px); } }
+}
+
+/* ===========================
+   Celular deitado
+   =========================== */
+/* As regras de celular (max-width de 640 a 900px) valem também com o aparelho deitado: "(max-width: 960px) and (max-height: 500px)".
+   Aqui fica só o que muda quando há largura de sobra e pouca altura. */
+@media (min-width: 560px) and (max-width: 960px) and (max-height: 500px) {
+  :root { --edge-l: max(10px, env(safe-area-inset-left)); --edge-r: max(10px, env(safe-area-inset-right)); }
+  .brand-nav-wrap.is-corner-arc .brand-nav-brand { display: none; }
+  .home-screen button.home-dock-item { width: calc(100% / 7 - 4px); }
+  .home-screen .home-icon-dock { flex-wrap: nowrap; }
+
+  /* O recorte da câmera fica de um dos lados */
+  .app-header, .library-header { padding-inline: var(--edge-l) var(--edge-r) !important; }
+  .sermon-library-screen .sermon-library-main { width: auto !important; max-width: none !important; margin-inline: var(--edge-l) var(--edge-r) !important; }
+  .home-screen .home-main { padding-inline: calc(var(--edge-l) + 6px) calc(var(--edge-r) + 6px); }
+  .app-layout { background: var(--surface); }
+  .workspace-tab-strip, .app-layout { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right) !important; }
+  .passage-picker-dialog[open], .cloud-account-dialog form { padding-inline: var(--edge-l) var(--edge-r) !important; }
+  .chapter-annotation-sidebar { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .focus-pomodoro-root { right: var(--edge-r); }
+
+  /* Menu da conta: rola dentro da tela, sem o timer por cima */
+  .app-header:has(.account-context-menu:not([hidden])) { z-index: 29 !important; }
+  .account-context-menu { max-height: calc(100dvh - 60px); overflow-y: auto; }
+  body:has(.account-context-menu:not([hidden]), .chapter-annotation-sidebar:not([hidden])) .focus-pomodoro-fab { visibility: hidden; }
+
+  /* Bíblia: referência na barra do topo e linhas de tamanho confortável */
+  body.standalone-bible-mode #workflow-layout:not(:has(> .dock-pane ~ .dock-pane)) .passage-heading { left: calc(var(--edge-l) + 40px); right: calc(var(--edge-r) + 36px); }
+  body.standalone-bible-mode #workflow-layout:not(:has(> .dock-pane ~ .dock-pane)) .passage-tab-strip:not(:has(.passage-tab ~ .passage-tab)) { right: calc(var(--edge-r) + 38px); }
+  body.is-phone-viewport #stage-bible-pane .passage-reader > .scripture-quick-tools { justify-content: flex-start !important; gap: 8px !important; padding-left: 12px !important; }
+  /* O timer desce para a barra de baixo, antes do zoom, e não cobre o texto */
+  body.standalone-bible-mode .focus-pomodoro-root { --fab-bottom: calc(3px + env(safe-area-inset-bottom)); right: calc(env(safe-area-inset-right) + 124px); }
+
+  /* Escolha da passagem: busca em uma linha e os livros quase sem rolar */
+  #passage-picker-dialog > header { right: var(--edge-r) !important; }
+  #passage-picker-dialog .picker-search { grid-template-columns: minmax(0, 1fr) 210px auto !important; margin-right: 44px !important; }
+  #passage-picker-dialog .picker-search > * { grid-column: auto !important; grid-row: 1 !important; width: 100% !important; height: 36px !important; }
+  #passage-picker-dialog .picker-book-grid { grid-template-columns: repeat(9, minmax(0, 1fr)) !important; }
+
+  #stage-bible-pane .passage-heading .chapter-note-reference-indicator { margin-left: auto !important; }
+  #stage-bible-pane .passage-heading .reader-notebook-select { flex: 0 1 150px !important; width: 150px !important; margin-left: 0; }
+
+  /* Busca e filtros dividem a mesma linha */
+  .library-table-toolbar .library-search { flex: 1 1 180px !important; }
+  .library-table-toolbar .library-sort-label { flex: 0 1 130px !important; }
+  .bookshelf-screen .bs-toolbar-selects { flex: 0 1 auto; width: auto; }
+  .bookshelf-screen .bs-toolbar-selects > label > span { display: none; }
+  .bs-toolbar-selects .bs-sort-select { flex: none; width: 116px !important; }
+  .bs-toolbar-search { min-width: 110px; }
+  .nb-toolbar .bs-toolbar-search { order: 0; flex: 1 1 110px; }
+  .nb-toolbar:has([data-notebook-sort]) .bs-toolbar-selects { flex: 0 1 auto; }
+
+  /* Oração: mais envelopes por linha; com o diário ao lado, as abas rolam */
+  .prayer-screen.has-journal .pr-tabs .rp-filter-tab { flex: 1 0 auto; padding: 0 9px !important; }
+  .pr-folders { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)) !important; }
 }

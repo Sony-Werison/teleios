@@ -20,6 +20,10 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
+## Celular deitado
+
+O celular deitado usa o mesmo desenho do celular em pé: uma barra no alto e, na Bíblia, outra embaixo. Por isso, toda regra de celular no `style.css` com `max-width` de 640 a 900px leva também a condição do aparelho deitado (menos a tela de login, que tem desenho próprio): `@media (max-width: 640px), (max-width: 960px) and (max-height: 500px)`. O que muda só deitado (linhas únicas de busca e filtros, espaço do recorte da câmera) fica no bloco **Celular deitado**, no fim do arquivo. O teste é `tests/landscape-phone-flow.cjs`.
+
 ## Primeira visita a cada módulo
 
 Na primeira vez em cada módulo (e no editor), uma janela curta diz para que ele serve e por onde começar. **Conta > Como funciona** mostra de novo. Os textos ficam em `module-intro.js`, e o que já foi visto acompanha a conta (`canvas-biblico-module-intros-v1`). A explicação espera qualquer janela aberta fechar; o que abre janela ao entrar em um módulo deve passar por `moduleIntro.after(tela, função)`. Os testes usam `tests/support/browser.cjs`, que desliga essas janelas.

@@ -179,7 +179,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
 
   /* Painel */
   // O lado é o mesmo em todos os aparelhos da conta; em pé, a escolha é entre em cima e embaixo.
-  const stacked = window.matchMedia('(max-width: 859px), (orientation: portrait)');
+  const stacked = window.matchMedia('(max-width: 559px), (max-width: 859px) and (min-height: 501px), (orientation: portrait)');
   function sideChoice() {
     let saved = null;
     try { saved = JSON.parse(recall(JOURNAL_SIDE_KEY)); } catch { /* Sem escolha guardada, vale o padrão. */ }
