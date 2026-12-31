@@ -181,7 +181,7 @@ function studyNotes(chapters, target, hasHandwriting) {
 function studyBooks(books, target) {
   return books.map(book => {
     const summary = book.summary || {};
-    const texts = [book.notes, book.typedNotes, summary.theme, summary.thesis, ...(summary.chapters || []).flatMap(chapter => [chapter?.title, chapter?.argument, ...(chapter?.sections || []).flatMap(section => [section?.name, section?.argument])])]
+    const texts = [book.notes, book.typedNotes, ...(book.noteSections || []).flatMap(section => [section?.title, section?.text]), summary.theme, summary.thesis, ...(summary.chapters || []).flatMap(chapter => [chapter?.title, chapter?.argument, ...(chapter?.sections || []).flatMap(section => [section?.name, section?.argument])])]
       .filter(text => typeof text === 'string' && text);
     const cited = citation(texts, target);
     return cited && { book, exact: cited.exact, label: referenceLabel(cited.ref), excerpt: cited.excerpt };
