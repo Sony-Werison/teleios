@@ -75,6 +75,17 @@ const art=process.env.ART_FILE?require('node:fs').readFileSync(process.env.ART_F
   await other.waitForTimeout(700);
   assert.ok(await other.evaluate(()=>{const top=document.querySelector('#passage-text .verse-text[data-verse="16"]').getBoundingClientRect().top;return top>60&&top<innerHeight*.8}),'continua no versículo 16');
   if(shots)await other.screenshot({path:path.join(shots,'celular-versiculo-16.png')});
+  // “16+”: o realce vai do 16 ao fim do capítulo, some sozinho e não deixa nada selecionado.
+  const lit=(target,name='is-arrival')=>target.evaluate(name=>[...document.querySelectorAll('#passage-text .verse-text.'+name)].map(node=>Number(node.dataset.verse)),name);
+  assert.deepEqual(await lit(other),verses.slice(15).map(verse=>verse.number));
+  await other.waitForFunction(()=>!document.querySelector('.is-arrival'));assert.deepEqual(await lit(other,'is-selected'),[]);
+  // Busca rápida pelo teclado: rola até o trecho e destaca só ele, mesmo saindo de um capítulo com arte.
+  const quick=async ref=>{await page.keyboard.press('Control+k');await page.locator('dialog[open] input').fill(ref);await page.locator('dialog[open] [role="option"]').first().waitFor();await page.keyboard.press('Enter')};
+  await quick('Jo 5:30-31');await opened('João 5');await page.locator('#passage-text .is-arrival').first().waitFor();await page.waitForTimeout(1200);
+  assert.deepEqual(await lit(page),[30,31]);assert.deepEqual(await lit(page,'is-selected'),[]);
+  assert.ok(await page.evaluate(()=>{const box=document.querySelector('#passage-text').getBoundingClientRect(),verse=document.querySelector('.verse-text[data-verse="30"]').getBoundingClientRect();return verse.top>=box.top&&verse.bottom<=box.bottom}),'versículo 30 à vista');
+  // Trocar de capítulo encerra o realce.
+  await page.locator('#chapter-next').click();await opened('João 6');await page.locator('#passage-text .verse-text').first().waitFor();assert.deepEqual(await lit(page),[]);
   assert.deepEqual(errors,[]);console.log('PASS: passagem da imagem e modo só imagem na tela inicial');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close()});
