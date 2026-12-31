@@ -45,7 +45,7 @@ function mergeTokens(base, mine, theirs, onConflict) {
 }
 
 // Primeiro por linha ou parágrafo, depois por palavra, por fim por letra. No mesmo trecho, vale a minha.
-const lines = text => text.split(/(?<=\n)|(?<=<\/(?:p|div|li|h[1-6]|blockquote|pre)>)|(?<=<hr>)/i);
+const lines = text => text.split(/(?<=\n)|(?<=<\/(?:p|div|li|h[1-6]|blockquote|pre|tr|table)>)|(?<=<hr>)/i);
 const words = text => text.split(/(?<=>)|(?=<)|(\s+)/).filter(Boolean);
 export function mergeText(base, mine, theirs) {
   if (mine === theirs || theirs === base) return mine;

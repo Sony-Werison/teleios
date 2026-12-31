@@ -77,7 +77,7 @@ const books = [
       const save = async () => { await dialog.locator('[type="submit"]').click(); await dialog.waitFor({state: 'detached'}); };
 
       // Livro todo: prazo pelos atalhos, prévia do ritmo e andamento pelo que já foi lido.
-      await page.locator('[data-bs-open-book="b1"]').first().click();
+      await page.locator('[data-bs-open-book="b1"]').first().click(); await page.locator('[data-bs-hero-toggle]').click();
       const tagsBox = await page.locator('.bs-hero-field.is-tags').boundingBox(), goalBox = await goal.boundingBox();
       assert.ok(goalBox.x >= tagsBox.x + tagsBox.width && goalBox.y < tagsBox.y + tagsBox.height && goalBox.x + goalBox.width <= viewport.width, 'sem meta, o botão fica à direita das tags');
       await page.mouse.move(2, 2); await shot('ficha-sem-meta');
@@ -135,7 +135,7 @@ const books = [
       assert.deepEqual((await page.locator('.bs-goal-line').allTextContents()).sort(), ['Meta concluída: Capítulos 1–4, 6, Conclusão', 'Meta: Livro todo até 24 de mar', 'Meta: Páginas 1–150 até 7 de mar · 60% · atrasada']);
 
       // Atrasada na ficha, e remover.
-      await page.locator('[data-bs-open-book="b4"]').first().click(); assert.match(await details.textContent(), /90 de 150 páginas · 60%.*O prazo terminou há 3 dias/); await page.mouse.move(2, 2); await shot('atrasada');
+      await page.locator('[data-bs-open-book="b4"]').first().click(); await page.locator('[data-bs-hero-toggle]').click(); assert.match(await details.textContent(), /90 de 150 páginas · 60%.*O prazo terminou há 3 dias/); await page.mouse.move(2, 2); await shot('atrasada');
       await goal.getByRole('button', {name: 'Editar meta'}).click(); await shot('janela-paginas'); await dialog.locator('[data-goal-remove]').click(); await dialog.waitFor({state: 'detached'});
       assert.equal((await stored('b4')).readingGoal, undefined); assert.ok(await goal.getByRole('button', {name: 'Definir meta'}).isVisible());
       await page.locator('[data-bs-quick-status]').selectOption('read'); assert.equal(await goal.isVisible(), false);

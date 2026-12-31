@@ -20,6 +20,10 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Markdown ao digitar:** `# `, `- `, `1. `, `> `, `**negrito**`, `*itálico*`, `~~tachado~~`, `==realce==`, crases e `---` viram formatação na hora no esboço, nas anotações da Bíblia, na Estante e na oração. No esboço, o resultado é guardado em HTML. Nos demais, o texto guardado é o próprio markdown: um `<textarea data-markdown>` continua sendo a fonte do valor e `markdown-field.js` mostra uma folha editável no lugar dele (nos testes, `[campo] + .md-surface`). Para listas, buscas e trechos, use `plainMarkdown`.
 
+**Tabelas:** `| a | b |`, Enter, `| --- | --- |`, Enter montam uma tabela em qualquer desses editores e nas notas dos cadernos; o botão da barra e uma planilha colada também. Tab passa de célula e cria linha no fim. Nos campos de markdown a tabela é guardada em markdown; no esboço e nas notas, em HTML (`markdown-table.js`).
+
+**Texto justificado:** no esboço e nas notas dos cadernos vale por parágrafo. Nos outros campos digitados é uma preferência do aparelho (`text-size.js`), que não altera o texto guardado.
+
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
 **Destaque ao abrir um texto:** quem chega à Bíblia por uma busca, pela imagem da tela inicial, por uma referência ou por uma nota vê o trecho no meio da tela com um realce leve, que some em 4,5 segundos (`revealVerses` em `src.js`). Nada fica selecionado nem é gravado.
@@ -28,7 +32,7 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 A letra do app é a **Atkinson Hyperlegible Next**, em `--font-sans` e `--font-reading` (`style.css`). O texto grego usa Gentium Plus (`--font-greek`), o hebraico usa Noto Serif Hebrew (`--font-hebrew`), e a Noto Sans cobre o grego no meio de uma frase e as letras de transliteração que faltam na Atkinson, como ḥ e ʾ. A Lora fica nos títulos. O diagrama continua em Arial e o mapa mental em Poppins, porque as medidas salvas e o PowerPoint dependem delas. Todas ficam em `assets/fonts` e funcionam sem internet.
 
-**A−** e **A+** mudam o tamanho do texto nos painéis laterais, nas perguntas do sermão e nos campos de anotação de cadernos, livros e oração. O valor é um só, também aparece em Configurações e vale por aparelho (`teleios-text-size`). Em um painel novo, chame `addTextSize(painel, seletorDoBotãoFechar)` de `text-size.js`: o que não for `<header>` acompanha o tamanho. Folhas manuscritas ficam de fora, porque o traço depende da escala.
+A barra de zoom do rodapé, igual à da Bíblia, muda o tamanho do texto nos painéis laterais, nas perguntas do sermão e nos campos de anotação de cadernos, livros e oração. O valor é um só, também aparece em Configurações e vale por aparelho (`teleios-text-size`). Em um painel novo, chame `addTextSize(painel)` de `text-size.js`: o que não for `<header>` acompanha o tamanho. Folhas manuscritas ficam de fora, porque o traço depende da escala.
 
 ## Abas
 

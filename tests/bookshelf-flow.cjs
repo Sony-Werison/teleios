@@ -79,7 +79,9 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       await shot('capas');
 
       // Na ficha, marca capítulos tocando, arrastando e por "De … até …".
-      await page.locator('[data-bs-open-book="b1"]').first().click();
+      await page.locator('[data-bs-open-book="b1"]').first().click(); // A ficha abre recolhida, com um resumo no botão, e continua aberta quando a tela é redesenhada.
+      const heroToggle = page.locator('[data-bs-hero-toggle]'); assert.equal(await page.locator('[data-bs-quick-status]').isVisible(), false); assert.equal(await panel.isVisible(), false); assert.equal(await heroToggle.getAttribute('aria-expanded'), 'false'); await shot('ficha-recolhida');
+      await heroToggle.click(); await page.locator('[data-bs-tab="notes"]').click(); assert.equal(await page.locator('[data-bs-quick-status]').isVisible(), true); await page.locator('[data-bs-tab="flow"]').click(); await shot('ficha-aberta');
       await page.locator('[data-bs-quick-status]').selectOption('want'); assert.equal(await panel.isVisible(), false);
       await page.locator('[data-bs-quick-status]').selectOption('partial'); assert.equal(await panel.isVisible(), true);
       // Voltar e as ações ficam em uma linha; no celular, sem cobrir a conta, até em telas estreitas.
@@ -252,7 +254,7 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
 
       // Continua depois de recarregar.
       await page.waitForTimeout(1500); await openShelf();
-      await page.locator('[data-bs-open-book="b1"]').first().click();
+      await page.locator('[data-bs-open-book="b1"]').first().click(); await page.locator('[data-bs-hero-toggle]').click();
       assert.equal(await summary.textContent(), '120 de 400 páginas · 30%');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.deepEqual(errors, []);

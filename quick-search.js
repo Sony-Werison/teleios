@@ -127,6 +127,7 @@ const SHORTCUTS = [
     [['~~texto~~'], 'Tachado'],
     [['==texto=='], 'Realce'],
     [['---', 'Enter'], 'Linha divisória'],
+    [['| a | b |', 'Enter', '| --- | --- |', 'Enter'], 'Tabela; Tab passa para a próxima célula'],
     [['Ctrl', 'Z'], 'Desfazer a formatação e manter o que foi digitado']
   ]],
   ['Leitor bíblico', [
