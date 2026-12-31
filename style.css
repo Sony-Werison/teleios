@@ -17057,50 +17057,6 @@ body.dark-theme .bs-chapter-card {
 .bs-add-section-btn {
   align-self: flex-start;
 }
-.bs-preview-doc {
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: clamp(18px, 3vw, 28px);
-  background: var(--surface);
-  font-size: 15px;
-  line-height: 1.65;
-  color: var(--foreground);
-}
-body.dark-theme .bs-preview-doc {
-  background: #20201f;
-  border-color: rgba(255, 255, 255, 0.09);
-}
-.bs-preview-doc p {
-  margin: 0 0 14px;
-}
-.bs-preview-meta {
-  font-size: 12.5px;
-  color: var(--muted-foreground);
-  padding-bottom: 12px;
-  margin-bottom: 16px !important;
-  border-bottom: 1px solid var(--border);
-}
-.bs-preview-chapter {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-.bs-preview-chapter h3 {
-  margin: 0 0 8px;
-  font-family: "Lora", Georgia, serif;
-  font-size: 18px;
-}
-.bs-preview-chapter ul {
-  margin: 8px 0 0;
-  padding-left: 22px;
-}
-.bs-preview-chapter li {
-  margin-bottom: 6px;
-}
-.bs-preview-empty {
-  color: var(--muted-foreground);
-  font-style: italic;
-}
 .bs-lookup-box {
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -17487,11 +17443,6 @@ body.dark-theme .bs-inline-hw-host {
 }
 .bs-inline-hw-host .hw-header {
   display: none;
-}
-.bs-preview-hw-jump {
-  font-size: 13px;
-  padding: 0 2px;
-  vertical-align: baseline;
 }
 /* Bookshelf typed + handwritten annotations */
 .bs-notes-workspace {

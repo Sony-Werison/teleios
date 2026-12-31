@@ -726,7 +726,7 @@ export function createBookshelfController({
 } = {}) {
   let screen = null;
   let activeBookId = null;
-  let activeBookTab = 'flow'; // 'flow' | 'notes' | 'preview'
+  let activeBookTab = 'flow'; // 'flow' | 'notes'
   let openNotes = null; // seções de anotações abertas; null = ainda não escolhidas neste livro
   let fieldModes = new Map(); // fieldKey -> 'text' | 'handwriting'
   const fieldHeights = new Map(); // fieldKey -> altura pedida em "Mais espaço" enquanto o livro está aberto
@@ -1587,19 +1587,11 @@ export function createBookshelfController({
     const tabBtn = event.target.closest('[data-bs-tab]');
     if (tabBtn && activeBookId) {
       flushPendingTextSave();
-      const nextTab = ['preview', 'notes'].includes(tabBtn.dataset.bsTab) ? tabBtn.dataset.bsTab : 'flow';
-      const jumpField = tabBtn.dataset.bsFocusField || '';
-      if (jumpField) fieldModes.set(jumpField, 'handwriting');
-      if (jumpField.startsWith('note:')) (openNotes ||= new Set()).add(jumpField.slice(5));
-      if (nextTab !== activeBookTab || jumpField) {
+      const nextTab = tabBtn.dataset.bsTab === 'notes' ? 'notes' : 'flow';
+      if (nextTab !== activeBookTab) {
         destroyHandwritingPad();
         activeBookTab = nextTab;
         render();
-        if (jumpField) {
-          requestAnimationFrame(() => {
-            screen?.querySelector(`[data-bs-field-box="${CSS.escape(jumpField)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          });
-        }
       }
       return;
     }
@@ -2394,7 +2386,7 @@ export function createBookshelfController({
         title: section ? noteHeadline(section).title : 'Anotações gerais',
         text: section ? section.text : book.typedNotes,
         handwriting: (section || book).handwriting,
-        placeholder: section ? 'Escreva suas anotações desta seção...' : 'Ideias, citações, perguntas: escreva o que quiser sobre o livro...',
+        placeholder: !canEdit(book) ? 'Sem texto digitado.' : section ? 'Escreva suas anotações desta seção...' : 'Ideias, citações, perguntas: escreva o que quiser sobre o livro...',
         rows: 6,
         minHeight: 320,
         emptyMode: canEdit(book) ? readShelfPref(NOTES_MODE_KEY, ['text', 'handwriting'], 'text') : 'text',
@@ -2568,57 +2560,6 @@ export function createBookshelfController({
     }
   }
 
-  function renderPreviewFieldText(text, handwriting, fieldKey) {
-    const trimmed = String(text || '').trim();
-    const strokes = countHandwritingStrokes(handwriting);
-    const parts = [];
-    if (trimmed) parts.push(escapeHtml(trimmed).replace(/\n/g, '<br>'));
-    if (strokes > 0) {
-      const label = trimmed ? 'inclui manuscrito' : 'ver manuscrito';
-      parts.push(`<button type="button" class="rp-link-btn bs-preview-hw-jump" data-bs-tab="${isNoteField(fieldKey) ? 'notes' : 'flow'}" data-bs-focus-field="${escapeHtml(fieldKey)}">${label} →</button>`);
-    }
-    return parts.length ? parts.join(' ') : '<em>(preencher)</em>';
-  }
-
-  function buildFlowPreviewHtml(book) {
-    const s = normalizeSummary(book.summary);
-    const notes = [{ key: 'general', title: 'Anotações gerais', text: book.typedNotes, handwriting: book.handwriting }, ...book.noteSections.map(section => ({ key: `note:${section.id}`, title: noteHeadline(section).title, text: section.text, handwriting: section.handwriting }))].filter(noteHasContent);
-    const docMeta = [
-      book.author,
-      book.publisher,
-      book.pages ? `${book.pages} págs.` : '',
-      book.finishedAt ? `Concluído em ${formatDatePtBr(book.finishedAt)}` : (book.year ? String(book.year) : '')
-    ].filter(Boolean).join(' · ');
-    return `
-      <article class="bs-preview-doc">
-        ${docMeta ? `<p class="bs-preview-meta">${escapeHtml(docMeta)}</p>` : ''}
-        <p><strong>Tema do livro</strong> - ${renderPreviewFieldText(s.theme, s.themeHandwriting, 'theme')}</p>
-        <p><strong>Tese do autor</strong> - ${renderPreviewFieldText(s.thesis, s.thesisHandwriting, 'thesis')}</p>
-        ${s.chapters.length ? s.chapters.map((ch, idx) => {
-          const validSections = ch.sections.filter(sec => sec.name.trim() || sec.argument.trim() || countHandwritingStrokes(sec.argumentHandwriting) > 0);
-          const chStrokes = countHandwritingStrokes(ch.argumentHandwriting);
-          return `
-            <section class="bs-preview-chapter">
-              <h3>${escapeHtml(ch.title.trim() || `Capítulo ${idx + 1}`)}</h3>
-              ${(ch.argument.trim() || chStrokes > 0) ? `<p>${renderPreviewFieldText(ch.argument, ch.argumentHandwriting, `ch:${ch.id}`)}</p>` : ''}
-              ${validSections.length ? `
-                <ul>
-                  ${validSections.map(sec => `<li><strong>${escapeHtml(sec.name.trim() || 'Seção')}</strong>: ${renderPreviewFieldText(sec.argument, sec.argumentHandwriting, `sec:${ch.id}:${sec.id}`)}</li>`).join('')}
-                </ul>
-              ` : ''}
-            </section>
-          `;
-        }).join('') : '<p class="bs-preview-empty">Nenhum capítulo mapeado ainda.</p>'}
-        ${notes.map(note => `
-          <section class="bs-preview-chapter">
-            <h3>${escapeHtml(note.title)}</h3>
-            <p>${renderPreviewFieldText(note.text, note.handwriting, note.key)}</p>
-          </section>
-        `).join('')}
-      </article>
-    `;
-  }
-
   function buildNotesMarkup(book) {
     const sections = book.noteSections, editable = canEdit(book);
     openNotes ||= new Set(sections.slice(-1).map(section => section.id));
@@ -2780,13 +2721,11 @@ export function createBookshelfController({
         <div class="bs-filter-tabs" role="tablist">
           <button type="button" role="tab" aria-selected="${activeBookTab === 'flow' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'flow' ? 'is-active' : ''}" data-bs-tab="flow">Fluxo de resumo</button>
           <button type="button" role="tab" aria-selected="${activeBookTab === 'notes' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'notes' ? 'is-active' : ''}" data-bs-tab="notes">Anotações</button>
-          <button type="button" role="tab" aria-selected="${activeBookTab === 'preview' ? 'true' : 'false'}" class="bs-filter-tab ${activeBookTab === 'preview' ? 'is-active' : ''}" data-bs-tab="preview">Visualizar</button>
         </div>
       </div>
 
-      ${activeBookTab === 'preview'
-        ? buildFlowPreviewHtml(book)
-        : activeBookTab === 'notes' ? buildNotesMarkup(book)
+      ${activeBookTab === 'notes'
+        ? buildNotesMarkup(book)
         : `
         <section class="bs-flow-stage">
           <div class="bs-flow-field" data-bs-field-box="theme">
@@ -3454,7 +3393,7 @@ export function createBookshelfController({
     if (!screen || screen.hidden || openCardMenuId || document.querySelector('.bs-modal-dialog[open]')) return;
     if (drawing || sorting) { setTimeout(refresh, 500); return; }
     const book = activeBookId && getBooks().find(item => item.id === activeBookId);
-    if (book && activeBookTab !== 'preview' && refreshFields(book)) return;
+    if (book && refreshFields(book)) return;
     const top = screen.scrollTop, active = document.activeElement, search = screen.contains(active) && active.matches('input[type="search"]') && [active.value, active.selectionStart];
     if (screen.contains(active) && active.matches('[data-bs-hero-tag-input]')) return;
     const place = screen.contains(active) && active.matches('input, textarea') && fieldValue(active, book) !== undefined ? selectorOf(active) : '', caret = active?.selectionStart;

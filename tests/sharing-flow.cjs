@@ -14,7 +14,7 @@ const content = note => ({breaks: [], marks: {}, notes: {}, chapterNote: note, u
 const seed = {
   [K.sermon]: [{id: 's1', title: 'A esperança viva', updatedAt: at, data: {sermonTitle: 'A esperança viva', sermonOutlineHtml: '<p>Primeira parte</p><p>Segunda parte</p>'}}, {id: 's2', title: 'O bom pastor', updatedAt: at, data: {sermonTitle: 'O bom pastor'}}],
   [K.plan]: [{id: 'p1', name: 'Cartas de João', range: '1Jo 1-5', completed: [], createdAt: at, updatedAt: at}, {id: 'p2', name: 'Rute em família', range: 'Rt 1-4', completed: [], createdAt: at, updatedAt: at}],
-  [K.book]: [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: 'reading', createdAt: at, updatedAt: at, summary: {theme: 'Uma viagem', thesis: '', chapters: [{id: 'c1', title: 'A cidade', argument: '', sections: []}]}}, {id: 'b2', title: 'Livro reservado', status: 'read', createdAt: at, updatedAt: at}],
+  [K.book]: [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: 'reading', createdAt: at, updatedAt: at, typedNotes: 'Nota geral da Ana', noteSections: [{id: 'n1', title: 'Dia 1', text: 'O fardo'}, {id: 'n2', title: 'À mão', text: '', handwriting: {template: 'lined', strokes: [{id: 'st-1', tool: 'pen', nib: 'fountain', color: 'ink-auto', width: 2.5, opacity: 1, points: [[20, 40, 0.5], [160, 60, 0.5]]}]}}], summary: {theme: 'Uma viagem', thesis: '', chapters: [{id: 'c1', title: 'A cidade', argument: '', sections: []}]}}, {id: 'b2', title: 'Livro reservado', status: 'read', createdAt: at, updatedAt: at}],
   [K.categories]: [{id: 'fam', name: 'Família', updatedAt: at}, {id: 'trab', name: 'Trabalho', updatedAt: at}],
   [K.items]: [{id: 'mae', kind: 'person', title: 'Mãe', categoryId: 'fam', createdAt: at, updatedAt: at}, {id: 'saude', kind: 'reason', title: 'Saúde', categoryId: 'fam', personId: 'mae', createdAt: at, updatedAt: at}, {id: 'chefe', kind: 'reason', title: 'Motivo reservado', categoryId: 'trab', createdAt: at, updatedAt: at}],
   [K.notes]: {'offline:acf:jo:3': {breaks: [], marks: {}, notes: {}, selected: [], chapterNote: 'Nascer de novo', activeStudyNotebookId: 'n1', studyNotebooks: [{id: 'n1', name: 'Estudo de João', updatedAt: at, content: content('Nascer de novo')}, {id: 'n2', name: 'Diário', updatedAt: at, content: content('Anotação reservada')}]}}
@@ -146,6 +146,18 @@ const seed = {
     const theme = () => document.querySelector('[data-bs-flow-theme]').value === 'Ana: Uma viagem longa';
     await Promise.all([ana.waitForFunction(theme), beto.waitForFunction(theme)]);
     assert.equal(await beto.locator('[data-bs-delete-book]').count(), 0, 'só o dono exclui');
+    // Só para ver: as anotações aparecem inteiras, digitadas e à mão, sem poder mudar.
+    const [bookShare] = db.as(ANA.id, "select id from public.content_shares where kind = 'book'"), bookRole = async role => {
+      await go(ana, 'books'); if (await ana.locator('[data-bs-back]').count()) await ana.locator('[data-bs-back]').click(); await ana.locator('#bookshelf-screen [data-share-module], .bookshelf-main [data-share-module]').first().click();
+      await ana.locator(`[data-share-role="${bookShare.id}"]`).selectOption(role); await ana.getByText('Permissão atualizada.').waitFor(); await ana.locator('.share-dialog [data-share-action=close]').click();
+      await beto.waitForFunction(([id, role]) => JSON.parse(localStorage['teleios-shares-v1']).find(share => share.id === id).role === role, [bookShare.id, role]);
+    };
+    await bookRole('view'); await beto.locator('[data-bs-back]').click(); await openBook(beto); await beto.locator('[data-bs-tab="notes"]').click();
+    assert.equal(await beto.locator('[data-bs-note-general]').inputValue(), 'Nota geral da Ana'); assert.equal(await beto.locator('[data-bs-note-general]').evaluate(node => node.readOnly), true);
+    await beto.locator('[data-bs-note-toggle="n1"]').click(); assert.equal(await beto.locator('[data-bs-note-text="n1"]').inputValue(), 'O fardo'); assert.equal(await beto.locator('[data-bs-note-text="n1"]').evaluate(node => node.readOnly), true);
+    assert.equal(await beto.locator('[data-note-card="n2"] canvas').count(), 1); assert.equal(await beto.locator('[data-bs-inline-hw="note:n2"]').evaluate(node => node.inert), true);
+    assert.equal(await beto.locator('[data-bs-add-note], [data-bs-del-note], .bs-notes [data-bs-grip]').count(), 0); await shot(beto, '07-livro-so-leitura');
+    await bookRole('edit');
 
     // 5. Um plano, só para ver, ao lado do plano da própria pessoa
     await go(ana, 'plans'); await ana.locator('[data-rp-card-menu="p2"], [data-rp-card-menu-toggle="p2"], [aria-controls][data-rp-menu="p2"]').first().click().catch(async () => { await ana.locator('.rp-plan-card, article', {hasText: 'Rute em família'}).locator('[title="Mais opções"]').first().click(); });

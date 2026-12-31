@@ -36,7 +36,7 @@ A pregação principal (a próxima marcada ou, sem nenhuma, a última feita) con
 
 ## Anotações dos livros
 
-Na ficha de cada livro, a aba **Anotações** tem um campo geral e seções criadas pela pessoa: o próximo capítulo (sugerido pelo Fluxo de resumo), o dia de hoje ou um título livre. Cada uma aceita texto e escrita à mão, pode ser recolhida e muda de lugar pela alça. Uma nota nova começa no formato usado por último naquele aparelho. O texto entra na busca rápida e em "O que já tenho sobre este texto"; **Visualizar** mostra as anotações depois do resumo.
+Na ficha de cada livro, a aba **Anotações** tem um campo geral e seções criadas pela pessoa: o próximo capítulo (sugerido pelo Fluxo de resumo), o dia de hoje ou um título livre. Cada uma aceita texto e escrita à mão, pode ser recolhida e muda de lugar pela alça. Uma nota nova começa no formato usado por último naquele aparelho. O texto entra na busca rápida e em "O que já tenho sobre este texto".
 
 O campo geral usa `typedNotes` e `handwriting` do livro, onde já estavam as anotações antigas; as seções ficam em `noteSections` (`book-notes.js`).
 

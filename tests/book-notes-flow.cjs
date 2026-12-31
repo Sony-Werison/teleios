@@ -117,9 +117,10 @@ const books = [
       assert.equal((await sections()).length, 4);
       await add('blank'); await cards.nth(4).locator('[data-bs-del-note]').click(); assert.equal((await sections()).length, 4);
 
-      // Visualizar reúne tudo e leva ao manuscrito.
-      await page.locator('[data-bs-tab="preview"]').click(); assert.match(await page.locator('.bs-preview-doc').textContent(), /Bunyan escreveu na prisão[\s\S]*Personagens/); await shot('visualizar');
-      await page.locator('.bs-preview-hw-jump').click(); await page.locator('[data-note-card] canvas').waitFor();
+      // Só duas abas; o que foi escrito continua ao ir e voltar.
+      assert.deepEqual(await page.locator('[data-bs-tab]').allTextContents(), ['Fluxo de resumo', 'Anotações']);
+      await page.locator('[data-bs-tab="flow"]').click(); await page.locator('[data-bs-flow-theme]').waitFor(); await page.locator('[data-bs-tab="notes"]').click();
+      assert.equal(await cards.count(), 4); assert.equal(await page.locator('[data-bs-note-general]').inputValue(), 'Bunyan escreveu na prisão.');
 
       // Busca rápida abre na seção.
       await page.waitForTimeout(300); await page.locator('[data-bs-back]').click(); await page.locator('.bs-hero').waitFor({state: 'detached'});
