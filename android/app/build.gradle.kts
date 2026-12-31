@@ -11,8 +11,8 @@ android {
         applicationId = "app.teleios.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         // GitHub Pages: abre sem login da Vercel e já está liberado no Supabase para o login do Google.
         buildConfigField("String", "BASE_URL", "\"https://sony-werison.github.io/teleios/\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

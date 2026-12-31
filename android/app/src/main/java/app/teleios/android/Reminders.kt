@@ -13,7 +13,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -58,26 +57,26 @@ object Reminders {
     fun allowed(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
         (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
+    data class Notice(val title: String, val text: String, val target: String, val id: String = "")
+
     /** O aviso de um lembrete, ou null quando não há o que avisar. */
-    fun message(store: Store, id: String, today: LocalDate = LocalDate.now()): Triple<String, String, Line>? {
-        val data: JSONObject = store.snapshot ?: return null
-        val day = Day(data, today)
+    fun message(store: Store, id: String, today: LocalDate = LocalDate.now()): Notice? {
+        val day = store.day(today)
         return when (id) {
-            "reading" -> day.reading.takeIf { it.target == "read" && !store.readToday(today) }
-                ?.let { Triple("Leitura de hoje: ${it.title}", it.meta, it) }
-            "prayer" -> day.prayer.takeIf { day.prayerPending > 0 }
-                ?.let { Triple("Hora de orar", if (it.percent == null) "Sua lista de hoje está esperando." else "${it.title} (${it.meta})", it) }
-            "sermon" -> day.sermonsOn(today.plusDays(1)).takeIf { it.isNotEmpty() }?.let { list ->
+            "reading" -> day.readings.firstOrNull { it.next != null }?.takeIf { !store.readToday(today) }
+                ?.let { Notice("Leitura de hoje: ${it.title}", listOf(it.name, it.progress).filter(String::isNotEmpty).joinToString(" · "), it.target, it.id) }
+            "prayer" -> day.prayers.filter { !it.done }.takeIf { it.isNotEmpty() }
+                ?.let { Notice("Hora de orar", "${joinNames(it.map(Prayer::title))} (${day.prayed} de ${day.prayers.size} orados)", "prayer") }
+            "sermon" -> day.sermons.filter { it.date == today.plusDays(1) }.takeIf { it.isNotEmpty() }?.let { list ->
                 val first = list.first()
-                val kind = if (first.optBoolean("lesson")) "Aula" else "Pregação"
-                Triple("$kind amanhã: ${first.text("title")}", if (list.size > 1) "E mais ${list.size - 1} na mesma data" else first.text("meta"), Line(first.text("title"), "", target = "sermon", id = first.text("id")))
+                Notice("${if (first.lesson) "Aula" else "Pregação"} amanhã: ${first.title}", if (list.size > 1) "E mais ${list.size - 1} na mesma data" else first.place, "sermon", first.id)
             }
             else -> null
         }
     }
 
     fun fire(context: Context, id: String) {
-        val (title, text, line) = message(Store(context), id) ?: return
+        val (title, text, target, item) = message(Store(context), id) ?: return
         if (!allowed(context)) return
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Lembretes", NotificationManager.IMPORTANCE_DEFAULT))
@@ -86,7 +85,7 @@ object Reminders {
             .setColor(context.getColor(R.color.sprout))
             .setContentTitle(title)
             .setContentText(text)
-            .setContentIntent(openIntent(context, line.target, line.id))
+            .setContentIntent(openIntent(context, target, item))
             .setAutoCancel(true)
             .build())
     }

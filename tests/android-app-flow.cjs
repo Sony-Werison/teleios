@@ -17,13 +17,22 @@ const seed = {
   'canvas-biblico-reading-plans-v1': [{id: 'p1', name: 'Evangelhos', range: 'Mt 1-3', completed: ['Mt:1'], createdAt: at}],
   'canvas-biblico-prayer-categories-v1': [{id: 'c1', name: 'Família'}],
   'canvas-biblico-prayer-items-v1': [{id: 'i1', kind: 'person', title: 'Ana', categoryId: 'c1', createdAt: at, updatedAt: at}],
-  'canvas-biblico-bookshelf-v1': [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: 'reading', summary: {theme: '', thesis: '', chapters: []}, createdAt: at, updatedAt: at}],
+  'canvas-biblico-bookshelf-v1': [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: 'reading', chapterTotal: 3, readChapters: '1', readingGoal: {scope: 'book', unit: 'chapters', ranges: '', deadline: day(20)}, summary: {theme: '', thesis: '', chapters: []}, createdAt: at, updatedAt: at}],
   'canvas-biblico-sermon-library-v1': [{id: 's1', title: 'A graça que ensina', data: {sermonTitle: 'A graça que ensina', form_dataPregacao: day(1)}, createdAt: at, updatedAt: at}]
 };
+const chapterOf = (book, number) => ({number, verses: Array.from({length: 8}, (_, i) => ({number: i + 1, text: `${book} ${number} versículo ${i + 1}`}))});
+const bible = {id: 'nvi', abbreviation: 'NVI', name: 'Teste', format: 'teleios-bible', version: 1, books: [{id: 'mt', name: 'Mateus', chapters: [1, 2, 3].map(number => chapterOf('Mateus', number))}, {id: 'fp', name: 'Filipenses', chapters: [1, 2, 3, 4].map(number => chapterOf('Filipenses', number))}]};
 const fakeBridge = () => {
   window.sent = [];
-  window.TeleiosAndroid = {postMessage: text => window.sent.push(JSON.parse(text)), onmessage: null};
   window.fromApp = message => window.TeleiosAndroid.onmessage({data: JSON.stringify(message)});
+  // Como no app: um toque com a página fechada espera o "ready" e só é esquecido com o "opened".
+  const pending = () => JSON.parse(sessionStorage.getItem('pending-open') || 'null');
+  window.TeleiosAndroid = {onmessage: null, postMessage(text) {
+    const message = JSON.parse(text);
+    window.sent.push(message);
+    if (message.type === 'ready' && pending()) setTimeout(() => window.fromApp(pending()));
+    if (message.type === 'opened' && message.target === pending()?.target) sessionStorage.removeItem('pending-open');
+  }};
 };
 
 (async () => {
@@ -65,7 +74,47 @@ const fakeBridge = () => {
     const last = (await sent('snapshot')).at(-1).snapshot;
     assert.equal(last.date, day(0));
     assert.deepEqual([last.plan.next, last.plan.read, last.plan.total], ['Mateus 2', 1, 3]);
-    assert.deepEqual(last.prayer, {done: 0, total: 1, names: ['Ana']});
+    assert.deepEqual([last.prayer.done, last.prayer.total, last.prayer.names], [0, 1, ['Ana']]);
+    assert.deepEqual(last.readings.map(item => [item.id, item.kind, item.read, item.next.map(chapter => chapter.label)]), [['p1', 'plan', 1, ['Mateus 2', 'Mateus 3']], ['b1', 'book', 1, ['Capítulo 2', 'Capítulo 3']]]);
+    assert.deepEqual(last.prayer.days[day(0)].map(item => [item.ids, item.title, item.done]), [[['i1'], 'Ana', false]]);
+    assert.equal(last.calendar.on, true);
+    assert.deepEqual(last.calendar.events.map(item => [item.id.split(':')[0], item.group, item.date, item.planned]), [['sermon', 'sermons', day(1), true], ['goal', 'books', day(20), true]]);
+    assert.ok(last.verses[day(0)].text && last.verses[day(6)].ref, 'versículos dos próximos dias');
+    assert.ok(last.shortcuts.length && last.shortcuts.every(item => item.id && item.title), 'sem atalhos próprios, os últimos abertos');
+
+    // O que foi marcado nos widgets com o app fechado.
+    const stored = key => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+    await page.evaluate(at => window.fromApp({type: 'marks', marks: [
+      {uid: 'm1', type: 'read', kind: 'plan', id: 'p1', key: 'Mt:2', at}, {uid: 'm2', type: 'read', kind: 'book', id: 'b1', key: '2', at}, {uid: 'm3', type: 'pray', ids: ['i1'], on: true, at}
+    ]}), Date.now());
+    await until('marks-done');
+    assert.deepEqual((await sent('marks-done'))[0].ids, ['m1', 'm2', 'm3']);
+    assert.deepEqual((await stored('canvas-biblico-reading-plans-v1'))[0].completed, ['Mt:1', 'Mt:2']);
+    assert.equal((await stored('canvas-biblico-bookshelf-v1'))[0].readChapters, '1, 2');
+    assert.equal((await stored('canvas-biblico-prayer-items-v1'))[0].cycleDone, true);
+    const after = (await sent('snapshot')).at(-1).snapshot;
+    assert.deepEqual([after.readings[0].next[0].label, after.readings[1].next[0].label, after.prayer.days[day(0)][0].done, after.prayer.streak], ['Mateus 3', 'Capítulo 3', true, 1]);
+
+    // Cada toque leva ao lugar que o widget mostra.
+    const open = (target, id = '') => page.evaluate(message => window.fromApp({type: 'open', ...message}), {target, id});
+    const bodyHas = name => page.waitForFunction(name => document.body.classList.contains(name), name);
+    await open('search'); await page.locator('dialog[open] input').first().waitFor();
+    await open('new-prayer'); await page.locator('#prayer-item-dialog[open], dialog[open]').first().waitFor();
+    await open('journal'); await page.locator('.pj-entry').first().waitFor(); assert.equal(await page.locator('dialog[open]').count(), 0);
+    await open('book', 'b1'); await bodyHas('bookshelf-open');
+    await open('calendar', day(1)); await bodyHas('calendar-open'); await page.locator(`[data-cal-key="day-${day(1)}"]`).first().waitFor();
+    await open('event', last.calendar.events[0].id); await bodyHas('sermon-editor-mode');
+    await open('event', 'goal:b1'); await bodyHas('bookshelf-open');
+    await open('pray-now'); await bodyHas('prayer-open');
+    // Com o app fechado, o toque chega assim que a página abre, junto com as Bíblias.
+    await page.evaluate(bible => new Promise((resolve, reject) => { const open = indexedDB.open('teleios-offline-bibles-v1', 1); open.onupgradeneeded = () => open.result.createObjectStore('bibles', {keyPath: 'id'}); open.onerror = () => reject(open.error); open.onsuccess = () => { const tx = open.result.transaction('bibles', 'readwrite'); tx.objectStore('bibles').put(bible); tx.oncomplete = () => { open.result.close(); resolve(); }; }; }), bible);
+    for (const [target, id, text] of [['verse', 'Filipenses 4.6-7', 'Filipenses 4 versículo 6'], ['read', 'p1', 'Mateus 3 versículo 1']]) {
+      await page.evaluate(message => sessionStorage.setItem('pending-open', JSON.stringify(message)), {type: 'open', target, id});
+      await page.reload(); await page.getByText(text).first().waitFor();
+      await page.waitForFunction(() => !sessionStorage.getItem('pending-open'));
+    }
+    await open('shortcut', last.shortcuts.find(item => item.type === 'sermon').id); await bodyHas('sermon-editor-mode');
+    await open('new-lesson'); await page.waitForTimeout(200); await open('home');
     assert.deepEqual(last.sermons.map(item => [item.id, item.title, item.date]), [['s1', 'A graça que ensina', day(1)]]);
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('teleios-android-oauth')).length), 0, 'sem sessão duplicada');
 

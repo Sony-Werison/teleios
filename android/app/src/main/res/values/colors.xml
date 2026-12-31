@@ -6,4 +6,11 @@
     <color name="line">#1F1F2922</color>
     <color name="sprout">#23694A</color>
     <color name="track">#DDE5DC</color>
+    <color name="faint">#8F9A92</color>
+    <!-- As cores da tela Calendário. -->
+    <color name="group_sermons">#1F8F54</color>
+    <color name="group_plans">#1A7FC4</color>
+    <color name="group_books">#4348C4</color>
+    <color name="group_prayer">#8F34C2</color>
+    <color name="group_notebooks">#C25A12</color>
 </resources>

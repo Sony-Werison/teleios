@@ -1,4 +1,4 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:initialLayout="@layout/widget_single" android:minWidth="180dp" android:minHeight="90dp" android:minResizeWidth="120dp" android:minResizeHeight="70dp"
-    android:previewLayout="@layout/widget_single" android:resizeMode="horizontal|vertical" android:targetCellWidth="3" android:targetCellHeight="1"
+    android:description="@string/widget_prayer_about" android:initialLayout="@layout/widget_loading" android:minWidth="250dp" android:minHeight="220dp" android:minResizeWidth="180dp" android:minResizeHeight="60dp"
+    android:previewImage="@drawable/preview_prayer" android:resizeMode="horizontal|vertical" android:targetCellWidth="4" android:targetCellHeight="3"
     android:updatePeriodMillis="14400000" android:widgetCategory="home_screen" />

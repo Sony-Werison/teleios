@@ -17,6 +17,7 @@ function fake() {
   const user = {id: 'test-user', email: 'test@example.invalid', user_metadata: {}};
   const session = {access_token: `${part({alg: 'none'})}.${part({sub: 'test-user', exp: 4102444800})}.test`, refresh_token: 'test', expires_at: 4102444800, expires_in: 3600, token_type: 'bearer', user};
   localStorage.setItem('sb-jddepijzyaiufsaaazxn-auth-token', JSON.stringify(session));
+  localStorage.setItem('teleios-module-intros', 'off');
   const rows = new Map(Object.entries(JSON.parse(localStorage.getItem('fake-rows') || 'null') || Object.fromEntries(Object.entries(seed).map(([key, value]) => [key, JSON.stringify(value)]))));
   const json = value => new Response(JSON.stringify(value), {headers: {'content-type': 'application/json'}});
   const real = window.fetch;
