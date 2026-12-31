@@ -693,6 +693,6 @@ const api = window.teleiosTabs = {
 };
 addEventListener('beforeinstallprompt', event => { event.preventDefault(); api.installPrompt = event; });
 if (window.TeleiosWindows) window.TeleiosWindows.onmessage = event => activeTab()?.win?.TeleiosWindows?.onmessage?.(event);
-if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).then(reg => reg.update().catch(() => {})).catch(() => {});
 
 void start();
