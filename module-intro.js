@@ -45,7 +45,7 @@ export const MODULE_INTROS = {
   prayer: {
     title: 'Oração',
     summary: 'Guarde seus motivos e ore por alguns deles a cada dia.',
-    steps: ['Em “Motivos”, cadastre pessoas e pedidos.', 'Em “Hoje”, escolha quantos incluir e toque em “Orar agora”.', 'Escreva no diário e marque o que Deus respondeu.']
+    steps: ['Em “Motivos”, cadastre pessoas e pedidos.', 'Em “Hoje”, escolha por quem orar e toque em “Orar agora”.', 'Escreva no diário e marque o que Deus respondeu.']
   }
 };
 
