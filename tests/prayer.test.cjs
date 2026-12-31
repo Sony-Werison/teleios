@@ -144,3 +144,12 @@ test('uma resposta antiga reaparece em alguns dias e sempre no aniversário',()=
  assert.ok(shown.length>=4&&shown.length<=16,String(shown.length));assert.ok(shown.every(item=>item.id==='b'),'prefere a que foi contada');
  assert.deepEqual(pickMemory(items,'2026-02-10'),pickMemory(items,'2026-02-10'));
 });
+
+test('envelope: aparência escolhida fica na categoria e a automática não muda com novas categorias',()=>{
+ const storage=memory(),store=createPrayerStore(storage,at()),a=store.saveCategory({name:'Família'});store.saveCategory({name:'Igreja'});
+ const look=id=>store.categories().find(item=>item.id===id).look,auto=look(a.id);assert.equal(auto.seal,'casa');
+ store.saveCategory({name:'Ação social'});assert.deepEqual(look(a.id),auto);assert.equal(JSON.parse(storage.getItem('canvas-biblico-prayer-categories-v1')).find(item=>item.id===a.id).look,undefined);
+ store.saveCategory({id:a.id,name:'Família',look:{...auto,color:8,paper:'kraft',seal:''}});store.saveCategory({id:a.id,name:'Parentes'});
+ assert.deepEqual(look(a.id),{...auto,color:8,paper:'kraft',seal:''},'renomear mantém o envelope');assert.equal(store.categories().find(item=>item.id===a.id).color,8);
+ store.saveCategory({id:a.id,name:'Parentes',look:{color:99,paper:'x'}});assert.equal(look(a.id).color,0,'valor desconhecido volta ao automático');
+});

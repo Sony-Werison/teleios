@@ -1,6 +1,7 @@
 // Regras e dados do módulo de oração.
 // "Orado" vale para o ciclo atual; "respondido" encerra o motivo.
 import { isSharedId } from './cloud-codec.js';
+import { envelopeLook } from './prayer-envelopes.js';
 
 export const PRAYER_KEYS = {
   items: 'canvas-biblico-prayer-items-v1',
@@ -11,7 +12,6 @@ export const PRAYER_KEYS = {
 export const DEFAULT_SESSION_SIZE = 5;
 /** De onde vêm os pedidos do dia: sorteio geral ou as categorias ou pessoas que o usuário escolhe a cada dia. */
 export const SESSION_MODES = ['random', 'categories', 'people'];
-const CATEGORY_COLORS = 8;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isPlain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const byTitle = (a, b) => String(a.title).localeCompare(String(b.title), 'pt-BR') || String(a.id).localeCompare(String(b.id));
@@ -153,8 +153,8 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     const today = dayKey(clock()), picked = picks(), daily = item => isStarred(item) || picked.has(item.id) || picked.has(item.personId) || picked.has(item.categoryId);
     return stored().map(item => item.cycleDone && daily(item) && dayKey(item.prayedAt || '') !== today ? { ...item, cycleDone: false } : item);
   };
-  // A cor segue a ordem de criação: renomear ou criar outra categoria não muda as anteriores.
-  const categories = () => [list(PRAYER_KEYS.categories)].flatMap(all => [...all.filter(item => !isSharedId(item.id)), ...all.filter(item => isSharedId(item.id))]).map((item, index) => ({ ...item, color: index % CATEGORY_COLORS })).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+  // Sem aparência escolhida, ela segue a ordem de criação: criar outra categoria não muda as anteriores.
+  const categories = () => [list(PRAYER_KEYS.categories)].flatMap(all => [...all.filter(item => !isSharedId(item.id)), ...all.filter(item => isSharedId(item.id))]).map((item, index) => { const look = envelopeLook(item.look, index, item.name); return { ...item, look, color: look.color }; }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
   const history = () => read(PRAYER_KEYS.history, isPlain, {});
   const settings = () => read(PRAYER_KEYS.session, isPlain, {});
   const stamp = () => clock().toISOString();
@@ -243,12 +243,12 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   /** Motivos com o prazo vencido, à espera de uma decisão. */
   const overdue = () => items().filter(item => isOverdue(item, dayKey(clock()))).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || byTitle(a, b));
 
-  function saveCategory({ id, name }) {
+  function saveCategory({ id, name, look }) {
     const all = list(PRAYER_KEYS.categories), clean = String(name || '').trim().slice(0, 100), at = stamp();
     if (!clean) throw new Error('Escreva o nome da categoria.');
     const twin = all.find(item => item.id !== id && !isSharedId(item.id) && item.name.toLocaleLowerCase('pt-BR') === clean.toLocaleLowerCase('pt-BR'));
     if (twin) throw new Error('Já existe uma categoria com esse nome.');
-    const category = { ...all.find(item => item.id === id), id: id || newId(), name: clean, updatedAt: at };
+    const category = { ...all.find(item => item.id === id), id: id || newId(), name: clean, ...(look ? { look } : {}), updatedAt: at };
     write(PRAYER_KEYS.categories, id ? all.map(item => item.id === id ? category : item) : [...all, category]);
     return category;
   }
@@ -274,9 +274,9 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   }
   /** Categorias (com motivos) ou pessoas que podem ser escolhidas; prayed diz quem já foi orado neste ciclo. */
   function sessionOptions(mode) {
-    const all = buildGroups(stored(), categories()), option = (id, name, own, extra) => ({ id, name, prayed: own.flatMap(prayables).every(item => item.cycleDone), ...extra });
-    if (mode === 'people') return all.filter(group => group.person).map(group => option(group.id, group.title, [group]));
-    return categories().map(category => [category, all.filter(group => group.categoryId === category.id && prayables(group).length)]).filter(([, own]) => own.length).map(([category, own]) => option(category.id, category.name, own, { color: category.color }));
+    const all = buildGroups(stored(), categories()), option = (id, name, categoryId, own) => ({ id, name, categoryId, prayed: own.flatMap(prayables).every(item => item.cycleDone) });
+    if (mode === 'people') return all.filter(group => group.person).map(group => option(group.id, group.title, group.categoryId, [group]));
+    return categories().map(category => [category, all.filter(group => group.categoryId === category.id && prayables(group).length)]).filter(([, own]) => own.length).map(([category, own]) => option(category.id, category.name, category.id, own));
   }
   function saveSession(ids) { write(PRAYER_KEYS.session, { ...settings(), date: dayKey(clock()), size: sessionChoice().size, ids }); }
   /** Guarda a escolha. O sorteio de hoje só é refeito se algo mudou. */

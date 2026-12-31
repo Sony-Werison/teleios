@@ -4820,7 +4820,6 @@ function getPrayerController(){
       escapeHtml,
       attachHeader:attachUnifiedHeaderToOverlay,
       confirmDialog:openAppConfirmDialog,
-      promptDialog:openAppPromptDialog,
       showToast:showAppToast,
       syncNav:syncUnifiedHeaderActiveNav,
       isReadOnly:isAppOfflineReadOnly,
@@ -5071,7 +5070,7 @@ function homeAutoItems(shortcut,shortcuts){
   if(id==='recent-notebook')return studyNotebookLibraryEntries().sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0)).slice(0,limit).map(homeChapterItem);
   if(id==='prayer-today'){
     const controller=getPrayerController();
-    return controller.searchEntries().length?[{...homePrayerSummary(controller.getStreak()),open:()=>navigateToAppScreen('prayer')}]:[];
+    return controller.searchEntries().length?[{...homePrayerSummary(controller.getStreak()),open(){navigateToAppScreen('prayer');controller.openToday()}}]:[];
   }
   return [];
 }
@@ -13098,6 +13097,7 @@ const androidApp=isAndroidApp?connectAndroidApp({
       const record=sermonLibrary.find(item=>item.id===id);
       if(record)homeSermonItem(record).open();else navigateToAppScreen('sermons');
     }else if(Object.hasOwn(HOME_ACTIONS,target)){hideHomeScreen();HOME_ACTIONS[target].open()}
-    else if(['home','prayer','plans','sermons','bible'].includes(target))navigateToAppScreen(target);
+    else if(target==='prayer'){navigateToAppScreen('prayer');getPrayerController().openToday()}
+    else if(['home','plans','sermons','bible'].includes(target))navigateToAppScreen(target);
   }
 }):null;

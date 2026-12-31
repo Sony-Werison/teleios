@@ -3,6 +3,7 @@ import { createPrayerStore, progressOf, prayables, activeMotives, isInboxGroup, 
 import { isSharedId } from './cloud-codec.js';
 import { mergeText } from './share-merge.js';
 import { createPrayerJournal, JOURNAL_ICON } from './prayer-journal-ui.js';
+import { FIXED_LOOKS, envelopeMarkup, fastenerMarkup, openEnvelopeDialog, playOpening } from './prayer-envelopes.js';
 
 const svg = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 // Mãos em oração: uma metade desenhada e a outra espelhada.
@@ -31,14 +32,16 @@ const ICONS = {
   next: svg('<path d="m9 18 6-6-6-6"/>'),
   down: svg('<path d="m6 9 6 6 6-6"/>')
 };
+const WALL_KEY = 'canvas-biblico-prayer-wall-v1', WALLS = [{ id: 'cortica', label: 'Cortiça' }, { id: 'parede', label: 'Parede clara' }, { id: 'feltro', label: 'Feltro escuro' }];
+const readWall = () => { try { return WALLS.find(item => item.id === localStorage.getItem(WALL_KEY))?.id || 'cortica'; } catch { return 'cortica'; } };
 const SIZES = [1, 3, 5, 7, 10, 15, 20, 30, 50];
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const fold = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const formatDay = (day, options = { dateStyle: 'medium' }) => new Intl.DateTimeFormat('pt-BR', options).format(new Date(`${day}T12:00:00`));
 
-export function createPrayerController({ escapeHtml, attachHeader, confirmDialog, promptDialog, showToast, syncNav, isReadOnly = () => false, share = null, ink }) {
+export function createPrayerController({ escapeHtml, attachHeader, confirmDialog, showToast, syncNav, isReadOnly = () => false, share = null, ink }) {
   const store = createPrayerStore();
-  let screen = null, tab = 'today', query = '', folder = '', rootTop = 0;
+  let screen = null, tab = 'list', query = '', folder = '', shareFilter = 'all', rootTop = 0, wall = readWall();
   let month = dayKey().slice(0, 7), selectedDay = dayKey(), adding = null, focusMode = false, wakeLock = null, renderedDay = '';
   // draft é a escolha dos pedidos do dia enquanto a pessoa ainda não confirmou.
   let draft = null, doneOpen = false, settling = new Set();
@@ -58,6 +61,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   const canEdit = item => !item?.id || !share || share.canEdit('prayer', item.id, parentsOf(item));
   const canAdd = category => !isOrphan(category.id) && canEdit(category);
   const badge = (item, kind = 'item') => share && !isOrphan(item.id) ? share.badge('prayer', shareId(item.id, kind), isSharedId(item.id) ? parentsOf(item) : []) : '';
+  const isShared = item => Boolean(share) && share.isShared('prayer', shareId(item.id), parentsOf(item));
+  const passesShare = (item, filter) => filter === 'all' || isShared(item) === (filter === 'shared');
   const listedUnderOwner = item => tab === 'list' && isSharedId(item.categoryId) && !isOrphan(item.categoryId);
 
   function ensureScreen() {
@@ -139,8 +144,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   // Redesenha mantendo a rolagem e o foco do teclado no mesmo controle.
   function render() {
     if (!screen) return;
-    // A pasta aberta pode ter sido excluída ou esvaziada, aqui ou em outro aparelho.
-    if (folder && !folders().some(entry => entry.id === folder)) folder = '';
+    // O envelope aberto pode ter sido excluído ou esvaziado, aqui ou em outro aparelho.
+    if (folder && !folders('all').some(entry => entry.id === folder)) folder = '';
     if (!screen.hidden) syncNav('prayer');
     const main = screen.querySelector('[data-pr-main]'), top = screen.scrollTop, guideTop = main.querySelector('.pr-guide-scroll')?.scrollTop || 0, focused = main.contains(document.activeElement) ? document.activeElement.dataset.prKey : '';
     renderedDay = dayKey();
@@ -198,7 +203,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
 
   function headMarkup() {
     const items = store.items(), open = openTargets().length;
-    const tabs = [['today', 'Hoje'], ['list', 'Motivos', open], ['answered', 'Respondidas', items.filter(isResolved).length], ['history', 'Histórico'], ['journal', 'Caderno']];
+    const tabs = [['list', 'Motivos', open], ['today', 'Hoje'], ['answered', 'Respondidas', items.filter(isResolved).length], ['history', 'Histórico'], ['journal', 'Caderno']];
     return `
       <div class="rp-head-row pr-head">
         <div><h1 id="prayer-title">Oração</h1><p class="pr-sub">${tab === 'today' ? esc(formatDay(dayKey(), { weekday: 'long', day: 'numeric', month: 'long' })) : `${plural(items.filter(item => item.kind === 'person').length, 'pessoa', 'pessoas')} · ${plural(open, 'motivo em oração', 'motivos em oração')}`}</p></div>
@@ -251,6 +256,12 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   const storyButton = item => updatesOf(item).length || item.notes ? `<button type="button" class="rp-link-btn" data-pr="story" data-id="${esc(item.id)}" data-pr-key="story-${esc(item.id)}" aria-haspopup="dialog">Ver a história</button>` : '';
   const titleMarkup = item => `${item.emoji ? `<span aria-hidden="true">${esc(item.emoji)}</span> ` : ''}${esc(item.title)}`;
 
+  /* O mural: a mesma parede sustenta os envelopes e os cartões, cada um no papel e na cor da sua categoria. */
+  const wallMarkup = (body, picker = false) => `<div class="pr-wall" data-wall="${wall}">${body}</div>${picker ? `<div class="pr-wall-picker" role="group" aria-label="Fundo do mural">${WALLS.map(item => `<button type="button" data-pr="wall" data-id="${item.id}" data-pr-key="wall-${item.id}" aria-label="${item.label}" title="${item.label}" aria-pressed="${wall === item.id}"></button>`).join('')}</div>` : ''}`;
+  const lookFor = categoryId => store.categories().find(entry => entry.id === categoryId)?.look || FIXED_LOOKS.none;
+  const paperOf = (look, kind) => ` class="pr-card pr-note is-${kind} is-${look.paper}" data-color="${look.color}"`;
+  const reasonCard = (item, categoryId, options) => { const look = lookFor(categoryId); return `<article${paperOf(look, 'reason')}>${fastenerMarkup(look)}${reasonMarkup(item, options)}</article>`; };
+
   function reasonMarkup(item, { categoryId = '', swapId = '', list = false } = {}) {
     const from = !item.personId && !listedUnderOwner(item) || !isSharedId(item.id) ? badge(item) : '', when = list ? prayedText(item) : '';
     const prayed = !list && item.cycleDone;
@@ -269,7 +280,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   }
 
   function personMarkup(group, { daily = false, motives = activeMotives(group), list = false, showCategory = daily } = {}) {
-    return `<article class="pr-card">
+    const look = lookFor(group.categoryId);
+    return `<article${paperOf(look, 'person')}>${fastenerMarkup(look)}
       <header class="pr-person">
         ${daily && !motives.length ? checkMarkup(group.person) : ''}
         <button type="button" class="pr-person-name" data-pr="edit" data-id="${esc(group.id)}" aria-label="${canEdit(group.person) ? 'Editar' : 'Ver'} pessoa: ${esc(group.title)}"><strong>${esc(group.title)}</strong>${showCategory ? categoryMarkup(group.categoryId) : ''}${listedUnderOwner(group) ? '' : badge(group.person)}</button>
@@ -300,7 +312,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   // Só o sorteio tem o que trocar.
   const canSwap = group => !isMandatory(group) && store.sessionChoice().mode === 'random';
   function todayCards(groups) {
-    return `<div class="pr-grid pr-day-cards">${groups.map(group => group.person ? personMarkup(group, { daily: true }) : `<article class="pr-card">${reasonMarkup(group.motives[0], { categoryId: group.categoryId, swapId: canSwap(group) ? group.id : '' })}</article>`).join('')}</div>`;
+    return `<div class="pr-grid pr-day-cards">${groups.map(group => group.person ? personMarkup(group, { daily: true }) : reasonCard(group.motives[0], group.categoryId, { categoryId: group.categoryId, swapId: canSwap(group) ? group.id : '' })).join('')}</div>`;
   }
   function doneMarkup(groups) {
     if (!groups.length) return '';
@@ -330,12 +342,14 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     return `Hoje: ${names.length > 2 ? `${names.length} ${people ? 'pessoas' : 'categorias'}` : names.join(' e ')}`;
   }
   // Quem já foi orado neste ciclo aparece marcado e no fim, mas pode ser escolhido de novo.
-  function pickMarkup(mode, ids, chip) {
+  function pickMarkup(mode, ids) {
     const options = store.sessionOptions(mode).sort((a, b) => a.prayed - b.prayed), people = mode === 'people', prayed = options.filter(entry => entry.prayed).length;
     if (!options.length) return `<p class="pr-sub">${people ? 'Você ainda não cadastrou pessoas. <button type="button" class="rp-link-btn" data-pr="new-person">Nova pessoa</button>' : 'Nenhuma categoria tem motivos ainda. <button type="button" class="rp-link-btn" data-pr="new-reason">Novo motivo</button>'}</p>`;
-    const done = people ? 'já lembrada em oração' : 'já orada', note = prayed === options.length ? `Você já orou por ${people ? 'todas as pessoas' : 'todas as categorias'}.` : `${ICONS.check} ${people ? 'Pessoas' : 'Categorias'} pelas quais você já orou.`;
-    return `<div class="pr-chips">${options.map(entry => chip('choice-pick', entry.id, `${esc(entry.name)}${entry.prayed ? ICONS.check : ''}`, ids.includes(entry.id), `${entry.color === undefined ? '' : ` data-color="${entry.color}"`}${entry.prayed ? ` data-prayed aria-label="${esc(entry.name)}, ${done}"` : ''}`)).join('')}</div>
-      ${prayed ? `<p class="pr-sub pr-choice-note"><span>${note}</span><button type="button" class="rp-link-btn" data-pr="reset">Começar novo ciclo</button></p>` : ''}`;
+    const done = people ? 'já lembrada em oração' : 'já orada', note = prayed === options.length ? `<span>Você já orou por ${people ? 'todas as pessoas' : 'todas as categorias'}.</span>` : '';
+    // Categorias aparecem como os seus envelopes, e pessoas como cartões de nome na cor da categoria.
+    const option = ({ id, name, prayed, categoryId }) => { const look = lookFor(categoryId); return `<button type="button" class="pr-pick" aria-pressed="${ids.includes(id)}" aria-label="${esc(name)}${prayed ? `, ${done}` : ''}" data-pr="choice-pick" data-id="${esc(id)}" data-pr-key="choice-pick-${esc(id)}"${prayed ? ' data-prayed' : ''}>${people ? `<span${paperOf(look, 'name')}>${fastenerMarkup(look)}<strong>${esc(name)}</strong></span>` : envelopeMarkup(name, look)}<span class="pr-pick-mark">${ICONS.check}</span>${prayed ? `<span class="pr-when">${people ? 'Já lembrada' : 'Já orada'}</span>` : ''}</button>`; };
+    return `${wallMarkup(`<div class="pr-picks${people ? ' is-people' : ''}">${options.map(option).join('')}</div>`)}
+      ${prayed ? `<p class="pr-sub pr-choice-note">${note}<button type="button" class="rp-link-btn" data-pr="reset">Começar novo ciclo</button></p>` : ''}`;
   }
   function choiceMarkup() {
     draft ||= store.sessionChoice();
@@ -347,9 +361,9 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const question = mode === 'people' ? 'Por quem você quer orar hoje?' : 'Por quais categorias você quer orar hoje?';
     const daysNote = store.items().some(item => item.starred && !isResolved(item)) ? '<p class="pr-sub">Os motivos marcados como “todos os dias” entram sempre.</p>' : '';
     return `<section class="pr-choice" aria-labelledby="pr-choice-title">
-      ${daily ? `<div class="pr-choice-part"><h2 id="pr-choice-title">${question}</h2>${pickMarkup(mode, ids, chip)}</div>` : `<div><h2 id="pr-choice-title">${first ? 'Como você quer orar a cada dia?' : 'Pedidos de cada dia'}</h2><p class="pr-sub">${first ? 'Você pode mudar isso depois, aqui mesmo na aba Hoje.' : 'Mudar a escolha refaz a lista de hoje.'}</p></div>
+      ${daily ? `<div class="pr-choice-part"><h2 id="pr-choice-title">${question}</h2>${pickMarkup(mode, ids)}</div>` : `<div><h2 id="pr-choice-title">${first ? 'Como você quer orar a cada dia?' : 'Pedidos de cada dia'}</h2><p class="pr-sub">${first ? 'Você pode mudar isso depois, aqui mesmo na aba Hoje.' : 'Mudar a escolha refaz a lista de hoje.'}</p></div>
       <div class="pr-choice-modes" role="group" aria-label="De onde vêm os pedidos">${modes.map(([id, label, text, icon]) => `<button type="button" class="pr-choice-mode" aria-pressed="${mode === id}" data-pr="choice-mode" data-id="${id}" data-pr-key="choice-mode-${id}">${icon}<span><strong>${label}</strong><small>${text}</small></span></button>`).join('')}</div>
-      ${mode === 'random' ? `<div class="pr-choice-part"><h3>Quantos pedidos por dia?</h3><div class="pr-sizes">${sizes.map(value => chip('choice-size', value, value, value === size)).join('')}</div><p class="pr-sub">Uma pessoa com vários motivos conta como um pedido.</p></div>` : `<div class="pr-choice-part"><h3>${question}</h3>${pickMarkup(mode, ids, chip)}</div>`}`}
+      ${mode === 'random' ? `<div class="pr-choice-part"><h3>Quantos pedidos por dia?</h3><div class="pr-sizes">${sizes.map(value => chip('choice-size', value, value, value === size)).join('')}</div><p class="pr-sub">Uma pessoa com vários motivos conta como um pedido.</p></div>` : `<div class="pr-choice-part"><h3>${question}</h3>${pickMarkup(mode, ids)}</div>`}`}
       ${daysNote}
       <div class="pr-dialog-actions">${daily ? plainButton('choice-full', 'Orar de outro jeito', ' data-pr-key="choice-full"') : first ? '' : plainButton('choice-cancel', 'Cancelar')}<button type="button" class="rp-primary-btn" data-pr="choice-save" data-pr-key="choice-save">${first || saved.pending ? 'Ver os pedidos de hoje' : 'Salvar'}</button></div>
     </section>`;
@@ -382,8 +396,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       </section>
       ${overdueMarkup()}
       ${inboxNotice()}
-      ${open.length ? todayCards(open) : ''}
-      ${doneMarkup(finished)}
+      <div>${wallMarkup(`${open.length ? todayCards(open) : ''}${doneMarkup(finished)}`, true)}</div>
       ${memoryMarkup()}${left ? `<div class="pr-session-end">${finishButton()}</div>` : ''}`;
   }
 
@@ -426,61 +439,71 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       </div></div></div>`;
   }
 
-  /* Motivos em pastas: uma por categoria, mais "Todos os dias" e "Sem categoria" quando há algo nelas */
-  /** Cartões de uma pasta: primeiro as pessoas, depois os motivos sem pessoa. */
-  function cardsOf(id, name, words = []) {
+  /* Motivos no mural: um envelope por categoria, mais "Todos os dias" e "Sem categoria" quando há algo neles */
+  /** Cartões de um envelope: primeiro as pessoas, depois os motivos sem pessoa. */
+  function cardsOf(id, name, words = [], filter = shareFilter) {
     const starred = id === 'starred', people = [], singles = [];
     const hit = (...texts) => { const all = fold(texts.join(' ')); return words.every(word => all.includes(word)); };
     for (const group of store.groups()) {
       if (!starred && (group.categoryId || 'none') !== id) continue;
       const personHit = group.person && hit(group.title, group.person.notes, name);
-      const motives = activeMotives(group).filter(item => (!starred || item.starred) && (personHit || hit(group.title, item.title, item.notes, ...updatesOf(item).map(entry => entry.text), group.person ? '' : name)));
-      if (!group.person) singles.push(...motives.map(item => ({ title: item.title, count: 1, markup: () => `<article class="pr-card">${reasonMarkup(item, { list: true, categoryId: starred ? group.categoryId : '' })}</article>` })));
-      else if (motives.length || personHit && !starred) people.push({ title: group.title, count: motives.length || 1, person: true, markup: () => personMarkup(group, { motives, list: true, showCategory: starred }) });
+      const motives = activeMotives(group).filter(item => (!starred || item.starred) && passesShare(item, filter) && (personHit || hit(group.title, item.title, item.notes, ...updatesOf(item).map(entry => entry.text), group.person ? '' : name)));
+      if (!group.person) singles.push(...motives.map(item => ({ title: item.title, count: 1, markup: () => reasonCard(item, group.categoryId, { list: true, categoryId: starred ? group.categoryId : '' }) })));
+      else if (motives.length || personHit && !starred && (filter === 'all' || !activeMotives(group).length && passesShare(group.person, filter))) people.push({ title: group.title, count: motives.length || 1, person: true, markup: () => personMarkup(group, { motives, list: true, showCategory: starred }) });
     }
     return [...people, ...singles];
   }
-  function folders() {
-    const extra = (id, name) => ({ id, name, cards: cardsOf(id, name) });
-    return [extra('starred', 'Todos os dias'), ...store.categories().map(entry => ({ ...entry, category: true, cards: cardsOf(entry.id, entry.name) })), extra('none', 'Sem categoria')].filter(entry => entry.category || entry.cards.length);
+  function folders(filter = shareFilter) {
+    const extra = (id, name) => ({ id, name, look: FIXED_LOOKS[id], cards: cardsOf(id, name, [], filter) });
+    return [extra('starred', 'Todos os dias'), ...store.categories().map(entry => ({ ...entry, category: true, cards: cardsOf(entry.id, entry.name, [], filter) })), extra('none', 'Sem categoria')].filter(entry => entry.category && filter === 'all' || entry.cards.length);
   }
   const folderMenu = entry => entry.category && !isOrphan(entry.id) ? menuButton('category', entry.id, `Opções da categoria ${entry.name}`) : '';
-  const colorOf = entry => entry.category ? ` data-color="${entry.color}"` : ` data-folder="${entry.id}"`;
+  const colorOf = entry => ` data-color="${entry.look.color}"`;
   const gridMarkup = cards => `<div class="pr-grid">${cards.map(card => card.markup()).join('')}</div>`;
   const folderCount = ({ cards }) => {
     const people = cards.filter(card => card.person).length;
-    return cards.length ? [people && plural(people, 'pessoa', 'pessoas'), plural(cards.reduce((sum, card) => sum + card.count, 0), 'motivo', 'motivos')].filter(Boolean).map(text => text.replace(' ', '\u00a0')).join(' · ') : 'Vazia';
+    return cards.length ? [people && plural(people, 'pessoa', 'pessoas'), plural(cards.reduce((sum, card) => sum + card.count, 0), 'motivo', 'motivos')].filter(Boolean).map(text => text.replace(' ', '\u00a0')).join(' · ') : 'Vazio';
   };
+
+  // Só aparece quando há algo compartilhado; dentro dos envelopes, a escolha continua valendo.
+  function shareFilterMarkup() {
+    if (!store.items().some(item => !isResolved(item) && isShared(item))) { shareFilter = 'all'; return ''; }
+    return `<div class="pr-chips pr-share-filter" role="group" aria-label="Filtrar por compartilhamento">${[['all', 'Todos'], ['shared', 'Compartilhados'], ['private', 'Não compartilhados']].map(([id, label]) => `<button type="button" class="pr-filter" aria-pressed="${shareFilter === id}" data-pr="share-filter" data-id="${id}" data-pr-key="share-filter-${id}">${label}</button>`).join('')}</div>`;
+  }
 
   function listTabMarkup() {
     if (!store.items().length && !store.categories().length) return firstUseMarkup();
-    const current = folders().find(entry => entry.id === folder), label = current ? `Buscar em ${current.name}` : 'Buscar pessoa ou motivo';
+    const filterRow = shareFilterMarkup(), found = folders('all').find(entry => entry.id === folder), current = found && { ...found, cards: cardsOf(found.id, found.name) }, label = current ? `Buscar em ${current.name}` : 'Buscar pessoa ou motivo';
     return `
-      ${current ? `<div class="pr-folder-head"${colorOf(current)}><button type="button" class="pr-icon" data-pr="folder" data-id="" data-pr-key="folder-back" aria-label="Voltar para as pastas" title="Voltar para as pastas">${ICONS.prev}</button><h2>${esc(current.name)}</h2>${current.category ? badge(current, 'category') : ''}<span class="pr-when">${folderCount(current)}</span>${folderMenu(current)}</div>` : ''}
+      ${current ? `<div class="pr-folder-head"${colorOf(current)}><button type="button" class="pr-icon" data-pr="folder" data-id="" data-pr-key="folder-back" aria-label="Voltar para o mural" title="Voltar para o mural">${ICONS.prev}</button>${envelopeMarkup(current.name, current.look, { className: 'is-open' }).replace(/<strong.*?<\/strong>/, '')}<h2>${esc(current.name)}</h2>${current.category ? badge(current, 'category') : ''}<span class="pr-when">${current.cards.length || shareFilter === 'all' ? folderCount(current) : ''}</span>${folderMenu(current)}</div>` : ''}
       <div class="pr-toolbar">
         <input type="search" class="rp-search-input" data-pr-search aria-label="${esc(label)}" placeholder="${esc(label)}" value="${esc(query)}">
-        <div class="pr-toolbar-end">${!current || current.category && canAdd(current) ? plainButton('new-person', 'Nova pessoa') : ''}${current ? '' : plainButton('new-category', 'Nova categoria')}</div>
+        <div class="pr-toolbar-end">${!current || current.category && canAdd(current) ? plainButton('new-person', 'Nova pessoa') : ''}</div>
       </div>
+      ${filterRow}
       <div class="pr-list" data-pr-list>${listMarkup()}</div>`;
   }
 
   function folderMarkup(entry) {
     const titles = entry.cards.map(card => card.title), names = titles.slice(0, 3).join(', ') + (titles.length > 3 ? ` e mais ${titles.length - 3}` : '');
-    return `<article class="pr-folder"${colorOf(entry)}><button type="button" class="pr-folder-open" data-pr="folder" data-id="${esc(entry.id)}" data-pr-key="folder-${esc(entry.id)}"><strong>${entry.id === 'starred' ? ICONS.star : ''}${esc(entry.name)}</strong><span class="pr-when">${folderCount(entry)}</span>${names ? `<span class="pr-folder-names">${esc(names)}</span>` : ''}</button>${entry.category ? badge(entry, 'category') : ''}${folderMenu(entry)}</article>`;
+    return `<article class="pr-folder"><button type="button" class="pr-folder-open" data-pr="folder" data-id="${esc(entry.id)}" data-pr-key="folder-${esc(entry.id)}" title="${esc(entry.name)}">${envelopeMarkup(entry.name, entry.look, { people: names })}<span class="pr-when">${folderCount(entry)}</span></button>${entry.category ? badge(entry, 'category') : ''}${folderMenu(entry)}</article>`;
   }
+  const muralMarkup = all => wallMarkup(`<div class="pr-folders">${all.map(folderMarkup).join('')}${shareFilter === 'all' ? `<button type="button" class="pr-folder-new" data-pr="new-category" data-pr-key="new-category">${ICONS.plus}<span>Nova categoria</span></button>` : ''}</div>`, true);
 
   function listMarkup() {
-    const words = fold(query).split(/\s+/).filter(Boolean), all = folders(), current = all.find(entry => entry.id === folder);
+    const words = fold(query).split(/\s+/).filter(Boolean), all = folders(), current = folders('all').find(entry => entry.id === folder);
+    const nothingShared = () => `<div class="rp-empty-inline"><p>${shareFilter === 'shared' ? `Nenhum motivo compartilhado${current ? ' neste envelope' : ''}.` : `Todos os motivos ${current ? 'deste envelope ' : ''}estão compartilhados.`} <button type="button" class="rp-link-btn" data-pr="share-filter" data-id="all">Ver todos</button></p></div>`;
     const nothing = '<div class="rp-empty-inline"><p>Nada encontrado nesta busca.</p></div>';
     if (current) {
       const cards = cardsOf(current.id, words.length ? '' : current.name, words);
-      if (cards.length) return gridMarkup(cards);
-      return words.length ? nothing : `<div class="rp-empty-inline"><p>Nenhum motivo nesta pasta. ${canAdd(current) ? `<button type="button" class="rp-link-btn" data-pr="new-reason" data-id="${esc(current.id)}">Adicionar</button>` : ''}</p></div>`;
+      if (cards.length) return wallMarkup(gridMarkup(cards));
+      return words.length ? nothing : shareFilter !== 'all' ? nothingShared() : `<div class="rp-empty-inline"><p>Nenhum motivo neste envelope. ${canAdd(current) ? `<button type="button" class="rp-link-btn" data-pr="new-reason" data-id="${esc(current.id)}">Adicionar</button>` : ''}</p></div>`;
     }
-    if (!words.length) return `<div class="pr-folders">${all.map(folderMarkup).join('')}</div>`;
-    // A busca na tela das pastas alcança todas elas e mostra onde cada resultado está.
+    if (!words.length && !all.length) return nothingShared();
+    if (!words.length) return muralMarkup(all);
+    // A busca no mural alcança todos os envelopes e mostra onde cada resultado está.
     const found = all.filter(entry => entry.id !== 'starred').map(entry => ({ ...entry, cards: cardsOf(entry.id, entry.name, words) })).filter(entry => entry.cards.length);
-    return found.map(entry => `<section class="pr-section"><div class="pr-section-head"${colorOf(entry)}><h2>${esc(entry.name)}</h2></div>${gridMarkup(entry.cards)}</section>`).join('') || nothing;
+    return found.length ? wallMarkup(found.map(entry => `<section class="pr-section"><div class="pr-section-head"${colorOf(entry)}><h2>${esc(entry.name)}</h2></div>${gridMarkup(entry.cards)}</section>`).join('')) : nothing;
   }
 
   function answeredMarkup() {
@@ -539,7 +562,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       ...(tab === 'today' && store.items().length && !draft ? [['choose', 'Mudar os pedidos de hoje', ICONS.list], ...(store.sessionChoice().mode === 'random' ? [['shuffle', 'Sortear outros para hoje', ICONS.swap]] : []), ['reset', 'Começar novo ciclo', ICONS.reopen]] : []),
       ['new-person', 'Nova pessoa', ICONS.person], ['new-category', 'Nova categoria', ICONS.tag], ...(share ? [['share-all', 'Compartilhar tudo', ICONS.share]] : [])
     ];
-    if (kind === 'category') return [...(canAdd({ id }) ? [['new-reason', 'Novo motivo aqui', ICONS.plus], ['edit-category', 'Renomear', ICONS.edit]] : []), ...last];
+    if (kind === 'category') return [...(canAdd({ id }) ? [['new-reason', 'Novo motivo aqui', ICONS.plus], ['edit-category', 'Nome e envelope', ICONS.edit]] : []), ...last];
     if (kind.startsWith('person')) return [...(locked ? [] : [['add', 'Adicionar motivo', ICONS.plus]]), edit, ...(kind === 'person-today' ? [swap] : []), ...last];
     if (kind === 'answered') return [...(locked ? [edit, ['story', 'Ver a história', ICONS.story]] : [['answer', item?.answer ? 'Editar a resposta' : 'Contar como foi', ICONS.edit], ['story', 'Ver a história', ICONS.story], ['reopen', 'Voltar a orar', ICONS.reopen]]), ...last];
     return [...(locked ? updatesOf(item).length ? [['story', 'Ver a história', ICONS.story]] : [] : [['update', 'Registrar novidade', ICONS.story]]), ...(kind === 'reason-list' ? [['pray', item?.cycleDone ? 'Desmarcar oração' : 'Marcar como orado', ICONS.prayed]] : []), ...(locked ? [] : [['resolve', kind === 'reason-list' ? 'Responder e contar como foi' : 'Marcar como respondida', ICONS.answered]]), ['star', item?.starred ? 'Não orar todos os dias' : 'Orar todos os dias', ICONS.star], edit, ...(kind === 'reason-today' ? [swap] : []), ...last];
@@ -600,11 +623,14 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) screen.querySelector('.pr-guide-body').animate([{ opacity: 0, transform: `translateX(${delta * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .7, .3, 1)' });
   }
 
-  function setTab(id, inside = '') { tab = id; folder = inside; query = ''; draft = null; adding = null; doneOpen = false; settling.clear(); if (id === 'history') { month = dayKey().slice(0, 7); selectedDay = dayKey(); } render(); screen.scrollTop = 0; }
+  function setTab(id, inside = '', filter = 'all') { tab = id; folder = inside; shareFilter = filter; query = ''; draft = null; adding = null; doneOpen = false; settling.clear(); if (id === 'history') { month = dayKey().slice(0, 7); selectedDay = dayKey(); } render(); screen.scrollTop = 0; }
   function openFolder(id) {
     const from = folder;
     if (!from) rootTop = screen.scrollTop;
-    setTab('list', id);
+    const envelope = id && !from && !screen.hidden && screen.querySelector(`[data-pr-key="folder-${CSS.escape(id)}"] .env`);
+    const play = envelope && playOpening(envelope, screen);
+    setTab('list', id, shareFilter);
+    if (play) play();
     if (!id) screen.scrollTop = rootTop;
     screen.querySelector(`[data-pr-key="folder-${CSS.escape(id ? 'back' : from)}"]`)?.focus({ preventScroll: true });
   }
@@ -645,6 +671,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       'choice-cancel': () => { draft = null; render(); screen.querySelector('[data-pr-key="choose"]')?.focus({ preventScroll: true }); },
       'choice-save': saveChoice,
       folder: () => openFolder(id),
+      'share-filter': () => { shareFilter = id; render(); screen.querySelector(`[data-pr-key="share-filter-${id}"]`)?.focus({ preventScroll: true }); },
       'guide-prev': () => moveGuide(-1),
       'guide-next': () => moveGuide(1),
       reopen: () => mutate(() => store.apply([id], 'reopen'), 'O motivo voltou para a lista.'),
@@ -662,8 +689,9 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       month: () => { const [year, number] = month.split('-').map(Number); month = dayKey(new Date(year, number - 1 + Number(id), 1)).slice(0, 7); render(); },
       'new-reason': () => openNewReason(id),
       'new-person': () => openItemDialog({ kind: 'person', categoryId: currentCategory() }),
-      'new-category': () => promptDialog({ title: 'Nova categoria', label: 'Nome', placeholder: 'Ex.: Família, igreja, missões', maxLength: 100, confirmLabel: 'Criar', onConfirm: name => mutate(() => store.saveCategory({ name })) }),
-      'edit-category': () => promptDialog({ title: 'Renomear categoria', label: 'Nome', initialValue: store.categories().find(entry => entry.id === id)?.name || '', maxLength: 100, onConfirm: name => mutate(() => store.saveCategory({ id, name })) }),
+      'new-category': () => openEnvelopeDialog({ makeDialog, closeIcon: ICONS.close, index: store.categories().length, onSave: saveCategory }),
+      'edit-category': () => openEnvelopeDialog({ makeDialog, closeIcon: ICONS.close, category: store.categories().find(entry => entry.id === id), onSave: saveCategory }),
+      wall: () => { wall = id; try { localStorage.setItem(WALL_KEY, id); } catch { /* sem espaço: vale só agora */ } render(); },
       'delete-category': () => confirmDialog({ title: 'Excluir esta categoria?', message: 'As pessoas e os motivos dela não serão apagados: ficam em “Sem categoria”.', confirmLabel: 'Excluir', onConfirm: () => mutate(() => store.removeCategory(id)) })
     };
     actions[action]?.();
@@ -678,6 +706,13 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
 
   const currentCategory = () => tab === 'list' && folder && !['none', 'starred'].includes(folder) && canAdd({ id: folder }) ? folder : '';
   function openNewReason(categoryId = '') { openItemDialog({ kind: 'reason', categoryId: categoryId || currentCategory() }); }
+
+  // O erro volta para a janela, que mostra a mensagem ao lado do nome.
+  function saveCategory(input) {
+    if (isReadOnly()) throw new Error('Sem conexão, só é possível ler.');
+    store.saveCategory(input);
+    render();
+  }
 
   function makeDialog(markup) {
     const dialog = document.createElement('dialog');
@@ -944,6 +979,9 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     return { days: streak, today };
   }
 
+  /** Atalhos de "orar hoje" vão direto à sessão do dia, sem passar pelo mural. */
+  function openToday() { if (focusMode) setFocus(false); setTab('today'); }
+
   /** Onde a pessoa está dentro da Oração, para os botões de voltar e avançar. */
   const getPlace = () => focusMode ? 'guided' : tab === 'list' && folder ? `folder:${folder}` : tab === 'journal' && journal.isReading() ? 'page' : '';
   function setPlace(place) {
@@ -954,5 +992,5 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     if (tab === 'journal') journal.setReading(place === 'page');
   }
 
-  return { open, close, getPlace, setPlace, openJournalEntry, searchJournal: journal.searchEntries, refreshJournal: journal.refresh, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats, getStreak };
+  return { open, openToday, close, getPlace, setPlace, openJournalEntry, searchJournal: journal.searchEntries, refreshJournal: journal.refresh, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats, getStreak };
 }
