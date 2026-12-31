@@ -2646,7 +2646,7 @@ export function createBookshelfController({
             </article>`;
           }).join('')}</div>` : ''}
         </section>
-        ${textSizeBar()}
+        ${textSizeBar({ justify: true })}
       </div>
     `;
   }

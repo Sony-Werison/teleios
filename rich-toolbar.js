@@ -1,4 +1,5 @@
 // Barra de formatação do esboço dos sermões, usada também nas notas dos cadernos.
+import { insertTable } from './markdown-table.js';
 import { shiftCaret } from './share-merge.js';
 
 const HIGHLIGHT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg>';
@@ -20,13 +21,15 @@ export function richToolbarMarkup(label, { ids = false, plain = false } = {}) {
       <button type="button" data-command="insertOrderedList" title="Lista numerada" aria-label="Lista numerada"${pressed}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 5h1v3M4 11c0-1 2-1 2 0 0 .7-2 1-2 2h2M4 17c0-1 2-1 2 0 0 .5-.4.8-1 .9.6.1 1 .4 1 1 0 1-2 1-2 0"/></svg></button>
       <button type="button" data-command="indent" title="Aumentar recuo" aria-label="Aumentar recuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h9M11 9h9M11 15h9M11 19h9M4 8l4 4-4 4"/></svg></button>
       <button type="button" data-command="outdent" title="Diminuir recuo" aria-label="Diminuir recuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h9M11 9h9M11 15h9M11 19h9M8 8l-4 4 4 4"/></svg></button>
-      <button type="button" data-command="insertHorizontalRule" title="Inserir linha divisória" aria-label="Inserir linha divisória"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M7 7h10M7 17h10"/></svg></button></div>
+      <button type="button" data-command="insertHorizontalRule" title="Inserir linha divisória" aria-label="Inserir linha divisória"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M7 7h10M7 17h10"/></svg></button>
+      <button type="button" data-command="insertTable" title="Inserir tabela" aria-label="Inserir tabela"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 14.5h16M12 5v14"/></svg></button></div>
     <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
     ${rich(`<div class="toolbar-group" role="group" aria-label="Cores do texto"><label class="outline-color-control" title="Cor do texto" aria-label="Cor do texto"><span>A</span><input type="color" data-rich="color"${id('outline-text-color')} value="#26332a" aria-label="Cor do texto"></label><label class="outline-highlight-control" title="Cor do realce" aria-label="Cor do realce">${HIGHLIGHT_ICON}<input type="color" data-rich="highlight"${id('outline-highlight-color')} value="#ffe793" aria-label="Cor do realce"></label></div>
     <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
     <div class="toolbar-group" role="group" aria-label="Alinhamento"><button type="button" data-command="justifyLeft" title="Alinhar à esquerda" aria-label="Alinhar à esquerda" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h11M4 14h16M4 18h11"/></svg></button>
       <button type="button" data-command="justifyCenter" title="Centralizar" aria-label="Centralizar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button>
-      <button type="button" data-command="justifyRight" title="Alinhar à direita" aria-label="Alinhar à direita" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 10h11M4 14h16M9 18h11"/></svg></button></div>
+      <button type="button" data-command="justifyRight" title="Alinhar à direita" aria-label="Alinhar à direita" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 10h11M4 14h16M9 18h11"/></svg></button>
+      <button type="button" data-command="justifyFull" title="Justificar" aria-label="Justificar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg></button></div>
     <span class="pulpit-toolbar-divider" aria-hidden="true"></span>`)}
     <div class="toolbar-group" role="group" aria-label="Histórico e limpeza"><button type="button" data-command="undo" title="Desfazer" aria-label="Desfazer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 7 7v2"/></svg></button>
       <button type="button" data-command="redo" title="Refazer" aria-label="Refazer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a7 7 0 0 0-7 7v2"/></svg></button>
@@ -39,6 +42,9 @@ export function bindRichToolbar(toolbar, { reading, changed, versions }) {
   const run = (command, value = null, css = false) => {
     reading().focus();
     if (css) document.execCommand('styleWithCSS', false, true);
+    if (command === 'insertTable') { insertTable(reading()); return; }
+    // Tocar de novo em Justificar volta ao alinhamento comum.
+    if (command === 'justifyFull' && document.queryCommandState(command)) command = 'justifyLeft';
     document.execCommand(command, false, value);
   };
   const sync = () => toolbar.querySelectorAll('[data-command][aria-pressed]').forEach(button => {

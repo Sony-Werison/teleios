@@ -218,7 +218,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
         <button type="button" class="pj-icon" data-pj="expand" aria-pressed="false" aria-label="Ampliar o diário" title="Ampliar">${ICONS.expand}</button>
         <button type="button" class="pj-icon" data-pj="close" aria-label="Fechar o diário" title="Fechar">${ICONS.close}</button></header>
       <div class="pj-panel-body"></div>`;
-    addTextSize(panel);
+    addTextSize(panel, { justify: true });
     const editor = createEditor({ onGone: () => editor.open(todayEntry()) });
     panel.editor = editor;
     panel.querySelector('.pj-panel-body').append(editor.element);
@@ -287,7 +287,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
     const editor = createEditor({ onSaved: () => paintBook(), onGone: () => openPage(journal.entries()[0]) });
     book.editor = editor;
     book.querySelector('.pj-page').append(editor.element);
-    book.querySelector('.pj-page').insertAdjacentHTML('beforeend', textSizeBar());
+    book.querySelector('.pj-page').insertAdjacentHTML('beforeend', textSizeBar({ justify: true }));
     book.querySelector('[data-pj-search]').addEventListener('input', event => { query = event.target.value; paintList(); });
     book.addEventListener('click', event => {
       const button = event.target.closest('[data-pj]');
