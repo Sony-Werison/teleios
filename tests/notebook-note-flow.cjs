@@ -74,7 +74,9 @@ async function run(browser, base, device, viewport, theme, reducedMotion) {
   const wide = page.locator('[data-nb-width]'), width = () => page.locator('.nb-sheet').evaluate(node => Math.round(node.getBoundingClientRect().width));
   if (phone) assert.equal(await wide.isVisible(), false);
   else {
-    assert.equal(await width(), 860); await wide.click(); assert.ok(await width() >= 1190, 'ocupa a tela: ' + await width()); await fits('nota larga'); await shot('8-larga');
+    assert.equal(await width(), 860); await wide.click(); assert.ok(await width() >= 1190, 'ocupa a tela: ' + await width()); await fits('nota larga'); 
+    const gaps = await bar.evaluate(node => { const box = node.getBoundingClientRect(), items = [...node.querySelectorAll('button')].filter(item => item.offsetWidth).map(item => item.getBoundingClientRect()); return [items[0].left - box.left, box.right - items.at(-1).right]; }); assert.ok(gaps[0] > 60 && Math.abs(gaps[0] - gaps[1]) < 3, 'botões no centro da barra: ' + gaps);
+    await shot('8-larga');
     await text.locator('a').first().click(); await panel.locator('.pulpit-reference-preview', {hasText: 'versículo 16'}).waitFor(); await shot('9-larga-com-referencia');
     const box = await page.locator('.nb-sheet').boundingBox(), side = await panel.boundingBox(); assert.ok(box.x + box.width <= side.x, 'o texto bíblico não cobre a nota'); await panel.locator('[data-bible-reference-close]').click();
     await page.locator('[data-nb-back]').click(); await page.locator('.nb-line', {hasText: 'Graça'}).click(); assert.ok(await width() >= 1190); await wide.click(); assert.equal(await width(), 860);
