@@ -386,7 +386,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       return `<h2 class="${part.first ? '' : 'is-next'}">${section.title} <span>${section.list.length || ''}</span></h2>${section.list.length ? `<div class="nb-lines">${part.lines.map(index => section.line(section.list[index])).join('')}</div>` : `<p class="nb-page-empty">${section.empty}</p>`}${part.first ? section.button : ''}`;
     };
     const before = turn && [...spread.querySelectorAll('.nb-page')].map(node => node.outerHTML), oldLeaf = leaf;
-    const columns = matchMedia('(max-width: 760px)').matches ? 1 : 2, { room, height, measured } = measure(spread, sections, columns, partMarkup);
+    const columns = matchMedia('(max-width: 760px), (max-width: 960px) and (max-height: 500px)').matches ? 1 : 2, { room, height, measured } = measure(spread, sections, columns, partMarkup);
     const pages = layoutPages(measured, room, columns), openings = Math.ceil(pages.length / columns);
     const opening = Math.max(0, Math.min(openings - 1, turn ? leaf.opening : openingOf(pages, columns, leaf.anchor)));
     const shown = pages.slice(opening * columns, opening * columns + columns);

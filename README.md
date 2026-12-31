@@ -42,6 +42,10 @@ No computador e no tablet, a janela tem abas (`tabs.js` e `tabs.css`); no celula
 
 Cada aba é o app inteiro em um iframe da mesma origem, com histórico e sessão próprios. O script do início de `index.html` escolhe entre a moldura e o app; `tabs-pane.js` é o lado do app. O que uma aba grava chega às outras pelo evento `storage`, e `cloud-storage.js` deixa uma aba por vez falar com a conta.
 
+## Celular deitado
+
+O celular deitado usa o mesmo desenho do celular em pé: uma barra no alto e, na Bíblia, outra embaixo. Por isso, toda regra de celular no `style.css` com `max-width` de 640 a 900px leva também a condição do aparelho deitado (menos a tela de login, que tem desenho próprio): `@media (max-width: 640px), (max-width: 960px) and (max-height: 500px)`. O que muda só deitado (linhas únicas de busca e filtros, espaço do recorte da câmera) fica no bloco **Celular deitado**, no fim do arquivo. O teste é `tests/landscape-phone-flow.cjs`.
+
 ## Primeira visita a cada módulo
 
 Na primeira vez em cada módulo (e no editor), uma janela curta diz para que ele serve e por onde começar. **Conta > Como funciona** mostra de novo. Os textos ficam em `module-intro.js`, e o que já foi visto acompanha a conta (`canvas-biblico-module-intros-v1`). A explicação espera qualquer janela aberta fechar; o que abre janela ao entrar em um módulo deve passar por `moduleIntro.after(tela, função)`. Os testes usam `tests/support/browser.cjs`, que desliga essas janelas.

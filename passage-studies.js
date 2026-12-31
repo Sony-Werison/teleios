@@ -305,7 +305,7 @@ export function bindPassageStudies(root, { passageRoot, getTarget, collect, acti
       if (!run) return;
       // Só fica aberto se a pessoa continua na mesma passagem e o painel não cobre o texto.
       const stays = run() === true;
-      if (!stays || matchMedia('(max-width:768px)').matches) close(false);
+      if (!stays || matchMedia('(max-width:768px), (max-width:960px) and (max-height:500px)').matches) close(false);
     });
     // Outro painel lateral aberto toma o lugar deste.
     new MutationObserver(changes => {

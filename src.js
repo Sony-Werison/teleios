@@ -6153,7 +6153,7 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
       event.stopPropagation();
       const isTouchClick=(Date.now()-lastTouchAt<700)||!(hoverQuery?.matches);
       // No celular, o primeiro toque abre o seletor e o segundo leva ao início.
-      if(event.detail!==0&&(isTouchClick||matchMedia('(max-width:640px)').matches)){
+      if(event.detail!==0&&(isTouchClick||matchMedia('(max-width:640px), (max-width:960px) and (max-height:500px)').matches)){
         if(!wrap.classList.contains('is-open')||wrap.dataset.openMode==='hover')setMenuOpen(true,{mode:'touch'});
         else if(document.body.classList.contains('home-screen-open'))setMenuOpen(false);
         else navigateToAppScreen('home');
@@ -10938,10 +10938,10 @@ function wireBibleSearchPanel(panel){
   });
   versionsMenu.addEventListener('focusout',event=>{if(event.relatedTarget&&!versionsMenu.contains(event.relatedTarget))versionsMenu.open=false});
   const optionsDetails=panel.querySelector('[data-bs-options]');
-  if(optionsDetails&&window.innerWidth<=768)optionsDetails.open=false;
+  if(optionsDetails&&(window.innerWidth<=768||window.innerHeight<=500))optionsDetails.open=false;
   panel.querySelector('[data-bs-form]').addEventListener('submit',event=>{
     event.preventDefault();
-    if(optionsDetails&&window.innerWidth<=768)optionsDetails.open=false;
+    if(optionsDetails&&(window.innerWidth<=768||window.innerHeight<=500))optionsDetails.open=false;
     const term=panel.querySelector('[data-bs-query]').value,intro=panel.querySelector('[data-bs-intro]');
     rememberBibleSearch(term);if(intro&&term.trim())intro.hidden=true;
     void runBibleSearch(panel);
@@ -13183,7 +13183,7 @@ function changeNotebook(action,selected,name=''){
  }
  function isPhoneViewport(){
    const shortSide=Math.min(window.screen?.width||window.innerWidth,window.screen?.height||window.innerHeight);
-   return shortSide<=600&&window.innerWidth<=768;
+   return shortSide<=600&&(window.innerWidth<=768||(window.innerWidth<=960&&window.innerHeight<=500));
  }
  function syncPhoneToolbarClass(){
    const next=isPhoneViewport(),prev=document.body.classList.contains('is-phone-viewport');
