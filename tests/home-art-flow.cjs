@@ -10,7 +10,7 @@ const server=http.createServer(async(req,res)=>{try{const name=decodeURIComponen
 const data={};
 // Um intervalo comum e um que vai até o fim do capítulo, como o catálogo real marca.
 let catalog={source:'The Anselm Project',sourceUrl:'https://www.anselm-project.com/',chapters:{ap:{5:[['trono.webp',1,14,'']]}}};
-const verses=Array.from({length:40},(_,index)=>({number:index+1,text:'Texto de teste.'}));
+const verses=Array.from({length:40},(_,index)=>({number:index+1,text:'Texto de teste. '.repeat(12)}));
 const bible={id:'nvi',abbreviation:'NVI',name:'Teste',format:'teleios-bible',version:1,books:[['jo','João',21],['ap','Apocalipse',22]].map(([id,name,total])=>({id,name,chapters:Array.from({length:total},(_,index)=>({number:index+1,verses}))}))};
 const art=process.env.ART_FILE?require('node:fs').readFileSync(process.env.ART_FILE):'<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#754"/><circle cx="800" cy="450" r="300" fill="#eb6"/></svg>';
 (async()=>{
@@ -70,7 +70,11 @@ const art=process.env.ART_FILE?require('node:fs').readFileSync(process.env.ART_F
   const other=await open({viewport:{width:390,height:844},hasTouch:true});
   const credit=other.locator('#home-screen [data-home-art-passage]');await credit.waitFor();assert.equal(await credit.textContent(),'João 3:16+');
   await credit.tap();await other.waitForFunction(()=>window._passageTabs?.some(tab=>tab.chapter===3&&tab.range?.start===16));
-  await other.waitForTimeout(1200);if(shots)await other.screenshot({path:path.join(shots,'celular-versiculo-16.png')});
+  // A cena começa no versículo 16: o leitor rola até ele.
+  await other.waitForFunction(()=>{const verse=document.querySelector('#passage-text .verse-text[data-verse="16"]')?.getBoundingClientRect();return verse&&verse.top>60&&verse.top<innerHeight*.8});
+  await other.waitForTimeout(700);
+  assert.ok(await other.evaluate(()=>{const top=document.querySelector('#passage-text .verse-text[data-verse="16"]').getBoundingClientRect().top;return top>60&&top<innerHeight*.8}),'continua no versículo 16');
+  if(shots)await other.screenshot({path:path.join(shots,'celular-versiculo-16.png')});
   assert.deepEqual(errors,[]);console.log('PASS: passagem da imagem e modo só imagem na tela inicial');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close()});

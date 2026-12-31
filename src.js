@@ -5198,10 +5198,13 @@ function homeArtCreditMarkup(art){
   return parts.join(' · ');
 }
 function bindHomeArtPassage(root,art,beforeOpen){
-  root.querySelector('[data-home-art-passage]')?.addEventListener('click',()=>{
+  root.querySelector('[data-home-art-passage]')?.addEventListener('click',async()=>{
     beforeOpen?.();
     // A lista de livros pode ainda não ter carregado quando o crédito foi desenhado; por isso a referência é resolvida no clique.
-    openReferenceFromQuickSearch(homeArtReaderRef(art)||formatHomeArtPassageRef(art));
+    const ref=homeArtReaderRef(art)||formatHomeArtPassageRef(art),start=parseReference(ref)?.start;
+    await openReferenceFromQuickSearch(ref);
+    // Cenas do meio do capítulo já abrem no primeiro versículo delas.
+    if(start>1&&document.body.classList.contains('standalone-bible-mode'))scrollSelectedVerseIntoView($('passage-text'),start);
   });
 }
 function renderHomeArtCredit(credit,art){
@@ -12333,7 +12336,7 @@ document.addEventListener('click',event=>{
   if(target?.closest('[data-quick-search-open]')){closeAccountMenus();quickSearch.open()}
   else if(target?.closest('[data-shortcuts-open]')){closeAccountMenus();quickSearch.openShortcuts()}
 });
-function openReferenceFromQuickSearch(reference){hideHomeScreen();openStandaloneBible(false);openPassageReference(reference)}
+function openReferenceFromQuickSearch(reference){hideHomeScreen();openStandaloneBible(false);return openPassageReference(reference)}
 function quickSearchItems(){
   const read=key=>{try{const value=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(value)?value.filter(item=>item?.id):[]}catch{return []}};
   const nav=Object.fromEntries(ALL_NAV_ITEMS.map(item=>[item.id,item]));
