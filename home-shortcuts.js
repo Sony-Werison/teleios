@@ -97,6 +97,7 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, typeIc
   const edit = section.querySelector('[data-home-shortcuts-edit]');
   let cards = [], panel = null, drawn = '';
 
+  const placeOf = item => item.place ? ` data-place="${esc(JSON.stringify(item.place))}"` : '';
   // A chama marca uma sequência de dias: acesa se hoje já conta.
   const heading = (title, meta, flame) => `<strong class="home-resume-title">${esc(title)}${flame ? `<i class="home-resume-flame${flame === 'on' ? ' is-on' : ''}">${ICONS.flame}</i>` : ''}</strong>${meta ? `<span class="home-resume-meta">${esc(meta)}</span>` : ''}`;
 
@@ -114,7 +115,7 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, typeIc
     list.innerHTML = cards.map((card, index) => {
       const [lead, ...more] = card.items;
       return `<div class="home-resume-item is-${card.type}${more.length ? ' has-more' : ''}" data-shortcut-card="${index}">
-        <button type="button" class="home-resume-main" data-shortcut-open="0"><span class="home-resume-kicker">${esc(card.kicker)}</span>${heading(lead.title, lead.meta, lead.flame)}</button>
+        <button type="button" class="home-resume-main" data-shortcut-open="0"${placeOf(lead)}><span class="home-resume-kicker">${esc(card.kicker)}</span>${heading(lead.title, lead.meta, lead.flame)}</button>
         ${more.length ? `<button type="button" class="home-resume-more" data-shortcut-more aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(card.kicker)}: ver mais ${more.length}"><span>+${more.length}${CHEVRON}</span></button>` : ''}
       </div>`;
     }).join('') + (room ? '<button type="button" class="home-resume-add" data-shortcut-new><span aria-hidden="true">+</span>Adicionar atalho</button>' : '')
@@ -140,7 +141,7 @@ export function createHomeShortcuts({ escapeHtml: esc, section, getCards, typeIc
     element.setAttribute('role', 'dialog');
     element.setAttribute('aria-label', card.label || card.kicker);
     element.innerHTML = `<div class="home-resume-panel-head"><span class="home-resume-kicker">${esc(card.label || card.kicker)}</span><button type="button" class="home-resume-more is-open" data-shortcut-collapse aria-label="Recolher"><span>${CHEVRON}</span></button></div>
-      <ul>${card.items.map((item, index) => `<li><button type="button" class="home-resume-main" data-shortcut-open="${index}">${heading(item.title, item.listMeta || item.meta)}</button></li>`).join('')}</ul>`;
+      <ul>${card.items.map((item, index) => `<li><button type="button" class="home-resume-main" data-shortcut-open="${index}"${placeOf(item)}>${heading(item.title, item.listMeta || item.meta)}</button></li>`).join('')}</ul>`;
     document.body.append(element);
     element.addEventListener('click', onClick);
     element.addEventListener('toggle', event => { if (event.newState === 'closed' && panel?.element === element) closePanel(element.contains(document.activeElement)); });

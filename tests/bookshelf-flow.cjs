@@ -151,8 +151,8 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       const card = id => page.locator(`.bs-chapters-list [data-ch-card="${id}"]`), grip = id => card(id).locator('[data-bs-grip="chapter"]'), secGrip = id => page.locator(`.bs-chapters-list [data-sec-row="${id}"] [data-bs-grip]`);
       const below = locator => async () => { const box = await locator.boundingBox(); return [box.x + 40, box.y + box.height + 4]; };
       await page.locator('[data-sec-row="s2"] [data-bs-field-mode="handwriting"]').click(); // quadro de manuscrito aberto durante o arraste
-      const argument = card('c1').locator('[data-bs-ch-arg]');
-      const edges = await card('c1').evaluate(node => [...node.querySelectorAll('textarea')].map(field => Math.round(field.getBoundingClientRect().right)));
+      const argument = card('c1').locator('[data-bs-ch-arg] + .md-surface');
+      const edges = await card('c1').evaluate(node => [...node.querySelectorAll('.md-surface')].map(field => Math.round(field.getBoundingClientRect().right)));
       assert.ok(Math.max(...edges) - Math.min(...edges) <= 1, `campos terminam em ${edges}`);
       await argument.scrollIntoViewIfNeeded(); await page.mouse.move(2, 2); await shot('capitulos');
       await argument.fill('Texto ainda não salvo');

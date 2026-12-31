@@ -39,13 +39,15 @@ const art=process.env.ART_FILE?require('node:fs').readFileSync(process.env.ART_F
   const page=await open({viewport:{width:1280,height:800}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
   const home=page.locator('#home-screen'),passage=home.locator('[data-home-art-passage]'),view=page.locator('.home-art-view'),eye=home.locator('[data-home-art-view]');
   const shot=async name=>{if(shots){await page.waitForTimeout(1200);await page.screenshot({path:path.join(shots,name+'.png')})}};
-  await passage.waitFor();assert.equal(await passage.textContent(),'Apocalipse 5:1–14');
-  const sizes=[['computador',1280,800,false],['tablet',820,1180,true],['celular',390,844,true],['celular-pequeno',360,640,true]];
-  for(const [name,width,height,whole] of sizes){
+  await passage.waitFor();await page.waitForTimeout(1700);assert.equal(await passage.textContent(),'Apocalipse 5:1–14');
+  const sizes=[['computador',1280,800],['tablet',820,1180],['celular',390,844],['celular-pequeno',360,640]];
+  for(const [name,width,height] of sizes){
    await page.setViewportSize({width,height});await page.waitForTimeout(200);
    assert.ok(await home.evaluate(node=>node.scrollWidth<=node.clientWidth),name+': sem rolagem lateral');
    await passage.click({trial:true});await shot(name+'-inicio');await eye.click();await view.waitFor();
-   await page.waitForFunction(whole=>document.querySelector('.home-art-view').classList.contains('is-whole')===whole,whole);
+   // A imagem fica exatamente onde já estava na tela inicial.
+   const place=selector=>page.locator(selector).evaluate(node=>{const {x,y,width,height}=node.getBoundingClientRect(),css=getComputedStyle(node);return [x,y,width,height,css.backgroundImage,css.backgroundSize,css.backgroundPosition,css.transform]});
+   assert.deepEqual(await place('.home-art-view .home-backdrop-layer'),await place('#home-screen .home-backdrop-layer.is-visible'),name+': imagem no mesmo lugar');
    const bar=await view.locator('.home-art-view-bar').boundingBox();
    assert.ok(bar.x>=0&&bar.x+bar.width<=width&&bar.y+bar.height<=height,name+': barra dentro da tela');
    await shot(name+'-imagem');await view.locator('[data-home-art-close]').click();await view.waitFor({state:'detached'});
@@ -75,6 +77,17 @@ const art=process.env.ART_FILE?require('node:fs').readFileSync(process.env.ART_F
   await other.waitForTimeout(700);
   assert.ok(await other.evaluate(()=>{const top=document.querySelector('#passage-text .verse-text[data-verse="16"]').getBoundingClientRect().top;return top>60&&top<innerHeight*.8}),'continua no versículo 16');
   if(shots)await other.screenshot({path:path.join(shots,'celular-versiculo-16.png')});
+  // “16+”: o realce vai do 16 ao fim do capítulo, some sozinho e não deixa nada selecionado.
+  const lit=(target,name='is-arrival')=>target.evaluate(name=>[...document.querySelectorAll('#passage-text .verse-text.'+name)].map(node=>Number(node.dataset.verse)),name);
+  assert.deepEqual(await lit(other),verses.slice(15).map(verse=>verse.number));
+  await other.waitForFunction(()=>!document.querySelector('.is-arrival'));assert.deepEqual(await lit(other,'is-selected'),[]);
+  // Busca rápida pelo teclado: rola até o trecho e destaca só ele, mesmo saindo de um capítulo com arte.
+  const quick=async ref=>{await page.keyboard.press('Control+k');await page.locator('dialog[open] input').fill(ref);await page.locator('dialog[open] [role="option"]').first().waitFor();await page.keyboard.press('Enter')};
+  await quick('Jo 5:30-31');await opened('João 5');await page.locator('#passage-text .is-arrival').first().waitFor();await page.waitForTimeout(1200);
+  assert.deepEqual(await lit(page),[30,31]);assert.deepEqual(await lit(page,'is-selected'),[]);
+  assert.ok(await page.evaluate(()=>{const box=document.querySelector('#passage-text').getBoundingClientRect(),verse=document.querySelector('.verse-text[data-verse="30"]').getBoundingClientRect();return verse.top>=box.top&&verse.bottom<=box.bottom}),'versículo 30 à vista');
+  // Trocar de capítulo encerra o realce.
+  await page.locator('#chapter-next').click();await opened('João 6');await page.locator('#passage-text .verse-text').first().waitFor();assert.deepEqual(await lit(page),[]);
   assert.deepEqual(errors,[]);console.log('PASS: passagem da imagem e modo só imagem na tela inicial');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close()});

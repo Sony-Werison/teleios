@@ -80,3 +80,9 @@ test('backup inclui as notas livres e restaura sem apagar as novas', () => {
   const next = backup.planRestore(memory({[KEY]: [note('b', 'Ana', {text: 'dois'})]}), saved.entries);
   assert.deepEqual(JSON.parse(next.get(KEY)).map(item => item.id).sort(), ['a', 'b']);
 });
+test('cor da folha: a da nota vale mais que a do caderno, e só entra cor de verdade', () => {
+  assert.equal(pages.paperOf({paperColor: '#FFF2B3'}, {paperColor: '#d9e8f7'}), '#fff2b3'); assert.equal(pages.paperOf({}, {paperColor: '#d9e8f7'}), '#d9e8f7');
+  assert.equal(pages.paperOf({paperColor: 'red;background:url(x)'}, {}), ''); assert.equal(pages.paperLook(''), null);
+  assert.equal(pages.paperLook('#ffffff').tone, 'light'); assert.equal(pages.paperLook('#1b1b1d').tone, 'dark');
+  assert.equal(pages.normalizeCover({paperColor: '#d9e8f7'}, 'Ana').paperColor, '#d9e8f7'); assert.equal(pages.normalizeCover({paperColor: 'x'}, 'Ana').paperColor, '');
+});

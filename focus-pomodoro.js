@@ -473,7 +473,7 @@ export function initFocusPomodoro({
   getActiveTab = () => null,
   canDisplay = () => true,
   canPersist = () => true,
-  confirmHide = onConfirm => onConfirm(),
+  onHide = () => {},
   notify = () => {},
   onStudyLogChange = () => {},
   settingsToggleSelector = '#setting-pomodoro-visible',
@@ -608,7 +608,8 @@ export function initFocusPomodoro({
   }
 
   function requestHideIcon() {
-    confirmHide(() => setShowIcon(false, { announce: true }));
+    setShowIcon(false);
+    onHide(() => setShowIcon(true));
   }
 
   const screenFlash = document.createElement('div');
@@ -1785,13 +1786,10 @@ export function initFocusPomodoro({
     }
   }
 
-  function setShowIcon(visible, { announce = false } = {}) {
+  function setShowIcon(visible) {
     config.showIcon = Boolean(visible);
     saveConfig(config, canPersist());
     applyVisibility();
-    if (announce && !config.showIcon) {
-      notify('Ícone do modo foco ocultado. Reative em Configurações.');
-    }
   }
 
   function reloadFromStorage() {
@@ -1832,7 +1830,7 @@ export function initFocusPomodoro({
   document.addEventListener('change', event => {
     const target = event.target;
     if (target instanceof HTMLInputElement && target.matches(settingsToggleSelector)) {
-      setShowIcon(target.checked, { announce: false });
+      setShowIcon(target.checked);
     }
   });
 
