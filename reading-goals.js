@@ -28,7 +28,8 @@ export function formatDeadline(iso, today = todayIso()) {
 
 export function normalizeGoal(raw) {
   if (!raw || typeof raw !== 'object' || !isDate(raw.deadline)) return null;
-  const goal = { scope: raw.scope === 'parts' ? 'parts' : 'book', unit: raw.unit === 'pages' ? 'pages' : 'chapters', ranges: String(raw.ranges || ''), deadline: raw.deadline };
+  const pageTotal = raw.unit === 'pages' ? 0 : Math.min(UNITS.pages.max, Math.max(0, Math.floor(Number(raw.pageTotal)) || 0));
+  const goal = { scope: raw.scope === 'parts' ? 'parts' : 'book', unit: raw.unit === 'pages' ? 'pages' : 'chapters', ranges: String(raw.ranges || ''), deadline: raw.deadline, ...(pageTotal ? { pageTotal } : {}) };
   return goal.scope === 'parts' && !countSelection(goal.ranges) ? null : goal;
 }
 
@@ -58,6 +59,8 @@ export function readingGoalStatus(book, today = todayIso()) {
   const done = countSelection(goal.scope === 'parts' ? goal.ranges : total ? `1-${total}` : '', read);
   const complete = book.status === 'read' || total > 0 && done >= total;
   const remaining = Math.max(0, total - done), daysLeft = toDay(goal.deadline) - toDay(today);
+  // Sem saber em que página cada capítulo começa, as páginas que faltam são uma proporção dos capítulos.
+  const pagesLeft = goal.pageTotal && total ? Math.ceil(goal.pageTotal * remaining / total) : 0;
   const time = daysLeft > 1 ? `faltam ${daysText(daysLeft)}` : daysLeft === 1 ? 'termina amanhã' : daysLeft === 0 ? 'termina hoje' : `o prazo terminou há ${daysText(-daysLeft)}`;
   return {
     goal, total, done, remaining, daysLeft,
@@ -67,7 +70,9 @@ export function readingGoalStatus(book, today = todayIso()) {
     deadline: formatDeadline(goal.deadline, today),
     time,
     progress: total ? `${done} de ${amount(unit, total)}` : '',
-    pace: !complete && remaining && daysLeft > 0 ? paceText(unit, remaining, daysLeft + 1) : '',
+    pace: !complete && remaining && daysLeft > 0 ? paceText(...(pagesLeft ? ['pages', pagesLeft] : [unit, remaining]), daysLeft + 1) : '',
+    pagesTotal: goal.pageTotal ? amount('pages', goal.pageTotal) : '',
+    pagesLeft: !complete && pagesLeft ? `${done ? 'cerca de ' : ''}${amount('pages', pagesLeft)}` : '',
     needsTotal: !complete && !total ? words.many : ''
   };
 }
@@ -111,7 +116,7 @@ export function goalPanelMarkup(book, { escapeHtml, canEdit }) {
   }
   const details = status.state === 'done'
     ? [status.progress]
-    : [status.progress && `${status.progress} · ${status.percent}%`, capitalize(status.time), capitalize(status.pace), status.needsTotal && `Informe o total de ${status.needsTotal} para ver o andamento`];
+    : [status.progress && `${status.progress} · ${status.percent}%`, status.pagesLeft && `Para ler: ${status.pagesLeft}`, capitalize(status.time), capitalize(status.pace), status.needsTotal && `Informe o total de ${status.needsTotal} para ver o andamento`];
   return `
     <div class="bs-goal-head">
       <span class="bs-field-title">Meta de leitura</span>
@@ -158,6 +163,7 @@ export function openGoalDialog({ book, escapeHtml, onSave }) {
         <label class="bs-goal-total"><span data-goal-total-label></span><input type="number" inputmode="numeric" min="1" data-goal-total placeholder="—"></label>
       </div>
       <div data-goal-parts></div>
+      <label class="bs-goal-total" data-goal-pages-row><span>Total de páginas a ler <small>(opcional)</small></span><input type="number" inputmode="numeric" min="1" max="${UNITS.pages.max}" data-goal-pages value="${saved?.pageTotal || ''}" placeholder="—"></label>
       <div class="rp-field">
         <label for="bs-goal-deadline">Prazo</label>
         <input id="bs-goal-deadline" type="date" min="${saved && saved.deadline < today ? saved.deadline : today}" max="9999-12-31" value="${saved?.deadline || ''}">
@@ -174,7 +180,7 @@ export function openGoalDialog({ book, escapeHtml, onSave }) {
   `;
   document.body.append(dialog);
   const find = name => dialog.querySelector(`[data-goal-${name}]`);
-  const date = dialog.querySelector('#bs-goal-deadline'), totalInput = find('total'), error = find('error');
+  const date = dialog.querySelector('#bs-goal-deadline'), totalInput = find('total'), pagesInput = find('pages'), error = find('error');
   const picked = saved?.scope === 'parts' ? { [UNITS[saved.unit].read]: saved.ranges } : {};
   const picker = createReadingRanges({
     value: { ...picked, ...totals, mapped: book.summary?.chapters?.length },
@@ -184,7 +190,7 @@ export function openGoalDialog({ book, escapeHtml, onSave }) {
   });
   find('parts').append(picker.element);
 
-  const draftGoal = values => ({ scope, unit, ranges: scope === 'parts' ? values[UNITS[unit].read] : '', deadline: date.value });
+  const draftGoal = values => ({ scope, unit, ranges: scope === 'parts' ? values[UNITS[unit].read] : '', deadline: date.value, ...(unit === 'chapters' && Number(pagesInput.value) >= 1 ? { pageTotal: Math.min(UNITS.pages.max, Math.floor(Number(pagesInput.value))) } : {}) });
   function press(name, value) {
     dialog.querySelectorAll(`[data-goal-${name}]`).forEach(button => {
       const active = button.getAttribute(`data-goal-${name}`) === value;
@@ -198,6 +204,7 @@ export function openGoalDialog({ book, escapeHtml, onSave }) {
     press('unit', unit);
     find('whole').hidden = scope !== 'book';
     find('parts').hidden = scope !== 'parts';
+    find('pages-row').hidden = unit !== 'chapters';
     find('total-label').textContent = `Total de ${UNITS[unit].many}`;
     totalInput.max = UNITS[unit].max;
     if (document.activeElement !== totalInput) totalInput.value = totals[UNITS[unit].total] || '';
@@ -207,7 +214,7 @@ export function openGoalDialog({ book, escapeHtml, onSave }) {
     find('preview').textContent = !status ? '' : status.state === 'done' ? 'Você já leu tudo o que está nesta meta.'
       : status.needsTotal ? `Informe o total de ${status.needsTotal} para ver o ritmo de leitura.`
         : status.daysLeft < 0 ? 'Este prazo já passou. Escolha uma nova data para continuar.'
-          : `${status.remaining === 1 ? 'Falta' : 'Faltam'} ${amount(unit, status.remaining)} em ${daysText(status.daysLeft + 1)}${status.pace ? `: ${status.pace}` : ''}.`;
+          : `${status.remaining === 1 ? 'Falta' : 'Faltam'} ${amount(unit, status.remaining)}${status.pagesLeft ? ` (${status.pagesLeft})` : ''} em ${daysText(status.daysLeft + 1)}${status.pace ? `: ${status.pace}` : ''}.`;
   }
   function fail(message, focus) {
     error.textContent = message;
@@ -227,6 +234,7 @@ export function openGoalDialog({ book, escapeHtml, onSave }) {
     else if ('goalRemove' in data) { if (onSave({ readingGoal: null })) close(); }
   });
   date.addEventListener('input', update);
+  pagesInput.addEventListener('input', update);
   totalInput.addEventListener('input', () => {
     const typed = Math.floor(Number(totalInput.value));
     totals[UNITS[unit].total] = typed >= 1 ? Math.min(typed, UNITS[unit].max) : 0;
