@@ -1,5 +1,5 @@
 // Lombada personalizada: escolher a faixa da capa, salvar, voltar ao padrão, e o contraste do texto em qualquer arte.
-const {chromium} = require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const root = path.resolve(__dirname, '..'), shots = process.env.SHOTS;

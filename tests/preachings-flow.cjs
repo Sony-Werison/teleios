@@ -1,5 +1,5 @@
 // Histórico de pregações em Chromium, com conta e nuvem simuladas. Hoje é 10/06/2026.
-const {chromium}=require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const http=require('node:http');

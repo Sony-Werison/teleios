@@ -1,5 +1,5 @@
 // Busca rápida dentro das anotações de cadernos e livros: acha, mostra o trecho e abre na anotação.
-const {chromium} = require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const root = path.resolve(__dirname, '..'), shots = process.env.SHOTS;

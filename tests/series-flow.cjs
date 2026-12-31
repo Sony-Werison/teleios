@@ -1,5 +1,5 @@
 // Séries e aulas em Chromium, com conta e nuvem simuladas.
-const {chromium}=require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const http=require('node:http');
