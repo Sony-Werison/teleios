@@ -45,7 +45,7 @@ const seed = {
     const shot = async (page, name) => { if (shots) { await page.mouse.move(0, 0); await page.waitForTimeout(500); await page.screenshot({path: path.join(shots, name + '.png')}); } };
     const openCalendar = async page => { await page.locator('[data-home-target="calendar"]').click(); await page.locator('#calendar-screen').waitFor({state: 'visible'}); };
     const key = (page, name) => page.locator(`#calendar-screen [data-cal-key="${name}"]`), side = page => page.locator('.cal-side section').first();
-    const fits = async page => assert.ok(await page.evaluate(() => { const box = document.querySelector('#calendar-screen'); return [box.scrollWidth <= box.clientWidth + 1, ...[...box.querySelectorAll('*')].filter(node => !node.closest('.cal-filters, .brand-nav-wrap') && node.getBoundingClientRect().right > innerWidth + 1).map(node => node.className)].join(' '); }) === 'true', 'sem rolagem lateral');
+    const fits = async page => assert.ok(await page.evaluate(() => { const box = document.querySelector('#calendar-screen'); return [box.scrollWidth <= box.clientWidth + 1, ...[...box.querySelectorAll('*')].filter(node => !node.closest('.brand-nav-wrap') && node.getBoundingClientRect().right > innerWidth + 1).map(node => node.className)].join(' '); }) === 'true', 'sem rolagem lateral');
     const saved = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
 
     const page = await enter('computador', {viewport: {width: 1280, height: 860}});
@@ -61,13 +61,14 @@ const seed = {
     await page.keyboard.press('ArrowRight'); assert.equal(await page.evaluate(() => document.activeElement.dataset.id), '2026-03-06');
 
     // 2. Filtros: um ou mais tipos ao mesmo tempo, sem mudar a escolha guardada
-    await key(page, 'filter-sermon').click(); assert.deepEqual(await page.locator('.cal-day:not(.is-outside) .cal-chip').allInnerTexts(), ['A esperança viva', 'O bom pastor', 'Graça suficiente']);
-    await key(page, 'filter-lesson').click(); assert.equal(await page.locator('.cal-day:not(.is-outside) .cal-chip').count(), 5); await shot(page, 'computador-filtro');
-    assert.equal(await saved(page), null); await key(page, 'filter-').click();
+    assert.ok(await key(page, 'filter-sermon').isHidden(), 'a lista de filtros começa fechada');
+    await key(page, 'filters').click(); await shot(page, 'computador-filtros-abertos'); await key(page, 'filter-sermon').click(); assert.equal(await key(page, 'filters').innerText(), 'Pregações'); assert.deepEqual(await page.locator('.cal-day:not(.is-outside) .cal-chip').allInnerTexts(), ['A esperança viva', 'O bom pastor', 'Graça suficiente']);
+    await key(page, 'filter-lesson').click(); assert.equal(await page.locator('.cal-day:not(.is-outside) .cal-chip').count(), 5); assert.equal(await key(page, 'filters').innerText(), '2 filtros'); await key(page, 'filters').click(); assert.ok(await key(page, 'filter-sermon').isHidden(), 'o botão também fecha a lista'); await shot(page, 'computador-filtro');
+    assert.equal(await saved(page), null); await key(page, 'filters').click(); await key(page, 'filter-').click(); await page.keyboard.press('Escape'); await page.waitForFunction(() => document.activeElement.dataset.calKey === 'filters');
 
     // 3. A escolha do que aparece fica guardada
     assert.equal(await key(page, 'filter-prayed').count(), 0, 'os dias de oração começam desligados');
-    await key(page, 'choose').click(); const chooser = page.locator('.cal-chooser'); await shot(page, 'computador-escolha');
+    await key(page, 'filters').click(); await key(page, 'choose').click(); const chooser = page.locator('.cal-chooser'); await shot(page, 'computador-escolha');
     await chooser.locator('label', {hasText: 'Dias de oração'}).click(); await chooser.locator('label', {hasText: 'Pregações'}).click(); await chooser.getByRole('button', {name: 'Concluir'}).click();
     assert.deepEqual((await saved(page)).types, {prayed: true, sermon: false}); assert.equal(await key(page, 'filter-prayed').count(), 1); assert.equal(await key(page, 'filter-sermon').count(), 0);
     assert.equal(await page.locator('.cal-chip', {hasText: 'O bom pastor'}).count(), 0);
@@ -91,7 +92,7 @@ const seed = {
     await page.waitForFunction(() => document.querySelector('[data-sync-chip]')?.dataset.state === 'synced' && !localStorage.getItem('teleios-pending-edits-v1'));
     const phone = await enter('celular', {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}); await shot(phone, 'celular-inicio');
     await openCalendar(phone); await phone.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.types.sermon === false, KEY);
-    await key(phone, 'choose').click(); await shot(phone, 'celular-escolha'); await phone.locator('.cal-chooser label', {hasText: 'Pregações'}).click(); await phone.getByRole('button', {name: 'Concluir'}).click();
+    await key(phone, 'filters').click(); await shot(phone, 'celular-filtros'); await fits(phone); await key(phone, 'choose').click(); await shot(phone, 'celular-escolha'); await phone.locator('.cal-chooser label', {hasText: 'Pregações'}).click(); await phone.getByRole('button', {name: 'Concluir'}).click();
     await key(phone, 'day-2026-03-15').click(); assert.equal(await side(phone).locator('.cal-row').count(), 4); await fits(phone); await shot(phone, 'celular-mes');
     await key(phone, 'view-list').click(); await fits(phone); await shot(phone, 'celular-lista'); await key(phone, 'view-month').click();
     await phone.locator('#calendar-screen .brand-nav-trigger').click(); await phone.waitForTimeout(700); await shot(phone, 'celular-menu');

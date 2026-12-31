@@ -80,8 +80,8 @@ Um livro com **Meta de leitura** aparece sozinho em **Planos**, junto dos planos
 
 A tela **Calendário** reúne o que tem data no app: pregações, aulas, prazos de planos, metas e encerramento de livros, prazos, respostas e diário de oração. Tempo de estudo, novidades dos motivos, dias de oração e notas dos cadernos começam desligados. Cada item abre na tela dele; livros terminados só com o mês aparecem em "sem dia certo".
 
-- **Filtros** valem na hora e somam tipos; não ficam guardados.
-- **O que aparece** define os tipos que entram no calendário. A escolha acompanha a conta em `canvas-biblico-calendar-v1` (`types` guarda só o que mudou do padrão; `view` é Mês ou Lista).
+- **Filtrar** abre a lista de tipos. Os filtros valem na hora e somam tipos; não ficam guardados.
+- **O que aparece**, no fim dessa lista, define os tipos que entram no calendário. A escolha acompanha a conta em `canvas-biblico-calendar-v1` (`types` guarda só o que mudou do padrão; `view` é Mês ou Lista).
 
 O calendário não guarda cópia de nada: `collectCalendarEvents()`, em `calendar-events.js`, monta a lista a partir dos dados de cada tela. Um tipo novo entra em `CALENDAR_TYPES` e nessa função.
 
