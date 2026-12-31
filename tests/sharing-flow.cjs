@@ -117,7 +117,7 @@ const seed = {
     // 3b. O sermão vira aula com o Beto dentro dele: as abas mudam e o esboço continua sincronizando
     const convert = async name => { await go(ana, 'sermons'); await ana.locator('[data-sermon-row]', {hasText: 'A esperança viva'}).locator('.library-delete').click(); await ana.locator('.library-row-menu:popover-open').getByText(name, {exact: true}).click(); };
     await convert('Converter em aula');
-    await beto.waitForFunction(() => document.body.classList.contains('lesson-mode')); assert.equal(await beto.locator('[data-workspace-tab="diagram"]:visible').count(), 0, 'aula não tem diagrama');
+    await beto.waitForFunction(() => document.body.classList.contains('lesson-mode')); assert.equal(await beto.locator('[data-workspace-tab="flow"]:visible').count(), 0, 'aula não tem fluxo'); assert.equal(await beto.locator('[data-workspace-tab="diagram"]:visible').count(), 1, 'aula tem diagrama');
     await ana.locator('[data-sermon-row] [data-open-sermon]', {hasText: 'A esperança viva'}).click();
     for (const page of [ana, beto]) await page.locator('.sermon-step[data-stage="esboco"]').first().click();
     await ana.locator('.pulpit-reading').press('Control+End'); await ana.keyboard.type(' Na aula.');
