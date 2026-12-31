@@ -182,7 +182,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   const openTargets = () => store.groups().flatMap(prayables);
   const allPrayed = () => store.groups().filter(group => !isInboxGroup(group));
   const plainButton = (action, label, extra = '') => `<button type="button" class="rp-secondary-btn" data-pr="${action}"${extra}>${label}</button>`;
-  const finishButton = (action = 'finish', key = 'finish', kind = 'secondary') => `<button type="button" class="rp-${kind}-btn pr-finish" data-pr="${action}" data-pr-key="${key}">${ICONS.prayed} Marcar todos como orados</button>`;
+  const finishButton = (action = 'finish', key = 'finish', kind = 'secondary') => `<button type="button" class="rp-${kind}-btn pr-finish" data-pr="${action}" data-pr-key="${key}">Marcar todos como orados</button>`;
   const menuButton = (kind, id, label) => `<button type="button" class="pr-icon" data-pr="menu" data-menu="${kind}" data-id="${esc(id)}" data-pr-key="menu-${kind}-${esc(id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(label)}" title="Mais opções">${ICONS.more}</button>`;
 
   function headMarkup() {
