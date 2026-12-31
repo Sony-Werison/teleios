@@ -2,6 +2,7 @@
 // tratam da passagem aberta no leitor ou que a citam. A busca não toca na tela.
 import { bibleReferenceBooks } from './bible-reference.js';
 import { isLesson, kindWords } from './sermon-series.js';
+import { plainMarkdown } from './markdown-field.js';
 
 const plain = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const aliasKey = value => String(value || '').toLocaleLowerCase('pt-BR').replace(/[\s.ªº°]/g, '');
@@ -139,7 +140,7 @@ function studyOfRecord(record, target, bookNumber) {
   return cited && { ...base, about: false, exact: cited.exact, label: referenceLabel(cited.ref), excerpt: cited.excerpt };
 }
 
-const noteList = value => (Array.isArray(value) ? value : value ? [value] : []).map(note => tidy(typeof note === 'string' ? note : note?.text)).filter(Boolean);
+const noteList = value => (Array.isArray(value) ? value : value ? [value] : []).map(note => tidy(plainMarkdown(typeof note === 'string' ? note : note?.text))).filter(Boolean);
 export function verseLabel(verses) {
   const sorted = [...new Set(verses)].sort((a, b) => a - b), parts = [];
   for (const verse of sorted) { const last = parts.at(-1); if (last && verse === last[1] + 1) last[1] = verse; else parts.push([verse, verse]); }
@@ -160,7 +161,7 @@ function studyNotes(chapters, target, hasHandwriting, open) {
     for (const { profileId, name, content } of entry.notebooks) {
       const notebook = tidy(name) || 'Caderno principal', key = (...parts) => [notebook.toLocaleLowerCase('pt-BR'), entry.book, entry.chapter, ...parts].join('|');
       const row = extra => ({ notebook, book: entry.book, chapter: entry.chapter, verses: [], places: [{ ...place, profileId }], exact: target.start === null, cites: false, ...extra });
-      const chapterNote = tidy(content?.chapterNote);
+      const chapterNote = tidy(plainMarkdown(content?.chapterNote));
       const verseNotes = Object.entries(content?.notes || {}).flatMap(([verse, value]) => noteList(value).map(text => ({ verse: Number(verse), text })));
       if (here) {
         if (chapterNote) add(key('capitulo', chapterNote), row({ kind: 'chapter', text: chapterNote }));
@@ -184,7 +185,7 @@ function studyBooks(books, target) {
   return books.map(book => {
     const summary = book.summary || {};
     const texts = [book.notes, book.typedNotes, ...(book.noteSections || []).flatMap(section => [section?.title, section?.text]), summary.theme, summary.thesis, ...(summary.chapters || []).flatMap(chapter => [chapter?.title, chapter?.argument, ...(chapter?.sections || []).flatMap(section => [section?.name, section?.argument])])]
-      .filter(text => typeof text === 'string' && text);
+      .filter(text => typeof text === 'string' && text).map(plainMarkdown);
     const cited = citation(texts, target);
     return cited && { book, exact: cited.exact, label: referenceLabel(cited.ref), excerpt: cited.excerpt };
   }).filter(Boolean).sort((a, b) => b.exact - a.exact);

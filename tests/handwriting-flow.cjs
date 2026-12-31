@@ -155,7 +155,7 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
       assert.equal(seen, true, 'opções da caneta visíveis');
       if (shots) await page.screenshot({path: path.join(shots, `${device}-opcoes.png`)});
       // Digitar no mesmo campo não apaga o que foi escrito à mão.
-      await themeMode('text'); await page.locator('[data-bs-flow-theme]').fill('A jornada da fé'); await saved();
+      await themeMode('text'); await page.locator('[data-bs-flow-theme] + .md-surface').fill('A jornada da fé'); await saved();
       assert.equal(await stored(), 1, 'o manuscrito continua salvo');
       assert.deepEqual(errors, []);
       await context.close();

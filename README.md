@@ -18,6 +18,8 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). Também procura no que você digitou nos cadernos, nas notas livres e nos livros da Estante, mostra o trecho e abre na anotação. Texto manuscrito não entra na busca. A tecla `?` mostra os atalhos.
 
+**Markdown ao digitar:** `# `, `- `, `1. `, `> `, `**negrito**`, `*itálico*`, `~~tachado~~`, `==realce==`, crases e `---` viram formatação na hora no esboço, nas anotações da Bíblia, na Estante e na oração. No esboço, o resultado é guardado em HTML. Nos demais, o texto guardado é o próprio markdown: um `<textarea data-markdown>` continua sendo a fonte do valor e `markdown-field.js` mostra uma folha editável no lugar dele (nos testes, `[campo] + .md-surface`). Para listas, buscas e trechos, use `plainMarkdown`.
+
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
 ## Primeira visita a cada módulo

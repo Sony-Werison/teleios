@@ -4,6 +4,7 @@
 import { PRAYER_INK_PREFIX } from './cloud-codec.js';
 import { merge3, same } from './share-merge.js';
 import { dayKey } from './prayer.js';
+import { plainMarkdown } from './markdown-field.js';
 
 export const JOURNAL_KEY = 'canvas-biblico-prayer-journal-v1';
 export const JOURNAL_SIDE_KEY = 'canvas-biblico-prayer-journal-side-v1';
@@ -15,18 +16,18 @@ const newId = () => globalThis.crypto?.randomUUID?.() || `d-${Date.now().toStrin
 
 export const isBlankEntry = entry => !entry?.title?.trim() && !entry?.text?.trim() && !entry?.strokes;
 /** O nome da entrada nas listas: o título ou, sem ele, a primeira linha escrita. */
-export const entryLabel = entry => entry.title?.trim() || entry.text?.trim().split('\n')[0].slice(0, 120) || (entry.strokes ? 'Oração manuscrita' : 'Sem título');
+export const entryLabel = entry => entry.title?.trim() || plainMarkdown(entry.text).trim().split('\n')[0].slice(0, 120) || (entry.strokes ? 'Oração manuscrita' : 'Sem título');
 
 /** Procura no título e no texto, sem diferenciar acentos. `inTitle` diz onde achou; `snippet` mostra o trecho do texto. */
 export function searchEntries(entries, query) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return entries.map(entry => ({ entry, inTitle: false, snippet: '' }));
   return entries.flatMap(entry => {
-    const title = fold(entry.title), text = fold(entry.text);
+    const title = fold(entry.title), text = fold(plainMarkdown(entry.text));
     if (!words.every(word => title.includes(word) || text.includes(word))) return [];
     const inTitle = words.every(word => title.includes(word));
     if (inTitle) return [{ entry, inTitle, snippet: '' }];
-    const flat = String(entry.text).replace(/\s+/g, ' ').trim(), at = Math.max(0, Math.min(...words.map(word => fold(flat).indexOf(word)).filter(index => index >= 0)));
+    const flat = plainMarkdown(entry.text).replace(/\s+/g, ' ').trim(), at = Math.max(0, Math.min(...words.map(word => fold(flat).indexOf(word)).filter(index => index >= 0)));
     const from = at > 40 ? flat.indexOf(' ', at - 40) + 1 : 0;
     return [{ entry, inTitle, snippet: `${from ? '…' : ''}${flat.slice(from, from + 140)}${flat.length > from + 140 ? '…' : ''}` }];
   }).sort((a, b) => Number(b.inTitle) - Number(a.inTitle));

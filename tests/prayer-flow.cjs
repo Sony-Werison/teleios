@@ -148,7 +148,7 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   await page.keyboard.press('Escape');assert.equal(await screen.locator('.pr-inline-add').count(),0);
   const answers=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).find(item=>item.id==='r4'));
   await screen.locator('[data-pr-key^="menu-reason"][data-id="r4"]').click();await page.keyboard.press('Escape');assert.equal(await screen.locator('.pr-menu').count(),0);
-  await screen.locator('[data-pr-key^="menu-reason"][data-id="r4"]').click();await screen.locator('.pr-menu [data-pr="resolve"]').click();await dialog.locator('textarea').fill('Portas abertas');await dialog.locator('[type="submit"]').click();
+  await screen.locator('[data-pr-key^="menu-reason"][data-id="r4"]').click();await screen.locator('.pr-menu [data-pr="resolve"]').click();await dialog.locator('.md-surface').fill('Portas abertas');await dialog.locator('[type="submit"]').click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).find(item=>item.id==='r4').resolvedAt);assert.equal((await answers()).answer,'Portas abertas');await page.locator('.app-toast-action').click();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).find(item=>item.id==='r4').resolvedAt),'');
   await screen.locator('[data-pr="organize"]').click();await screen.getByRole('heading',{name:'Sem categoria'}).waitFor();await screen.locator('.pr-reason-body').click();
