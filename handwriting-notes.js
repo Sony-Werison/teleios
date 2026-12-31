@@ -7,7 +7,7 @@ let nativePenErase = false;
 androidOn('pen', message => { nativePenErase = message.erase === true; });
 
 const PREFS_KEY = 'canvas-biblico-handwriting-prefs-v1';
-const PREFS_VERSION = 2;
+const PREFS_VERSION = 3;
 const MAX_HISTORY = 50;
 const BASE_HEIGHT = 1000;
 const GROW_MARGIN = 200;
@@ -31,9 +31,9 @@ const HOLD_SNAP_MOVE_THRESHOLD = 4.5;
 const HOLD_SNAP_MIN_LENGTH = 36;
 
 const DEFAULT_QUICK_PENS = [
-  { color: 'ink-auto', width: 2.6, nib: 'fountain' },
-  { color: '#1d5ec4', width: 2.4, nib: 'fountain' },
-  { color: '#c73a32', width: 2.6, nib: 'ballpoint' },
+  { color: 'ink-auto', width: 1.6, nib: 'fountain' },
+  { color: '#1d5ec4', width: 1.6, nib: 'fountain' },
+  { color: '#c73a32', width: 1.6, nib: 'ballpoint' },
 ];
 
 const DEFAULT_PREFS = {
@@ -47,8 +47,8 @@ const DEFAULT_PREFS = {
   penNib: 'fountain',
   eraserMode: 'stroke',
   color: 'ink-auto',
-  penWidth: 2.6,
-  pencilWidth: 1.8,
+  penWidth: 1.6,
+  pencilWidth: 1.2,
   highlighterWidth: 18,
   highlighterOpacity: 0.34,
   template: 'lined',
@@ -116,6 +116,20 @@ function makeStrokeId() {
   return `st-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+// Até a versão 2 a caneta vinha mais grossa. Quem nunca mexeu na espessura passa para a nova; a escolhida à mão fica.
+const OLD_PEN_WIDTHS = [2.6, 2.4, 2.6];
+function thinnerDefaults(raw) {
+  if (Number(raw.prefsVersion || 0) >= 3) return raw;
+  const pens = Array.isArray(raw.quickPens) ? raw.quickPens.map((pen, idx) => pen?.width === OLD_PEN_WIDTHS[idx] ? { ...pen, width: DEFAULT_QUICK_PENS[idx].width } : pen) : raw.quickPens;
+  const active = OLD_PEN_WIDTHS[raw.activeQuickPen] ?? OLD_PEN_WIDTHS[0];
+  return {
+    ...raw,
+    quickPens: pens,
+    penWidth: raw.penWidth === active ? DEFAULT_PREFS.penWidth : raw.penWidth,
+    pencilWidth: raw.pencilWidth === 1.8 ? DEFAULT_PREFS.pencilWidth : raw.pencilWidth,
+  };
+}
+
 function sanitizeQuickPens(raw) {
   if (!Array.isArray(raw) || raw.length !== 3) {
     return DEFAULT_QUICK_PENS.map(p => ({ ...p }));
@@ -132,9 +146,10 @@ function sanitizeQuickPens(raw) {
 
 export function loadHandwritingPrefs() {
   try {
-    const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
-    if (raw && typeof raw === 'object') {
-      const migratedToV2 = Number(raw.prefsVersion || 0) >= PREFS_VERSION;
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+    if (saved && typeof saved === 'object') {
+      const raw = thinnerDefaults(saved);
+      const migratedToV2 = Number(raw.prefsVersion || 0) >= 2;
       return {
         ...DEFAULT_PREFS,
         ...raw,
@@ -1161,7 +1176,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     const maxW = isHi ? 40 : (prefs.tool === 'pencil' ? 10 : 14);
     const curW = currentStrokeWidth();
     const isDark = isDarkTheme();
-    const quickSizes = isHi ? [12, 18, 26, 34] : [1.5, 2.6, 4.5, 7.5];
+    const quickSizes = isHi ? [12, 18, 26, 34] : [1, 1.6, 2.6, 4.5];
 
     popoverEl.innerHTML = `
       ${isPen ? `
@@ -1190,12 +1205,12 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
         <span class="hw-pop-label">Espessura <strong>${curW.toFixed(isHi ? 0 : 1)}</strong></span>
         <div class="hw-size-dots">
           ${quickSizes.map(size => `
-            <button type="button" class="hw-size-dot-btn${Math.abs(curW - size) < 0.4 ? ' is-active' : ''}" data-hw-size="${size}" aria-label="Espessura ${size}">
+            <button type="button" class="hw-size-dot-btn${Math.abs(curW - size) < 0.3 ? ' is-active' : ''}" data-hw-size="${size}" aria-label="Espessura ${size}">
               <i style="width:${Math.min(20, Math.max(4, isHi ? size * 0.55 : size * 2.2))}px;height:${Math.min(20, Math.max(4, isHi ? size * 0.55 : size * 2.2))}px"></i>
             </button>
           `).join('')}
         </div>
-        <input type="range" min="${minW}" max="${maxW}" step="${isHi ? 2 : 0.5}" value="${curW}" data-hw-width-range aria-label="Espessura do traço">
+        <input type="range" min="${minW}" max="${maxW}" step="${isHi ? 2 : 0.1}" value="${curW}" data-hw-width-range aria-label="Espessura do traço">
       </div>
       ${isHi ? `
         <div class="hw-pop-section">

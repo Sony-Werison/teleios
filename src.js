@@ -67,6 +67,7 @@ import {initFocusPomodoro,formatStudyDuration} from './focus-pomodoro.js';
 import {createReadingPlansController,syncReadingPlanNotebookLinks} from './reading-plans.js';
 import {createBookshelfController} from './bookshelf.js';
 import {createJournal,createJournalInk,JOURNAL_KEY} from './prayer-journal.js';
+import {bindTouchSelection} from './touch-selection.js';
 import {createPrayerController,PRAYER_ICON} from './prayer-screen.js';
 import {isAndroidApp,isNativeApp,connectAndroidApp,androidSend,androidOn} from './android-app.js';
 import {createPrayerStore,progressOf,prayables,PRAYER_KEYS} from './prayer.js';
@@ -10762,20 +10763,9 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
     if(!ranges?.length){setStatus('Selecione um vers\u00edculo ou trecho primeiro.');return}
     openScriptureContextMenuAt(ranges,{...anchor,snapshotBuilder:buildLocalContextSnapshot,onAddToDiagram:addLocalRangesToDiagram,allowDiagram:!standaloneBibleWorkspace});
   };
-  bindTouchVerseContextMenu(passageRoot,(verse,clientX,clientY)=>{
-    const num=Number(verse.dataset.verse);
-    let ranges=selectedRanges();
-    if(!ranges.length||!ranges.some(r=>Number(r.number)===num)){
-      const state=currentData();
-      multiRanges=[];
-      document.getSelection()?.removeAllRanges();
-      state.selected=[num];
-      root._verseSelectionAnchor={book:bookSelect.value,chapter:Number(chapterInput.value),number:num};
-      persistLocal();
-      renderVerses();
-      ranges=selectedRanges();
-    }
-    openLocalContextMenu(ranges,{clientX,clientY});
+  bindTouchSelection(passageRoot,{
+    onSelect:ranges=>{lastSelectedBibleReader=root;if(applyTouchNoteReference(passageRoot,ranges))return;currentData().selected=[];multiRanges=ranges;renderVerses()},
+    onMenu:anchor=>openLocalContextMenu(selectedRanges(),anchor)
   });
   root.addEventListener('mousedown',event=>{if(!passageRoot.contains(event.target)||event.ctrlKey||event.metaKey||!multiRanges.length)return;multiRanges=[];passageRoot.querySelectorAll('.verse-multi-selected').forEach(element=>element.classList.remove('verse-multi-selected'))},true);
   root.addEventListener('mouseup',event=>{const selection=document.getSelection();if(!selection||selection.isCollapsed||!selection.rangeCount||!passageRoot.contains(selection.getRangeAt(0).commonAncestorContainer))return;lastSelectedBibleReader=root;if(verseNoteReferenceEdit?.root===passageRoot)return;if(!(event.ctrlKey||event.metaKey))return;multiRanges=mergeVerseRanges([...multiRanges,...verseRangesFromSelection(selection.getRangeAt(0),passageRoot)]);currentData().selected=[];selection.removeAllRanges();renderVerses()});
@@ -11536,9 +11526,10 @@ function closeScriptureContextMenu(){if(!scriptureContextMenu)return;scriptureCo
 function buildMainScriptureSnapshot(ranges){const chapter=Number(chapterInput.value),bookId=bookSelect.value,bookName=apiBooks.find(item=>(item.abbrev?.pt||item.abbrev)===bookId)?.name||bookId,numbers=[...new Set(ranges.map(range=>Number(range.number)))],verses=numbers.map(number=>{const verse=activeVerses.find(item=>Number(item.number)===number);return {number,text:String(verse?.text||'')}}).filter(verse=>verse.text),contiguous=numbers.every((number,index)=>index===0||number===numbers[index-1]+1),reference=contiguous?readableReference(bookName,chapter,numbers[0],numbers.at(-1),chapter):`${bookShortName({name:bookName})} ${chapter}:${numbers.join(', ')}`;return {version:translationSelect.value,book:bookId,chapter,range:null,verses,onlyVerseNumbers:numbers,reference}}
 function ensureScriptureContextMenu(){if(scriptureContextMenu)return scriptureContextMenu;const menu=document.createElement('div');menu.className='scripture-context-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','A\u00e7\u00f5es para a sele\u00e7\u00e3o b\u00edblica');menu.hidden=true;menu.innerHTML='<div class="scripture-context-menu-head"><span class="scripture-context-menu-ref" data-scripture-context-ref>A\u00e7\u00f5es da passagem</span><button type="button" class="scripture-context-menu-close" data-scripture-context-close aria-label="Fechar menu">&times;</button></div><button type="button" role="menuitem" data-scripture-context-copy>Copiar com referência</button><button type="button" role="menuitem" data-scripture-context-share hidden>Compartilhar</button><button type="button" role="menuitem" data-scripture-context-compare>Comparar vers\u00f5es</button><button type="button" role="menuitem" data-scripture-context-xref>Refer\u00eancias cruzadas</button><button type="button" role="menuitem" data-scripture-context-original>Original (Hebraico / Grego)</button><button type="button" role="menuitem" data-scripture-context-diagram>Adicionar ao diagrama</button>';document.body.append(menu);scriptureContextMenu=menu;const compare=menu.querySelector('[data-scripture-context-compare]'),xref=menu.querySelector('[data-scripture-context-xref]'),orig=menu.querySelector('[data-scripture-context-original]'),diagram=menu.querySelector('[data-scripture-context-diagram]'),closer=menu.querySelector('[data-scripture-context-close]');const getSnapshot=ranges=>(scriptureContextConfig?.snapshotBuilder||buildMainScriptureSnapshot)(ranges);const onDiagram=ranges=>(scriptureContextConfig?.onAddToDiagram||addSelectedBibleTextToDiagram)(ranges);closer.onclick=()=>closeScriptureContextMenu();const sendVerses=send=>()=>{const ranges=scriptureContextRanges;const text=ranges.length?formatVersesForCopy(getSnapshot(ranges)):'';closeScriptureContextMenu();if(text)send(text,'Texto copiado com a referência.')};menu.querySelector('[data-scripture-context-copy]').onclick=sendVerses(copyText);const share=menu.querySelector('[data-scripture-context-share]');share.hidden=!(navigator.share&&window.matchMedia('(pointer: coarse)').matches);share.onclick=sendVerses(shareText);compare.onclick=()=>{const ranges=scriptureContextRanges;const snap=ranges.length?getSnapshot(ranges):null;closeScriptureContextMenu();if(!snap)return;window.openTranslationComparisonForSelection?.(snap)};xref.onclick=()=>{const ranges=scriptureContextRanges;const snap=ranges.length?getSnapshot(ranges):null;closeScriptureContextMenu();if(!snap)return;window.openVerseXrefForSelection?.(snap)};orig.onclick=()=>{const ranges=scriptureContextRanges;const snap=ranges.length?getSnapshot(ranges):null;closeScriptureContextMenu();if(!snap)return;window.openOriginalForSelection?.(snap)};diagram.onclick=()=>{const ranges=scriptureContextRanges;const fn=onDiagram;closeScriptureContextMenu();fn(ranges)};return menu}
 function openScriptureContextMenuAt(ranges,{clientX=16,clientY=16,snapshotBuilder=buildMainScriptureSnapshot,onAddToDiagram=addSelectedBibleTextToDiagram,allowDiagram=!standaloneBibleWorkspace}={}){if(!ranges?.length)return false;scriptureContextRanges=ranges.map(r=>({...r}));scriptureContextConfig={snapshotBuilder,onAddToDiagram,allowDiagram};const menu=ensureScriptureContextMenu();const diagramBtn=menu.querySelector('[data-scripture-context-diagram]');if(diagramBtn)diagramBtn.hidden=!allowDiagram;const refEl=menu.querySelector('[data-scripture-context-ref]');if(refEl){try{refEl.textContent=snapshotBuilder(ranges)?.reference||'A\u00e7\u00f5es da passagem'}catch{refEl.textContent='A\u00e7\u00f5es da passagem'}}menu.hidden=false;menu.setAttribute('aria-hidden','false');if(window.matchMedia('(max-width: 768px)').matches){menu.style.left='';menu.style.top=''}else{menu.style.left=`${Math.max(8,Math.min(clientX,innerWidth-menu.offsetWidth-8))}px`;menu.style.top=`${Math.max(8,Math.min(clientY,innerHeight-menu.offsetHeight-8))}px`}menu.querySelector('[role="menuitem"]:not([hidden])')?.focus();return true}
+var chapterSwipeRoots=new WeakSet();
 function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
-  if(!targetPassageRoot||targetPassageRoot.dataset.chapterSwipeInit||typeof onNavigate!=='function')return;
-  targetPassageRoot.dataset.chapterSwipeInit='1';
+  if(!targetPassageRoot||chapterSwipeRoots.has(targetPassageRoot)||typeof onNavigate!=='function')return;
+  chapterSwipeRoots.add(targetPassageRoot);
   let tracking=false,axis='',startX=0,startY=0,startTime=0,lastDx=0,resetTimer=0;
   const resetTransform=(animate=true)=>{
     window.clearTimeout(resetTimer);
@@ -11576,7 +11567,7 @@ function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
   },{passive:true});
   targetPassageRoot.addEventListener('touchmove',event=>{
     if(!tracking)return;
-    if(event.touches.length!==1){cancel();return}
+    if(event.touches.length!==1||targetPassageRoot._touchSelecting){cancel();return}
     const sel=document.getSelection();
     if(sel&&!sel.isCollapsed&&sel.rangeCount&&targetPassageRoot.contains(sel.getRangeAt(0).commonAncestorContainer)){cancel();return}
     const touch=event.touches[0];
@@ -11595,6 +11586,7 @@ function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
   },{passive:true});
   targetPassageRoot.addEventListener('touchend',event=>{
     if(!tracking)return;
+    if(targetPassageRoot._touchSelecting){cancel();return}
     const endTouch=event.changedTouches?.[0];
     const dx=endTouch?endTouch.clientX-startX:lastDx;
     const dy=endTouch?endTouch.clientY-startY:0;
@@ -11617,11 +11609,18 @@ function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
   },{passive:true});
   targetPassageRoot.addEventListener('touchcancel',cancel,{passive:true});
 }
-function bindTouchVerseContextMenu(targetPassageRoot,onLongPress){if(!targetPassageRoot||targetPassageRoot.dataset.touchCtxInit)return;targetPassageRoot.dataset.touchCtxInit='1';let timer=0,startX=0,startY=0,activeVerse=null,fired=false;const cancel=()=>{if(timer){clearTimeout(timer);timer=0}activeVerse=null};targetPassageRoot.addEventListener('touchstart',event=>{if(event.touches.length!==1){cancel();return}const verse=event.target.closest?.('.verse-text');if(!verse||!targetPassageRoot.contains(verse)||event.target.closest('.inline-footnote-ref,.verse-number'))return;const touch=event.touches[0];startX=touch.clientX;startY=touch.clientY;activeVerse=verse;fired=false;timer=setTimeout(()=>{timer=0;if(!activeVerse)return;fired=true;const chosen=activeVerse;activeVerse=null;try{navigator.vibrate?.(12)}catch{}onLongPress(chosen,startX,startY)},520)},{passive:true});targetPassageRoot.addEventListener('touchmove',event=>{if(!timer||!event.touches.length)return;const touch=event.touches[0];if(Math.hypot(touch.clientX-startX,touch.clientY-startY)>10)cancel()},{passive:true});targetPassageRoot.addEventListener('touchend',cancel,{passive:true});targetPassageRoot.addEventListener('touchcancel',cancel,{passive:true});targetPassageRoot.addEventListener('contextmenu',event=>{if(fired){fired=false;event.preventDefault()}},true)}
+function applyTouchNoteReference(root,ranges){
+  if(verseNoteReferenceEdit?.root!==root)return false;
+  applyVerseNoteReferenceSelection(mergeVerseRanges([...verseNoteReferenceEdit.ranges,...ranges]));
+  return true;
+}
 document.addEventListener('pointerdown',event=>{if(scriptureContextMenu&&!scriptureContextMenu.contains(event.target))closeScriptureContextMenu()},true);document.addEventListener('click',event=>{if(scriptureContextMenu&&!scriptureContextMenu.contains(event.target))closeScriptureContextMenu()},true);document.addEventListener('keydown',event=>{if(event.key==='Escape')closeScriptureContextMenu()},true);
 function openMainContextMenuForVerse(verse,clientX,clientY){const clickedNumber=Number(verse.dataset.verse);let ranges=selectedVerseRanges();const clickedIncluded=ranges.some(r=>Number(r.number)===clickedNumber);if(!ranges.length||!clickedIncluded){const state=currentPassageData();multiSelectedRanges=[];document.getSelection()?.removeAllRanges();state.selected=[clickedNumber];passageRoot._verseSelectionAnchor={book:bookSelect.value,chapter:Number(chapterInput.value),number:clickedNumber};persistPassageData();renderScriptureVerses(bookSelect.value,Number(chapterInput.value));refreshBibleArtPericope($('stage-bible-pane'));ranges=selectedVerseRanges()}openScriptureContextMenuAt(ranges,{clientX,clientY})}
 passageRoot.addEventListener('contextmenu',event=>{const verse=event.target.closest?.('.verse-text');if(!verse||!passageRoot.contains(verse))return;event.preventDefault();openMainContextMenuForVerse(verse,event.clientX,event.clientY)});
-bindTouchVerseContextMenu(passageRoot,(verse,clientX,clientY)=>openMainContextMenuForVerse(verse,clientX,clientY));
+bindTouchSelection(passageRoot,{
+  onSelect:ranges=>{lastSelectedBibleReader=$('stage-bible-pane');if(applyTouchNoteReference(passageRoot,ranges))return;currentPassageData().selected=[];multiSelectedRanges=ranges;renderScriptureVerses(bookSelect.value,Number(chapterInput.value))},
+  onMenu:anchor=>openScriptureContextMenuAt(selectedVerseRanges(),anchor)
+});
 bindBibleChapterSwipe(passageRoot,direction=>navigateMainBibleChapter(direction));
 async function addBibleReferenceToDiagram(raw,requestedVersion=''){const parsed=parseReference(raw);if(!parsed)return report('Use uma refer\u00eancia como Jo 3:16-4:3.');const {book,chapter,start,end,endChapter}=parsed,lastChapter=endChapter||chapter,version=requestedVersion||resolvePreferredBibleVersion(translationSelect.value);if(lastChapter<chapter||book.chapters&&lastChapter>book.chapters)return report('Confira o intervalo de cap\u00edtulos da refer\u00eancia.');const bookId=book.abbrev?.pt||book.abbrev;try{const verses=[];for(let currentChapter=chapter;currentChapter<=lastChapter;currentChapter++){const data=await fetchChapter(version,bookId,currentChapter);for(const verse of data.verses||[]){const number=Number(verse.number??verse.verse);if(!verse.text||currentChapter===chapter&&start&&number<start||currentChapter===lastChapter&&end&&number>end)continue;verses.push({number,chapter:currentChapter,text:verse.text})}}if(!verses.length)return report('N\u00e3o foram encontrados vers\u00edculos nesse intervalo.');const reference=readableReference(book.name,chapter,start,end,endChapter||chapter);addVersesToBoard(verses,reference)}catch(error){report(error.status===401?'Sua sess\u00e3o expirou. Entre novamente.':error.status===403?'O servi\u00e7o compartilhado n\u00e3o inclui esta tradu\u00e7\u00e3o.':error.status===429?'Limite da API atingido. Tente mais tarde.':'N\u00e3o foi poss\u00edvel carregar toda a refer\u00eancia. Confira livro, cap\u00edtulos e vers\u00edculos.')}}
 registerBibleScrollSync($('stage-bible-pane'),passageRoot,()=>({book:bookSelect.value,chapter:Number(chapterInput.value)}),(nextBook,nextChapter)=>{bookSelect.value=nextBook;chapterInput.value=String(nextChapter);selectedRange=null;loadPassage(true)});
