@@ -29,6 +29,8 @@ const sharing=createSharing({
 });
 // Versões anteriores do esboço, guardadas na conta fora da sincronização geral.
 const outlineVersions=createOutlineVersions({cloud:()=>cloudStorage.records});
+// Sem conexão a sessão pode não abrir; aí vale a conta dona dos dados deste aparelho.
+const prayerInk=createJournalInk({cloud:()=>cloudStorage.records,journal:createJournal(),user:()=>{if(cloudSession?.user?.id)return cloudSession.user.id;try{return JSON.parse(localStorage.getItem('teleios-offline-owner-v1'))?.user||''}catch{return ''}}});
 let shareUI=createShareUI({sharing,escapeHtml,showToast:(...args)=>showAppToast(...args),confirmDialog:options=>openAppConfirmDialog(options),shareText:(...args)=>shareText(...args),openItem:share=>openSharedItem(share),prepare:(kind,id)=>prepareShare(kind,id),isReadOnly:()=>syncUIState==='offline',chapterName:(book,chapter)=>`${canonicalBibleBookName(book)} ${chapter}`,passageName:passageId=>{const parsed=parseNotebookPassageId(passageId);return parsed?`${canonicalBibleBookName(parsed.bookId)} ${parsed.chapter}`:''},fieldLabel:key=>sermonFieldName(key)}),sharedNoticeAt=0,refreshSharedScreens=()=>{};
 /** A pergunta do roteiro a que pertence um campo salvo do sermão, para o histórico de alterações. */
 function sermonFieldName(key){
@@ -64,6 +66,7 @@ import {iotacistTranslit,GREEK_LETTER} from './greek-pronunciation.js';
 import {initFocusPomodoro,formatStudyDuration} from './focus-pomodoro.js';
 import {createReadingPlansController,syncReadingPlanNotebookLinks} from './reading-plans.js';
 import {createBookshelfController} from './bookshelf.js';
+import {createJournal,createJournalInk,JOURNAL_KEY} from './prayer-journal.js';
 import {createPrayerController,PRAYER_ICON} from './prayer-screen.js';
 import {isAndroidApp,isNativeApp,connectAndroidApp,androidSend,androidOn} from './android-app.js';
 import {createPrayerStore,progressOf,prayables,PRAYER_KEYS} from './prayer.js';
@@ -4826,11 +4829,11 @@ function getPrayerController(){
       escapeHtml,
       attachHeader:attachUnifiedHeaderToOverlay,
       confirmDialog:openAppConfirmDialog,
-      promptDialog:openAppPromptDialog,
       showToast:showAppToast,
       syncNav:syncUnifiedHeaderActiveNav,
       isReadOnly:isAppOfflineReadOnly,
-      share:shareUI
+      share:shareUI,
+      ink:prayerInk
     });
   }
   return prayerController;
@@ -5076,7 +5079,7 @@ function homeAutoItems(shortcut,shortcuts){
   if(id==='recent-notebook')return studyNotebookLibraryEntries().sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0)).slice(0,limit).map(homeChapterItem);
   if(id==='prayer-today'){
     const controller=getPrayerController();
-    return controller.searchEntries().length?[{...homePrayerSummary(controller.getStreak()),open:()=>navigateToAppScreen('prayer')}]:[];
+    return controller.searchEntries().length?[{...homePrayerSummary(controller.getStreak()),open(){navigateToAppScreen('prayer');controller.openToday()}}]:[];
   }
   return [];
 }
@@ -5517,7 +5520,7 @@ let appHistoryTimer=0,appHistoryReady=false,appHistoryIndex=0,appHistoryTrail=[]
 const APP_HISTORY_TRAIL_KEY='teleios-history';
 function currentAppLocation(){
   if(document.body.classList.contains('sermon-editor-mode')&&activeSermonId)return {screen:'editor',sermonId:activeSermonId};
-  const screen=getActiveAppScreen(),item=screen==='books'?bookshelfController?.getActiveBookId():screen==='plans'?readingPlansController?.getActivePlanId():screen==='prayer'?(prayerController?.isGuided()?'guided':''):screen==='sermons'&&sermonLibraryView==='series'?currentFolder()?.id:'';
+  const screen=getActiveAppScreen(),item=screen==='books'?bookshelfController?.getActiveBookId():screen==='plans'?readingPlansController?.getActivePlanId():screen==='prayer'?(prayerController?.getPlace()||''):screen==='sermons'&&sermonLibraryView==='series'?currentFolder()?.id:'';
   return item?{screen,item}:{screen};
 }
 function isAuthGateOpen(){return document.body.classList.contains('auth-pending')||document.body.classList.contains('auth-required')}
@@ -5565,7 +5568,7 @@ function restoreAppLocation(target,here){
   if((currentAppLocation().item||'')===item)return;
   if(screen==='books')getBookshelfController().openBookById(item);
   else if(screen==='plans')getReadingPlansController().openPlanById(item);
-  else if(screen==='prayer')getPrayerController().setGuided(item==='guided');
+  else if(screen==='prayer')getPrayerController().setPlace(item);
   else if(screen==='sermons')openFolder('');
 }
 window.addEventListener('popstate',event=>{
@@ -12213,6 +12216,7 @@ function updateAuthGate(state,error){
     }
   }
 }
+let prayerInkSyncedAt=-Infinity;
 const cloudStorage=createCloudStorage({
   sharing,
   android:isNativeApp?{send:androidSend,on:androidOn}:null,
@@ -12228,7 +12232,7 @@ const cloudStorage=createCloudStorage({
     if(cloudConnectButton)cloudConnectButton.hidden=!!cloudSession||!cloudAccountFields||cloudAccountFields.hidden;
     updateAuthGate(state,error);
     // A conexão pode voltar sem o navegador avisar: as versões guardadas sem internet sobem junto.
-    if(state==='synced'&&cloudSession)void outlineVersions.flush();
+    if(state==='synced'&&cloudSession){void outlineVersions.flush();if(performance.now()-prayerInkSyncedAt>30000){prayerInkSyncedAt=performance.now();void prayerInk.sync()}}
   },
   onSession:session=>{
     const wasSignedIn=!!cloudSession;
@@ -12252,7 +12256,7 @@ const cloudStorage=createCloudStorage({
     if(!session)updateAuthGate(configured?'signed-out':'not-configured');
   },
   sanitizeStorageValue:sanitizeSermonLibraryValue,
-  beforeSignOut:()=>outlineVersions.clear()
+  beforeSignOut:()=>Promise.all([outlineVersions.clear(),prayerInk.clear()])
 });
 ensureSyncStatusChips();
 syncLastSyncedAt=cloudStorage.state().lastSyncedAt;
@@ -12261,7 +12265,7 @@ else if(isBrowserOfflineNow())setSyncUIState('offline',{lastSyncedAt:syncLastSyn
 window.addEventListener('offline',()=>{
   setSyncUIState('offline',{lastSyncedAt:cloudStorage.state().lastSyncedAt});
 });
-window.addEventListener('online',()=>void outlineVersions.flush());
+window.addEventListener('online',()=>{void outlineVersions.flush();void prayerInk.sync()});
 window.addEventListener('online',()=>{
   if(!cloudSession&&cloudStorage.state().configured){
     setSyncUIState('syncing');
@@ -12331,6 +12335,7 @@ function quickSearchItems(){
     ...read('canvas-biblico-reading-plans-v1').map(plan=>({group:'Planos de leitura',title:plan.name||'Plano de leitura',detail:plan.range,icon:nav.plans.icon,run:()=>{navigateToAppScreen('plans');getReadingPlansController().openPlanById(plan.id)}})),
     ...read('canvas-biblico-bookshelf-v1').map(book=>({group:'Estante',title:book.title||'Livro sem título',detail:book.author,keywords:(book.tags||[]).join(' '),notes:bookAnnotations(book),icon:nav.books.icon,run:note=>{navigateToAppScreen('books');getBookshelfController().openBookById(book.id,note?.key)}})),
     ...getPrayerController().searchEntries().map(entry=>({group:'Oração',title:entry.title,detail:entry.detail,icon:nav.prayer.icon,run:()=>{navigateToAppScreen('prayer');getPrayerController().openItem(entry.id)}})),
+    ...getPrayerController().searchJournal().map(entry=>({group:'Caderno de oração',title:entry.title,detail:entry.detail,keywords:'diário oração',notes:entry.notes,icon:nav.prayer.icon,run:()=>{navigateToAppScreen('prayer');getPrayerController().openJournalEntry(entry.id)}})),
     {group:'Ações',title:'Novo motivo de oração',keywords:'criar adicionar orar pedido',icon:plus,run:()=>{navigateToAppScreen('prayer');getPrayerController().openNewReason()}},
   ];
 }
@@ -12344,11 +12349,15 @@ function quickSearchDynamicItems(query){
   }});
   return items;
 }
-function downloadBackup(){
+async function downloadBackup(){
   saveActiveDiagramToSermon();saveActivePassagesToSermon();saveSermon();
+  window.dispatchEvent(new CustomEvent('teleios:flush-edits'));
   const backup=createBackup(localStorage);
+  // As folhas manuscritas do diário moram fora do localStorage.
+  let missingInk=false;
+  try{if(!isBrowserOfflineNow())await prayerInk.sync();backup.prayerInk=await prayerInk.exportAll();missingInk=createJournal().entries().some(entry=>entry.strokes&&!backup.prayerInk[entry.id])}catch{missingInk=true}
   download(`teleios-backup-${getHomeEpigraphDateKey()}.json`,JSON.stringify(backup),'application/json');
-  showAppToast('Backup salvo na pasta de downloads.');
+  showAppToast(missingInk?'Backup salvo, mas sem alguns manuscritos do diário de oração, que não estão neste aparelho.':'Backup salvo na pasta de downloads.');
 }
 async function restoreBackupFile(file){
   const status=$('backup-status'),say=(text,error=false)=>{status.textContent=text;status.dataset.error=String(error)};
@@ -12370,8 +12379,9 @@ async function restoreBackupFile(file){
     sermonTrash=normalizeSermonTrash(readSermonStorage(sermonTrashKey));
     sermonSeries=normalizeSeries(readSermonStorage(sermonSeriesKey));
     refreshPassageCacheFromStorage();
+    await prayerInk.importAll(backup.prayerInk).catch(()=>{});
     say('Backup restaurado. Sincronizando…');
-    if(await cloudStorage.flush())location.reload();
+    if(await cloudStorage.flush()){await prayerInk.sync();location.reload()}
     else say('Backup restaurado neste aparelho. A sincronização será tentada de novo; recarregue a página quando aparecer “Sincronizado”.',true);
   }});
 }
@@ -12608,7 +12618,8 @@ window.addEventListener('teleios:cloud-update',event=>{
   if(updatedKey===SHARED_PRAYER_STATE)sharing.personalChanged();
   if(updatedKey===SHARED_SERIES_STATE)sharing.seriesChanged();
   if(updatedKey===SCRIPTURE_NOTES_KEY||String(updatedKey).startsWith(READER_STATE_PREFIX))applyIncomingNotebooks(updatedKey);
-  if([SCRIPTURE_NOTES_KEY,SHARE_LIST_KEYS.plan,SHARE_LIST_KEYS.book,PRAYER_ITEMS_KEY,PRAYER_CATEGORIES_KEY].includes(updatedKey))refreshSharedScreens();
+  if([SCRIPTURE_NOTES_KEY,SHARE_LIST_KEYS.plan,SHARE_LIST_KEYS.book,PRAYER_ITEMS_KEY,PRAYER_CATEGORIES_KEY,PRAYER_KEYS.session].includes(updatedKey))refreshSharedScreens();
+  if(updatedKey===JOURNAL_KEY){void prayerInk.sync();prayerController?.refreshJournal()}
   if(updatedKey===sermonLibraryKey){
     const incoming=readSermonStorage(sermonLibraryKey);
     if(Array.isArray(incoming)){
@@ -13096,6 +13107,7 @@ const androidApp=isAndroidApp?connectAndroidApp({
       const record=sermonLibrary.find(item=>item.id===id);
       if(record)homeSermonItem(record).open();else navigateToAppScreen('sermons');
     }else if(Object.hasOwn(HOME_ACTIONS,target)){hideHomeScreen();HOME_ACTIONS[target].open()}
-    else if(['home','prayer','plans','sermons','bible'].includes(target))navigateToAppScreen(target);
+    else if(target==='prayer'){navigateToAppScreen('prayer');getPrayerController().openToday()}
+    else if(['home','plans','sermons','bible'].includes(target))navigateToAppScreen(target);
   }
 }):null;

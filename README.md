@@ -44,7 +44,22 @@ Cada motivo guarda novidades com data em `updates`, à parte das anotações. **
 
 Quando o prazo de um motivo passa, a aba **Hoje** pergunta se Deus respondeu, se é para mudar a data ou continuar sem prazo. A pergunta aparece uma por vez e só para quem pode editar o motivo.
 
+Na primeira vez, a aba **Hoje** pergunta como montar a sessão: pedidos sorteados entre todos (e quantos), ou categorias ou pessoas que você escolhe a cada dia. Nesses dois modos, a pergunta volta todos os dias, e o que já foi orado neste ciclo aparece marcado, mas pode ser escolhido de novo. **Começar novo ciclo** limpa as marcas. A escolha fica em `canvas-biblico-prayer-session-v1` (`mode`, `size`, `categoryIds`, `personIds`, `configured`), e `pickedOn` diz em que dia as categorias ou pessoas foram escolhidas. As marcas vêm de `cycleDone`; o que foi escolhido para hoje conta como pendente até ser orado hoje, pela mesma regra dos motivos de "todos os dias".
+
+A aba **Motivos**, a primeira da tela, é um mural: cada categoria é um envelope preso com percevejo ou fita, mais **Todos os dias** e **Sem categoria** quando há algo neles. A busca no mural alcança todos os envelopes; dentro de um, só ele. Quando há algo compartilhado, um filtro separa **Compartilhados** (recebidos ou enviados, inclusive pela pessoa, pela categoria ou pela lista inteira) de **Não compartilhados**.
+
+Em **Nome e envelope**, no menu do envelope, a pessoa escolhe papel, cor, selo e como ele fica preso. A escolha fica no campo `look` da categoria e acompanha quem a recebeu por compartilhamento; sem escolha, `envelopeLook()` em `prayer-envelopes.js` dá uma aparência pela ordem de criação e pelo nome. Os cartões de pessoas e motivos, dentro dos envelopes e na aba **Hoje**, usam o papel, a cor e o percevejo ou a fita da categoria. O fundo do mural (cortiça, parede clara ou feltro escuro) vale só para o aparelho. Os atalhos de oração da tela inicial e do app Android abrem direto na aba **Hoje**.
+
 Em **Hoje**, quem já foi orado se recolhe em **Já orados**. **Respondidas** é uma linha do tempo com o tempo entre o pedido e a resposta; uma resposta com mais de 30 dias reaparece em **Hoje** no aniversário dela e em cerca de um a cada três dias.
+
+### Diário e caderno de oração
+
+Em **Hoje**, em **Motivos** e em **Orar agora**, o botão **Diário** divide a tela com uma folha para digitar ou escrever à mão a oração do dia. Tudo fica na aba **Caderno**, com calendário, lista e busca por título e texto (a busca rápida também encontra). Um dia pode ter mais de uma oração, e o diário nunca entra nos compartilhamentos.
+
+- Título, texto e data ficam em `canvas-biblico-prayer-journal-v1`. Cada entrada tem `id` próprio, então as que foram escritas em dois aparelhos sem internet se somam.
+- Os traços não vão para o `localStorage`: cada folha é um registro da conta (`canvas-biblico-prayer-ink-v1:<id>`) com cópia no IndexedDB (`teleios-prayer-ink-v1`). `inkAt`, na entrada, diz qual versão da folha vale; ver `prayer-journal.js`.
+- O painel fica dentro da tela, à esquerda ou à direita (em pé, em cima ou embaixo). `panel-side.js` pergunta o lado na primeira abertura, aqui e nas notas manuscritas da Bíblia. O lado do diário fica em `canvas-biblico-prayer-journal-side-v1`; o do manuscrito, nas preferências dele.
+- A folha manuscrita tem sempre 680 de largura e muda só de escala (`pageWidth` em `createEmbeddedHandwritingPad`).
 
 ## Compartilhamento
 

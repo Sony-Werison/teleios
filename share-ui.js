@@ -43,6 +43,8 @@ export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, s
   const hasHistory = (kind, id, parents = []) => isReceived(id) || sharing.sharesFor(kind, id, parents).length > 0;
   const historyAttributes = (kind, id, title = '') => `data-share-history="${esc(kind)}" data-share-id="${esc(id)}" data-share-title="${esc(title)}"`;
   const historyButton = (kind, id, title, parents) => hasHistory(kind, id, parents) ? `<button type="button" class="rp-secondary-btn share-history" ${historyAttributes(kind, id, title)}>${HISTORY_ICON}Histórico de alterações</button>` : '';
+  /** Recebido de alguém, ou compartilhado por mim: o item, um de seus pais ou o módulo inteiro. */
+  const isShared = (kind, id, parents = []) => isReceived(id) || sharing.sharesFor(kind, id, parents).length > 0;
   const label = id => isReceived(id) ? 'Sobre o compartilhamento' : 'Compartilhar';
 
   function ensureDialog() {
@@ -369,5 +371,5 @@ export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, s
     if (event.target.closest?.('[data-share-center]')) openCenter();
   });
 
-  return { badge, moduleButton, attributes, label, isReceived, hasHistory, historyAttributes, openHistory, open, openCenter, syncNotices, syncProgress, refresh: () => { syncNotices(); render(); }, canEdit: sharing.canEdit };
+  return { badge, isShared, moduleButton, attributes, label, isReceived, hasHistory, historyAttributes, openHistory, open, openCenter, syncNotices, syncProgress, refresh: () => { syncNotices(); render(); }, canEdit: sharing.canEdit };
 }

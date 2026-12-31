@@ -14,6 +14,7 @@ const data={
  'canvas-biblico-reading-plans-v1':[{id:'p1',name:'Salmos em família',range:'Sl 1-150',completed:[],createdAt:stamp}],
  'canvas-biblico-bookshelf-v1':[{id:'b1',title:'O peregrino',author:'John Bunyan',status:'reading',updatedAt:stamp}],
  'canvas-biblico-prayer-items-v1':[{id:'m1',kind:'reason',title:'Saúde da família',categoryId:'c1',updatedAt:stamp}],
+ 'canvas-biblico-prayer-session-v1':{configured:true},
  'canvas-biblico-prayer-categories-v1':[{id:'c1',name:'Família',updatedAt:stamp}]
 };
 (async()=>{
@@ -67,7 +68,7 @@ const data={
 
   // Plano, oração guiada e pastas.
   await go('plans');await page.locator('[data-rp-open-plan="p1"]').first().click();await at('plans','p1');await back('plans');await forward('plans','p1');
-  await go('prayer');await page.locator('[data-pr-key="focus"]').click();await at('prayer','guided');
+  await go('prayer');await page.locator('[data-pr-key="tab-today"]').click();await page.locator('[data-pr-key="focus"]').click();await at('prayer','guided');
   await page.keyboard.press('Alt+ArrowLeft');await at('prayer');await forward('prayer','guided');await page.keyboard.press('Escape');await at('prayer');
   await go('sermons');await page.locator('[data-library-view="series"]').click();
   await page.locator('[data-series-open]',{hasText:'Cartas'}).click();await at('sermons','f1');await page.locator('[data-series-open]',{hasText:'Parte 1'}).click();await at('sermons','f2');

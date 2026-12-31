@@ -83,8 +83,8 @@ const seed = {
     assert.equal(await editor.getAttribute('contenteditable'), 'true');
     await type(phone, editor, 'Primeira parte escrita no avião', ' e no aeroporto');
     // Oração
-    await go(phone, 'prayer'); await phone.locator('[data-pr="tab"][data-id="list"]').click();
-    await phone.locator('[aria-label="Adicionar motivo para: Mãe"]').click(); await phone.locator('.pr-inline-add input').fill('Consulta de março'); await phone.keyboard.press('Enter'); await phone.locator('.pr-section', {hasText: 'Família'}).getByText('Consulta de março').waitFor(); await shot(phone, '03-oracao-sem-internet');
+    await go(phone, 'prayer'); await phone.locator('[data-pr="tab"][data-id="list"]').click(); await phone.locator('.pr-folder-open', {hasText: 'Família'}).click();
+    await phone.locator('[aria-label="Adicionar motivo para: Mãe"]').click(); await phone.locator('.pr-inline-add input').fill('Consulta de março'); await phone.keyboard.press('Enter'); await phone.locator('.pr-list').getByText('Consulta de março').waitFor(); await shot(phone, '03-oracao-sem-internet');
     // Anotação de capítulo
     await go(phone, 'notebooks'); await phone.locator('.study-notebook-library-list button', {hasText: 'João 3'}).first().click(); await phone.locator('[data-reader-chapter-note]').first().evaluate(button => button.click()); await phone.locator('.chapter-annotation-tab[data-tab="chapter"]').first().click();
     await phone.locator('[data-chapter-note-editor]').first().click(); await phone.keyboard.press('Control+End'); await phone.keyboard.type(' pela água');
