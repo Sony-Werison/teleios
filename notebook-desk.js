@@ -675,7 +675,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     if (!host) return;
     const pad = createEmbeddedHandwritingPad({
       handwritingKey: `note:${session.id}`, title: 'Nota manuscrita', value: session.ink, minHeight: Math.max(360, Math.round(innerHeight * 0.58)),
-      emptyText: 'Escreva com a caneta, o dedo ou o mouse.',
+      emptyText: 'Escreva com a caneta, o dedo ou o mouse.', onSheet: true,
       confirmClear: onConfirm => confirmDialog({ title: 'Limpar o manuscrito desta nota?', message: 'O texto digitado continua na nota.', confirmLabel: 'Limpar', onConfirm }),
       onSave: data => { if (editor !== session) return; session.ink = cleanHandwriting(data); saveNote(); syncModes(); }
     });

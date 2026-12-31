@@ -4212,7 +4212,7 @@ body.dark-theme .pulpit-reference-insert select { background:#252525;border-colo
   body:has(.dock-pane-focused #pulpit-reading) #pulpit-reading * { visibility:visible!important; }
   body:has(.dock-pane-focused #pulpit-reading) #pulpit-reading { position:absolute!important;inset:0!important;width:100%!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:#fff!important;box-shadow:none!important;color:#111!important;font:12pt/1.55 var(--font-reading)!important; }
   body.notebook-library-open:has(.nb-sheet) * { visibility:hidden!important; }
-  body.notebook-library-open:has(.nb-sheet) :is(#pulpit-reading,.nb-sheet-tools,.nb-turns,.nb-note-body .pulpit-editor-toolbar) { display:none!important; }
+  body.notebook-library-open:has(.nb-sheet) :is(#pulpit-reading,.nb-sheet-tools,.nb-turns,.nb-note-body .pulpit-editor-toolbar,.nb-pad .hw-rail) { display:none!important; }
   body.notebook-library-open:has(.nb-sheet) :is(.nb-sheet,.nb-sheet *) { visibility:visible!important; }
   body.notebook-library-open:has(.nb-sheet) .notebook-library-screen { position:absolute!important;inset:0!important;height:auto!important;overflow:visible!important; }
   body.notebook-library-open:has(.nb-sheet) .nb-sheet { position:absolute!important;inset:0 0 auto!important;max-width:none!important;margin:0!important;padding:0!important;background:#fff!important;box-shadow:none!important; }
@@ -21661,15 +21661,29 @@ body:not(.is-phone-viewport) .nb-note-body .pulpit-editor-toolbar { gap: 1px; pa
 .nb-choice > .nb-paper-swatch.is-auto { background: linear-gradient(135deg, #fdfaf2 50%, #25241f 50%); }
 .nb-choice:is(:has(input:checked), .is-on) > .nb-paper-swatch { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--foreground); }
 .nb-line-paper { flex: none; width: 11px; height: 11px; margin-right: 7px; border-radius: 3px; box-shadow: 0 0 0 1px rgb(120 110 90 / 0.5); }
-.nb-sheet[data-paper] .hw-sheet { background-color: var(--paper); }
-.nb-sheet[data-paper] .hw-sheet[data-template="lined"] { background-image: repeating-linear-gradient(to bottom, transparent 0 calc(32px * var(--hw-scale, 1) - 1px), var(--paper-line) calc(32px * var(--hw-scale, 1) - 1px) calc(32px * var(--hw-scale, 1))); }
-.nb-sheet[data-paper] .hw-sheet[data-template="dotted"] { background-image: radial-gradient(var(--paper-soft) 1px, transparent 1px); }
-.nb-sheet[data-paper] .hw-sheet[data-template="grid"] { background-image: linear-gradient(to right, var(--paper-line) 1px, transparent 1px), linear-gradient(to bottom, var(--paper-line) 1px, transparent 1px); }
 /* Texto bíblico de uma referência, ao lado da nota */
 .notebook-library-screen > .pulpit-bible-reference-sidebar { position: fixed; z-index: 1200; inset: 0 0 0 auto; width: 340px; height: auto; box-shadow: -14px 0 34px rgb(20 14 4 / 0.16); }
 @media (min-width: 1000px) { .notebook-library-screen:has(> .pulpit-bible-reference-sidebar:not([hidden])) .bookshelf-main { padding-right: 356px; } }
-.nb-pad { margin-left: -30px; }
-.nb-pad > .handwriting-sidebar.hw-embedded { width: 100%; min-width: 0; border: 1px solid rgb(60 45 25 / 0.14); border-radius: 10px; overflow: hidden; }
+/* Manuscrito direto na folha: a escrita vai até as bordas e a barra é igual à de Digitar */
+.nb-pad { --pad-left: 33px; margin: 0 -34px -38px -29px; }
+.nb-pad > .handwriting-sidebar.hw-embedded { position: relative; inset: auto; order: 0; width: 100%; min-width: 0; max-width: none; height: auto; min-height: 0; max-height: none; border: 0; background: none; overflow: visible; box-shadow: none; }
+.nb-pad .hw-header { display: none; }
+.nb-pad .hw-workspace { overflow: visible; }
+.nb-pad .hw-canvas-scroll { flex: 0 0 auto; overflow: visible; background: none; }
+.nb-pad > .handwriting-sidebar .hw-sheet { box-sizing: content-box; width: auto; min-height: 0; margin-left: calc(-1 * var(--pad-left)); border: 0 solid transparent; border-left-width: var(--pad-left); border-radius: 0 0 10px 10px; background-color: transparent; }
+.nb-pad > .handwriting-sidebar .hw-sheet:is([data-template="lined"], [data-template="margin"]) { background-image: repeating-linear-gradient(to bottom, transparent 0 calc(32px * var(--hw-scale, 1) - 1px), var(--paper-line) calc(32px * var(--hw-scale, 1) - 1px) calc(32px * var(--hw-scale, 1))); }
+.nb-pad > .handwriting-sidebar .hw-sheet[data-template="dotted"] { background-image: radial-gradient(color-mix(in srgb, var(--paper-soft) 60%, transparent) 1.1px, transparent 1.1px); }
+.nb-pad > .handwriting-sidebar .hw-sheet[data-template="grid"] { background-image: linear-gradient(to right, var(--paper-line) 1px, transparent 1px), linear-gradient(to bottom, var(--paper-line) 1px, transparent 1px); }
+.nb-pad .hw-empty-hint { color: var(--paper-soft); }
+.nb-pad > .handwriting-sidebar.hw-embedded[data-dock-side] .hw-rail { --surface: color-mix(in srgb, var(--paper) 94%, var(--paper-ink)); --surface-muted: color-mix(in srgb, var(--paper) 84%, var(--paper-ink)); --foreground: var(--paper-ink); --muted-foreground: var(--paper-soft); --border: color-mix(in srgb, var(--paper-ink) 20%, transparent); --border-strong: color-mix(in srgb, var(--paper-ink) 34%, transparent); position: sticky; top: 62px; z-index: 5; box-sizing: border-box; flex-wrap: nowrap; justify-content: flex-start; width: auto; margin: 6px 12px 14px 17px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: auto hidden; }
+.nb-pad .hw-rail > * { flex: none; }
+.nb-pad .hw-rail > :first-child { margin-inline-start: auto; }
+.nb-pad .hw-rail > :last-child { margin-inline-end: auto; }
+.nb-pad .hw-rail :is(.hw-tool-btn, .hw-quick-pen-btn), body.dark-theme .nb-pad .hw-rail :is(.hw-tool-btn, .hw-quick-pen-btn) { border-color: transparent; background: none; color: var(--foreground); }
+.nb-pad .hw-rail .hw-tool-btn:is(.is-active, .is-popover-open), body.dark-theme .nb-pad .hw-rail .hw-tool-btn:is(.is-active, .is-popover-open), body.dark-theme .nb-pad .hw-rail .hw-quick-pen-btn.is-active { border-color: var(--border-strong) !important; background: var(--surface-muted) !important; color: var(--foreground) !important; box-shadow: none; }
+.nb-pad > .handwriting-sidebar.hw-embedded .hw-popover { max-height: none; }
+.nb-pad .hw-footer { position: fixed; z-index: 1300; bottom: 22px; left: 50%; display: none; padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 8px 24px rgb(20 14 4 / 0.2); color: var(--foreground); font-size: 12.5px; transform: translateX(-50%); pointer-events: none; }
+.nb-pad .has-notice .hw-footer { display: flex; }
 .nb-turns { display: flex; width: 100%; justify-content: space-between; gap: 12px; max-width: 860px; margin: 22px auto 0; }
 .notebook-library-screen button.nb-turn, body.dark-theme .notebook-library-screen button.nb-turn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 48%; height: auto; padding: 8px 10px; border: 0; background: none !important; color: var(--foreground); }
 .nb-turn:last-child { align-items: flex-end !important; }
@@ -21740,7 +21754,8 @@ body:not(.is-phone-viewport) .nb-note-body .pulpit-editor-toolbar { gap: 1px; pa
   .nb-paper-button span { display: none; }
   .nb-paper { position: static; }
   .nb-sheet-tools { position: relative; }
-  .nb-pad { margin: 0 -8px 0 -28px; }
+  .nb-pad { --pad-left: 7px; margin: 0 -14px -24px -27px; }
+  .nb-pad > .handwriting-sidebar.hw-embedded[data-dock-side] .hw-rail { margin: 4px 6px 12px 7px; }
   .nb-dialog-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .nb-cover.is-preview { --nb-w: 112px; }
   .nb-choice > .nb-symbol { width: 34px; height: 34px; }

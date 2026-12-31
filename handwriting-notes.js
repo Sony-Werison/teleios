@@ -562,6 +562,7 @@ export function createEmbeddedHandwritingPad({
   onAddedHeight = () => {},
   emptyText = 'Escreva com a S-Pen ou mouse. Segure parado no fim de um traço para linha reta.',
   pageWidth = 0,
+  onSheet = false,
   read = undefined,
 } = {}) {
   const el = createHandwritingSidebarElement(null, confirmClear, {
@@ -571,6 +572,7 @@ export function createEmbeddedHandwritingPad({
     onAddedHeight,
     emptyText,
     pageWidth,
+    onSheet,
   });
   const context = { handwritingKey, title, value, save: onSave, ...(read ? { read } : {}) };
   el.hidden = false;
@@ -738,6 +740,14 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   const penOnlyBtn = sidebar.querySelector('[data-hw-pen-only]');
   const sideBtn = sidebar.querySelector('[data-hw-side]');
   const expandBtn = sidebar.querySelector('[data-hw-expand]');
+  // Direto na folha de quem hospeda, sem título nem rodapé: a palma vai para a barra e os avisos aparecem só na hora.
+  const onSheet = embedded && options?.onSheet === true;
+  if (onSheet) {
+    sidebar.classList.add('is-on-sheet');
+    penOnlyBtn.classList.add('hw-tool-btn');
+    undoBtn.before(penOnlyBtn, Object.assign(document.createElement('span'), { className: 'hw-rail-sep' }));
+    modeStatus.setAttribute('role', 'status');
+  }
 
   // Uma folha com cor própria (`data-paper`) decide o tom da tinta no lugar do tema.
   const isDarkTheme = () => { const paper = sidebar.closest('[data-paper]')?.dataset.paper; return paper ? paper === 'dark' : document.body.classList.contains('dark-theme'); };
@@ -966,6 +976,11 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   }
 
   function updateFooter() {
+    sidebar.classList.toggle('has-notice', Boolean(lastNotice));
+    if (onSheet && !lastNotice) {
+      modeStatus.textContent = '';
+      return;
+    }
     if (lastNotice) {
       modeStatus.textContent = lastNotice;
       return;
@@ -1094,9 +1109,15 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   function renderPopover() {
     if (!popoverOpen) {
       popoverEl.hidden = true;
+      sidebar.querySelectorAll('[data-hw-popover]').forEach(btn => btn.classList.remove('is-popover-open'));
       return;
     }
     popoverEl.hidden = false;
+    if (onSheet) {
+      // A barra acompanha a rolagem; as opções abrem logo abaixo de onde ela está.
+      const rail = sidebar.querySelector('.hw-rail');
+      popoverEl.style.top = `${rail.offsetTop + rail.offsetHeight + 6}px`;
+    }
     sidebar.querySelectorAll('[data-hw-popover]').forEach(btn => {
       btn.classList.toggle('is-popover-open', btn.dataset.hwPopover === popoverOpen);
     });

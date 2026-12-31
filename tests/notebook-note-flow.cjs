@@ -87,7 +87,24 @@ async function run(browser, base, device, viewport, theme, reducedMotion) {
   await pick('Azul'); assert.equal(await paper(), 'rgb(217, 232, 247)'); await until('Graça', "item.paperColor === '#d9e8f7'"); await shot('3-folha');
   await page.locator('[data-nb-paper-all]').click(); await until('cover', "item.paperColor === '#d9e8f7'"); await until('Graça', '!item.paperColor'); assert.equal(await paper(), 'rgb(217, 232, 247)');
   await pick('Verde-lousa'); await until('Graça', "item.paperColor === '#23392f'"); assert.equal(await page.locator('.nb-sheet').getAttribute('data-paper'), 'dark'); await page.keyboard.press('Escape'); assert.equal(await page.locator('.nb-paper-panel').isVisible(), false, 'Esc fecha as cores'); await shot('4-folha-escura');
-  await page.locator('[data-nb-mode="handwriting"]').click(); await page.locator('.nb-pad .hw-sheet').waitFor(); assert.equal(await page.locator('.hw-sheet').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(35, 57, 47)'); await shot('5-manuscrito'); await page.locator('[data-nb-mode="text"]').click();
+  await page.locator('[data-nb-mode="handwriting"]').click(); await page.locator('.nb-pad .hw-sheet').waitFor();
+  // O manuscrito é a própria folha: sem caixa, título ou rodapé, até as bordas, com a barra no mesmo lugar da de Digitar
+  const pad = await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect(), look = selector => getComputedStyle(document.querySelector(selector));
+    const sheet = box('.nb-sheet'), area = box('.nb-pad .hw-sheet'), rail = document.querySelector('.nb-pad .hw-rail'), tops = [...rail.querySelectorAll('button')].map(item => { const own = item.getBoundingClientRect(); return own.top + own.height / 2; });
+    const clear = ['.nb-pad .hw-sheet', '.nb-pad .hw-canvas-scroll', '.nb-pad > .hw-embedded'].every(selector => look(selector).backgroundColor === 'rgba(0, 0, 0, 0)');
+    return {clear, edges: [area.left - sheet.left, sheet.right - area.right, sheet.bottom - area.bottom].map(Math.round), header: look('.nb-pad .hw-header').display, footer: look('.nb-pad .hw-footer').display, spread: Math.max(...tops) - Math.min(...tops)};
+  });
+  assert.ok(pad.clear, 'a cor é a da folha'); assert.ok(pad.edges.every(gap => Math.abs(gap) <= 1), 'escreve até a borda: ' + pad.edges); assert.deepEqual([pad.header, pad.footer], ['none', 'none']); assert.ok(pad.spread < 2, 'ferramentas em uma linha só: ' + pad.spread);
+  const palm = page.locator('.nb-pad .hw-rail [data-hw-pen-only]'), palmOn = await palm.getAttribute('aria-pressed'); await palm.click(); assert.notEqual(await palm.getAttribute('aria-pressed'), palmOn); await page.locator('.nb-pad .hw-footer').waitFor({state: 'visible'}); await palm.click(); await page.locator('.nb-pad .hw-footer').waitFor({state: 'hidden'});
+  await page.locator('.nb-pad [data-hw-popover="template"]').click(); await page.locator('.nb-pad .hw-popover').waitFor(); await fits('manuscrito'); await shot('5b-papel'); await page.locator('.nb-pad [data-hw-popover="template"]').click();
+  // Rolando a folha, a barra continua à vista e as opções abrem logo abaixo dela
+  const paperButton = page.locator('.nb-pad [data-hw-popover="template"]'); assert.ok(!await paperButton.evaluate(node => node.classList.contains('is-popover-open')));
+  await paperButton.click(); for (let i = 0; i < 2; i += 1) { await page.locator('.nb-pad .hw-popover button', {hasText: 'Mais espaço'}).click(); if (!await page.locator('.nb-pad .hw-popover').isVisible()) await paperButton.click(); } await paperButton.click();
+  await page.locator('.hw-canvas').evaluate(node => { let up = node; while (up && !(up.scrollHeight > up.clientHeight + 100 && /auto|scroll/.test(getComputedStyle(up).overflowY))) up = up.parentElement; (up || document.scrollingElement).scrollTop = 350; });
+  await paperButton.click(); const drop = await page.evaluate(() => { const rail = document.querySelector('.nb-pad .hw-rail').getBoundingClientRect(), panel = document.querySelector('.nb-pad .hw-popover').getBoundingClientRect(); return {rail: rail.top, gap: panel.top - rail.bottom}; });
+  assert.ok(drop.rail >= 0 && drop.rail < 140 && Math.abs(drop.gap - 6) < 2, 'opções junto da barra: ' + JSON.stringify(drop)); await shot('5c-rolada'); await paperButton.click(); await page.locator('[data-nb-note-title]').scrollIntoViewIfNeeded();
+  await shot('5-manuscrito'); await page.locator('[data-nb-mode="text"]').click();
   await page.locator('[data-nb-back]').click(); assert.equal(await page.locator('.nb-spread').evaluate(node => getComputedStyle(node).getPropertyValue('--paper').trim()), '#d9e8f7'); assert.equal(await page.locator('.nb-line-paper').count(), 1); await shot('6-caderno');
   await page.locator('[data-nb-note="antiga"]').click(); assert.equal(await paper(), 'rgb(217, 232, 247)', 'as outras notas seguem o caderno'); assert.notEqual(auto, await paper());
   await page.locator('[data-nb-back]').click();
