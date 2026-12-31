@@ -43,7 +43,7 @@ const data={
   const button=step=>page.locator(`${['editor','bible'].includes(current)?'.app-header':current==='home'?'#home-screen':'.sermon-library-screen'} [data-page-history="${step}"]:visible`);
   const at=async(screen,item='')=>{current=screen;await page.waitForFunction(([screen,item])=>{const here=history.state?.teleios;return here?.screen===screen&&(here.item||here.sermonId||'')===item},[screen,item]);await page.waitForTimeout(60)};
   const back=async(...where)=>{await button(-1).click();await at(...where)},forward=async(...where)=>{await button(1).click();await at(...where)};
-  const go=async target=>{await page.evaluate(target=>document.querySelector(`.brand-nav-wrap [data-nav-target="${target}"]`).click(),target);await at(target)};
+  const go=async target=>{await page.evaluate(target=>document.querySelector(target==='calendar'?'#home-screen .home-date':`.brand-nav-wrap [data-nav-target="${target}"]`).click(),target);await at(target)};
   const shot=async name=>{if(shots){await page.mouse.move(640,700);await page.waitForTimeout(500);await page.screenshot({path:path.join(shots,name+'.png')})}};
 
   assert.ok(await button(-1).isDisabled()&&await button(1).isDisabled(),'sem histórico, os dois ficam desligados');

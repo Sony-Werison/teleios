@@ -43,13 +43,14 @@ const seed = {
       return page;
     };
     const shot = async (page, name) => { if (shots) { await page.mouse.move(0, 0); await page.waitForTimeout(500); await page.screenshot({path: path.join(shots, name + '.png')}); } };
-    const openCalendar = async page => { await page.locator('[data-home-target="calendar"]').click(); await page.locator('#calendar-screen').waitFor({state: 'visible'}); };
+    const openCalendar = async page => { await page.locator('#home-screen .home-date').click(); await page.locator('#calendar-screen').waitFor({state: 'visible'}); };
     const key = (page, name) => page.locator(`#calendar-screen [data-cal-key="${name}"]`), side = page => page.locator('.cal-side section').first();
     const fits = async page => assert.ok(await page.evaluate(() => { const box = document.querySelector('#calendar-screen'); return [box.scrollWidth <= box.clientWidth + 1, ...[...box.querySelectorAll('*')].filter(node => !node.closest('.brand-nav-wrap') && node.getBoundingClientRect().right > innerWidth + 1).map(node => node.className)].join(' '); }) === 'true', 'sem rolagem lateral');
     const saved = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
 
     const page = await enter('computador', {viewport: {width: 1280, height: 860}});
-    assert.match(await page.locator('[data-home-target="calendar"] .home-dock-meta').textContent(), /Próxima: 15 mar/);
+    assert.match(await page.locator('#home-screen .home-date').getAttribute('aria-label'), /11 de março\. Abrir o calendário — Próxima: 15 mar/);
+    assert.equal(await page.locator('.home-dock-item').count(), 7, 'o calendário não é um módulo'); assert.equal(await page.locator('[data-nav-target="calendar"]').count(), 0, 'nem entra no menu do logo'); await shot(page, 'computador-inicio');
     await openCalendar(page); await fits(page); await shot(page, 'computador-mes');
 
     // 1. O dia escolhido e as próximas datas
@@ -97,7 +98,7 @@ const seed = {
     await key(phone, 'view-list').click(); await fits(phone); await shot(phone, 'celular-lista'); await key(phone, 'view-month').click();
     await phone.locator('#calendar-screen .brand-nav-trigger').click(); await phone.waitForTimeout(700); await shot(phone, 'celular-menu');
     const gaps = await phone.locator('#calendar-screen .brand-nav-arc-menu [data-arc-index] .brand-nav-item-icon').evaluateAll(nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2, box.width]; }));
-    assert.equal(gaps.length, 8); for (let i = 1; i < 8; i++) assert.ok(Math.hypot(gaps[i][0] - gaps[i - 1][0], gaps[i][1] - gaps[i - 1][1]) >= gaps[i][2], 'os ícones do menu não se encostam');
+    assert.equal(gaps.length, 7); for (let i = 1; i < 7; i++) assert.ok(Math.hypot(gaps[i][0] - gaps[i - 1][0], gaps[i][1] - gaps[i - 1][1]) >= gaps[i][2], 'os ícones do menu não se encostam');
     const tablet = await enter('tablet', {viewport: {width: 820, height: 1180}, hasTouch: true}, true); await shot(tablet, 'tablet-inicio'); await openCalendar(tablet); await key(tablet, 'day-2026-03-15').click(); await fits(tablet); await shot(tablet, 'tablet-escuro');
     await tablet.setViewportSize({width: 340, height: 700}); await fits(tablet);
     assert.deepEqual(errors, []);

@@ -4774,18 +4774,16 @@ const SECONDARY_NAV_ITEMS=[
     description:'Pessoas, motivos e respostas',
     ariaLabel:'Oração',
     icon:`<svg viewBox="0 0 24 24" aria-hidden="true">${PRAYER_ICON}</svg>`
-  },
-  {
-    id:'calendar',
-    label:'Calendário',
-    shortLabel:'Calendário',
-    arcLabel:'Datas',
-    description:'Todas as suas datas juntas',
-    ariaLabel:'Calendário',
-    icon:`<svg viewBox="0 0 24 24" aria-hidden="true">${CALENDAR_ICON}</svg>`
   }
 ];
 const ALL_NAV_ITEMS=[...UNIFIED_NAV_ITEMS,...SECONDARY_NAV_ITEMS];
+// O calendário não é um módulo: abre pela data da tela inicial, e fica fora dos ícones e do menu.
+const APP_SCREEN_ITEMS=[...ALL_NAV_ITEMS,{
+  id:'calendar',
+  label:'Calendário',
+  description:'Todas as suas datas juntas',
+  icon:`<svg viewBox="0 0 24 24" aria-hidden="true">${CALENDAR_ICON}</svg>`
+}];
 const BRAND_CHEVRON_SVG='<svg class="brand-nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>';
 const BRAND_CHECK_SVG='<svg class="brand-nav-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 function closeAllBrandNavMenus(exceptWrap=null){
@@ -4969,7 +4967,6 @@ const START_SCREEN_OPTIONS=[
   {id:'plans',label:'Planos de leitura'},
   {id:'books',label:'Estante de livros'},
   {id:'prayer',label:'Oração'},
-  {id:'calendar',label:'Calendário'},
 ];
 const HOME_EPIGRAPHS=[
   // Reflexão pessoal (15)
@@ -5417,7 +5414,7 @@ function ensureHomeScreen(){
       </header>
       <main class="home-main">
         <div class="home-hero">
-          <p class="home-date" data-home-date></p>
+          <button type="button" class="home-date" data-home-target="calendar"><svg viewBox="0 0 24 24" aria-hidden="true">${CALENDAR_ICON}</svg><span data-home-date></span></button>
           <h1 id="home-greeting-title" class="home-greeting" data-home-greeting>Bem-vindo ao Téleios</h1>
           <blockquote class="home-epigraph">
             <p data-home-verse-text></p>
@@ -5477,6 +5474,7 @@ function ensureHomeScreen(){
       });
     }
   });
+  screen.querySelector('.home-date').addEventListener('click',()=>navigateToAppScreen('calendar'));
   const homeDock=screen.querySelector('[data-home-dock]');
   homeDock?.addEventListener('click',event=>{
     const btn=event.target.closest('[data-home-target]');
@@ -5566,6 +5564,9 @@ function renderHomeScreen(){
   const dateFmt=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long'}).format(now);
   const capitalizedDate=dateFmt.charAt(0).toUpperCase()+dateFmt.slice(1);
   screen.querySelector('[data-home-date]').textContent=capitalizedDate;
+  const dateButton=screen.querySelector('.home-date'),nextDate=getCalendarController().getSummary().meta;
+  dateButton.title=['Abrir o calendário',nextDate].filter(Boolean).join(' — ');
+  dateButton.setAttribute('aria-label',`${capitalizedDate}. ${dateButton.title}`);
   screen.querySelector('[data-home-greeting]').textContent=name?`${salutation}, ${name}`:`${salutation}`;
 
   renderHomeEpigraph(screen);
@@ -5609,10 +5610,6 @@ function renderHomeScreen(){
     prayer:{
       subtitle:'Pessoas, motivos e respostas',
       meta:prayerStats.meta,
-    },
-    calendar:{
-      subtitle:'Todas as suas datas juntas',
-      meta:getCalendarController().getSummary().meta,
     },
   };
 
@@ -5677,7 +5674,7 @@ function passagePlace(reference,version=''){
 }
 const placeList=key=>{try{const list=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(list)?list:[]}catch{return []}};
 function tabPlaceInfo({screen,item='',sermonId='',passage='',range=null}){
-  const nav=ALL_NAV_ITEMS.find(entry=>entry.id===(screen==='editor'?'sermons':screen))||HOME_NAV_ITEM;
+  const nav=APP_SCREEN_ITEMS.find(entry=>entry.id===(screen==='editor'?'sermons':screen))||HOME_NAV_ITEM;
   const titled=title=>({title:String(title||'').trim()||nav.label,icon:nav.icon});
   if(screen==='editor'){const record=sermonLibrary.find(entry=>entry.id===sermonId);return titled(record?.title||(record?kindWords(record).untitled:''))}
   if(passage){const parsed=parseNotebookPassageId(passage);if(parsed)return titled(readableReference(canonicalBibleBookName(parsed.bookId),parsed.chapter,range?.start,range?.end,range?.endChapter||parsed.chapter))}
@@ -5803,7 +5800,7 @@ function createPageHistoryButtons(){
 function syncPageHistoryButtons(){
   for(const [step,label] of PAGE_HISTORY_BUTTONS){
     const index=appHistoryIndex+step,enabled=index>=0&&index<appHistoryTrail.length,screen=appHistoryTrail[index]?.screen;
-    const name=screen==='home'?'Início':screen==='editor'?'Editor':ALL_NAV_ITEMS.find(item=>item.id===screen)?.label;
+    const name=screen==='home'?'Início':screen==='editor'?'Editor':APP_SCREEN_ITEMS.find(item=>item.id===screen)?.label;
     document.querySelectorAll(`[data-page-history="${step}"]`).forEach(button=>{button.disabled=!enabled;button.title=enabled&&name?`${label}: ${name}`:label});
   }
 }
@@ -5821,7 +5818,7 @@ const authGateWatcher=new MutationObserver(()=>{
 });
 authGateWatcher.observe(document.body,{attributes:true,attributeFilter:['class']});
 const moduleIntro=createModuleIntro({
-  icons:Object.fromEntries(ALL_NAV_ITEMS.map(item=>[item.id,item.icon])),
+  icons:Object.fromEntries(APP_SCREEN_ITEMS.map(item=>[item.id,item.icon])),
   currentScreen:()=>currentAppLocation().screen,
   isBlocked:()=>isAuthGateOpen()||document.body.classList.contains('splash-active')
 });
@@ -5853,7 +5850,7 @@ function syncUnifiedHeaderActiveNav(activeOverride){
   if(closedPaneNotice&&closedPaneNotice.place!==workspacePlace())dismissClosedPaneNotice();
   syncSharedReadOnly();
   const active=activeOverride||getActiveAppScreen();
-  const currentLabel=inSermonEditor?'Editor':active==='home'?'Início':(ALL_NAV_ITEMS.find(item=>item.id===active)?.label||'Sermões');
+  const currentLabel=inSermonEditor?'Editor':active==='home'?'Início':(APP_SCREEN_ITEMS.find(item=>item.id===active)?.label||'Sermões');
   document.querySelectorAll('.brand-nav-wrap').forEach(wrap=>{
     const currentEl=wrap.querySelector('.brand-nav-current');
     if(currentEl)currentEl.textContent=currentLabel;
@@ -6000,8 +5997,7 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
     defs.append(path);
     arcLabels.append(track,defs);
     // Os nomes das pontas ficam afastados das bordas da tela para não serem cortados.
-    // Entre elas, o espaço livre é o mesmo de um nome ao outro, porque os nomes têm tamanhos diferentes.
-    const labelOffsets=['11.32%','22.44%','34.44%','45.75%','56.96%','67.78%','78.86%','88.68%'];
+    const labelOffsets=['11.32%','24.21%','37.11%','50.0%','62.89%','75.79%','88.68%'];
     ALL_NAV_ITEMS.forEach((item,index)=>{
       const text=document.createElementNS(svgNS,'text');
       text.setAttribute('class','brand-nav-arc-label');
@@ -12670,7 +12666,7 @@ document.addEventListener('click',event=>{
 async function openReferenceFromQuickSearch(reference,options){hideHomeScreen();openStandaloneBible(false);await openPassageReference(reference,'',options);if(document.body.classList.contains('standalone-bible-mode'))clearAllBibleSelections()}
 function quickSearchItems(){
   const read=key=>{try{const value=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(value)?value.filter(item=>item?.id):[]}catch{return []}};
-  const nav=Object.fromEntries(ALL_NAV_ITEMS.map(item=>[item.id,item]));
+  const nav=Object.fromEntries(APP_SCREEN_ITEMS.map(item=>[item.id,item]));
   const plus='<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',gear='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.2 2.2m8.4 8.4 2.2 2.2m0-12.8-2.2 2.2m-8.4 8.4-2.2 2.2"/></svg>';
   const dark=document.body.classList.contains('dark-theme');
   const plainOutline=html=>String(html||'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ');
@@ -12679,7 +12675,7 @@ function quickSearchItems(){
     ...sermons.map((item,index)=>({group:isLesson(item)?'Aulas':'Sermões',suggested:index<4,title:item.title||kindWords(item).untitled,
       detail:[seriesOf(item)?.name,(item.data?.passages?.tabs||[]).map(tab=>tab?.label).filter(Boolean).slice(0,2).join(' · ')||item.data?.h_texto,preachingNow(item).place,isoToBrDate(preachingNow(item).date)].filter(Boolean).join(' · '),keywords:preachingPlaces(item),
       body:plainOutline(item.data?.sermonOutlineHtml),icon:nav.sermons.icon,place:{screen:'editor',sermonId:item.id},run:()=>openSermon(item)})),
-    ...[HOME_NAV_ITEM,...ALL_NAV_ITEMS].map(item=>({group:'Ir para',suggested:true,title:item.label,detail:item.description,icon:item.icon,place:{screen:item.id},run:()=>navigateToAppScreen(item.id)})),
+    ...[HOME_NAV_ITEM,...APP_SCREEN_ITEMS].map(item=>({group:'Ir para',suggested:true,title:item.label,detail:item.description,icon:item.icon,place:{screen:item.id},run:()=>navigateToAppScreen(item.id)})),
     {group:'Ações',suggested:true,title:'Novo sermão',keywords:'criar adicionar',icon:plus,run:()=>createSermon()},
     {group:'Ações',title:'Nova aula',keywords:'criar adicionar',icon:plus,run:()=>createSermon('',{kind:LESSON_KIND})},
     ...sermonSeries.map(series=>({group:'Séries',title:series.name,detail:[seriesPathLabel(series).split(' › ').slice(0,-1).join(' › '),folderCountLabel(series)].filter(Boolean).join(' · '),icon:nav.sermons.icon,place:{screen:'sermons',item:series.id},run:()=>showSeries(series.id)})),
@@ -12699,7 +12695,7 @@ function quickSearchItems(){
   ];
 }
 function quickSearchDynamicItems(query){
-  const nav=Object.fromEntries(ALL_NAV_ITEMS.map(item=>[item.id,item])),items=[],parsed=parseReference(query);
+  const nav=Object.fromEntries(APP_SCREEN_ITEMS.map(item=>[item.id,item])),items=[],parsed=parseReference(query);
   if(parsed)items.push({group:'Bíblia',title:`Abrir ${readableReference(parsed.book.name,parsed.chapter,parsed.start,parsed.end,parsed.endChapter)}`,detail:'Leitor bíblico',icon:nav.bible.icon,place:passagePlace(query),run:()=>openReferenceFromQuickSearch(query)});
   if(query.length>1&&!parsed)items.push({group:'Bíblia',position:'last',title:`Pesquisar “${query}” na Bíblia`,detail:'Busca nas versões instaladas',icon:nav.search.icon,run:async()=>{
     navigateToAppScreen('search');await openBibleSearchLibrary();
