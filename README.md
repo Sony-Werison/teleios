@@ -64,7 +64,16 @@ O campo geral usa `typedNotes` e `handwriting` do livro, onde já estavam as ano
 
 ## Metas de livros nos planos
 
-Um livro com **Meta de leitura** aparece sozinho em **Planos**, junto dos planos da Bíblia, com andamento, prazo e ritmo. Nas metas por capítulo, o cartão marca o próximo; nas metas por página, abre o livro para registrar. A meta entra também na contagem da tela inicial e no atalho **Planos em andamento**. Nada é copiado: o cartão lê e grava o próprio livro (`getGoalPlans()` em `bookshelf.js`), então remover a meta tira o cartão. O widget do app Android continua só com planos da Bíblia.
+Um livro com **Meta de leitura** aparece sozinho em **Planos**, junto dos planos da Bíblia, com andamento, prazo e ritmo. Nas metas por capítulo, o cartão marca o próximo; nas metas por página, abre o livro para registrar. A meta entra também na contagem da tela inicial e no atalho **Planos em andamento**. Nada é copiado: o cartão lê e grava o próprio livro (`getGoalPlans()` em `bookshelf.js`), então remover a meta tira o cartão. O widget de leitura do app Android mostra as metas junto dos planos.
+
+## Calendário
+
+A tela **Calendário** reúne o que tem data no app: pregações, aulas, prazos de planos, metas e encerramento de livros, prazos, respostas e diário de oração. Tempo de estudo, novidades dos motivos, dias de oração e notas dos cadernos começam desligados. Cada item abre na tela dele; livros terminados só com o mês aparecem em "sem dia certo".
+
+- **Filtros** valem na hora e somam tipos; não ficam guardados.
+- **O que aparece** define os tipos que entram no calendário. A escolha acompanha a conta em `canvas-biblico-calendar-v1` (`types` guarda só o que mudou do padrão; `view` é Mês ou Lista).
+
+O calendário não guarda cópia de nada: `collectCalendarEvents()`, em `calendar-events.js`, monta a lista a partir dos dados de cada tela. Um tipo novo entra em `CALENDAR_TYPES` e nessa função.
 
 ## Oração
 

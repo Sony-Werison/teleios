@@ -990,6 +990,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   function writeJournal() { openJournalEntry(); journal.writeToday(); }
   function openGuided() { openToday(); if (todayGroups().length) setFocus(true); }
 
+  function openHistory(day) { if (focusMode) setFocus(false); setTab('history'); month = day.slice(0, 7); selectedDay = day; render(); }
+
   /** Onde a pessoa está dentro da Oração, para os botões de voltar e avançar. */
   const getPlace = () => focusMode ? 'guided' : tab === 'list' && folder ? `folder:${folder}` : tab === 'journal' && journal.isReading() ? 'page' : '';
   function setPlace(place) {
@@ -1000,5 +1002,5 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     if (tab === 'journal') journal.setReading(place === 'page');
   }
 
-  return { open, openToday, openGuided, writeJournal, close, getPlace, setPlace, openJournalEntry, searchJournal: journal.searchEntries, refreshJournal: journal.refresh, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats, getStreak };
+  return { open, openToday, openHistory, openGuided, writeJournal, close, getPlace, setPlace, openJournalEntry, searchJournal: journal.searchEntries, refreshJournal: journal.refresh, render, refresh, openItem, openNewReason, searchEntries, getSummaryStats, getStreak };
 }
