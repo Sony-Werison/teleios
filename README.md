@@ -91,6 +91,10 @@ A nota digitada tem a mesma barra de ferramentas do esboço dos sermões (`rich-
 
 O botão **Folha** muda a cor de fundo de uma nota, e **Usar como cor do caderno** a aplica às folhas sem cor própria (também em **Personalizar**). A cor fica em `paperColor`, na nota ou na capa. Sem cor escolhida, a folha segue o tema claro ou escuro. No computador, o botão ao lado de **Folha** alterna entre a largura padrão e a largura da tela; a escolha vale para todas as notas daquele aparelho.
 
+O caderno aberto ocupa só a altura da tela. O que não cabe vai para as próximas páginas, que mudam com os botões, as setas do teclado, o seletor de página ou arrastando para o lado no toque (`notebook-pagination.js`).
+
+**Pastas** e subpastas reúnem cadernos na Mesa e na Lista. Para guardar um caderno, arraste com o mouse ou use **⋯ > Mover para pasta**. Excluir uma pasta não exclui cadernos: eles sobem um nível. **Usar em capítulos da Bíblia**, em Personalizar, define se o caderno aparece no seletor da Bíblia. Desligado, ele ainda aparece nos capítulos em que já tem anotação. Pastas e essa opção são de cada pessoa, inclusive em cadernos recebidos, e ficam em `canvas-biblico-notebook-folders-v1` (`notebook-folders.js`).
+
 Notas livres e capas ficam em `canvas-biblico-notebook-pages-v1`, uma lista com um item por nota e um por capa (`kind`), ligados ao caderno pelo nome. Cada item é um registro próprio na conta, então as notas criadas em dois aparelhos sem internet se somam. As anotações de capítulo continuam em `canvas-biblico-scripture-notes-v1`.
 
 ## Compartilhamento

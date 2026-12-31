@@ -6,6 +6,9 @@ import { enableOutlineMarkdown } from './outline-markdown.js';
 import { outlineText } from './outline-versions.js';
 import { NOTE_WORDS, openOutlineVersions, versionLabel } from './outline-versions-ui.js';
 import { bindRichToolbar, printButton, replaceKeepingCaret, richToolbarMarkup } from './rich-toolbar.js';
+import { startSort } from './drag-sort.js';
+import { createFolder, deleteFolder, loadOrganizer, moveFolder, renameFolder, setNotebook } from './notebook-folders.js';
+import { layoutPages, openingOf } from './notebook-pagination.js';
 import {
   COVER_COLORS, COVER_STYLES, COVER_SYMBOLS, PAGES, PAPER_COLORS, changeNotebook, cleanHandwriting, cleanPaper, coverOf, defaultCover, hasNoteContent,
   loadPages, newNote, normalizeCover, notebookKey, notebookSeed, noteTitle, notesOf, paperLook, paperOf, putNote, removeNote, setCover, strokesOf
@@ -19,11 +22,11 @@ const VIEWS = [
   { id: 'cards', label: 'Lista', title: 'Um cartão por caderno' },
   { id: 'table', label: 'Tabela', title: 'Todos os capítulos e notas em linhas' }
 ];
+const LEAFS_HEIGHT = 64; // barra de páginas e respiro embaixo do caderno
 const WOODS = [{ id: 'oak', label: 'Carvalho' }, { id: 'walnut', label: 'Nogueira' }, { id: 'ebony', label: 'Ébano' }];
 const SORTS = [['recent', 'Mais recentes'], ['title', 'Nome (A–Z)'], ['size', 'Mais anotações']];
 const TABLE_SORTS = [['chapter', 'Livro e capítulo'], ['updated', 'Modificado em'], ['notebook', 'Caderno'], ['version', 'Tradução'], ['notes', 'Notas'], ['marks', 'Formatação e realces']];
 const SEARCH_FROM = 8; // dentro de um caderno, a busca só aparece quando há itens para procurar
-const LONG_LIST = 40;
 
 const icon = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const ICONS = {
@@ -35,11 +38,18 @@ const ICONS = {
   copy: icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>', 14),
   share: icon('<circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M18 8v6m-3-3h6"/>', 14),
   trash: icon('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/>', 14),
+  folder: icon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>', 14),
+  folderPlus: icon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 10.5v5m-2.5-2.5h5"/>', 14),
+  bible: icon('<path d="M5 4a1.5 1.5 0 0 1 1.5-1.5H19V19H6.500A1.5 1.5 0 0 0 5 20.500Z"/><path d="M5 20.500A1.5 1.5 0 0 0 6.500 22H19M12 6v7M9.500 8.500h5"/>', 14),
+  prev: icon('<path d="m15 18-6-6 6-6"/>', 17),
+  next: icon('<path d="m9 18 6-6-6-6"/>', 17),
   pen: '<svg class="nb-pen-badge" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Inclui escrita à mão"><title>Inclui escrita à mão</title><path d="m12 19 7-7 3 3-7 7-3-3Z"/><path d="m18 13-1.5-7.500L2 2l3.5 14.500L13 18l5-5Z"/></svg>',
   width: icon('<path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/>', 15),
   dots: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>'
 };
 /* O que fica em volta dos cadernos, visto de cima. */
+const FOLDER_COLORS = ['azul', 'vermelho', 'verde', 'kraft', 'amarelo', 'preto'];
+const FOLDER_ELASTIC = `<svg class="nb-folder-elastic" viewBox="0 0 100 150" aria-hidden="true">${['M72 23 99.6 51.5', 'M72 149.7 99.6 121.2'].map(d => `<path class="is-shadow" d="${d}" transform="translate(-.7 1.3)"/><path class="is-band" d="${d}"/><path class="is-weave" d="${d}"/>`).join('')}</svg>`;
 const MUG = `<svg class="nb-mug" viewBox="0 0 120 120" aria-hidden="true"><path d="M92 47c20-7 27 25 3 26" fill="none" stroke="#e9e2d5" stroke-width="9" stroke-linecap="round"/><circle cx="54" cy="60" r="44" fill="#f3ede1"/><circle cx="54" cy="60" r="44" fill="none" stroke="#cfc4b0" stroke-width="1.5"/><circle cx="54" cy="60" r="36" fill="#d9cfbd"/><circle cx="54" cy="61" r="34" fill="#4a2c1b"/><path d="M27 48a31 31 0 0 1 34-17" fill="none" stroke="#8a5a39" stroke-width="3" stroke-linecap="round" opacity=".75"/><circle cx="66" cy="74" r="3" fill="#7a4e30" opacity=".7"/><circle cx="59" cy="79" r="1.8" fill="#7a4e30" opacity=".7"/></svg>`;
 const PEN = `<svg class="nb-fountain-pen" viewBox="0 0 26 210" aria-hidden="true"><rect x="5" y="4" width="16" height="98" rx="7" fill="#24372f"/><rect x="5" y="4" width="5" height="98" rx="2.5" fill="#4d6b5f" opacity=".7"/><rect x="4.5" y="94" width="17" height="7" fill="#d5b36c"/><rect x="6" y="101" width="14" height="62" rx="3" fill="#1d2d27"/><rect x="6" y="101" width="4" height="62" fill="#4d6b5f" opacity=".6"/><rect x="21" y="12" width="3" height="46" rx="1.5" fill="#d5b36c"/><path d="M8 163h10l-2 13h-6Z" fill="#111b17"/><path d="M9.5 176h7L13 204Z" fill="#dcbf7e"/><path d="M13 184v18" stroke="#6f5525" stroke-width=".9"/></svg>`;
 const GLASSES = `<svg class="nb-glasses" viewBox="0 0 170 92" aria-hidden="true"><g fill="none" stroke="#2c211a" stroke-width="5" stroke-linecap="round"><path d="M22 40C10 20 14 8 34 6M148 40c12-20 8-32-12-34" stroke-width="4"/><rect x="12" y="38" width="62" height="46" rx="21" fill="#ffffff22"/><rect x="96" y="38" width="62" height="46" rx="21" fill="#ffffff22"/><path d="M74 56c5-7 17-7 22 0"/></g><path d="M26 52c4-6 10-8 16-8M110 52c4-6 10-8 16-8" stroke="#fff" stroke-width="2.5" opacity=".45" fill="none" stroke-linecap="round"/></svg>`;
@@ -74,15 +84,16 @@ async function coverPhoto(file) {
  * `receivedInfo(nome)` identifica um caderno de outra pessoa. `references` reconhece e abre referências bíblicas no texto;
  * `versions` guarda as versões anteriores das notas; `sanitize` limpa o texto formatado.
  */
-export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, getCatalog, openEntry, newChapter, matchesChapter, chapterOrder, versionsText, mutate, receivedInfo, confirmDialog, showToast, share, syncNav, notifyReadOnly = () => {}, references, versions, sanitize, initMobileToolbar }) {
+export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, getCatalog, openEntry, newChapter, matchesChapter, chapterOrder, versionsText, mutate, receivedInfo, confirmDialog, showToast, share, syncNav, notifyReadOnly = () => {}, references, versions, sanitize, initMobileToolbar, organized = () => {} }) {
   let screen = null, view = readPref(VIEW_KEY, VIEWS, 'desk'), wood = readPref(WOOD_KEY, WOODS, 'walnut'), noteWidth = readPref(WIDTH_KEY, WIDTHS, 'standard');
-  let query = '', sort = 'recent', table = { sort: 'chapter', dir: 'asc', page: 0, notebook: '' };
-  let active = '', innerQuery = '', expanded = new Set(), menu = null, menuFor = null;
+  let swipe = null, query = '', sort = 'recent', table = { sort: 'chapter', dir: 'asc', page: 0, notebook: '' };
+  let active = '', innerQuery = '', folder = '', menu = null, menuFor = null;
+  let leaf = { opening: 0, anchor: null, columns: 2, pages: [] }; // onde o caderno está aberto
   let editor = null, lastMode = 'text', drawing = false, composing = false, toolbar = null, toolbarState = null;
 
   /* ---------- dados ---------- */
   function notebooks() {
-    const pages = loadPages(), found = new Map();
+    const pages = loadPages(), found = new Map(), organizer = loadOrganizer();
     const at = name => {
       const clean = String(name || '').trim(), key = notebookKey(clean);
       if (!key) return null;
@@ -97,6 +108,8 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       book.cover = coverOf(pages, book.name);
       book.received = receivedInfo(book.name);
       book.canEdit = !book.received || share.canEdit('notebook', book.received.id);
+      book.folder = organizer.folderOf(book.name);
+      book.bible = organizer.inBible(book.name);
       book.size = book.entries.length + book.notes.length;
       book.updatedAt = [...book.entries, ...book.notes].map(item => String(item.updatedAt || '')).sort().at(-1) || '';
     }
@@ -104,9 +117,15 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   }
   const find = name => { const key = notebookKey(name); return notebooks().find(book => book.key === key); };
   const noteMatches = (note, text) => fold(`${note.title} ${note.text}`).includes(fold(text));
+  /** A busca e a tabela olham também dentro das subpastas da pasta aberta. */
+  function inPlace(book, organizer = loadOrganizer()) { return !folder || organizer.tree(folder).includes(book.folder); }
+  function visibleFolders() {
+    const organizer = loadOrganizer(), text = query.trim();
+    return text ? organizer.folders.filter(item => item.id !== folder && (!folder || organizer.tree(folder).includes(item.id)) && fold(item.name).includes(fold(text))).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')) : organizer.children(folder);
+  }
   function visibleNotebooks() {
     const text = query.trim();
-    const list = notebooks().filter(book => !text || fold(book.name).includes(fold(text)) || book.entries.some(entry => matchesChapter(entry, text)) || book.notes.some(note => noteMatches(note, text)));
+    const list = notebooks().filter(book => text ? inPlace(book) && (fold(book.name).includes(fold(text)) || book.entries.some(entry => matchesChapter(entry, text)) || book.notes.some(note => noteMatches(note, text))) : book.folder === folder);
     const byName = (a, b) => a.name.localeCompare(b.name, 'pt-BR');
     return list.sort(sort === 'title' ? byName : sort === 'size' ? (a, b) => b.size - a.size || byName(a, b) : (a, b) => b.updatedAt.localeCompare(a.updatedAt) || byName(a, b));
   }
@@ -141,18 +160,29 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     screen.addEventListener('click', onClick);
     screen.addEventListener('input', onInput);
     screen.addEventListener('change', onChange);
+    screen.addEventListener('pointerdown', dragToFolder);
+    screen.addEventListener('touchstart', event => { const touch = event.touches.length === 1 && event.target.closest('[data-nb-spread]') ? event.touches[0] : null; swipe = touch && { x: touch.clientX, y: touch.clientY }; }, { passive: true });
+    screen.addEventListener('touchend', event => {
+      const from = swipe, to = event.changedTouches[0];
+      swipe = null;
+      if (from && Math.abs(to.clientX - from.x) > 55 && Math.abs(to.clientX - from.x) > 2 * Math.abs(to.clientY - from.y)) turnLeaf(to.clientX < from.x ? 1 : -1);
+    });
+    let resizing = 0;
+    window.addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (!screen.hidden && active && !editor) renderSpread(find(active)); }, 120); });
+    document.fonts?.ready.then(() => { if (!screen.hidden && active && !editor) renderSpread(find(active)); });
     screen.addEventListener('focusout', event => { if (!event.target.matches('[data-nb-note-title], [data-nb-note-text]')) return; saveNote(); if (editor && event.target === textField()) references.link(event.target); });
     screen.addEventListener('compositionstart', () => { composing = true; });
     screen.addEventListener('compositionend', () => { composing = false; });
     screen.addEventListener('contextmenu', event => {
-      const item = event.target.closest('[data-nb-open]');
-      if (!item) return;
+      const item = event.target.closest('[data-nb-open]'), place = event.target.closest('.nb-folder[data-nb-folder]');
+      if (!item && !place) return;
       event.preventDefault();
+      if (place) return openFolderMenu(place.dataset.nbFolder, place, event.clientX, event.clientY);
       openMenu(item.dataset.nbOpen, item, event.clientX, event.clientY);
     });
     screen.addEventListener('pointerdown', event => { drawing = Boolean(event.target.closest('[data-nb-pad]')); });
     for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { drawing = false; });
-    document.addEventListener('click', event => { if (menu && !event.target.closest('.nb-menu, [data-nb-menu]')) closeMenu(); if (!event.target.closest('.nb-paper')) closePaper(); });
+    document.addEventListener('click', event => { if (menu && !event.target.closest('.nb-menu, [data-nb-menu], [data-nb-folder-menu]')) closeMenu(); if (!event.target.closest('.nb-paper')) closePaper(); });
     document.addEventListener('keydown', onKeydown);
     window.addEventListener('pagehide', saveNote);
     window.addEventListener('teleios:flush-edits', saveNote);
@@ -164,6 +194,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     closeMenu();
     const book = active && find(active);
     if (active && !book) { active = ''; closeEditor(); }
+    if (folder && !loadOrganizer().folder(folder)) folder = '';
     if (editor) renderNote(book);
     else if (book) renderNotebook(book);
     else renderLibrary();
@@ -197,23 +228,26 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     if (!body) return;
     if (view === 'table') { renderTable(body, selects); return; }
     selects.innerHTML = `<label class="bs-toolbar-select-wrap"><span>Ordenar</span><select class="bs-sort-select" data-nb-sort aria-label="Ordenar cadernos">${options(SORTS, sort)}</select></label>`;
-    const list = visibleNotebooks();
-    if (view === 'cards') body.innerHTML = list.length ? `<div class="bs-grid">${list.map(cardMarkup).join('')}</div>` : emptyMarkup();
-    else body.innerHTML = deskMarkup(list);
+    const list = visibleNotebooks(), folders = visibleFolders(), books = notebooks();
+    if (view === 'cards') body.innerHTML = placeMarkup(list) + (list.length + folders.length ? `<div class="bs-grid" data-nb-stage>${folders.map(item => folderCardMarkup(item, books)).join('')}${list.map(cardMarkup).join('')}</div>` : emptyMarkup());
+    else body.innerHTML = deskMarkup(list, folders, books);
   }
-  const emptyMarkup = () => `<div class="rp-empty-state study-notebook-library-empty"><h2>${query.trim() ? 'Nada encontrado' : 'Nenhum caderno ainda'}</h2><p>${query.trim() ? 'Tente outro nome, capítulo ou trecho de nota.' : 'Crie um caderno para suas notas ou anote um capítulo da Bíblia. Ele aparece aqui.'}</p>${query.trim() ? '' : '<button type="button" class="rp-primary-btn" data-notebook-manage="create">+ Criar primeiro caderno</button>'}</div>`;
+  /** Onde a pessoa está: o caminho das pastas, que também recebe cadernos arrastados. */
+  function placeMarkup(list, extra = '') {
+    const organizer = loadOrganizer(), path = organizer.path(folder), here = path.at(-1);
+    const count = plural(list.length, 'caderno', 'cadernos');
+    const where = here ? `<nav class="nb-crumbs" aria-label="Pasta aberta">${[{ id: '', name: 'Cadernos' }, ...path.slice(0, -1)].map(item => `<button type="button" data-nb-folder="${esc(item.id)}" data-nb-drop="${esc(item.id)}">${esc(item.name)}</button><span aria-hidden="true">›</span>`).join('')}<strong>${esc(here.name)}</strong><button type="button" class="nb-crumb-more" data-nb-folder-menu="${esc(here.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Opções da pasta ${esc(here.name)}" title="Opções da pasta">${ICONS.dots}</button></nav>` : `<span class="bs-bookcase-caption">${count}</span>`;
+    return `<div class="bs-bookcase-head nb-place">${where}<span class="nb-place-tools">${view === 'table' ? '' : `<button type="button" class="nb-new-folder" data-nb-folder-act="new">${ICONS.folderPlus}<span>${here ? 'Nova subpasta' : 'Nova pasta'}</span></button>`}${extra}</span></div>`;
+  }
+  const emptyMarkup = () => folder && !query.trim() ? `<div class="rp-empty-state study-notebook-library-empty"><h2>Esta pasta está vazia</h2><p>Crie um caderno aqui ou use o menu ⋯ de um caderno para mover para esta pasta.</p><button type="button" class="rp-primary-btn" data-notebook-manage="create">+ Criar caderno aqui</button></div>` : `<div class="rp-empty-state study-notebook-library-empty"><h2>${query.trim() ? 'Nada encontrado' : 'Nenhum caderno ainda'}</h2><p>${query.trim() ? 'Tente outro nome, capítulo ou trecho de nota.' : 'Crie um caderno para suas notas ou anote um capítulo da Bíblia. Ele aparece aqui.'}</p>${query.trim() ? '' : '<button type="button" class="rp-primary-btn" data-notebook-manage="create">+ Criar primeiro caderno</button>'}</div>`;
 
-  function deskMarkup(list) {
-    const total = plural(list.length, 'caderno', 'cadernos');
+  function deskMarkup(list, folders, books) {
     return `<div class="nb-desk" data-wood="${wood}">
-      <div class="bs-bookcase-head">
-        <span class="bs-bookcase-caption">${total}</span>
-        <div class="bs-wood-picker" role="group" aria-label="Madeira da mesa">${WOODS.map(item => `<button type="button" class="bs-wood-swatch is-${item.id} ${wood === item.id ? 'is-active' : ''}" data-nb-wood="${item.id}" aria-label="Madeira: ${item.label}" aria-pressed="${wood === item.id}" title="${item.label}"></button>`).join('')}</div>
-      </div>
+      ${placeMarkup(list, `<div class="bs-wood-picker" role="group" aria-label="Madeira da mesa">${WOODS.map(item => `<button type="button" class="bs-wood-swatch is-${item.id} ${wood === item.id ? 'is-active' : ''}" data-nb-wood="${item.id}" aria-label="Madeira: ${item.label}" aria-pressed="${wood === item.id}" title="${item.label}"></button>`).join('')}</div>`)}
       <div class="nb-desk-top">
-        <div class="nb-desk-items">
-          ${list.map(itemMarkup).join('')}
-          ${query.trim() ? list.length ? '' : `<p class="nb-desk-empty">Nenhum caderno com “${esc(query.trim())}”.</p>` : `<button type="button" class="nb-new-slot" data-notebook-manage="create"><span class="bs-add-slot-plus" aria-hidden="true">+</span><span>Novo caderno</span></button>`}
+        <div class="nb-desk-items" data-nb-stage>
+          ${folders.map(item => folderMarkup(item, books)).join('')}${list.map(itemMarkup).join('')}
+          ${query.trim() ? list.length + folders.length ? '' : `<p class="nb-desk-empty">Nenhum caderno com “${esc(query.trim())}”.</p>` : `<button type="button" class="nb-new-slot" data-notebook-manage="create"><span class="bs-add-slot-plus" aria-hidden="true">+</span><span>Novo caderno</span></button>`}
         </div>
         <div class="nb-desk-decor" aria-hidden="true">${MUG}${GLASSES}${PEN}</div>
       </div>
@@ -227,6 +261,26 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       <button type="button" class="bs-shelf-cover-more nb-item-more" data-nb-menu="${esc(book.name)}" aria-haspopup="menu" aria-expanded="false" aria-label="Mais ações para ${esc(book.name)}" title="Mais ações">${ICONS.dots}</button>
       <span class="nb-item-caption">${esc(sizeText(book))}</span>${badge(book)}
     </div>`;
+  }
+  const insideText = (item, books) => { const organizer = loadOrganizer(), count = books.filter(book => book.folder === item.id).length, subs = organizer.children(item.id).length; return [count && plural(count, 'caderno', 'cadernos'), subs && plural(subs, 'subpasta', 'subpastas')].filter(Boolean).join(' · ') || 'Vazia'; };
+  // Pasta de papelaria: cartão com vinco na lombada, elástico nos cantos e etiqueta colada. A cor sai do identificador, então não muda ao renomear.
+  function folderArt(item, books) {
+    const tree = loadOrganizer().tree(item.id), inside = books.filter(book => tree.includes(book.folder)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3), longest = Math.max(...item.name.split(/\s+/).map(word => word.length));
+    const color = FOLDER_COLORS[notebookSeed(item.id) % FOLDER_COLORS.length];
+    return `<span class="nb-folder-art is-${color}" style="--nb-fit:${Math.max(6, Math.min(10, 68 / (longest * 0.62))).toFixed(1)}cqw" aria-hidden="true"><span class="nb-folder-back"></span>${inside.map((book, index) => `<span class="nb-folder-sheet is-${index + 1}">${coverMarkup(book.name, book.cover)}</span>`).join('')}${inside.length ? '<span class="nb-folder-paper"></span>' : ''}<span class="nb-folder-front"><span class="nb-folder-label"><span class="nb-folder-name">${esc(item.name)}</span></span></span>${FOLDER_ELASTIC}</span>`;
+  }
+  function folderMarkup(item, books) {
+    return `<div class="nb-item nb-folder-item" data-nb-folder-item="${esc(item.id)}" data-nb-drop="${esc(item.id)}" style="--nb-tilt:0deg;--nb-drop:0px">
+      <button type="button" class="nb-item-open nb-folder" data-nb-folder="${esc(item.id)}" aria-label="Abrir a pasta ${esc(item.name)}. ${esc(insideText(item, books))}">${folderArt(item, books)}</button>
+      <button type="button" class="bs-shelf-cover-more nb-item-more" data-nb-folder-menu="${esc(item.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Opções da pasta ${esc(item.name)}" title="Opções da pasta">${ICONS.dots}</button>
+      <span class="nb-item-caption">${esc(insideText(item, books))}</span>
+    </div>`;
+  }
+  function folderCardMarkup(item, books) {
+    return `<article class="bs-card nb-card nb-folder-card" data-nb-folder-item="${esc(item.id)}" data-nb-drop="${esc(item.id)}">
+      <button type="button" class="bs-card-main nb-folder" data-nb-folder="${esc(item.id)}">${folderArt(item, books)}<div class="bs-card-body"><h2 class="bs-card-title">${esc(item.name)}</h2><p class="bs-card-author">Pasta · ${esc(insideText(item, books))}</p></div></button>
+      <div class="bs-card-actions"><button type="button" class="rp-icon-btn bs-card-menu-btn" data-nb-folder-menu="${esc(item.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Opções da pasta ${esc(item.name)}" title="Opções da pasta">${ICONS.dots}</button></div>
+    </article>`;
   }
   function cardMarkup(book) {
     const last = dateText(book.updatedAt);
@@ -253,7 +307,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
 
   /* ---------- tabela ---------- */
   function tableRows() {
-    const books = notebooks(), names = books.map(book => book.name).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const organizer = loadOrganizer(), books = notebooks().filter(book => inPlace(book, organizer)), names = books.map(book => book.name).sort((a, b) => a.localeCompare(b, 'pt-BR'));
     if (table.notebook && !names.includes(table.notebook)) table.notebook = '';
     const text = query.trim(), wanted = books.filter(book => !table.notebook || book.name === table.notebook);
     const rows = wanted.flatMap(book => {
@@ -279,10 +333,11 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       <label class="bs-toolbar-select-wrap"><span>Caderno</span><select class="bs-sort-select" data-notebook-library-select aria-label="Mostrar o caderno">${options([['', 'Todos'], ...names.map(name => [name, name])], table.notebook)}</select></label>
       <label class="bs-toolbar-select-wrap"><span>Ordenar</span><select class="bs-sort-select" data-notebook-sort aria-label="Ordenar capítulos e notas">${options(TABLE_SORTS, table.sort)}</select></label>
       <button type="button" class="library-sort-direction" data-notebook-sort-direction aria-label="${table.dir === 'asc' ? 'Ordem crescente' : 'Ordem decrescente'}">${table.dir === 'asc' ? '↑' : '↓'}</button>`;
-    if (!rows.length) { body.innerHTML = query.trim() || !books.length ? emptyMarkup() : '<div class="rp-empty-state study-notebook-library-empty"><h2>Nada escrito ainda</h2><p>As notas e os capítulos anotados aparecem aqui em linhas.</p></div>'; return; }
+    const place = folder ? placeMarkup(books) : '';
+    if (!rows.length) { body.innerHTML = place + (query.trim() || !books.length ? emptyMarkup() : '<div class="rp-empty-state study-notebook-library-empty"><h2>Nada escrito ainda</h2><p>As notas e os capítulos anotados aparecem aqui em linhas.</p></div>'); return; }
     const covers = new Map(books.map(book => [book.name, coverMarkup(book.name, book.cover, 'is-tiny')]));
     const from = table.page * size;
-    body.innerHTML = `<div class="study-notebook-library-list"><div class="library-table-scroll"><table class="library-table notebook-library-table nb-table"><caption class="sr-only">Capítulos anotados e notas livres dos cadernos</caption>
+    body.innerHTML = `${place}<div class="study-notebook-library-list"><div class="library-table-scroll"><table class="library-table notebook-library-table nb-table"><caption class="sr-only">Capítulos anotados e notas livres dos cadernos</caption>
       <thead><tr><th scope="col">Capítulo ou nota</th><th scope="col">Caderno</th><th scope="col">Tradução</th><th scope="col">Notas</th><th scope="col">Realces</th><th scope="col">Modificado em</th></tr></thead>
       <tbody>${rows.slice(from, from + size).map(row => `<tr><td><button type="button" class="library-row-open" ${row.entry ? entryAttributes(row.entry) : `data-nb-note="${esc(row.note.id)}" data-nb-in="${esc(row.name)}"`} aria-label="Abrir ${esc(row.title)}, ${esc(row.name)}">${covers.get(row.name)}<span>${esc(row.title)}</span>${row.pen ? ICONS.pen : ''}</button></td><td>${esc(row.name)}</td><td title="${esc(row.versionTitle)}">${esc(row.version)}</td><td>${row.notes}</td><td>${row.marks || '—'}</td><td class="library-date-cell">${esc(dateText(row.updatedAt) || '—')}</td></tr>`).join('')}</tbody></table></div>
       <nav class="library-pagination" aria-label="Páginas da tabela"><span>${from + 1}-${Math.min(from + size, rows.length)} de ${rows.length}</span><div><button type="button" data-notebook-page="prev" ${table.page === 0 ? 'disabled' : ''} aria-label="Página anterior">‹</button><span>Página ${table.page + 1} de ${pages}</span><button type="button" data-notebook-page="next" ${table.page >= pages - 1 ? 'disabled' : ''} aria-label="Próxima página">›</button></div></nav></div>`;
@@ -294,7 +349,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     const last = dateText(book.updatedAt);
     main().innerHTML = `
       <div class="rp-detail-nav">
-        <button type="button" class="rp-back-btn" data-nb-back>${ICONS.back}<span><span class="label-extra">Voltar para ${view === 'desk' ? 'a mesa' : 'os cadernos'}</span><span class="label-main nb-only-phone">Cadernos</span></span></button>
+        <button type="button" class="rp-back-btn" data-nb-back>${ICONS.back}<span><span class="label-extra">${folder ? `Voltar para ${esc(loadOrganizer().folder(folder)?.name || 'os cadernos')}` : `Voltar para ${view === 'desk' ? 'a mesa' : 'os cadernos'}`}</span><span class="label-main nb-only-phone">Cadernos</span></span></button>
         <div class="rp-detail-nav-actions">
           <button type="button" class="rp-secondary-btn rp-btn-sm" data-share-kind-proxy data-nb-act="share" aria-label="${esc(share.label(book.received?.id || ''))}">${ICONS.share}<span class="label-extra">${esc(share.label(book.received?.id || ''))}</span></button>
           ${book.canEdit ? `<button type="button" class="rp-secondary-btn rp-btn-sm" data-nb-act="edit">Personalizar</button>` : ''}
@@ -305,31 +360,92 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
         ${coverMarkup(book.name, book.cover, 'is-hero')}
         <div class="nb-hero-info">
           <h1 id="study-notebook-library-title">${esc(book.name)}</h1>
-          <p class="bs-hero-meta">${esc([sizeText(book), last && `modificado em ${last}`].filter(Boolean).join(' · '))}</p>
+          <p class="bs-hero-meta">${esc([sizeText(book), !book.bible && 'fora do seletor da Bíblia', last && `modificado em ${last}`].filter(Boolean).join(' · '))}</p>
           ${badge(book)}
-          ${book.canEdit ? `<div class="nb-hero-actions"><button type="button" class="rp-primary-btn" data-nb-act="new-note">+ Nova nota</button><button type="button" class="rp-secondary-btn" data-notebook-manage="new-chapter">+ Anotar capítulo</button></div>` : ''}
+          ${book.canEdit ? `<div class="nb-hero-actions"><button type="button" class="rp-primary-btn" data-nb-act="new-note">+ Nova nota</button>${book.bible ? '<button type="button" class="rp-secondary-btn" data-notebook-manage="new-chapter">+ Anotar capítulo</button>' : ''}</div>` : ''}
         </div>
         ${book.size >= SEARCH_FROM || innerQuery ? `<input type="search" class="rp-search-input nb-inner-search" data-nb-inner-search placeholder="Buscar neste caderno…" aria-label="Buscar neste caderno" value="${esc(innerQuery)}">` : ''}
       </section>
-      <section class="nb-spread" data-nb-spread ${paperAttributes(book.cover.paperColor)}></section>`;
+      <section class="nb-spread" data-nb-spread ${paperAttributes(book.cover.paperColor)}></section>
+      <nav class="nb-leafs" data-nb-leafs aria-label="Páginas do caderno" hidden></nav>`;
     renderSpread(book);
   }
-  function renderSpread(book) {
+  /** O caderno aberto ocupa o que sobra da tela; o que não couber vai para as próximas páginas. */
+  function renderSpread(book, turn = 0) {
     const spread = screen.querySelector('[data-nb-spread]');
-    if (!spread) return;
+    if (!spread || !book) return;
     const text = innerQuery.trim(), notes = book.notes.filter(note => !text || noteMatches(note, text)), entries = book.entries.filter(entry => !text || matchesChapter(entry, text)).sort(chapterOrder);
-    const short = (id, list, line) => { const all = expanded.has(id) || list.length <= LONG_LIST + 5; return list.slice(0, all ? undefined : LONG_LIST).map(line).join('') + (all ? '' : `<button type="button" class="rp-link-btn nb-show-all" data-nb-show-all="${id}">Mostrar todos (${list.length})</button>`); };
-    const nothing = phrase => `<p class="nb-page-empty">${phrase}</p>`;
-    spread.innerHTML = `
-      <div class="nb-page is-left">
-        <h2>Notas <span>${notes.length || ''}</span></h2>
-        ${notes.length ? `<div class="nb-lines">${short('notes', notes, noteLine)}</div>` : nothing(text ? 'Nenhuma nota com esse trecho.' : book.canEdit ? 'Escreva livremente, digitando ou à mão. Cada nota pode ter um título.' : 'Este caderno ainda não tem notas.')}
-        ${book.canEdit && !text ? '<button type="button" class="nb-write" data-nb-act="new-note">+ Escrever uma nota</button>' : ''}
-      </div>
-      <div class="nb-page is-right">
-        <h2>Capítulos da Bíblia <span>${entries.length || ''}</span></h2>
-        ${entries.length ? `<div class="nb-lines">${short('entries', entries, chapterLine)}</div>` : nothing(text ? 'Nenhum capítulo encontrado.' : 'Os capítulos que você anotar neste caderno aparecem aqui.')}
-      </div>`;
+    const sections = [
+      { id: 'notes', title: 'Notas', list: notes, line: noteLine, name: noteTitle, empty: text ? 'Nenhuma nota com esse trecho.' : book.canEdit ? 'Escreva livremente, digitando ou à mão. Cada nota pode ter um título.' : 'Este caderno ainda não tem notas.', button: book.canEdit && !text ? '<button type="button" class="nb-write" data-nb-act="new-note">+ Escrever uma nota</button>' : '' },
+      // Um caderno só de notas usa as duas páginas para elas.
+      ...(book.bible || book.entries.length ? [{ id: 'entries', title: 'Capítulos da Bíblia', list: entries, line: chapterLine, name: entry => `${entry.book} ${entry.chapter}`, empty: text ? 'Nenhum capítulo encontrado.' : 'Os capítulos que você anotar neste caderno aparecem aqui.', button: '' }] : [])
+    ];
+    const partMarkup = part => {
+      const section = sections.find(item => item.id === part.id);
+      return `<h2 class="${part.first ? '' : 'is-next'}">${section.title} <span>${section.list.length || ''}</span></h2>${section.list.length ? `<div class="nb-lines">${part.lines.map(index => section.line(section.list[index])).join('')}</div>` : `<p class="nb-page-empty">${section.empty}</p>`}${part.first ? section.button : ''}`;
+    };
+    const before = turn && [...spread.querySelectorAll('.nb-page')].map(node => node.outerHTML), oldLeaf = leaf;
+    const columns = matchMedia('(max-width: 760px)').matches ? 1 : 2, { room, height, measured } = measure(spread, sections, columns, partMarkup);
+    const pages = layoutPages(measured, room, columns), openings = Math.ceil(pages.length / columns);
+    const opening = Math.max(0, Math.min(openings - 1, turn ? leaf.opening : openingOf(pages, columns, leaf.anchor)));
+    const shown = pages.slice(opening * columns, opening * columns + columns);
+    leaf = { opening, openings, columns, pages, anchor: null };
+    const lead = shown.flat().find(part => part.lines.length);
+    if (opening && lead) leaf.anchor = { id: lead.id, line: lead.lines[0] };
+    spread.style.height = openings > 1 ? `${height}px` : '';
+    spread.style.minHeight = openings > 1 ? '0' : `min(420px, ${height}px)`;
+    spread.classList.toggle('is-paged', openings > 1);
+    spread.innerHTML = shown.map((page, index) => `<div class="nb-page is-${index ? 'right' : 'left'}">${page.map(partMarkup).join('')}</div>`).join('');
+    const nav = screen.querySelector('[data-nb-leafs]'), focused = nav.contains(document.activeElement) && document.activeElement.dataset.nbLeaf;
+    nav.hidden = openings < 2;
+    const label = index => {
+      const parts = pages.slice(index * columns, index * columns + columns).flat().filter(part => part.id === 'entries' && part.lines.length);
+      if (!parts.length) return `${index + 1} de ${openings} · Notas`;
+      const first = entries[parts[0].lines[0]], last = entries[parts.at(-1).lines.at(-1)], from = `${first.book} ${first.chapter}`;
+      return `${index + 1} de ${openings} · ${first === last ? from : `${from} a ${first.book === last.book ? '' : `${last.book} `}${last.chapter}`}`;
+    };
+    nav.innerHTML = openings < 2 ? '' : `<button type="button" data-nb-leaf="-1" ${opening ? '' : 'disabled'} aria-label="Página anterior" title="Página anterior (seta para a esquerda)">${ICONS.prev}</button><select data-nb-leaf-select aria-label="Ir para a página">${Array.from({ length: openings }, (_, index) => `<option value="${index}" ${index === opening ? 'selected' : ''}>${esc(label(index))}</option>`).join('')}</select><button type="button" data-nb-leaf="1" ${opening < openings - 1 ? '' : 'disabled'} aria-label="Próxima página" title="Próxima página (seta para a direita)">${ICONS.next}</button>`;
+    if (focused) (nav.querySelector(`[data-nb-leaf="${focused}"]:not(:disabled)`) || nav.querySelector('[data-nb-leaf]:not(:disabled)'))?.focus({ preventScroll: true });
+    if (turn && oldLeaf.columns === columns) animateLeaf(spread, before, turn, columns);
+  }
+  /** Mede as linhas de verdade, com a fonte e a largura da página. */
+  function measure(spread, sections, columns, partMarkup) {
+    const probe = document.createElement('div');
+    probe.className = 'nb-page is-left nb-probe';
+    probe.style.width = `${spread.clientWidth / columns}px`;
+    probe.setAttribute('aria-hidden', 'true');
+    spread.append(probe);
+    const measured = sections.map(section => {
+      probe.innerHTML = partMarkup({ id: section.id, lines: section.list.map((_, index) => index), first: true });
+      const style = getComputedStyle(probe), start = probe.getBoundingClientRect().top + parseFloat(style.paddingTop), lines = probe.querySelector('.nb-lines'), button = probe.querySelector('.nb-write'), empty = probe.querySelector('.nb-page-empty');
+      return { id: section.id, padding: parseFloat(style.paddingTop) + parseFloat(style.paddingBottom), head: Math.ceil((lines || empty).getBoundingClientRect().top - start) + 2, extra: button ? Math.ceil(button.getBoundingClientRect().height) : 0, lead: empty ? Math.ceil(empty.getBoundingClientRect().height) + 28 : 0, heights: lines ? [...lines.children].map(node => node.getBoundingClientRect().height) : [] };
+    });
+    probe.remove();
+    const top = spread.getBoundingClientRect().top - screen.getBoundingClientRect().top + screen.scrollTop, free = screen.clientHeight - top - LEAFS_HEIGHT;
+    // Em tela muito baixa, o caderno fica com altura de leitura e a página rola um pouco até ele.
+    const height = Math.floor(Math.max(free, Math.min(300, screen.clientHeight - 80)));
+    return { height, room: height - Math.max(...measured.map(item => item.padding)), measured };
+  }
+  function turnLeaf(step, target = leaf.opening + step) {
+    if (!active || editor || target < 0 || target >= leaf.openings || target === leaf.opening) return;
+    const direction = Math.sign(target - leaf.opening);
+    leaf.opening = target;
+    renderSpread(find(active), direction);
+  }
+  /** A folha vira em torno da lombada; em uma coluna, a página desliza. */
+  function animateLeaf(spread, before, direction, columns) {
+    spread.querySelectorAll('.nb-turning').forEach(node => node.remove());
+    if (calm()) return;
+    if (columns === 1) { spread.firstElementChild.animate([{ opacity: 0, transform: `translateX(${direction * 34}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' }); return; }
+    const now = [...spread.querySelectorAll('.nb-page')].map(node => node.outerHTML), forward = direction > 0;
+    const stage = document.createElement('div');
+    stage.className = 'nb-turning';
+    stage.inert = true;
+    stage.setAttribute('aria-hidden', 'true');
+    // Embaixo da folha que vira ainda se vê a página antiga do lado para onde ela cai.
+    stage.innerHTML = `<div class="nb-turning-rest ${forward ? 'is-left' : 'is-right'}">${before[forward ? 0 : 1]}</div><div class="nb-turning-leaf ${forward ? 'is-right' : 'is-left'}"><div class="nb-turning-front">${before[forward ? 1 : 0]}</div><div class="nb-turning-reverse">${now[forward ? 0 : 1]}</div></div>`;
+    spread.append(stage);
+    stage.querySelector('.nb-turning-leaf').animate([{ transform: 'rotateY(0)' }, { transform: `rotateY(${forward ? -180 : 180}deg)` }], { duration: 460, easing: 'cubic-bezier(0.45, 0.05, 0.3, 1)', fill: 'forwards' }).finished.finally(() => stage.remove());
   }
   function noteLine(note) {
     const title = noteTitle(note), body = String(note.text || '').replace(/\s+/g, ' ').trim(), excerpt = String(note.title || '').trim() ? body : body.slice(title.replace(/…$/, '').length).trim();
@@ -619,30 +735,42 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     if (!menu) return;
     menu.remove(); menu = null;
     screen.querySelectorAll('.is-menu-open').forEach(node => node.classList.remove('is-menu-open'));
-    screen.querySelectorAll('[data-nb-menu]').forEach(node => node.setAttribute('aria-expanded', 'false'));
+    screen.querySelectorAll('[data-nb-menu], [data-nb-folder-menu]').forEach(node => node.setAttribute('aria-expanded', 'false'));
     if (restore) menuFor?.focus();
+  }
+  function openFolderMenu(id, anchor, x, y) {
+    const item = loadOrganizer().folder(id), again = menu && menuFor === anchor && x === undefined;
+    closeMenu();
+    if (!item || again) return;
+    const entry = (action, glyph, label, danger = false) => `<button type="button" class="bs-card-menu-item${danger ? ' is-danger' : ''}" role="menuitem" data-nb-folder-act="${action}" data-nb-folder-id="${esc(id)}">${glyph}<span>${label}</span></button>`;
+    showMenu(`<div class="bs-floating-menu-head">${esc(item.name)}</div>${id === folder ? '' : entry('open', ICONS.open, 'Abrir pasta')}${entry('create', ICONS.note, 'Novo caderno aqui')}${entry('new', ICONS.folderPlus, 'Nova subpasta')}${entry('rename', ICONS.cover, 'Renomear pasta')}${entry('move', ICONS.folder, 'Mover para…')}${entry('delete', ICONS.trash, 'Excluir pasta', true)}`, anchor, x, y);
   }
   function openMenu(name, anchor, x, y) {
     const book = find(name), again = menu && menuFor === anchor && x === undefined;
     closeMenu();
     if (!book || again) return;
     const item = (action, glyph, label, danger = false) => `<button type="button" class="bs-card-menu-item${danger ? ' is-danger' : ''}" role="menuitem" data-nb-act="${action}" data-nb-name="${esc(book.name)}">${glyph}<span>${label}</span></button>`;
-    menu = document.createElement('div');
-    menu.className = 'bs-card-menu bs-floating-menu nb-menu';
-    menu.setAttribute('role', 'menu');
-    menu.innerHTML = `<div class="bs-floating-menu-head">${esc(book.name)}</div>
+    showMenu(`<div class="bs-floating-menu-head">${esc(book.name)}</div>
       ${active ? '' : item('open', ICONS.open, 'Abrir caderno')}
       ${book.canEdit && !active ? item('new-note', ICONS.note, 'Nova nota') : ''}
-      ${book.canEdit && !active ? item('new-chapter', ICONS.chapter, 'Anotar capítulo') : ''}
+      ${book.canEdit && !active && book.bible ? item('new-chapter', ICONS.chapter, 'Anotar capítulo') : ''}
       ${book.canEdit ? item('edit', ICONS.cover, book.received ? 'Personalizar capa' : 'Nome e capa') : ''}
+      ${item('move', ICONS.folder, 'Mover para pasta…')}
+      ${item('bible', ICONS.bible, book.bible ? 'Tirar do seletor da Bíblia' : 'Mostrar no seletor da Bíblia')}
       ${item('duplicate', ICONS.copy, 'Duplicar')}
       ${share.hasHistory('notebook', book.received?.id || book.key) ? item('history', HISTORY_ICON, 'Histórico de alterações') : ''}
       ${item('share', ICONS.share, esc(share.label(book.received?.id || '')))}
-      ${book.received ? '' : item('delete', ICONS.trash, 'Excluir caderno', true)}`;
+      ${book.received ? '' : item('delete', ICONS.trash, 'Excluir caderno', true)}`, anchor, x, y);
+  }
+  function showMenu(html, anchor, x, y) {
+    menu = document.createElement('div');
+    menu.className = 'bs-card-menu bs-floating-menu nb-menu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = html;
     screen.append(menu);
     menuFor = anchor;
-    anchor.closest('[data-nb-item]')?.classList.add('is-menu-open');
-    if (anchor.matches('[data-nb-menu]')) anchor.setAttribute('aria-expanded', 'true');
+    anchor.closest('[data-nb-item], [data-nb-folder-item]')?.classList.add('is-menu-open');
+    if (anchor.matches('[data-nb-menu], [data-nb-folder-menu]')) anchor.setAttribute('aria-expanded', 'true');
     const box = menu.getBoundingClientRect(), from = anchor.getBoundingClientRect();
     menu.style.left = `${Math.max(10, Math.min(innerWidth - box.width - 10, x ?? from.right - box.width))}px`;
     menu.style.top = `${Math.max(10, Math.min(innerHeight - box.height - 10, y ?? from.bottom + 6))}px`;
@@ -659,6 +787,8 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     if (action === 'new-note') { if (!active) { active = book.name; innerQuery = ''; } openNote(''); }
     if (action === 'new-chapter') { closeEditor(); newChapter(book.name); }
     if (action === 'edit') coverDialog('edit', book);
+    if (action === 'move') moveDialog({ title: `Mover “${book.name}”`, current: book.folder, onMove: id => moveNotebook(book.name, id) });
+    if (action === 'bible' && organize(() => setNotebook(book.name, { bible: !book.bible }))) showToast(book.bible ? `“${book.name}” saiu do seletor da Bíblia.` : `“${book.name}” aparece no seletor da Bíblia.`);
     if (action === 'duplicate') coverDialog('duplicate', book);
     if (action === 'share') share.open({ kind: 'notebook', id: book.received?.id || book.key, title: book.name });
     if (action === 'history') share.openHistory({ kind: 'notebook', id: book.received?.id || book.key, title: book.name });
@@ -681,7 +811,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     const book = find(name);
     if (book && fold(book.name).includes(fold(innerQuery))) innerQuery = '';
     active = book?.name || '';
-    expanded = new Set();
+    leaf = { opening: 0, anchor: null, columns: 2, pages: [] };
     render();
     screen.scrollTop = 0;
     if (box) animateOpening(box, html);
@@ -690,7 +820,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   function animateOpening(from, html) {
     const spread = screen.querySelector('[data-nb-spread]');
     if (calm() || !spread) return;
-    const page = spread.querySelector('.is-right').getBoundingClientRect(), whole = spread.getBoundingClientRect(), single = page.left - whole.left < 40;
+    const whole = spread.getBoundingClientRect(), page = spread.querySelector('.is-right')?.getBoundingClientRect() || whole, single = page.left - whole.left < 40;
     const to = single ? whole : page, height = Math.min(to.height, innerHeight - to.top, to.width * 1.32);
     const stage = document.createElement('div');
     stage.className = 'nb-opening';
@@ -722,7 +852,109 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     node.querySelector('[data-nb-open]').focus({ preventScroll: true });
     if (!calm()) node.animate([{ transform: 'translateY(-26px) scale(1.16)', opacity: 0.4 }, { transform: 'translateY(2px) scale(0.99)', opacity: 1, offset: 0.75 }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
   }
-  function back() { if (editor) { closeEditor(); render(); } else backToLibrary(); }
+  function back() {
+    if (editor) { closeEditor(); render(); }
+    else if (active) backToLibrary();
+    else openFolder(loadOrganizer().folder(folder)?.parentId || '');
+  }
+
+  /* ---------- pastas ---------- */
+  function openFolder(id) {
+    const from = folder;
+    folder = loadOrganizer().folder(id) ? id : ''; query = ''; table.notebook = ''; table.page = 0;
+    render();
+    screen.scrollTop = 0;
+    // Ao subir, o foco fica na pasta de onde a pessoa saiu; ao entrar, no caminho.
+    const node = [...screen.querySelectorAll('.nb-folder[data-nb-folder]')].find(item => item.dataset.nbFolder === from) || screen.querySelector('.nb-crumbs button');
+    node?.focus({ preventScroll: true });
+    if (!calm()) screen.querySelector('[data-nb-stage]')?.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+  }
+  /** Muda a organização, avisa os leitores abertos e redesenha. */
+  function organize(change) {
+    try { change(); } catch { showToast('Não há espaço neste aparelho para guardar a mudança.'); return false; }
+    organized();
+    render();
+    syncNav('notebooks');
+    return true;
+  }
+  const placeName = id => id ? `“${loadOrganizer().folder(id)?.name}”` : 'o início';
+  function moveNotebook(name, id) {
+    const from = loadOrganizer().folderOf(name);
+    if (from === id || !organize(() => setNotebook(name, { folder: id }))) return;
+    showToast(`Foi para ${placeName(id)}.`, { actionLabel: 'Desfazer', onAction: () => organize(() => setNotebook(name, { folder: from })) });
+  }
+  function moveFolderTo(id, parent) {
+    const from = loadOrganizer().folder(id)?.parentId || '';
+    let moved = false;
+    if (from === parent || !organize(() => { moved = moveFolder(id, parent); }) || !moved) return;
+    showToast(`Foi para ${placeName(parent)}.`, { actionLabel: 'Desfazer', onAction: () => organize(() => moveFolder(id, from)) });
+  }
+  function folderAct(action, id) {
+    closeMenu();
+    const organizer = loadOrganizer(), item = organizer.folder(id);
+    if (action === 'new') return folderDialog({ title: id || folder ? 'Nova subpasta' : 'Nova pasta', confirm: 'Criar', onSave: name => organize(() => createFolder(name, id || folder)) });
+    if (!item) return;
+    if (action === 'open') openFolder(id);
+    if (action === 'create') { if (folder !== id) openFolder(id); coverDialog('create'); }
+    if (action === 'rename') folderDialog({ title: 'Renomear pasta', name: item.name, confirm: 'Salvar', onSave: name => organize(() => renameFolder(id, name)) });
+    if (action === 'move') moveDialog({ title: `Mover “${item.name}”`, current: item.parentId || '', without: organizer.tree(id), onMove: parent => moveFolderTo(id, parent) });
+    if (action === 'delete') {
+      const parent = item.parentId || '', full = organizer.children(id).length || notebooks().some(book => book.folder === id);
+      const drop = () => { if (organize(() => { if (folder === id) folder = parent; deleteFolder(id); })) showToast('Pasta excluída.'); };
+      if (!full) drop();
+      else confirmDialog({ title: `Excluir a pasta “${item.name}”?`, message: `Nenhum caderno é excluído. O que está nela vai para ${placeName(parent)}.`, confirmLabel: 'Excluir pasta', onConfirm: drop });
+    }
+  }
+  let small = null;
+  function smallDialog(html, onSubmit) {
+    if (!small) {
+      small = document.createElement('dialog');
+      small.className = 'app-modal-dialog bs-modal-dialog nb-small-dialog';
+      small.setAttribute('aria-labelledby', 'nb-small-title');
+      document.body.append(small);
+      small.addEventListener('click', event => { if (event.target === small || event.target.closest('[data-nb-cancel]')) small.close(); });
+    }
+    small.innerHTML = `<form class="bs-modal-card" method="dialog" novalidate>${html}</form>`;
+    small.querySelector('form').onsubmit = event => { event.preventDefault(); if (onSubmit(event.target.elements) !== false) small.close(); };
+    small.showModal();
+  }
+  const dialogHead = title => `<div class="rp-modal-head"><h2 id="nb-small-title">${esc(title)}</h2><button type="button" class="rp-icon-btn" data-nb-cancel aria-label="Fechar">✕</button></div>`;
+  const dialogFoot = confirm => `<footer><button type="button" class="rp-secondary-btn" data-nb-cancel>Cancelar</button><button type="submit" class="rp-primary-btn">${confirm}</button></footer>`;
+  function folderDialog({ title, name = '', confirm, onSave }) {
+    smallDialog(`${dialogHead(title)}<label class="rp-field"><span>Nome da pasta</span><input type="text" name="folder" maxlength="60" placeholder="Ex.: Estudos, Antigo Testamento…" value="${esc(name)}" autocomplete="off"></label>${dialogFoot(confirm)}`, fields => {
+      const value = fields.folder.value.trim().replace(/\s+/g, ' ');
+      if (!value) { fields.folder.focus(); return false; }
+      onSave(value);
+    });
+    small.querySelector('input').select();
+  }
+  function moveDialog({ title, current, without = [], onMove }) {
+    const organizer = loadOrganizer();
+    const rows = (parent, depth) => organizer.children(parent).filter(item => !without.includes(item.id)).map(item => row(item.id, item.name, depth) + rows(item.id, depth + 1)).join('');
+    const row = (id, name, depth) => `<label class="nb-move-row" style="--nb-depth:${depth}"><input type="radio" name="folder" value="${esc(id)}" ${id === current ? 'checked' : ''}>${id ? ICONS.folder : ''}<span>${esc(name)}</span></label>`;
+    smallDialog(`${dialogHead(title)}<div class="nb-move-list" role="radiogroup" aria-label="Pasta de destino">${row('', 'Início, fora das pastas', 0)}${rows('', 0)}<label class="nb-move-row" style="--nb-depth:0"><input type="radio" name="folder" value="nova">${ICONS.folderPlus}<span>Nova pasta</span></label></div><label class="rp-field" data-nb-move-new hidden><span>Nome da nova pasta</span><input type="text" name="fresh" maxlength="60" autocomplete="off"></label>${dialogFoot('Mover')}`, fields => {
+      let target = fields.folder.value;
+      if (target === 'nova') {
+        const name = fields.fresh.value.trim().replace(/\s+/g, ' ');
+        if (!name) { fields.fresh.focus(); return false; }
+        try { target = createFolder(name, folder && !without.includes(folder) ? folder : ''); } catch { showToast('Não há espaço neste aparelho para guardar a mudança.'); return; }
+      }
+      onMove(target);
+    });
+    small.querySelector('form').onchange = event => { if (event.target.name !== 'folder') return; const fresh = event.target.value === 'nova', box = small.querySelector('[data-nb-move-new]'); box.hidden = !fresh; if (fresh) box.querySelector('input').focus(); };
+  }
+  /** Com o mouse, um caderno ou uma pasta pode ser arrastado para outra pasta. No toque, o menu ⋯ faz o mesmo. */
+  function dragToFolder(event) {
+    const item = event.target.closest('[data-nb-item], [data-nb-folder-item]'), stage = item?.closest('[data-nb-stage]');
+    if (!stage || event.button || event.pointerType !== 'mouse' || event.target.closest('.nb-item-more, .bs-card-actions') || !screen.querySelector('[data-nb-drop]')) return;
+    const own = item.dataset.nbFolderItem, blocked = own ? loadOrganizer().tree(own) : [];
+    startSort({
+      event, item, stage, lists: [stage], scroller: screen, ghostHost: screen, reorder: false,
+      dropInto: (x, y) => { const target = document.elementFromPoint(x, y)?.closest('[data-nb-drop]'); return target && screen.contains(target) && target !== item && !blocked.includes(target.dataset.nbDrop) ? target : null; },
+      onSort() {},
+      onEnd: (moved, top, into) => { if (!into) return; if (own) moveFolderTo(own, into.dataset.nbDrop); else moveNotebook(item.dataset.nbItem, into.dataset.nbDrop); }
+    });
+  }
 
   /** O caderno novo cai na mesa enquanto os vizinhos abrem espaço, como na Estante. */
   function showNew(name) {
@@ -778,6 +1010,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
           <fieldset><legend>Símbolo</legend><div class="nb-choices">${COVER_SYMBOLS.map(item => choice('symbol', item, `<span class="nb-symbol">${item.path ? `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${item.path}</svg>` : '—'}</span>`)).join('')}</div></fieldset>
           <fieldset><legend>Folhas</legend>${paperChoices(cover.paperColor || '', { label: AUTO_PAPER, color: '' })}</fieldset>
           <div class="nb-photo-row"><label class="rp-secondary-btn rp-btn-sm nb-photo-btn"><span data-nb-photo-label></span><input type="file" accept="image/*" class="sr-only" data-nb-photo></label><button type="button" class="rp-link-btn" data-nb-photo-remove>Tirar a foto</button></div>
+          <label class="nb-bible-toggle"><input type="checkbox" name="bible" ${!book || book.bible ? 'checked' : ''}><span><strong>Usar em capítulos da Bíblia</strong><small>Desligado, o caderno guarda só notas e não aparece no seletor de cadernos da Bíblia.</small></span></label>
         </div>
       </div>
       <footer><button type="button" class="rp-secondary-btn" data-nb-cancel>Cancelar</button><button type="submit" class="rp-primary-btn">${creating ? 'Criar caderno' : mode === 'duplicate' ? 'Duplicar' : 'Salvar'}</button></footer>
@@ -814,6 +1047,8 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       }
       try { setCover(name, cover, mode === 'edit' ? book.received : null); }
       catch { fail('Não há espaço neste aparelho para guardar a capa. Tente sem a foto.'); return; }
+      setNotebook(name, { bible: form.elements.bible.checked, ...(creating ? { folder } : {}) });
+      organized();
       dialog.close();
       if (mode === 'edit') { if (active) active = name; if (editor) editor.base = loadPages().find(item => item.id === editor.id) || editor.base; render(); }
       else { closeEditor(); showNew(name); }
@@ -834,6 +1069,10 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     if (on('[data-nb-width]')) { noteWidth = noteWidth === 'full' ? 'standard' : 'full'; writePref(WIDTH_KEY, noteWidth); syncWidth(); editor.pad?.resize(); return; }
     if (on('[data-nb-paper-toggle]')) return togglePaper(screen.querySelector('.nb-paper-panel').hidden);
     if (on('[data-nb-paper-all]')) return paperForAll();
+    if (node = on('[data-nb-folder-act]')) return folderAct(node.dataset.nbFolderAct, node.dataset.nbFolderId || '');
+    if (node = on('[data-nb-folder-menu]')) return openFolderMenu(node.dataset.nbFolderMenu, node);
+    if (node = on('[data-nb-folder]')) return openFolder(node.dataset.nbFolder);
+    if (node = on('[data-nb-leaf]')) return turnLeaf(Number(node.dataset.nbLeaf));
     if (node = on('[data-nb-act]')) return act(node.dataset.nbAct, node.dataset.nbName || active);
     if (node = on('[data-notebook-manage]')) return act(node.dataset.notebookManage, active);
     if (node = on('[data-nb-menu]')) return openMenu(node.dataset.nbMenu, node);
@@ -856,19 +1095,19 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       renderNoteBody(editor.known.html || html);
       return;
     }
-    if (node = on('[data-nb-show-all]')) { expanded.add(node.dataset.nbShowAll); return renderSpread(find(active)); }
     if (node = on('[data-notebook-page]')) { table.page += node.dataset.notebookPage === 'next' ? 1 : -1; return renderBody(); }
     if (on('[data-notebook-sort-direction]')) { table.dir = table.dir === 'asc' ? 'desc' : 'asc'; table.page = 0; renderBody(); screen.querySelector('[data-notebook-sort-direction]').focus(); }
   }
   function onInput(event) {
     const field = event.target;
     if (field.matches('[data-notebook-search]')) { query = field.value; table.page = 0; renderBody(); }
-    else if (field.matches('[data-nb-inner-search]')) { innerQuery = field.value; renderSpread(find(active)); }
+    else if (field.matches('[data-nb-inner-search]')) { innerQuery = field.value; leaf.anchor = null; renderSpread(find(active)); }
     else if (field.matches('[data-nb-note-title], [data-nb-note-text]')) { if (field === textField()) textChanged(event); else scheduleSave(); }
   }
   function onChange(event) {
     const field = event.target, paper = editor ? pickedPaper(field) : null;
     if (paper !== null) return setPaper(paper);
+    if (field.matches('[data-nb-leaf-select]')) { turnLeaf(0, Number(field.value)); screen.querySelector('[data-nb-leaf-select]')?.focus({ preventScroll: true }); return; }
     if (field.matches('[data-nb-sort]')) sort = field.value;
     else if (field.matches('[data-notebook-library-select]')) table.notebook = field.value;
     else if (field.matches('[data-notebook-sort]')) { table.sort = field.value; table.dir = field.value === 'updated' ? 'desc' : 'asc'; }
@@ -888,32 +1127,34 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     }
     if (event.key === 'Escape' && !event.defaultPrevented && (document.querySelector('.app-color-palette:popover-open') || screen.querySelector('.mobile-cat-drawer:not([hidden])'))) return;
     if (event.key === 'Escape' && !event.defaultPrevented && screen.querySelector('.nb-paper-panel:not([hidden])')) { event.preventDefault(); closePaper(); screen.querySelector('[data-nb-paper-toggle]').focus(); return; }
+    if (active && !editor && !menu && ['ArrowLeft', 'ArrowRight'].includes(event.key) && !event.altKey && !event.ctrlKey && !event.metaKey && !event.defaultPrevented && !event.target.closest?.('input, select, textarea, [contenteditable]')) { event.preventDefault(); return turnLeaf(event.key === 'ArrowRight' ? 1 : -1); }
     if (event.key !== 'Escape' || event.defaultPrevented || screen.querySelector('.brand-nav-menu:not([hidden])')) return;
     if (menu) { event.preventDefault(); closeMenu(true); return; }
     if (event.target.matches?.('input[type="search"]') && event.target.value) return;
     if (editor?.pad && screen.querySelector('.hw-popover:not([hidden])')) return;
-    if (active) { event.preventDefault(); back(); }
+    if (active || folder) { event.preventDefault(); back(); }
   }
 
   /* ---------- por fora ---------- */
-  function show() { ensureScreen(); render(); screen.hidden = false; document.body.classList.add('notebook-library-open'); syncNav('notebooks'); }
+  function show() { ensureScreen(); screen.hidden = false; document.body.classList.add('notebook-library-open'); render(); syncNav('notebooks'); }
   /** Sem nome, abre a mesa; com nome, o caderno; com a nota, a nota. */
   function open(name = '', noteId = '') {
     ensureScreen();
     closeEditor();
     const book = name && find(name);
-    active = book?.name || ''; innerQuery = '';
+    if (book?.key !== notebookKey(active)) leaf = { opening: 0, anchor: null, columns: 2, pages: [] };
+    active = book?.name || ''; innerQuery = ''; folder = book?.folder || '';
     show();
     screen.scrollTop = 0;
     if (book && noteId) openNote(noteId);
   }
   function close() {
-    if (screen) { closeEditor(); closeMenu(); if (dialog?.open) dialog.close(); screen.hidden = true; }
+    if (screen) { closeEditor(); closeMenu(); if (dialog?.open) dialog.close(); if (small?.open) small.close(); screen.hidden = true; }
     document.body.classList.remove('notebook-library-open');
   }
   /** Chegou mudança de fora: redesenha sem tirar do lugar quem está escrevendo. */
   function refresh() {
-    if (!screen || screen.hidden || menu || dialog?.open) return;
+    if (!screen || screen.hidden || menu || dialog?.open || small?.open || document.documentElement.classList.contains('is-drag-sorting')) return;
     if (drawing || composing) { setTimeout(refresh, 500); return; }
     if (editor) {
       const book = find(active), stored = loadPages().some(item => item.id === editor.id);
@@ -931,11 +1172,25 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     screen.scrollTop = top;
     if (field) { const next = screen.querySelector(inner ? '[data-nb-inner-search]' : '[data-notebook-search]'); next?.focus({ preventScroll: true }); next?.setSelectionRange(caret, caret); }
   }
-  const getLocation = () => active ? editor?.written ? `${active}\n${editor.id}` : active : '';
-  function restore(location) { const [name = '', noteId = ''] = String(location || '').split('\n'); if (name || !active) open(name, noteId); else { closeEditor(); backToLibrary(); } }
+  // No histórico, uma pasta é "\npasta:<id>" e um caderno é o nome, com a nota aberta na segunda linha.
+  const getLocation = () => active ? editor?.written ? `${active}\n${editor.id}` : active : folder ? `\n${folder}` : '';
+  function restore(location) {
+    const [name = '', item = ''] = String(location || '').split('\n');
+    if (name) return open(name, item);
+    closeEditor();
+    folder = item;
+    if (active) { ensureScreen(); backToLibrary(); } else { show(); screen.scrollTop = 0; }
+  }
+  /** Da nota para o caderno, do caderno para a pasta dele e da subpasta para a pasta: subir não é abrir outra página. */
+  function isAbove(next, current) {
+    if (!next) return true;
+    if (!next.startsWith('\n')) return current.startsWith(`${next}\n`);
+    const organizer = loadOrganizer(), [name, item = ''] = current.split('\n');
+    return organizer.path(name ? organizer.folderOf(name) : item).some(entry => entry.id === next.slice(1));
+  }
   /** As referências só são reconhecidas depois que a Bíblia instalada termina de carregar. */
   function relink() { const field = textField(); if (editor && field && document.activeElement !== field) references.link(field); }
-  return { open, close, refresh, relink, getLocation, restore, isOpen: () => Boolean(screen && !screen.hidden) };
+  return { open, close, refresh, relink, getLocation, restore, isAbove, isOpen: () => Boolean(screen && !screen.hidden) };
 }
 
 export { PAGES, changeNotebook, loadPages, notesOf, noteTitle };

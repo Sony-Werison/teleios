@@ -15,6 +15,7 @@ import {createOutlineVersions,outlineText} from './outline-versions.js';
 import {openOutlineVersions,versionLabel as outlineVersionLabel} from './outline-versions-ui.js';
 import {createQuickSearch,normalizeSearchText} from './quick-search.js';
 import {bookAnnotations,notebookAnnotations,pageAnnotations} from './annotation-search.js';
+import {FOLDERS as NOTEBOOK_FOLDERS_KEY,carryNotebook,usedInBible} from './notebook-folders.js';
 import {createNotebookDesk,PAGES as NOTEBOOK_PAGES_KEY,changeNotebook as changeNotebookPages,loadPages as loadNotebookPages,notesOf as notebookNotes,noteTitle} from './notebook-desk.js';
 import {createBackup,readBackup,planRestore} from './backup.js';
 import {openHandwritingSidebar,refreshOpenHandwritingSidebar,updateHandwritingTriggerBadge,cloneHandwritingData,countHandwritingStrokes} from './handwriting-notes.js';
@@ -4841,7 +4842,7 @@ function getReadingPlansController(){
       escapeHtml,
       attachHeader:attachUnifiedHeaderToOverlay,
       openChapterInReader:openChapterFromReadingPlan,
-      getNotebooks:allStudyNotebookNames,
+      getNotebooks:allStudyNotebookNames,isBibleNotebook:usedInBible,
       openNotebook:name=>openStudyNotebookLibrary(name),
       confirmDialog:openAppConfirmDialog,
       showToast:showAppToast,
@@ -5612,7 +5613,7 @@ function sameAppLocation(a,b){return Boolean(a&&b)&&a.screen===b.screen&&(a.serm
 // Da ficha do livro para a estante, da subpasta para a pasta: subir um nível não é abrir outra página.
 function isAppLocationAbove(next,current){
   if(!current?.item||next.screen!==current.screen||next.item===current.item)return false;
-  if(next.screen==='notebooks')return !next.item||current.item.startsWith(`${next.item}\n`);
+  if(next.screen==='notebooks')return getNotebookDesk().isAbove(next.item||'',current.item);
   return !next.item||(next.screen==='sermons'&&seriesPath(sermonSeries,folderById(current.item)).some(folder=>folder.id===next.item));
 }
 // Ao trocar de tela o app fecha uma e abre outra em sequência; só o destino conta.
@@ -10027,7 +10028,20 @@ function openMainChapterNote(){
   openChapterAnnotationSidebar(root,{noteKey:`${sourceId}:${id}`,title:`${book?.name||bookSelect.value} ${chapter}`,value:state.chapterNote||'',trigger:button,getVerseData(){return {verses:activeVerses,notes:currentPassageData().notes,bookName:book?.name||bookSelect.value,chapter,passageRoot,saveNotes(){persistPassageData();updateAnnotationBadge(button,currentPassageData(),activeVerses);renderScriptureVerses(bookSelect.value,Number(chapterInput.value))}}},read:()=>state.chapterNote||'',save(value){state.chapterNote=value;persistPassageData();button.setAttribute('aria-pressed',String(!!value));updateAnnotationBadge(button,currentPassageData(),activeVerses);updateChapterNoteIndicator(root,currentPassageData())}});
 }
 const lastStudyNotebookKey='canvas-biblico-last-study-notebook-v1';
-function applyRememberedStudyNotebook(state){ensureStudyNotebooks(state);const profiles=state.studyNotebooks,hasContent=profile=>hasStudyNotebookContent(profile?.content);let profile=profiles.find(item=>item.id===state.activeStudyNotebookId);if(!hasContent(profile)){profile=[...profiles].reverse().find(hasContent)||profile;if(profile&&profile.id!==state.activeStudyNotebookId)switchStudyNotebook(state,profile.id)}if(!hasContent(profile)){let name='';try{name=localStorage.getItem(lastStudyNotebookKey)||''}catch{}const remembered=profiles.find(item=>item.name===name);if(remembered&&remembered.id!==state.activeStudyNotebookId){switchStudyNotebook(state,remembered.id);profile=remembered}}return profile?.name||''}
+/** Cadernos que podem receber notas de capítulo, sem os que a pessoa deixou só para notas. */
+function bibleNotebookNames(){return allStudyNotebookNames().filter(name=>usedInBible(name)&&!sharedNotebookNamed(name))}
+/** O caderno aberto e os que já têm algo neste capítulo continuam à vista, para nenhuma anotação sumir. */
+function offeredStudyNotebooks(profiles,activeId){return profiles.filter(profile=>profile.id===activeId||hasStudyNotebookContent(profile.content)||usedInBible(profile.name))}
+/** Um capítulo ainda sem anotação não abre em um caderno que saiu do seletor. */
+function leaveExcludedNotebook(state){
+  const active=state.studyNotebooks.find(profile=>profile.id===state.activeStudyNotebookId);
+  if(!active||usedInBible(active.name)||hasStudyNotebookContent(studyNotebookContent(state)))return;
+  let last='';try{last=localStorage.getItem(lastStudyNotebookKey)||''}catch{}
+  const names=bibleNotebookNames(),name=names.includes(last)?last:names.includes('Caderno principal')?'Caderno principal':names[0];
+  const ready=state.studyNotebooks.find(profile=>profile.name===name)||state.studyNotebooks.find(profile=>usedInBible(profile.name));
+  if(ready)switchStudyNotebook(state,ready.id);else if(name)createStudyNotebook(state,name);
+}
+function applyRememberedStudyNotebook(state){ensureStudyNotebooks(state);leaveExcludedNotebook(state);const profiles=state.studyNotebooks,hasContent=profile=>hasStudyNotebookContent(profile?.content);let profile=profiles.find(item=>item.id===state.activeStudyNotebookId);if(!hasContent(profile)){profile=[...profiles].reverse().find(hasContent)||profile;if(profile&&profile.id!==state.activeStudyNotebookId)switchStudyNotebook(state,profile.id)}if(!hasContent(profile)){let name='';try{name=localStorage.getItem(lastStudyNotebookKey)||''}catch{}const remembered=usedInBible(name)&&profiles.find(item=>item.name===name);if(remembered&&remembered.id!==state.activeStudyNotebookId){switchStudyNotebook(state,remembered.id);profile=remembered}}return profile?.name||''}
 function rememberStudyNotebook(state,profileId){const profile=(state.studyNotebooks||[]).find(item=>item.id===profileId);if(profile)try{localStorage.setItem(lastStudyNotebookKey,profile.name)}catch{}}
 function syncReaderNotebookSelect(root,context){
   const select=root?.querySelector?.('[data-reader-notebook-select]');
@@ -10035,8 +10049,8 @@ function syncReaderNotebookSelect(root,context){
   const profiles=context.profiles();
   const activeId=context.activeId();
   const seenNames=new Set(profiles.map(profile=>profile.name.trim().toLocaleLowerCase('pt-BR')));
-  const options=profiles.map(profile=>({value:profile.id,label:profile.name}));
-  for(const rawName of notebookCatalog()){
+  const options=offeredStudyNotebooks(profiles,activeId).map(profile=>({value:profile.id,label:profile.name}));
+  for(const rawName of notebookCatalog().filter(name=>usedInBible(name))){
     const name=String(rawName||'').trim();
     const key=name.toLocaleLowerCase('pt-BR');
     if(!name||seenNames.has(key))continue;
@@ -11321,11 +11335,11 @@ function attachPassageStudies(root,{passageRoot,source,cache,passage,notebooks})
     }});
 }
 function renderStudyNotebookSidebar(sidebar,context){
-  const profiles=context.profiles(),select=sidebar.querySelector('[data-study-notebook-select]'),active=profiles.find(profile=>profile.id===context.activeId());
-  select.replaceChildren(...profiles.map(profile=>{const option=document.createElement('option');option.value=profile.id;option.textContent=profile.name;return option}));
+  const profiles=context.profiles(),select=sidebar.querySelector('[data-study-notebook-select]'),active=profiles.find(profile=>profile.id===context.activeId()),offered=offeredStudyNotebooks(profiles,active?.id);
+  select.replaceChildren(...offered.map(profile=>{const option=document.createElement('option');option.value=profile.id;option.textContent=profile.name;return option}));
   select.value=active?.id||'';
   sidebar.querySelector('[data-study-notebook-rename-input]').value=active?.name||'';
-  const moveTarget=sidebar.querySelector('[data-study-notebook-move-target]'),moveButton=sidebar.querySelector('[data-study-notebook-move]'),moveToggle=sidebar.querySelector('[data-study-notebook-move-toggle]'),targets=profiles.filter(profile=>profile.id!==active?.id);
+  const moveTarget=sidebar.querySelector('[data-study-notebook-move-target]'),moveButton=sidebar.querySelector('[data-study-notebook-move]'),moveToggle=sidebar.querySelector('[data-study-notebook-move-toggle]'),targets=offered.filter(profile=>profile.id!==active?.id);
   moveTarget.replaceChildren(...targets.map(profile=>{const option=document.createElement('option');option.value=profile.id;option.textContent=profile.name;return option}));
   moveTarget.disabled=!targets.length;
   const canMove=targets.length>0&&hasStudyNotebookContent(active?.content);
@@ -11476,6 +11490,7 @@ function getNotebookDesk(){
     // Uma nota livre não pertence a um capítulo: só referências com o nome do livro viram link.
     references:{link:reading=>linkifyBibleReferences(reading,{}),linkAtCaret:reading=>linkifyOutlineAtCaret(reading,{}),read:(raw,reading)=>openPulpitBibleReference(raw,reading),
       insert:(raw,reading,anchor,save)=>openOutlineReferenceInserter(raw,reading,anchor,{save,linkify:target=>linkifyBibleReferences(target,{}),insertLabel:'Inserir na nota'})},sanitize:sanitizeOutlineHtml,
+    organized:()=>document.querySelectorAll('.stage-bible-pane').forEach(reader=>reader.dispatchEvent(new Event('teleios:notebooks-updated'))),
   });
 }
 /** Sem nome, abre a mesa; com o nome, o caderno; com a nota, a nota. */
@@ -12789,7 +12804,7 @@ refreshSharedScreens=()=>{
   },60);
 };
 // Outra janela do app neste aparelho marcou um capítulo.
-window.addEventListener('storage',event=>{if([SHARE_LIST_KEYS.plan,NOTEBOOK_PAGES_KEY].includes(event.key))refreshSharedScreens()});
+window.addEventListener('storage',event=>{if([SHARE_LIST_KEYS.plan,NOTEBOOK_PAGES_KEY,NOTEBOOK_FOLDERS_KEY].includes(event.key))refreshSharedScreens()});
 function applyIncomingNotebooks(updatedKey){
   if(updatedKey===SCRIPTURE_NOTES_KEY){
     let saved=null;try{saved=JSON.parse(localStorage.getItem(SCRIPTURE_NOTES_KEY)||'{}')}catch{return}
@@ -12808,7 +12823,7 @@ window.addEventListener('teleios:cloud-update',event=>{
   if(updatedKey===SHARED_PRAYER_STATE)sharing.personalChanged();
   if(updatedKey===SHARED_SERIES_STATE)sharing.seriesChanged();
   if(updatedKey===SCRIPTURE_NOTES_KEY||String(updatedKey).startsWith(READER_STATE_PREFIX))applyIncomingNotebooks(updatedKey);
-  if([SCRIPTURE_NOTES_KEY,NOTEBOOK_PAGES_KEY,notebookCatalogKey,SHARE_LIST_KEYS.plan,SHARE_LIST_KEYS.book,PRAYER_ITEMS_KEY,PRAYER_CATEGORIES_KEY,PRAYER_KEYS.session].includes(updatedKey))refreshSharedScreens();
+  if([SCRIPTURE_NOTES_KEY,NOTEBOOK_PAGES_KEY,NOTEBOOK_FOLDERS_KEY,notebookCatalogKey,SHARE_LIST_KEYS.plan,SHARE_LIST_KEYS.book,PRAYER_ITEMS_KEY,PRAYER_CATEGORIES_KEY,PRAYER_KEYS.session].includes(updatedKey))refreshSharedScreens();
   if(updatedKey===JOURNAL_KEY){void prayerInk.sync();prayerController?.refreshJournal()}
   if(updatedKey===sermonLibraryKey){
     const incoming=readSermonStorage(sermonLibraryKey);
@@ -12964,6 +12979,7 @@ function changeNotebook(action,selected,name=''){
   mutateCache(passageCache);persistPassageData();
   for(const key of Object.keys(localStorage).filter(key=>key.startsWith('canvas-biblico-independent-reader-v1:'))){try{const state=JSON.parse(localStorage.getItem(key));mutateCache(state.cache);localStorage.setItem(key,JSON.stringify(state))}catch{}}
   changeNotebookPages(action,selected,name);
+  carryNotebook(action,selected,name);
  }
  localStorage.setItem(notebookCatalogKey,JSON.stringify(catalog));
  if(action==='rename')void sharing.renameNotebook(selected,name).catch(()=>{});
