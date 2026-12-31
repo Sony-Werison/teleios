@@ -2,6 +2,7 @@
 import { HIGHLIGHT } from './outline-markdown.js';
 import { insertTable } from './markdown-table.js';
 import { richToolbarMarkup } from './rich-toolbar.js';
+import { attachToolbarOverflow } from './toolbar-overflow.js';
 
 const elementOf = node => node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
 
@@ -77,5 +78,6 @@ export function createMarkdownToolbar(label, reading) {
     };
   });
   sync();
-  return { element: toolbar, sync };
+  const overflow = attachToolbarOverflow(toolbar, { preferDirection: 'below' });
+  return { element: toolbar, sync, refreshOverflow: () => overflow?.refresh() };
 }

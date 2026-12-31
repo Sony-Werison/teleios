@@ -1,6 +1,7 @@
 // Barra de formatação do esboço dos sermões, usada também nas notas dos cadernos.
 import { insertTable } from './markdown-table.js';
 import { shiftCaret } from './share-merge.js';
+import { attachToolbarOverflow } from './toolbar-overflow.js';
 
 const HIGHLIGHT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg>';
 
@@ -63,7 +64,8 @@ export function bindRichToolbar(toolbar, { reading, changed, versions }) {
   color('highlight', '--highlight-color', 'hiliteColor');
   toolbar.querySelector('[data-rich="clear"]').onclick = () => { run('removeFormat'); run('formatBlock', 'p'); changed(); };
   toolbar.querySelector('[data-outline-versions]').onclick = versions;
-  return { sync };
+  const overflow = attachToolbarOverflow(toolbar, { preferDirection: 'below' });
+  return { sync, refreshOverflow: () => overflow?.refresh() };
 }
 
 export function printButton(label) {

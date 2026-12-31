@@ -63,6 +63,7 @@ import {createDiagramPowerPoint} from './powerpoint.js';
 import {verseToGlobalIndex,globalIndexToRef,getVerseXrefs,preloadXref} from './bible-xref.js';
 import {enableOutlineMarkdown,markdownOutlineHtml} from './outline-markdown.js';
 import {richToolbarMarkup,bindRichToolbar,printButton,replaceKeepingCaret} from './rich-toolbar.js';
+import {attachToolbarOverflow} from './toolbar-overflow.js';
 import {markdownCaret,placeMarkdownCaret,plainMarkdown,readMarkdown,renderMarkdown,watchMarkdownFields} from './markdown-field.js';
 import {diagramObjectDefaults,diagramObjectSvg,diagramShapeGroups,diagramShapes,isDiagramObject} from './diagram-objects.js';
 import {createMindMap,normalizeMindMap,mindMapThemes,mindMapTemplates,mindMapSvg,mindMapEditableRegions} from './mind-map.js';
@@ -11199,7 +11200,7 @@ root._renderVerses=renderVerses;root._setMultiRanges=ranges=>{multiRanges=mergeV
   });
   root.addEventListener('mousedown',event=>{if(!passageRoot.contains(event.target)||event.ctrlKey||event.metaKey||!multiRanges.length)return;multiRanges=[];passageRoot.querySelectorAll('.verse-multi-selected').forEach(element=>element.classList.remove('verse-multi-selected'))},true);
   root.addEventListener('mouseup',event=>{const selection=document.getSelection();if(!selection||selection.isCollapsed||!selection.rangeCount||!passageRoot.contains(selection.getRangeAt(0).commonAncestorContainer))return;lastSelectedBibleReader=root;if(verseNoteReferenceEdit?.root===passageRoot)return;if(!(event.ctrlKey||event.metaKey))return;multiRanges=mergeVerseRanges([...multiRanges,...verseRangesFromSelection(selection.getRangeAt(0),passageRoot)]);currentData().selected=[];selection.removeAllRanges();renderVerses()});
-  document.addEventListener('click',event=>{if(!multiRanges.length||verseNoteReferenceEdit?.root===passageRoot||passageRoot.contains(event.target)||event.target.closest('.scripture-quick-tools,.scripture-context-menu,.footnote-editor,.mobile-cat-drawer,[popover],dialog[open]'))return;multiRanges=[];passageRoot.querySelectorAll('.verse-multi-selected').forEach(element=>element.classList.remove('verse-multi-selected'))});
+  document.addEventListener('click',event=>{if(!multiRanges.length||verseNoteReferenceEdit?.root===passageRoot||passageRoot.contains(event.target)||event.target.closest('.scripture-quick-tools,.scripture-context-menu,.footnote-editor,.mobile-cat-drawer,.tb-overflow-popover,[popover],dialog[open]'))return;multiRanges=[];passageRoot.querySelectorAll('.verse-multi-selected').forEach(element=>element.classList.remove('verse-multi-selected'))});
   function clearSelection(state=currentData()){state.selected=[];multiRanges=[];clearCachedBibleSelection(root);const selection=document.getSelection();if(selection&&!selection.isCollapsed&&selection.rangeCount&&passageRoot.contains(selection.getRangeAt(0).commonAncestorContainer))selection.removeAllRanges()}
   function localSnapshot(state){return JSON.stringify({marks:state.marks||{},notes:state.notes||{},chapterNote:state.chapterNote||'',selected:state.selected||[]})}
   function restoreLocalSnapshot(snapshot){let value;try{value=JSON.parse(snapshot)}catch{return}const state=currentData();if(value&&typeof value==='object'&&('marks'in value||'notes'in value||'chapterNote'in value)){state.marks=value.marks||{};state.notes=value.notes||{};state.chapterNote=value.chapterNote||'';state.selected=Array.isArray(value.selected)?value.selected:[]}else state.marks=value||{};document.getSelection()?.removeAllRanges();persistLocal();updateHeader();renderVerses();refreshOpenVerseAnnotations(passageRoot)}
@@ -12004,7 +12005,7 @@ function clearAllBibleSelections(){
  document.querySelectorAll('.verse-multi-selected').forEach(element=>element.classList.remove('verse-multi-selected'));
  document.querySelectorAll('.stage-bible-pane').forEach(reader=>reader.dispatchEvent(new CustomEvent('teleios:clear-selection')));
 }
-document.addEventListener('click',event=>{const target=event.target instanceof Element?event.target:null;if(!target)return;if(target.closest('.scripture-quick-tools,.scripture-context-menu,#footnote-editor,.mobile-cat-drawer,[popover],dialog[open]'))return;if(passageRoot._preserveNativeSelectionClick){passageRoot._preserveNativeSelectionClick=false;return}const native=document.getSelection(),nativeInside=!!(native&&!native.isCollapsed&&native.rangeCount&&passageRoot.contains(native.getRangeAt(0).commonAncestorContainer)),verse=target.closest('.verse-text');if(verse&&(target.closest('.verse-number')||verse.classList.contains('is-selected')||nativeInside||multiSelectedRanges.length))return;const hasVerseSelection=multiSelectedRanges.length||Object.values(passageCache||{}).some(data=>Array.isArray(data?.selected)&&data.selected.length);if(!hasVerseSelection&&!nativeInside)return;clearAllBibleSelections();persistPassageData()});
+document.addEventListener('click',event=>{const target=event.target instanceof Element?event.target:null;if(!target)return;if(target.closest('.scripture-quick-tools,.scripture-context-menu,#footnote-editor,.mobile-cat-drawer,.tb-overflow-popover,[popover],dialog[open]'))return;if(passageRoot._preserveNativeSelectionClick){passageRoot._preserveNativeSelectionClick=false;return}const native=document.getSelection(),nativeInside=!!(native&&!native.isCollapsed&&native.rangeCount&&passageRoot.contains(native.getRangeAt(0).commonAncestorContainer)),verse=target.closest('.verse-text');if(verse&&(target.closest('.verse-number')||verse.classList.contains('is-selected')||nativeInside||multiSelectedRanges.length))return;const hasVerseSelection=multiSelectedRanges.length||Object.values(passageCache||{}).some(data=>Array.isArray(data?.selected)&&data.selected.length);if(!hasVerseSelection&&!nativeInside)return;clearAllBibleSelections();persistPassageData()});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')clearAllBibleSelections()});
 document.querySelector('.sermon-steps').addEventListener('click',clearAllBibleSelections,true);
 // Com o foco parado na aba clicada, qualquer tecla (Alt, captura de tela) acendia o contorno e ele ficava. No teclado (detail 0) o foco continua na aba.
@@ -13283,6 +13284,7 @@ function changeNotebook(action,selected,name=''){
    window.addEventListener('resize',()=>{
      if(!isPhoneViewport()&&activeGroup)restoreActive();
    });
+   attachToolbarOverflow(toolbar,{preferDirection:direction==='above'?'above':'below',skipWhenMobileCats:true});
  }
  document.querySelectorAll('.scripture-quick-tools.pulpit-editor-toolbar').forEach(tb=>initMobileToolbarCategories(tb,['Texto','Cor','Editar','Notas'],'above'));
  initMobileToolbarCategories(document.querySelector('.diagram-command-strip'),['Ação','Inserir','Editar','Ver','Animar'],'below');

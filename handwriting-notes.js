@@ -1,6 +1,7 @@
 import { merge3, same } from './share-merge.js';
 import { isAndroidApp, androidSend, androidOn } from './android-app.js';
 import { DOCK_ICONS, askPanelSide, oppositeSide } from './panel-side.js';
+import { attachToolbarOverflow } from './toolbar-overflow.js';
 
 // O app Android lê o botão da S Pen direto do sistema, inclusive com a ponta encostada, o que o navegador não informa.
 let nativePenErase = false;
@@ -747,6 +748,10 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     penOnlyBtn.classList.add('hw-tool-btn');
     undoBtn.before(penOnlyBtn, Object.assign(document.createElement('span'), { className: 'hw-rail-sep' }));
     modeStatus.setAttribute('role', 'status');
+  }
+  if (embedded) {
+    const hwRail = sidebar.querySelector('.hw-rail');
+    if (hwRail) attachToolbarOverflow(hwRail, { preferDirection: 'below', skipWhenMobileCats: false });
   }
 
   // Uma folha com cor própria (`data-paper`) decide o tom da tinta no lugar do tema.
