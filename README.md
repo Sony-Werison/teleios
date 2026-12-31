@@ -79,6 +79,10 @@ A **Biblioteca de cadernos** abre como uma **Mesa**, com cada caderno representa
 
 Dentro do caderno ficam as **Notas**, livres de qualquer passagem, digitadas ou manuscritas, e os **Capítulos da Bíblia** anotados nele. Notas salvam sozinhas, e uma nota deixada em branco não fica guardada.
 
+O caderno aberto ocupa só a altura da tela. O que não cabe vai para as próximas páginas, que mudam com os botões, as setas do teclado, o seletor de página ou arrastando para o lado no toque (`notebook-pagination.js`).
+
+**Pastas** e subpastas reúnem cadernos na Mesa e na Lista. Para guardar um caderno, arraste com o mouse ou use **⋯ > Mover para pasta**. Excluir uma pasta não exclui cadernos: eles sobem um nível. **Usar em capítulos da Bíblia**, em Personalizar, define se o caderno aparece no seletor da Bíblia. Desligado, ele ainda aparece nos capítulos em que já tem anotação. Pastas e essa opção são de cada pessoa, inclusive em cadernos recebidos, e ficam em `canvas-biblico-notebook-folders-v1` (`notebook-folders.js`).
+
 Notas livres e capas ficam em `canvas-biblico-notebook-pages-v1`, uma lista com um item por nota e um por capa (`kind`), ligados ao caderno pelo nome. Cada item é um registro próprio na conta, então as notas criadas em dois aparelhos sem internet se somam. As anotações de capítulo continuam em `canvas-biblico-scripture-notes-v1`.
 
 ## Compartilhamento
