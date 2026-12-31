@@ -80,8 +80,10 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
 
       // Na ficha, marca capítulos tocando, arrastando e por "De … até …".
       await page.locator('[data-bs-open-book="b1"]').first().click(); // A ficha abre recolhida, com um resumo no botão, e continua aberta quando a tela é redesenhada.
-      const heroToggle = page.locator('[data-bs-hero-toggle]'); assert.equal(await page.locator('[data-bs-quick-status]').isVisible(), false); assert.equal(await panel.isVisible(), false); assert.equal(await heroToggle.getAttribute('aria-expanded'), 'false'); await shot('ficha-recolhida');
-      await heroToggle.click(); await page.locator('[data-bs-tab="notes"]').click(); assert.equal(await page.locator('[data-bs-quick-status]').isVisible(), true); await page.locator('[data-bs-tab="flow"]').click(); await shot('ficha-aberta');
+      const heroToggle = page.locator('[data-bs-hero-toggle]'); assert.equal(await page.locator('[data-bs-rating-group]').isVisible(), false); assert.equal(await panel.isVisible(), false);
+      const line = await page.locator('.bs-hero-author').boundingBox(), pick = await page.locator('[data-bs-quick-status]').boundingBox(); assert.ok(pick.x >= line.x + line.width && pick.y < line.y + line.height && pick.x + pick.width <= viewport.width, 'o status fica na linha do autor, mesmo com a ficha recolhida');
+      assert.equal(await heroToggle.getAttribute('aria-expanded'), 'false'); await shot('ficha-recolhida');
+      await heroToggle.click(); await page.locator('[data-bs-tab="notes"]').click(); assert.equal(await page.locator('[data-bs-rating-group]').isVisible(), true); await page.locator('[data-bs-tab="flow"]').click(); await shot('ficha-aberta');
       await page.locator('[data-bs-quick-status]').selectOption('want'); assert.equal(await panel.isVisible(), false);
       await page.locator('[data-bs-quick-status]').selectOption('partial'); assert.equal(await panel.isVisible(), true);
       // Voltar e as ações ficam em uma linha; no celular, sem cobrir a conta, até em telas estreitas.
@@ -104,7 +106,7 @@ books[0].summary.chapters[0].sections[1].argumentHandwriting = {template: 'lined
       await panel.locator('[data-reading-total]').fill('16'); await panel.locator('[data-reading-total]').press('Enter');
       assert.equal(await panel.locator('[data-reading-tile]').count(), 16); assert.equal(await summary.textContent(), '4 de 16 capítulos · 25%');
 
-      const boxes = await page.locator('.bs-hero-fields :is(select, .bs-date-mode-switch, .bs-hero-tag-add-btn)').evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+      const boxes = await page.locator('.bs-hero-fields :is(.bs-rating-control, .bs-date-mode-switch, .bs-hero-tag-add-btn)').evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
       if (device === 'computador') assert.ok(boxes[1].right < boxes[2].left && Math.abs(boxes[0].top - boxes[2].top) < 12, 'Encerramento e Tags lado a lado, sem se sobrepor');
       // Tags: abrir o campo, adicionar várias e fechar não muda a altura da ficha nem cria outra linha.
       {
