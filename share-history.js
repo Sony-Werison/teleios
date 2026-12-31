@@ -69,6 +69,12 @@ export function describeChanges(entry, { chapterName = (book, chapter) => `${boo
       if (!lines.some(item => item.note === 'Mudou a capa')) lines.push({ note: 'Mudou a capa' });
       continue;
     }
+    // `html` repete com formatação o que já está em `text`: a mudança aparece uma vez só.
+    if (entry.kind === 'notebook' && path.length === 1 && (field === 'html' || field === 'paperColor')) {
+      if (field === 'paperColor') lines.push({ note: 'Mudou a cor da folha' });
+      else if (!paths.has('text')) lines.push({ note: 'Mudou a formatação da nota' });
+      continue;
+    }
     if (HIDDEN.has(field) || (path[1] === 'sermonTitle' && paths.has('title'))) continue;
     const before = readable(change.o), after = readable(change.n), line = { before, after, mixed: Boolean(change.mixed) };
     if (entry.kind === 'prayer' && field === 'resolvedAt') { lines.push({ note: change.n ? 'Marcou como respondido' : 'Voltou a orar por este motivo' }); continue; }

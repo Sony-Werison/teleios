@@ -62,6 +62,7 @@ async function check(browser, base, device, viewport, theme) {
   await versionsWork(library); await shot('resultado');
   await library.locator('.bible-search-card').first().click(); await library.waitFor({state: 'hidden'});
   await page.locator('#stage-bible-pane').waitFor();
+  await page.locator('#passage-text .verse-text[data-verse="1"].is-arrival').waitFor(); assert.equal(await page.locator('#passage-text .is-arrival').count(), 1, 'só o versículo encontrado fica realçado');
   await page.evaluate(() => document.querySelector('#stage-bible-pane [data-reader-bible-search]').click());
   const sidebar = page.locator('.bible-search-sidebar:visible'); await sidebar.waitFor(); await shot('leitor');
   await versionsWork(sidebar);

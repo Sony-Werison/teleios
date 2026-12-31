@@ -4,6 +4,7 @@ import { createEmbeddedHandwritingPad, normalizeHandwritingData } from './handwr
 import { DOCK_ICONS, askPanelSide, oppositeSide } from './panel-side.js';
 import { mergeText, setFieldKeepingCaret } from './share-merge.js';
 import { dayKey } from './prayer.js';
+import { plainMarkdown } from './markdown-field.js';
 
 const svg = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 export const JOURNAL_ICON = svg('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 3v18M11.5 8H16M11.5 12H16"/>');
@@ -37,7 +38,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
       <div class="pj-entry-head"><div><h2 class="pj-date"></h2><span class="pj-status" role="status"></span></div>
         <div class="bs-field-mode-switch pj-modes" role="group" aria-label="Como escrever"><button type="button" data-pj-mode="text">Digitar</button><button type="button" data-pj-mode="ink">Manuscrito</button></div></div>
       <input class="pj-title" maxlength="${TITLE_MAX}" autocomplete="off" placeholder="Título (opcional)" aria-label="Título da oração">
-      <textarea class="pj-text" rows="6" maxlength="${TEXT_MAX}" aria-label="Oração" placeholder="Escreva a sua oração…"></textarea>
+      <textarea data-markdown class="pj-text" rows="6" maxlength="${TEXT_MAX}" aria-label="Oração" placeholder="Escreva a sua oração…"></textarea>
       <div class="pj-ink" hidden></div>`;
     const title = element.querySelector('.pj-title'), text = element.querySelector('.pj-text'), box = element.querySelector('.pj-ink'), status = element.querySelector('.pj-status');
     let id = '', date = dayKey(), known = { title: '', text: '' }, mode = 'text', pad = null, sheet = null, timer = 0, typed = false, turn = 0, statusTimer = 0;
@@ -228,10 +229,10 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
         editor.open(null); editor.focus();
       } else if (action === 'book') { const { id } = editor; editor.flush(); onOpenBook(id); }
     });
-    panel.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.defaultPrevented && !event.target.matches('input, textarea')) { event.preventDefault(); if (panel.classList.contains('is-expanded')) setExpanded(false); else toggle(false); } });
+    panel.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.defaultPrevented && !event.target.matches('input, textarea, [contenteditable="true"]')) { event.preventDefault(); if (panel.classList.contains('is-expanded')) setExpanded(false); else toggle(false); } });
     // Com o teclado aberto, o painel ocupa o espaço que sobra acima dele.
     const fit = () => {
-      const view = window.visualViewport, typing = panelShown && panel.contains(document.activeElement) && document.activeElement.matches('input, textarea') && view && window.innerHeight - view.height > 120;
+      const view = window.visualViewport, typing = panelShown && panel.contains(document.activeElement) && document.activeElement.matches('input, textarea, [contenteditable="true"]') && view && window.innerHeight - view.height > 120;
       panel.classList.toggle('is-typing', Boolean(typing));
       if (typing) { panel.style.setProperty('--pj-top', `${view.offsetTop}px`); panel.style.setProperty('--pj-typing', `${view.height}px`); }
     };
@@ -348,7 +349,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
     if (!found.length) { box.innerHTML = '<p class="pj-empty">Nenhuma oração encontrada.</p>'; return; }
     let group = '';
     box.innerHTML = found.map(({ entry, snippet }) => {
-      const label = formatDay(entry.date, { month: 'long', year: 'numeric' }), head = searching || label === group ? '' : `<h3>${esc(label)}</h3>`, body = snippet || (entry.title?.trim() ? entry.text?.trim().replace(/\s+/g, ' ').slice(0, 140) : '');
+      const label = formatDay(entry.date, { month: 'long', year: 'numeric' }), head = searching || label === group ? '' : `<h3>${esc(label)}</h3>`, body = snippet || (entry.title?.trim() ? plainMarkdown(entry.text).trim().replace(/\s+/g, ' ').slice(0, 140) : '');
       group = label;
       return `${head}<button type="button" class="pj-item" data-pj="entry" data-id="${esc(entry.id)}" aria-current="${entry.id === book.editor.id}"><time datetime="${entry.date}"><strong>${Number(entry.date.slice(8))}</strong>${esc(formatDay(entry.date, searching ? { month: 'short', year: '2-digit' } : { weekday: 'short' }).replace(/\./g, ''))}</time><span><strong>${esc(entryLabel(entry))}</strong>${body ? `<span>${esc(body)}</span>` : ''}${entry.strokes ? `<small>${ICONS.pen} Manuscrito</small>` : ''}</span></button>`;
     }).join('');
@@ -386,6 +387,6 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
     isOpen: () => panelOpen, count: () => journal.entries().length,
     // Só em telas estreitas a página do caderno é um lugar a que o Voltar retorna.
     isReading: () => bookShown && reading && getComputedStyle(book.querySelector('.pj-side')).display === 'none',
-    searchEntries: () => journal.entries().map(entry => ({ id: entry.id, title: entryLabel(entry), detail: formatDay(entry.date, { dateStyle: 'long' }), notes: entry.text?.trim() ? [{ key: entry.id, label: 'Oração', text: entry.text }] : [] }))
+    searchEntries: () => journal.entries().map(entry => ({ id: entry.id, title: entryLabel(entry), detail: formatDay(entry.date, { dateStyle: 'long' }), notes: entry.text?.trim() ? [{ key: entry.id, label: 'Oração', text: plainMarkdown(entry.text) }] : [] }))
   };
 }

@@ -89,7 +89,7 @@ async function run(browser, base, device, viewport, theme, reducedMotion) {
 
   // A busca rápida abre a nota, e o modo escolhido e as notas ficam depois de recarregar
   await page.evaluate(() => document.querySelector('[data-quick-search-open]').click()); await page.locator('#quick-search-dialog input').fill('levar o hinario'); await page.locator('.quick-search-option', {hasText: 'Visita à família'}).first().click();
-  await page.waitForFunction(() => document.querySelector('[data-nb-note-text]')?.value.includes('Levar o hinário'));
+  await page.waitForFunction(() => document.querySelector('[data-nb-note-text]')?.textContent.includes('Levar o hinário'));
   await page.locator('[data-nb-act="delete-note"]').click(); await confirm(); await page.locator('.nb-spread').waitFor(); assert.ok(!(await stored()).some(item => item.title === 'Visita à família'));
   await page.evaluate(() => document.querySelector('[data-nb-back]').click()); await page.locator('[data-nb-view="cards"]').click(); await page.waitForTimeout(1500);
   assert.ok(rows.some(row => row.value?.includes('Desenho')), 'a nota vai para a conta');

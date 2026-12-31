@@ -67,7 +67,7 @@ const books = [
       // Campo geral: pronto para escrever, sem criar nada antes.
       await openBook('b1');
       await shot('vazio');
-      await page.locator('[data-bs-note-general]').fill('Bunyan escreveu na prisão.');
+      await page.locator('[data-bs-note-general] + .md-surface').fill('Bunyan escreveu na prisão.');
       // Capítulo sugere os do resumo, na ordem; Hoje não repete a seção do dia.
       await add('chapter'); await page.keyboard.type('O fardo nas costas. Ver Rm 7:24.');
       await add('chapter'); await add('today'); await page.keyboard.type('Reli o trecho do Castelo da Dúvida.');
@@ -85,7 +85,7 @@ const books = [
       assert.equal((await sections())[1].handwriting.strokes.length, 1);
       await add('blank'); assert.equal(await cards.nth(3).locator('canvas').count(), 1);
       assert.equal(await page.evaluate(() => document.activeElement.matches('[data-bs-note-title]')), true); await page.keyboard.type('Personagens');
-      await cards.nth(3).locator('[data-bs-field-mode="text"]').click(); await cards.nth(3).locator('textarea').fill('Fiel, Esperançoso, Apoliom');
+      await cards.nth(3).locator('[data-bs-field-mode="text"]').click(); await cards.nth(3).locator('.md-surface').fill('Fiel, Esperançoso, Apoliom');
 
       // Recolher mostra o título e o começo do texto.
       for (const index of [0, 1, 3]) await cards.nth(index).locator('.bs-note-collapse').click();
@@ -105,11 +105,11 @@ const books = [
 
       // Outro aparelho muda uma seção recolhida e uma aberta enquanto esta página escreve.
       const remote = change => page.evaluate(([key, code]) => { const list = JSON.parse(localStorage.getItem(key)); new Function('book', code)(list[0]); localStorage.setItem(key, JSON.stringify(list)); window.dispatchEvent(new CustomEvent('teleios:cloud-update', {detail: {key}})); }, [KEY, change]);
-      const opened = page.locator('[data-bs-note-text]').first(); await opened.focus();
+      const opened = page.locator('[data-bs-note-text]').first(); await page.locator('[data-bs-note-text] + .md-surface').first().focus();
       await remote("const day = book.noteSections.find(item => /^Reli/.test(item.text)); day.text += ' De outro aparelho.'; book.noteSections.push({id: 'fora', title: 'Do celular', text: 'Oi'});");
       await page.locator('[data-note-card="fora"]').waitFor(); await page.waitForTimeout(200);
-      assert.match(await opened.inputValue(), /De outro aparelho\.$/); assert.equal(await page.evaluate(() => document.activeElement.matches('[data-bs-note-text]')), true);
-      await opened.pressSequentially('!'); await page.waitForTimeout(400); assert.equal((await sections()).length, 5);
+      assert.match(await opened.inputValue(), /De outro aparelho\.$/); assert.equal(await page.evaluate(() => document.activeElement.matches('[data-bs-note-text] + .md-surface')), true);
+      await page.keyboard.type('!'); await page.waitForTimeout(400); assert.equal((await sections()).length, 5);
 
       // Excluir: pergunta quando há conteúdo.
       await page.locator('[data-note-card="fora"] [data-bs-note-toggle]').click(); await page.locator('[data-bs-del-note="fora"]').click();
@@ -119,13 +119,13 @@ const books = [
 
       // Só duas abas; o que foi escrito continua ao ir e voltar.
       assert.deepEqual(await page.locator('[data-bs-tab]').allTextContents(), ['Fluxo de resumo', 'Anotações']);
-      await page.locator('[data-bs-tab="flow"]').click(); await page.locator('[data-bs-flow-theme]').waitFor(); await page.locator('[data-bs-tab="notes"]').click();
+      await page.locator('[data-bs-tab="flow"]').click(); await page.locator('[data-bs-flow-theme] + .md-surface').waitFor(); await page.locator('[data-bs-tab="notes"]').click();
       assert.equal(await cards.count(), 4); assert.equal(await page.locator('[data-bs-note-general]').inputValue(), 'Bunyan escreveu na prisão.');
 
       // Busca rápida abre na seção.
       await page.waitForTimeout(300); await page.locator('[data-bs-back]').click(); await page.locator('.bs-hero').waitFor({state: 'detached'});
       await page.keyboard.press('Control+k'); await page.keyboard.type('apoliom'); await page.waitForTimeout(500); await page.keyboard.press('Enter');
-      await page.locator('.is-search-hit textarea').waitFor(); assert.equal(await page.locator('.is-search-hit textarea').inputValue(), 'Fiel, Esperançoso, Apoliom');
+      await page.locator('.is-search-hit .md-surface').waitFor(); assert.equal(await page.locator('.is-search-hit textarea').inputValue(), 'Fiel, Esperançoso, Apoliom');
 
       // Anotações antigas voltam a ser editáveis, e tudo continua depois de recarregar.
       await page.waitForTimeout(1500); await openBook('b1'); assert.equal(await cards.count(), 4); assert.equal(await page.locator('[data-bs-note-general]').inputValue(), 'Bunyan escreveu na prisão.');

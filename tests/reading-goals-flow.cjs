@@ -64,6 +64,7 @@ const books = [
         return route.abort();
       });
       await context.addInitScript(() => {
+        window.tones = 0; const start = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...args) { window.tones++; return start.apply(this, args); };
         const token = btoa('{"alg":"none"}') + '.' + btoa(JSON.stringify({sub: 'test-user', exp: 4102444800})) + '.test';
         localStorage.setItem('sb-jddepijzyaiufsaaazxn-auth-token', JSON.stringify({access_token: token, refresh_token: 'test', expires_at: 4102444800, expires_in: 3600, token_type: 'bearer', user: {id: 'test-user', email: 'test@example.invalid'}}));
       });
@@ -89,6 +90,13 @@ const books = [
       assert.deepEqual((await stored('b1')).readingGoal, {scope: 'book', unit: 'chapters', ranges: '', deadline: '2026-04-10'}); assert.equal((await stored('b1')).chapterTotal, 20);
       assert.match(await details.textContent(), /4 de 20 capítulos · 20%/); assert.equal(await page.locator('[data-reading-tile]').count(), 20);
       await page.locator('[data-reading-tile="5"]').click(); assert.match(await details.textContent(), /5 de 20 capítulos · 25%/);
+      // O "plim" toca ao marcar um capítulo; desmarcar, marcar de novo o que já estava lido e registrar páginas são silenciosos.
+      const CHIME = 4, tones = () => page.evaluate(() => window.tones), tile = number => page.locator(`[data-bs-reading-host] [data-reading-tile="${number}"]`);
+      const add = async (from, to) => { await page.locator('[data-reading-from]').fill(from); await page.locator('[data-reading-to]').fill(to); await page.locator('[data-reading-add]').click(); };
+      await page.waitForFunction(wanted => window.tones === wanted, CHIME);
+      await tile(5).click(); await add('1', '3'); await page.locator('[data-reading-unit="pages"]').click(); await add('1', '10'); await page.locator('[data-reading-remove]').click(); await page.locator('[data-reading-unit="chapters"]').click();
+      await page.waitForTimeout(200); assert.equal(await tones(), CHIME); assert.equal((await stored('b1')).readChapters, '1–4');
+      await tile(5).click(); await page.waitForFunction(wanted => window.tones === wanted, 2 * CHIME);
       await page.mouse.move(2, 2); await shot('ficha');
 
       // Partes: escolhe os capítulos do mesmo jeito que marca os lidos, e a leitura não muda.
@@ -98,7 +106,7 @@ const books = [
       await dialog.locator('[data-reading-tile="6"]').click(); await dialog.locator('[data-reading-name="Conclusão"]').click();
       await dialog.locator('[data-reading-from]').fill('1'); await dialog.locator('[data-reading-to]').fill('4'); await dialog.locator('[data-reading-add]').click();
       assert.equal(await preview.textContent(), 'Faltam 2 capítulos em 32 dias: um capítulo a cada 16 dias.');
-      await shot('janela-partes'); await save();
+      await shot('janela-partes'); await save(); assert.equal(await tones(), 2 * CHIME, 'escolher as partes da meta é silencioso');
       assert.equal((await stored('b1')).readingGoal.ranges, '1–4, 6, Conclusão'); assert.equal((await stored('b1')).readChapters, '1–5');
       assert.match(await goal.textContent(), /Capítulos 1–4, 6, Conclusão/); assert.match(await details.textContent(), /4 de 6 capítulos · 67%/);
       await page.locator('[data-bs-reading-host] [data-reading-tile="6"]').click(); await page.locator('[data-bs-reading-host] [data-reading-name="Conclusão"]').click();

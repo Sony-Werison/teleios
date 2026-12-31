@@ -18,7 +18,23 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). Também procura no que você digitou nos cadernos, nas notas livres e nos livros da Estante, mostra o trecho e abre na anotação. Texto manuscrito não entra na busca. A tecla `?` mostra os atalhos.
 
+**Markdown ao digitar:** `# `, `- `, `1. `, `> `, `**negrito**`, `*itálico*`, `~~tachado~~`, `==realce==`, crases e `---` viram formatação na hora no esboço, nas anotações da Bíblia, na Estante e na oração. No esboço, o resultado é guardado em HTML. Nos demais, o texto guardado é o próprio markdown: um `<textarea data-markdown>` continua sendo a fonte do valor e `markdown-field.js` mostra uma folha editável no lugar dele (nos testes, `[campo] + .md-surface`). Para listas, buscas e trechos, use `plainMarkdown`.
+
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
+
+**Destaque ao abrir um texto:** quem chega à Bíblia por uma busca, pela imagem da tela inicial, por uma referência ou por uma nota vê o trecho no meio da tela com um realce leve, que some em 4,5 segundos (`revealVerses` em `src.js`). Nada fica selecionado nem é gravado.
+
+## Abas
+
+No computador e no tablet, a janela tem abas (`tabs.js` e `tabs.css`); no celular o app continua com uma tela só. **Configurações > Abas** desliga.
+
+- **Abrir:** o **+** da tira, `Ctrl` + clique ou o botão do meio em um item, ou o menu do botão direito (nova aba, à direita, abaixo, outra janela).
+- **Dividir:** arraste a aba para uma beirada da tela; a linha entre as áreas muda o tamanho.
+- **Empilhar:** no menu **∨** da tira. As abas viram folhas que deslizam, com o título na lombada.
+- **Outra janela:** arraste a aba para fora ou use o menu dela.
+- **Atalhos:** `Alt+T` nova, `Alt+W` fechar, `Alt+Shift+T` reabrir, `Ctrl+Tab` próxima, `Alt+1` a `Alt+9`, `Alt+\` dividir. No aplicativo do Windows, `Ctrl` também vale.
+
+Cada aba é o app inteiro em um iframe da mesma origem, com histórico e sessão próprios. O script do início de `index.html` escolhe entre a moldura e o app; `tabs-pane.js` é o lado do app. O que uma aba grava chega às outras pelo evento `storage`, e `cloud-storage.js` deixa uma aba por vez falar com a conta.
 
 ## Primeira visita a cada módulo
 
@@ -26,7 +42,7 @@ Na primeira vez em cada módulo (e no editor), uma janela curta diz para que ele
 
 ## Séries e aulas
 
-A biblioteca reúne **sermões** e **aulas**. Cada tipo tem sua aba. A aula tem Bíblia, Esboço e Apresentação; o diagrama e o fluxo exegético ficam só nos sermões. O menu de cada item converte um tipo no outro sem apagar conteúdo.
+A biblioteca reúne **sermões** e **aulas**. Cada tipo tem sua aba. A aula tem Bíblia, Diagrama, Esboço e Apresentação; o fluxo exegético fica só nos sermões. O menu de cada item converte um tipo no outro sem apagar conteúdo.
 
 Em **Séries**, cada série é uma pasta e pode ter subpastas. Arraste para mudar a ordem ou para guardar em outra pasta, ou use **Sequência**. O que você cria com uma pasta aberta nasce dentro dela. Excluir uma pasta não exclui o que está nela. Os dados ficam em `canvas-biblico-sermon-series-v1` (nome e `parentId`, a pasta de fora; a ordem da lista é a ordem das pastas) e nos campos `kind`, `seriesId` e `seriesOrder` de cada registro da biblioteca.
 
@@ -82,6 +98,14 @@ Em **Hoje**, em **Motivos** e em **Orar agora**, o botão **Diário** divide a t
 A **Biblioteca de cadernos** abre como uma **Mesa**, com cada caderno representado pela capa. **Lista** mostra os mesmos cadernos em cartões e **Tabela** mostra uma linha por capítulo anotado ou nota livre. A escolha vale para os outros aparelhos da conta. A capa tem estilo, cor, símbolo e foto opcional; o caderno que ainda não foi personalizado recebe uma capa estável, calculada pelo nome.
 
 Dentro do caderno ficam as **Notas**, livres de qualquer passagem, digitadas ou manuscritas, e os **Capítulos da Bíblia** anotados nele. Notas salvam sozinhas, e uma nota deixada em branco não fica guardada.
+
+A nota digitada tem a mesma barra de ferramentas do esboço dos sermões (`rich-toolbar.js`), com versões anteriores e impressão. Referências com o nome do livro, como `Jo 3.16`, viram links que mostram o texto bíblico e permitem inseri-lo; é preciso ter uma Bíblia instalada. O texto formatado fica em `html`, e `text` guarda o mesmo conteúdo sem formatação, usado na busca e nos resumos.
+
+O botão **Folha** muda a cor de fundo de uma nota, e **Usar como cor do caderno** a aplica às folhas sem cor própria (também em **Personalizar**). A cor fica em `paperColor`, na nota ou na capa. Sem cor escolhida, a folha segue o tema claro ou escuro. No computador, o botão ao lado de **Folha** alterna entre a largura padrão e a largura da tela; a escolha vale para todas as notas daquele aparelho.
+
+O caderno aberto ocupa só a altura da tela. O que não cabe vai para as próximas páginas, que mudam com os botões, as setas do teclado, o seletor de página ou arrastando para o lado no toque (`notebook-pagination.js`).
+
+**Pastas** e subpastas reúnem cadernos na Mesa e na Lista. Para guardar um caderno, arraste com o mouse ou use **⋯ > Mover para pasta**. Excluir uma pasta não exclui cadernos: eles sobem um nível. **Usar em capítulos da Bíblia**, em Personalizar, define se o caderno aparece no seletor da Bíblia. Desligado, ele ainda aparece nos capítulos em que já tem anotação. Pastas e essa opção são de cada pessoa, inclusive em cadernos recebidos, e ficam em `canvas-biblico-notebook-folders-v1` (`notebook-folders.js`).
 
 Notas livres e capas ficam em `canvas-biblico-notebook-pages-v1`, uma lista com um item por nota e um por capa (`kind`), ligados ao caderno pelo nome. Cada item é um registro próprio na conta, então as notas criadas em dois aparelhos sem internet se somam. As anotações de capítulo continuam em `canvas-biblico-scripture-notes-v1`.
 

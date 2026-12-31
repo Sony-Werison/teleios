@@ -2,6 +2,7 @@
 import { createPrayerStore, progressOf, prayables, activeMotives, isInboxGroup, isMandatory, isResolved, isOverdue, updatesOf, daysUntil, dayKey, elapsedText, pickMemory } from './prayer.js';
 import { isSharedId } from './cloud-codec.js';
 import { mergeText } from './share-merge.js';
+import { markdownHtml, plainMarkdown } from './markdown-field.js';
 import { HISTORY_ICON } from './share-history.js';
 import { createPrayerJournal, JOURNAL_ICON } from './prayer-journal-ui.js';
 import { FIXED_LOOKS, envelopeMarkup, fastenerMarkup, openEnvelopeDialog, playOpening } from './prayer-envelopes.js';
@@ -245,16 +246,16 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     if (!item.notes) return '';
     // Fechada, as linhas em branco não ocupam o pouco espaço que há.
     const open = expanded.has(item.id);
-    return `<p class="pr-notes${open ? ' is-open' : ''}" data-id="${esc(item.id)}">${esc(open ? item.notes : item.notes.trim().replace(/\n\s*\n/g, '\n'))}</p><button type="button" class="rp-link-btn pr-more" data-pr="more" data-id="${esc(item.id)}" data-pr-key="more-${esc(item.id)}" aria-expanded="${open}" aria-label="${open ? 'Ver menos' : 'Ver mais'} das anotações de ${esc(item.title)}" hidden>${open ? 'Ver menos' : 'Ver mais'}</button>`;
+    return `<div class="pr-notes${open ? ' is-open md-text' : ''}" data-id="${esc(item.id)}">${open ? markdownHtml(item.notes) : esc(plainMarkdown(item.notes).trim().replace(/\n\s*\n/g, '\n'))}</div><button type="button" class="rp-link-btn pr-more" data-pr="more" data-id="${esc(item.id)}" data-pr-key="more-${esc(item.id)}" aria-expanded="${open}" aria-label="${open ? 'Ver menos' : 'Ver mais'} das anotações de ${esc(item.title)}" hidden>${open ? 'Ver menos' : 'Ver mais'}</button>`;
   }
   const shortDay = day => formatDay(day, { day: 'numeric', month: 'short', ...(day.slice(0, 4) === dayKey().slice(0, 4) ? {} : { year: 'numeric' }) });
   /** A última novidade, em uma linha que abre a história. */
   function latestUpdateMarkup(item) {
     const updates = updatesOf(item), last = updates.at(-1);
     if (!last) return '';
-    return `<button type="button" class="pr-latest" data-pr="story" data-id="${esc(item.id)}" data-pr-key="story-${esc(item.id)}" aria-haspopup="dialog" aria-label="Ver a história de ${esc(item.title)}. Última novidade, ${esc(formatDay(last.date))}: ${esc(last.text)}"><span><b>${esc(shortDay(last.date))}</b> ${esc(last.text)}</span></button>`;
+    return `<button type="button" class="pr-latest" data-pr="story" data-id="${esc(item.id)}" data-pr-key="story-${esc(item.id)}" aria-haspopup="dialog" aria-label="Ver a história de ${esc(item.title)}. Última novidade, ${esc(formatDay(last.date))}: ${esc(plainMarkdown(last.text))}"><span><b>${esc(shortDay(last.date))}</b> ${esc(plainMarkdown(last.text))}</span></button>`;
   }
-  const guideUpdateMarkup = item => { const last = updatesOf(item).at(-1); return last ? `<p class="pr-guide-notes pr-guide-latest"><b>${esc(shortDay(last.date))}</b> ${esc(last.text)}</p>` : ''; };
+  const guideUpdateMarkup = item => { const last = updatesOf(item).at(-1); return last ? `<p class="pr-guide-notes pr-guide-latest"><b>${esc(shortDay(last.date))}</b> ${esc(plainMarkdown(last.text))}</p>` : ''; };
   const storyButton = item => updatesOf(item).length || item.notes ? `<button type="button" class="rp-link-btn" data-pr="story" data-id="${esc(item.id)}" data-pr-key="story-${esc(item.id)}" aria-haspopup="dialog">Ver a história</button>` : '';
   const titleMarkup = item => `${item.emoji ? `<span aria-hidden="true">${esc(item.emoji)}</span> ` : ''}${esc(item.title)}`;
 
@@ -324,7 +325,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const item = pickMemory(store.items());
     if (!item) return '';
     const person = store.items().find(entry => entry.id === item.personId)?.title;
-    return `<button type="button" class="pr-memory" data-pr="memory" data-id="${esc(item.id)}" data-pr-key="memory"><span class="pr-memory-when">${ICONS.answered}Há ${elapsedText(dayKey(item.resolvedAt), dayKey())}, Deus respondeu</span><strong>${titleMarkup(item)}${person ? ` <span>${esc(person)}</span>` : ''}</strong>${item.answer ? `<span class="pr-memory-text">${esc(item.answer)}</span>` : ''}</button>`;
+    return `<button type="button" class="pr-memory" data-pr="memory" data-id="${esc(item.id)}" data-pr-key="memory"><span class="pr-memory-when">${ICONS.answered}Há ${elapsedText(dayKey(item.resolvedAt), dayKey())}, Deus respondeu</span><strong>${titleMarkup(item)}${person ? ` <span>${esc(person)}</span>` : ''}</strong>${item.answer ? `<span class="pr-memory-text">${esc(plainMarkdown(item.answer))}</span>` : ''}</button>`;
   }
   // O cartão completo espera um instante antes de se recolher: dá para ver a marca e desfazer um toque errado.
   function togglePrayed(id, item) {
@@ -432,9 +433,9 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         <div class="pr-guide-body${short ? ' is-short' : ''}">
           ${categoryMarkup(group.categoryId)}
           <h1 id="prayer-title" tabindex="-1">${titleMarkup(main)}</h1>
-          ${main.notes ? `<p class="pr-guide-notes">${esc(main.notes)}</p>` : ''}${guideUpdateMarkup(main)}
+          ${main.notes ? `<div class="pr-guide-notes md-text">${markdownHtml(main.notes)}</div>` : ''}${guideUpdateMarkup(main)}
           ${meta ? `<p class="pr-meta">${meta}</p>` : ''}
-          ${!single && motives.length ? `<ul>${motives.map(item => `<li><span class="pr-guide-title">${titleMarkup(item)}</span>${item.notes ? `<p class="pr-guide-notes">${esc(item.notes)}</p>` : ''}${guideUpdateMarkup(item)}${dueMarkup(item)}</li>`).join('')}</ul>` : ''}
+          ${!single && motives.length ? `<ul>${motives.map(item => `<li><span class="pr-guide-title">${titleMarkup(item)}</span>${item.notes ? `<div class="pr-guide-notes md-text">${markdownHtml(item.notes)}</div>` : ''}${guideUpdateMarkup(item)}${dueMarkup(item)}</li>`).join('')}</ul>` : ''}
         </div>
         ${hintSeen() ? '' : '<p class="pr-guide-hint">Toque à direita para avançar e à esquerda para voltar</p>'}
         ${step ? zone('prev', 'Voltar', ICONS.prev) : ''}${zone('next', step === groups.length - 1 ? 'Terminar' : 'Próximo', ICONS.next)}
@@ -449,7 +450,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     for (const group of store.groups()) {
       if (!starred && (group.categoryId || 'none') !== id) continue;
       const personHit = group.person && hit(group.title, group.person.notes, name);
-      const motives = activeMotives(group).filter(item => (!starred || item.starred) && passesShare(item, filter) && (personHit || hit(group.title, item.title, item.notes, ...updatesOf(item).map(entry => entry.text), group.person ? '' : name)));
+      const motives = activeMotives(group).filter(item => (!starred || item.starred) && passesShare(item, filter) && (personHit || hit(group.title, item.title, plainMarkdown(item.notes), ...updatesOf(item).map(entry => plainMarkdown(entry.text)), group.person ? '' : name)));
       if (!group.person) singles.push(...motives.map(item => ({ title: item.title, count: 1, markup: () => reasonCard(item, group.categoryId, { list: true, categoryId: starred ? group.categoryId : '' }) })));
       else if (motives.length || personHit && !starred && (filter === 'all' || !activeMotives(group).length && passesShare(group.person, filter))) people.push({ title: group.title, count: motives.length || 1, person: true, markup: () => personMarkup(group, { motives, list: true, showCategory: starred }) });
     }
@@ -518,7 +519,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       const facts = [wait ? `Pedido em ${esc(formatDay(asked))}` : '', count ? `orado ${plural(count, 'vez', 'vezes')}` : ''].filter(Boolean).join(' · ');
       return `<li class="pr-moment" data-answer="${esc(item.id)}"><time datetime="${day}" aria-label="Respondida em ${esc(formatDay(day))}"><strong>${Number(day.slice(8))}</strong>${esc(formatDay(day, { month: 'short' }).replace('.', ''))}</time>
         <article class="pr-card pr-answer"><div class="pr-answer-main"><div class="pr-answer-head"><button type="button" class="pr-reason-body" data-pr="edit" data-id="${esc(item.id)}" aria-label="${canEdit(item) ? 'Editar' : 'Ver'} motivo: ${esc(item.title)}"><span class="pr-reason-title">${titleMarkup(item)}</span>${badge(item)}${people.has(item.personId) ? `<span class="pr-when">${esc(people.get(item.personId))}</span>` : ''}</button></div>
-        ${item.answer ? `<p class="pr-answer-text">${esc(item.answer)}</p>` : canEdit(item) ? `<button type="button" class="rp-link-btn" data-pr="answer" data-id="${esc(item.id)}">Contar como foi</button>` : ''}
+        ${item.answer ? `<div class="pr-answer-text md-text">${markdownHtml(item.answer)}</div>` : canEdit(item) ? `<button type="button" class="rp-link-btn" data-pr="answer" data-id="${esc(item.id)}">Contar como foi</button>` : ''}
         ${storyButton(item)}
         ${facts ? `<p class="pr-when">${facts[0].toUpperCase()}${facts.slice(1)}</p>` : ''}</div>
         ${wait ? `<p class="pr-wait"><strong>${wait === 'no mesmo dia' ? 'No mesmo dia' : wait}</strong><span>${wait === 'no mesmo dia' ? 'do pedido' : 'até a resposta'}</span></p>` : ''}
@@ -743,7 +744,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const updates = updatesOf(item), created = item.createdAt ? dayKey(item.createdAt) : '';
     // Uma novidade pode ter data anterior ao cadastro; aí a data do pedido só confundiria.
     const since = created && (!updates.length || created <= updates[0].date) ? created : '';
-    const entry = (kind, label, day, text, action = '') => `<li class="is-${kind}"><div class="pr-story-head"><span>${label ? `<strong>${label}</strong>` : ''}${day ? `<time datetime="${esc(day)}">${esc(formatDay(day))}</time>` : ''}</span>${action}</div>${text ? `<p>${esc(text)}</p>` : ''}</li>`;
+    const entry = (kind, label, day, text, action = '') => `<li class="is-${kind}"><div class="pr-story-head"><span>${label ? `<strong>${label}</strong>` : ''}${day ? `<time datetime="${esc(day)}">${esc(formatDay(day))}</time>` : ''}</span>${action}</div>${text ? `<div class="pr-story-text md-text">${markdownHtml(text)}</div>` : ''}</li>`;
     return `<ol class="pr-story">${entry('request', 'Pedido', since, item.notes)}${updates.map(update => entry('update', '', update.date, update.text, editable ? `<button type="button" class="pr-icon" data-story-edit="${esc(update.id)}" aria-label="Editar a novidade de ${esc(formatDay(update.date))}" title="Editar">${ICONS.edit}</button>` : '')).join('')}${isResolved(item) ? entry('answer', 'Deus respondeu', dayKey(item.resolvedAt), item.answer) : ''}</ol>`;
   }
 
@@ -755,7 +756,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       <div><p class="pr-dialog-subject">${esc(first.title)}</p><p class="pr-when">${[person && esc(person.title), count && `Orado ${plural(count, 'vez', 'vezes')}`].filter(Boolean).join(' · ')}</p></div>
       <div data-story></div>
       ${editable ? `<form class="pr-story-form" novalidate><h3 data-story-title></h3>
-        <label class="rp-field"><span>O que aconteceu?</span><textarea name="text" rows="3" maxlength="10000" placeholder="Ex.: a cirurgia foi marcada"></textarea></label>
+        <label class="rp-field"><span>O que aconteceu?</span><textarea data-markdown name="text" rows="3" maxlength="10000" placeholder="Ex.: a cirurgia foi marcada"></textarea></label>
         <label class="rp-field pr-story-date"><span>Data</span><input type="date" name="date" max="${dayKey()}"></label>
         <p class="rp-modal-error" role="alert" hidden></p>
         <div class="pr-dialog-actions"><button type="button" class="rp-secondary-btn is-danger" data-story-delete>Excluir</button><span></span><button type="button" class="rp-secondary-btn" data-story-cancel>Cancelar</button><button type="submit" class="rp-primary-btn"></button></div></form>` : ''}</div>`);
@@ -836,7 +837,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const dialog = makeDialog(`<form class="app-modal-card rp-modal-card"><div class="rp-modal-head"><h2>${resolved ? 'Como foi a resposta' : 'Oração respondida'}</h2><button type="button" class="rp-icon-btn" data-pr-cancel aria-label="Fechar">${ICONS.close}</button></div>
       <p class="pr-dialog-subject">${esc(item.title)}</p>
       ${updatesOf(item).length ? `<div class="pr-story-recap" tabindex="0" role="region" aria-label="História até aqui">${storyMarkup({ ...item, resolvedAt: '' })}</div>` : ''}
-      <label class="rp-field"><span>Como Deus respondeu? (opcional)</span><textarea name="answer" rows="4" maxlength="10000" placeholder="Conte o que aconteceu, para lembrar e agradecer depois">${esc(item.answer)}</textarea></label>
+      <label class="rp-field"><span>Como Deus respondeu? (opcional)</span><textarea data-markdown name="answer" rows="4" maxlength="10000" placeholder="Conte o que aconteceu, para lembrar e agradecer depois">${esc(item.answer)}</textarea></label>
       <p class="rp-modal-error" role="alert" hidden></p>
       <div class="pr-dialog-actions"><span></span><button type="submit" class="rp-primary-btn">${resolved ? 'Salvar' : 'Marcar como respondida'}</button></div></form>`);
     dialog.querySelector('textarea').focus();
@@ -870,9 +871,9 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
         ${isPerson ? '' : `<label class="rp-field"><span>Prazo (opcional)</span><input type="date" name="dueDate" value="${esc(item.dueDate)}"></label>
         <label class="rp-checkbox-label pr-daily-field"><input type="checkbox" name="starred"${item.starred ? ' checked' : ''}> Orar todos os dias</label>`}
         </div>
-        <div class="rp-field"><span class="pr-notes-head"><label for="pr-notes-field">Anotações</label>${existing && !locked && isPerson ? '<button type="button" class="rp-link-btn" data-pr-update>+ Novidade de hoje</button>' : ''}</span><textarea id="pr-notes-field" name="notes" rows="${existing ? 4 : 2}" maxlength="10000" placeholder="${isPerson ? 'Detalhes e novidades' : 'Detalhes do pedido'}">${esc(item.notes)}</textarea></div>
+        <div class="rp-field"><span class="pr-notes-head"><label for="pr-notes-field">Anotações</label>${existing && !locked && isPerson ? '<button type="button" class="rp-link-btn" data-pr-update>+ Novidade de hoje</button>' : ''}</span><textarea data-markdown id="pr-notes-field" name="notes" rows="${existing ? 4 : 2}" maxlength="10000" placeholder="${isPerson ? 'Detalhes e novidades' : 'Detalhes do pedido'}">${esc(item.notes)}</textarea></div>
         ${isPerson || !existing || locked && !updatesOf(item).length ? '' : '<div class="pr-story-field" data-pr-story></div>'}
-        ${isResolved(item) ? `<label class="rp-field"><span>Como Deus respondeu</span><textarea name="answer" rows="3" maxlength="10000">${esc(item.answer)}</textarea></label>` : ''}
+        ${isResolved(item) ? `<label class="rp-field"><span>Como Deus respondeu</span><textarea data-markdown name="answer" rows="3" maxlength="10000">${esc(item.answer)}</textarea></label>` : ''}
         ${stats ? `<p class="pr-when">Orado ${plural(stats.count, 'vez', 'vezes')}, a última em ${esc(formatDay(stats.last))}.</p>` : ''}
         <p class="rp-modal-error" role="alert" hidden></p>
         ${locked ? '<p class="share-help">Você pode ver este item, mas só quem compartilhou pode mudar.</p>' : ''}
@@ -898,7 +899,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const storyField = dialog.querySelector('[data-pr-story]');
     const drawStory = () => {
       const now = store.items().find(entry => entry.id === item.id), updates = updatesOf(now), last = updates.at(-1);
-      if (storyField) storyField.innerHTML = `<div><strong>Novidades</strong><p>${last ? `<b>${esc(shortDay(last.date))}</b> ${esc(last.text)}` : 'Registre o que for acontecendo, com data.'}</p></div><button type="button" class="rp-secondary-btn rp-btn-sm">${last ? `Ver a história (${updates.length})` : 'Registrar novidade'}</button>`;
+      if (storyField) storyField.innerHTML = `<div><strong>Novidades</strong><p>${last ? `<b>${esc(shortDay(last.date))}</b> ${esc(plainMarkdown(last.text))}` : 'Registre o que for acontecendo, com data.'}</p></div><button type="button" class="rp-secondary-btn rp-btn-sm">${last ? `Ver a história (${updates.length})` : 'Registrar novidade'}</button>`;
     };
     drawStory();
     storyField?.addEventListener('click', event => { if (event.target.closest('button')) openStoryDialog(item.id, { write: !updatesOf(store.items().find(entry => entry.id === item.id)).length, onClose: () => { drawStory(); storyField.querySelector('button').focus(); } }); });

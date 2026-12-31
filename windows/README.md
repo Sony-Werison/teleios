@@ -4,6 +4,7 @@ App para Windows 10 e 11 que abre o Téleios publicado (`Program.Base`) em janel
 
 - **Login do Google:** abre no navegador da pessoa e volta por `teleios://auth` com um código que só este app consegue trocar pela sessão. O instalador registra esse endereço.
 - **Janela:** lembra tamanho, posição e zoom; a barra de título acompanha o tema; os links externos abrem no navegador.
+- **Outra janela:** uma aba levada para fora (`window.open` do próprio Téleios) abre em outra janela do app, com a mesma conta. O app encerra quando a última fecha.
 - **Dados:** ficam em `%LocalAppData%\Teleios`. O desinstalador pergunta se deve apagá-los.
 - **`shim.js`:** cria `window.TeleiosWindows`, por onde a página e o app conversam (`android-app.js`, na raiz).
 

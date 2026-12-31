@@ -361,6 +361,7 @@ export function createReadingPlansController({
   attachHeader = () => {},
   openChapterInReader = () => {},
   getNotebooks = () => [],
+  isBibleNotebook = () => true,
   openNotebook = () => {},
   confirmDialog = ({ onConfirm }) => onConfirm?.(),
   showToast = () => {},
@@ -1248,7 +1249,7 @@ export function createReadingPlansController({
       ...(existingNb.linked && !existingNb.exists
         ? [`<option value="${escapeHtml(existingNb.name)}" selected>${escapeHtml(existingNb.name)} (não encontrado)</option>`]
         : []),
-      ...availableNotebooks.map(nbName => {
+      ...availableNotebooks.filter(nbName => isBibleNotebook(nbName) || normalizeKey(existingNb.name) === normalizeKey(nbName)).map(nbName => {
         const selected = existingNb.exists && normalizeKey(existingNb.name) === normalizeKey(nbName);
         return `<option value="${escapeHtml(nbName)}"${selected ? ' selected' : ''}>${escapeHtml(nbName)}</option>`;
       })
