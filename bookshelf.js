@@ -14,6 +14,7 @@ import { countSelection, createReadingRanges, describeReading } from './reading-
 import { playChapterChime } from './chapter-chime.js';
 import { addReadChapter, describeGoal, goalBadgeMarkup, goalPanelMarkup, nextGoalChapter, openGoalDialog, readingGoalStatus } from './reading-goals.js';
 import { startSort } from './drag-sort.js';
+import { textSizeControl } from './text-size.js';
 import { applyNoteOrder, nextChapterTitle, normalizeNoteSections, noteHasContent, noteHeadline, noteStats, todayTitle } from './book-notes.js';
 import {
   drawSpineArt,
@@ -2609,6 +2610,7 @@ export function createBookshelfController({
           <div class="bs-flow-field" data-bs-field-box="general">
             <div class="bs-flow-field-head is-compact">
               <span class="bs-flow-label">Anotações gerais</span>
+              ${textSizeControl()}
               ${general.toggle}
             </div>
             ${general.body}
