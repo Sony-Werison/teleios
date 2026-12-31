@@ -1,3 +1,5 @@
+import { convertTypedTable, enableTables, sheetToMarkdown, tableAt, tableHtml } from './markdown-table.js';
+
 const escapeText = text => text.replace(/[&<>]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]));
 // Marcadores colados a um espaço são texto comum: "2 * 3 * 4" não vira itálico.
 export const inlinePattern = /\\([\\`*_~=])|(`[^\n`]+`)|(\*\*\*(?!\s)[^\n]+?(?<!\s)\*\*\*|___(?!\s)[^\n]+?(?<!\s)___)|(?<![*_])(\*\*(?![*\s])[^\n]+?(?<!\s)\*\*(?!\*)|__(?![_\s])[^\n]+?(?<!\s)__(?!_))|(~~(?!\s)[^\n]+?(?<!\s)~~)|(==(?!\s)[^\n]+?(?<!\s)==)|(?<![\p{L}\p{N}*_])(\*(?!\s)[^\n*]+?(?<!\s)\*|_(?!\s)[^\n_]+?(?<!\s)_)(?![\p{L}\p{N}*_])/gu;
@@ -54,9 +56,10 @@ function listHtml(items) {
 export function markdownOutlineHtml(raw, {lines: exact=false}={}) {
   const source=String(raw||'').replace(/\r\n?/g,'\n'),lines=(exact?source:source.trim()).split('\n');
   const html=[];
-  let items=[],code=null;
+  let items=[],code=null,skip=0;
   const closeList=()=>{if(items.length)html.push(listHtml(items));items=[];};
   for(const [index,line] of lines.entries()){
+    if(index<skip)continue;
     if(code?fence.test(line):fence.test(line)&&(!exact||lines.slice(index+1).some(next=>fence.test(next)))){
       closeList();
       if(code){html.push(`<pre><code>${escapeText(code.join('\n'))}</code></pre>`);code=null;}
@@ -68,6 +71,8 @@ export function markdownOutlineHtml(raw, {lines: exact=false}={}) {
     const item=line.match(listItem);
     if(item){items.push({indent:item[1],marker:item[2],content:inlineMarkdown(item[3])});continue;}
     closeList();
+    const table=tableAt(lines,index);
+    if(table){html.push(tableHtml(table,inlineMarkdown));skip=table.end;continue;}
     const title=line.match(heading);
     if(title){const tag='h'+title[1].length;html.push(`<${tag}>${inlineMarkdown(title[2])}</${tag}>`);}
     else if(quoteLine.test(line)&&(!exact||line.replace(quoteLine,'').trim()))html.push(`<blockquote>${inlineMarkdown(line.replace(quoteLine,''))}</blockquote>`);
@@ -84,23 +89,29 @@ export const HIGHLIGHT = 'rgb(255, 231, 147)';
 export const editableMarks = html => html.replace(/<mark>/g,`<span style="background-color: ${HIGHLIGHT};">`).replace(/<\/mark>/g,'</span>');
 
 const visible = value => String(value||'').replace(/\u200b/g,'');
-const BLOCKS = 'p,div,h1,h2,h3,h4,h5,h6,li,blockquote,pre';
+const BLOCKS = 'td,th,p,div,h1,h2,h3,h4,h5,h6,li,blockquote,pre';
 
 /** Formata enquanto a pessoa digita ou cola. `lines` mantém cada linha colada como está; `tabInLists` deixa o Tab sair do campo fora das listas. */
 export function enableOutlineMarkdown(editor, {lines=false, tabInLists=false}={}) {
   const marks=lines?editableMarks:html=>html;
+  enableTables(editor);
   editor.addEventListener('paste',event=>{
-    const text=event.clipboardData?.getData('text/plain');
+    let text=event.clipboardData?.getData('text/plain');
     if(text===undefined)return;
+    if(/<table\b/i.test(event.clipboardData.getData('text/html')))text=sheetToMarkdown(text)||text;
     event.preventDefault();
     const selection=document.getSelection();
     const anchor=selection?.anchorNode;
     const element=anchor?.nodeType===Node.ELEMENT_NODE?anchor:anchor?.parentElement;
+    const cell=element?.closest('td,th');
     if(element?.closest('pre,code')){
       document.execCommand('insertText',false,text);
+    }else if(cell&&editor.contains(cell)){
+      // Uma célula guarda uma linha só.
+      document.execCommand('insertHTML',false,marks(inlineMarkdown(text.trim().replace(/\s*\n\s*/g,' '))));
     }else{
       const rows=text.replace(/\r\n?/g,'\n').split('\n');
-      const hasMarkdown=rows.some(line=>heading.test(line)||listItem.test(line)||isRule(line)||/^\s*(?:>|\x60{3})/.test(line)
+      const hasMarkdown=rows.some((line,index)=>tableAt(rows,index)||heading.test(line)||listItem.test(line)||isRule(line)||/^\s*(?:>|\x60{3})/.test(line)
         ||inlineMarkdown(line)!==escapeText(line));
       if(!hasMarkdown){document.execCommand('insertText',false,text);return;}
       if(!visible(editor.textContent).trim()&&!editor.querySelector('hr')){
@@ -153,7 +164,7 @@ export function enableOutlineMarkdown(editor, {lines=false, tabInLists=false}={}
   /** O que `prefix` seguido de `data` deve virar: comando, valor e onde começa a marcação. */
   function shortcutFor(place,prefix,data){
     const {block}=place,typed=visible(prefix);
-    if((data===' '||data==='\u00a0')&&/^(?:#{1,6}|[-+*]|\d{1,9}\.|>)$/.test(typed)&&isLineStart(place,prefix)){
+    if(!/^T[DH]$/.test(block.tagName)&&(data===' '||data==='\u00a0')&&/^(?:#{1,6}|[-+*]|\d{1,9}\.|>)$/.test(typed)&&isLineStart(place,prefix)){
       if(typed[0]==='#')return {start:0,command:'formatBlock',value:'h'+typed.length};
       if(typed==='>')return {start:0,command:'formatBlock',value:'blockquote'};
       const ordered=typed.endsWith('.'),list=block.closest('li')?.parentElement;
@@ -213,6 +224,7 @@ export function enableOutlineMarkdown(editor, {lines=false, tabInLists=false}={}
     if(!inText||event.inputType!=='insertParagraph')return;
     const prefix=node.data.slice(0,offset);
     if(element.closest('pre,code')||visible(block===editor?prefix:block.textContent)!==visible(prefix)||!isLineStart(place,prefix))return;
+    if(convertTypedTable(editor,block,node,text=>marks(inlineMarkdown(text)))){event.preventDefault();return;}
     const action=isRule(prefix)?{start:0,command:'insertHorizontalRule'}:visible(prefix)==='```'?{start:0,command:'formatBlock',value:'pre'}:null;
     if(!action)return;
     event.preventDefault();

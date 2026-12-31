@@ -1,6 +1,7 @@
 // Campos de texto que se formatam na hora. O que fica guardado continua sendo texto simples, com as marcas de markdown,
 // então a junção de edições, a busca, o backup e as versões antigas do app seguem funcionando.
 import { HIGHLIGHT, editableMarks, enableOutlineMarkdown, fence, heading, inlineMarkdown, inlinePattern, isRule, listItem, markdownOutlineHtml, quoteLine } from './outline-markdown.js';
+import { cellPoint, isTableRule, tableAt, tableLines, tableRowText } from './markdown-table.js';
 import { shiftCaret } from './share-merge.js';
 
 const escapeText = text => text.replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[char]));
@@ -39,8 +40,11 @@ function visibleOffset(text, at) {
 export function plainMarkdown(raw) {
   const text = String(raw ?? '');
   if (!/[#*_~=`>\\+-]/.test(text)) return text;
-  return text.split('\n').map(line => {
+  let table = 0;
+  return text.split('\n').map((line, index, lines) => {
     if (isRule(line)) return '';
+    table = Math.max(table, tableAt(lines, index)?.end || 0);
+    if (index < table) return isTableRule(line) ? '' : inlineText(tableRowText(line));
     if (fence.test(line)) return '';
     const title = line.match(heading), item = !title && line.match(listItem);
     if (item) return item[1] + (item[2].endsWith('.') ? `${item[2]} ` : '') + inlineText(item[3]);
@@ -94,6 +98,13 @@ function serialize(root, caret = null) {
     const tag = node.tagName;
     if (tag === 'BR') { runs ||= []; flush(place); return; }
     if (tag === 'HR') { flush(place); lines.push('---'); return; }
+    if (tag === 'TABLE') {
+      flush(place);
+      const start = lines.length;
+      const rows = tableLines(node, cell => { block(cell, { first: '', rest: '' }, 0); return lines.splice(start).map(line => line.trim()).join('<br>'); });
+      lines.push(...rows);
+      return;
+    }
     if (!BLOCK.test(tag)) {
       const mark = TAG_MARKS[tag], next = new Set(marks);
       if (mark) next.add(mark);
@@ -138,7 +149,7 @@ export function markdownCaret(root, side = 'focus') {
 }
 
 /* Do texto com marcas para a tela */
-const hasBlocks = 'li,hr,h1,h2,h3,h4,h5,h6,blockquote,pre';
+const hasBlocks = 'table,li,hr,h1,h2,h3,h4,h5,h6,blockquote,pre';
 const markBlank = root => root.classList.toggle('is-empty', !root.textContent.replace(/\u200b/g, '') && !root.querySelector(hasBlocks) && root.querySelectorAll('div,p,br').length <= 2);
 export function renderMarkdown(root, text) {
   root.innerHTML = text ? editableMarks(markdownHtml(text)) : '';
@@ -146,17 +157,23 @@ export function renderMarkdown(root, text) {
 }
 /** O elemento e o ponto da tela que correspondem à posição `at` de `text`, que acabou de ser mostrado em `root`. */
 function screenPoint(root, text, at) {
-  const lines = text.split('\n'), row = text.slice(0, at).split('\n').length - 1, col = at - lines.slice(0, row).reduce((sum, line) => sum + line.length + 1, 0);
-  const elements = [...root.querySelectorAll('div,h1,h2,h3,h4,h5,h6,blockquote,li,hr,pre')];
-  let next = 0, element = null, skip = 0, code = null;
+  const lines = text.split('\n'), row = text.slice(0, at).split('\n').length - 1;
+  let col = at - lines.slice(0, row).reduce((sum, line) => sum + line.length + 1, 0);
+  const elements = [...root.querySelectorAll('div,h1,h2,h3,h4,h5,h6,blockquote,li,hr,pre,tr')];
+  let next = 0, element = null, skip = 0, code = null, table = null;
   for (let index = 0; index <= row; index++) {
     const line = lines[index];
     if (code) { if (fence.test(line)) { code = null; skip = Infinity; } else { skip = code.length; code.length += line.length + 1; } continue; }
+    if (table && index === table.start + 1) continue;
+    if (table && index >= table.end) table = null;
+    if (!table) { table = tableAt(lines, index); if (table) table.start = index; }
     element = elements[next++]; skip = 0;
     if (element?.tagName === 'PRE') code = { length: 0 };
   }
   if (!element) return null;
-  const line = lines[row], title = line.match(heading), item = line.match(listItem), inPre = element.tagName === 'PRE';
+  let line = lines[row];
+  if (element.tagName === 'TR') { const point = cellPoint(row === table.start + 1 ? lines[table.start] : line, col); element = element.cells[Math.min(point.column, element.cells.length - 1)]; line = point.text; col = point.at; }
+  const title = line.match(heading), item = line.match(listItem), inPre = element.tagName === 'PRE';
   const start = inPre ? 0 : title ? line.length - title[2].length : item ? line.length - item[3].length : element.tagName === 'BLOCKQUOTE' ? line.match(quoteLine)[0].length : 0;
   let left = inPre ? skip + (skip === Infinity ? 0 : col) : visibleOffset(line.slice(start), Math.max(0, col - start)), last = null;
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => node.nodeType === Node.ELEMENT_NODE ? /^[UO]L$/.test(node.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT);

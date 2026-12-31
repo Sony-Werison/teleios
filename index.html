@@ -27,7 +27,7 @@
       } catch { return; }
       const saved = localStorage.getItem('canvas-biblico-theme') || localStorage.getItem('teleios-theme-v1');
       document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
-      document.write('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="' + (saved === 'dark' ? '#191919' : '#ffffff') + '"><title>T\u00e9leios</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="./assets/teleios-taskbar-32.png?v=20261228-2"><link rel="icon" type="image/png" sizes="192x192" href="./assets/teleios-taskbar-192.png?v=20261228-2"><link rel="stylesheet" href="./tabs.css?v=20261231-140"></head><body><script type="module" src="./tabs.js?v=20261231-140"><\/script><plaintext hidden>');
+      document.write('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="' + (saved === 'dark' ? '#191919' : '#ffffff') + '"><title>T\u00e9leios</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="./assets/teleios-taskbar-32.png?v=20261228-2"><link rel="icon" type="image/png" sizes="192x192" href="./assets/teleios-taskbar-192.png?v=20261228-2"><link rel="stylesheet" href="./tabs.css?v=20261231-141"></head><body><script type="module" src="./tabs.js?v=20261231-141"><\/script><plaintext hidden>');
     })();
   </script>
   <meta name="theme-color" content="#191919">
@@ -90,7 +90,7 @@
   <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
   <link rel="preload" href="./assets/fonts/atkinson-next-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=20261231-140">
+  <link rel="stylesheet" href="./style.css?v=20261231-141">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -412,6 +412,15 @@
             <p>Vale para os painéis ao lado da Bíblia, as perguntas do sermão e os campos de anotação de cadernos, livros e oração. Vale só para este aparelho. O texto da Bíblia e o esboço têm o próprio zoom.</p>
           </div>
           <span class="text-size-control" role="group" aria-label="Tamanho do texto de apoio"><button type="button" data-text-size-step="-10" aria-label="Diminuir o texto">A−</button><output data-text-size-value aria-live="polite">100%</output><button type="button" data-text-size-step="10" aria-label="Aumentar o texto">A+</button></span>
+        </div>
+      </section>
+      <section class="cloud-profile-editor teleios-start-screen-settings" id="teleios-text-justify-settings" aria-label="Texto justificado">
+        <div class="teleios-focus-settings-row">
+          <div>
+            <h3>Texto justificado</h3>
+            <p>Alinha os dois lados do texto nos campos de anotação da Bíblia, dos livros e da oração e nas perguntas do sermão. Vale só para este aparelho. No esboço e nas notas dos cadernos, o botão Justificar da barra de ferramentas vale para cada parágrafo.</p>
+          </div>
+          <span class="text-size-control" role="group" aria-label="Texto justificado"><button type="button" data-text-justify aria-label="Justificar os textos digitados" title="Justificar os textos digitados" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg></button></span>
         </div>
       </section>
       <section class="cloud-profile-editor teleios-backup-settings" aria-label="Backup">
@@ -804,6 +813,6 @@
     <p class="related-question-answer"></p>
     <button type="button" class="quiet-button related-question-edit" data-related-edit hidden>Editar em tela dividida</button>
   </section>
-  <script type="module" src="./app.bundle.js?v=20261231-140"></script>
+  <script type="module" src="./app.bundle.js?v=20261231-141"></script>
 </body>
 </html>

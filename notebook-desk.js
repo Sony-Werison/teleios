@@ -532,7 +532,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   /* ---------- texto da nota ---------- */
   const textField = () => screen?.querySelector('[data-nb-note-text]');
   // Um parágrafo vazio é só o lugar do cursor: não conta como texto.
-  const solid = html => /<(?:hr|li)\b/i.test(html) || outlineText(html) ? html : '';
+  const solid = html => /<(?:hr|li|table)\b/i.test(html) || outlineText(html) ? html : '';
   const bodyHtml = () => { const field = textField(); return field ? solid(sanitize(field.innerHTML)) : editor.html; };
   const wordsIn = text => String(text || '').split(/\s+/).filter(Boolean);
   /** O texto formatado da nota. As antigas, e as mudadas por uma versão anterior do app, só têm o texto simples. */

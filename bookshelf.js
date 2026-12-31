@@ -2610,7 +2610,7 @@ export function createBookshelfController({
           <div class="bs-flow-field" data-bs-field-box="general">
             <div class="bs-flow-field-head is-compact">
               <span class="bs-flow-label">Anotações gerais</span>
-              ${textSizeControl()}
+              ${textSizeControl({ justify: true })}
               ${general.toggle}
             </div>
             ${general.body}

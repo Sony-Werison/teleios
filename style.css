@@ -21352,7 +21352,8 @@ body.dark-theme .bookshelf-screen button.bs-note-summary { display: flex; flex: 
   .bs-note-card .bs-chapter-title-input { flex: 1 1 0; min-width: 0; }
   .bs-note-card .bs-field-mode-switch { order: 3; margin-left: auto; }
   .bs-note-card.is-open .bs-chapter-card-head::after { order: 2; flex-basis: 100%; height: 0; margin-top: -8px; content: ""; }
-  .bs-notes .bs-flow-field-head.is-compact { flex-flow: row nowrap; align-items: center; }
+  .bs-notes .bs-flow-field-head.is-compact { flex-flow: row wrap; align-items: center; gap: 6px; }
+  .bs-notes .bs-flow-field-head.is-compact > .bs-field-mode-switch { margin-inline-start: auto; }
   .bs-note-add { width: 100%; }
   .bs-note-add button { flex: 1 1 auto; min-height: 40px; }
   .bs-notes .bs-flow-field textarea { font-size: 16px; }
@@ -21983,3 +21984,24 @@ body.is-phone-viewport .is-bar-hidden .bs-notes .pulpit-editor-toolbar { top: 6p
   .cal-grid small { padding: 4px 0; }
   .cal-day { min-height: 40px; padding: 1px 0; gap: 1px; }
 }
+
+/* Texto justificado (text-size.js): só os campos de escrita e onde o que foi escrito neles aparece. */
+:root[data-justify] :is(.md-surface,.md-text,.chapter-note-editor,.sermon-stage .stage-fields textarea,.scripture-note-sidebar textarea) { text-align:justify!important;hyphens:auto; }
+.text-size-control.text-size-control.text-size-control button[data-text-justify] { display:inline-flex;align-items:center;justify-content:center; }
+.text-size-control.text-size-control.text-size-control button[aria-pressed="true"] { border-color:color-mix(in srgb,var(--primary) 45%,var(--border));background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--foreground); }
+
+/* Tabelas nos editores e onde o texto é lido. A tabela larga rola para o lado dentro dela mesma. */
+:is(.md-surface,.md-text,.chapter-note-editor,.pulpit-reading,.nb-note-text,.sermon-viewer-content,.outline-version-text) table { display:block;width:fit-content;max-width:100%;margin:.6em 0;overflow-x:auto;border:0;border-collapse:collapse;border-spacing:0;font:inherit;color:inherit; }
+:is(.md-surface,.md-text,.chapter-note-editor,.pulpit-reading,.nb-note-text,.sermon-viewer-content,.outline-version-text) :is(th,td) { min-width:4.5em;padding:.3em .65em;border:1px solid color-mix(in srgb,currentColor 28%,transparent);background:transparent;color:inherit;font:inherit;line-height:inherit;text-align:start;text-transform:none;letter-spacing:0;vertical-align:top;white-space:pre-wrap;overflow-wrap:break-word; }
+:is(.md-surface,.md-text,.chapter-note-editor,.pulpit-reading,.nb-note-text,.sermon-viewer-content,.outline-version-text) th { background:color-mix(in srgb,currentColor 7%,transparent);font-weight:700; }
+.nb-note-text table,.pj-entry .pj-text + .md-surface table { margin:0; }
+.nb-note-text :is(th,td),.pj-entry .pj-text + .md-surface :is(th,td) { padding-block:0;border-width:0 1px;box-shadow:inset 0 1px color-mix(in srgb,currentColor 28%,transparent),inset 0 -1px color-mix(in srgb,currentColor 28%,transparent); }
+.table-tools { position:fixed;z-index:2147483000;display:flex;gap:2px;max-width:calc(100vw - 12px);padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--foreground);box-shadow:0 6px 20px rgb(0 0 0 / .18); }
+.table-tools[hidden] { display:none; }
+.table-tools button,body.dark-theme .table-tools button { width:auto;min-width:32px;height:32px;min-height:32px;padding:0 9px;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--foreground);font:600 12.5px/1 var(--font-sans);white-space:nowrap; }
+@media (any-hover:hover) { .table-tools button:hover { background:var(--surface-muted); } }
+@media (pointer:coarse) { .table-tools button { height:38px;min-height:38px; } }
+@media print { .table-tools { display:none!important; } }
+/* Com Tabela e Justificar, a barra da nota ainda cabe em uma linha na largura padrão da folha. */
+body:not(.is-phone-viewport) .nb-note-body .pulpit-editor-toolbar .toolbar-group { gap: 0; }
+body:not(.is-phone-viewport) .nb-note-body .pulpit-editor-toolbar .pulpit-toolbar-divider { margin-inline: 1px; }

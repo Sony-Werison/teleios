@@ -218,7 +218,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
         <button type="button" class="pj-icon" data-pj="expand" aria-pressed="false" aria-label="Ampliar o diário" title="Ampliar">${ICONS.expand}</button>
         <button type="button" class="pj-icon" data-pj="close" aria-label="Fechar o diário" title="Fechar">${ICONS.close}</button></header>
       <div class="pj-panel-body"></div>`;
-    addTextSize(panel, '[data-pj="new"]');
+    addTextSize(panel, '[data-pj="new"]', { justify: true });
     const editor = createEditor({ onGone: () => editor.open(todayEntry()) });
     panel.editor = editor;
     panel.querySelector('.pj-panel-body').append(editor.element);
@@ -281,7 +281,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
         <div class="pj-list" aria-live="polite"></div></div>
       <section class="pj-page" aria-label="Página do caderno">
         <div class="pj-page-nav"><button type="button" class="rp-secondary-btn pj-back" data-pj="back" aria-label="Voltar ao caderno">${ICONS.prev}<span>Caderno</span></button>
-          <button type="button" class="pj-icon" data-pj="older" aria-label="Oração anterior" title="Oração anterior">${ICONS.prev}</button><span class="pj-place"></span><button type="button" class="pj-icon" data-pj="newer" aria-label="Próxima oração" title="Próxima oração">${ICONS.next}</button>${textSizeControl()}
+          <button type="button" class="pj-icon" data-pj="older" aria-label="Oração anterior" title="Oração anterior">${ICONS.prev}</button><span class="pj-place"></span><button type="button" class="pj-icon" data-pj="newer" aria-label="Próxima oração" title="Próxima oração">${ICONS.next}</button>${textSizeControl({ justify: true })}
           <button type="button" class="pj-icon" data-pj="delete" aria-label="Excluir esta oração" title="Excluir">${ICONS.trash}</button></div>
       </section>`;
     const editor = createEditor({ onSaved: () => paintBook(), onGone: () => openPage(journal.entries()[0]) });
