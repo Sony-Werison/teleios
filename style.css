@@ -19436,17 +19436,17 @@ button.pr-filter[aria-pressed="true"], button.pr-filter[aria-pressed="true"]:hov
 .pr-list, .pr-section { display: flex; flex-direction: column; }
 .pr-list { gap: 16px; }
 /* Pastas: a aba no alto à esquerda leva a cor da categoria. */
-.pr-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 20px 14px; padding-top: 8px; }
-.pr-folder { --tone: var(--cat-text, var(--cat, var(--muted-foreground))); --paper: color-mix(in srgb, var(--tone) 10%, var(--surface)); --edge: color-mix(in srgb, var(--tone) 34%, var(--border)); position: relative; display: flex; align-items: flex-start; min-width: 0; min-height: 112px; border: 1px solid var(--edge); border-radius: 0 14px 14px 14px; background: var(--paper); }
+.pr-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 22px 14px; padding-top: 8px; }
+.pr-folder { --tone: var(--cat-text, var(--cat, var(--muted-foreground))); --paper: color-mix(in srgb, var(--tone) 10%, var(--surface)); --edge: color-mix(in srgb, var(--tone) 34%, var(--border)); position: relative; display: flex; align-items: flex-start; min-width: 0; min-height: 126px; border: 1px solid var(--edge); border-radius: 0 14px 14px 14px; background: var(--paper); }
 .pr-folder::before { content: ""; position: absolute; top: -10px; left: -1px; box-sizing: border-box; width: 42%; max-width: 110px; height: 10px; border: 1px solid var(--edge); border-bottom: 0; border-radius: 9px 9px 0 0; background: color-mix(in srgb, var(--tone) 26%, var(--surface)); }
 body.dark-theme .pr-folder { --paper: color-mix(in srgb, var(--tone) 11%, #232322); }
 .pr-folder[data-folder="starred"] { --tone: #b7791f; }
 body.dark-theme .pr-folder[data-folder="starred"] { --tone: #facc15; }
-.prayer-screen button.pr-folder-open { display: flex; flex: 1; flex-direction: column; align-items: flex-start; align-self: stretch; justify-content: flex-start; gap: 3px; min-width: 0; height: auto; padding: 14px 4px 14px 16px; border: 0; border-radius: inherit; background: transparent; color: var(--foreground); text-align: left; white-space: normal; }
+.prayer-screen button.pr-folder-open { display: flex; flex: 1; flex-direction: column; align-items: flex-start; align-self: stretch; justify-content: flex-start; gap: 3px; min-width: 0; height: auto; padding: 12px 0 12px 13px; border: 0; border-radius: inherit; background: transparent; color: var(--foreground); text-align: left; white-space: normal; }
 /* A pasta inteira abre com um toque; o menu e o compartilhamento ficam por cima. */
 .pr-folder-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.pr-folder > :not(.pr-folder-open) { position: relative; z-index: 1; margin: 9px 6px 0 0; }
-.pr-folder-open strong { display: flex; align-items: center; gap: 6px; max-width: 100%; font-family: "Lora", Georgia, serif; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.pr-folder > :not(.pr-folder-open) { position: relative; z-index: 1; margin: 5px 3px 0 0; }
+.pr-folder-open strong { display: flex; align-items: center; gap: 6px; max-width: 100%; font-family: "Lora", Georgia, serif; font-size: 16.5px; line-height: 1.3; overflow-wrap: anywhere; }
 .pr-folder-open strong svg { flex: none; color: var(--tone); fill: currentColor; }
 .pr-folder-names { display: -webkit-box; margin-top: 5px; overflow: hidden; color: var(--muted-foreground); font-size: 13px; font-weight: 400; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 @media (any-hover: hover) {
@@ -19635,10 +19635,6 @@ body.dark-theme .pr-dialog { --pr-accent: #cf86fa; }
   .pr-choice .pr-dialog-actions { flex-flow: row wrap-reverse; }
   .pr-choice .pr-dialog-actions button { flex: 1 0 auto; justify-content: center; }
   .pr-folders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 10px; }
-  .pr-folder { min-height: 104px; }
-  .prayer-screen button.pr-folder-open { padding: 11px 0 11px 12px; }
-  .pr-folder-open strong { font-size: 16px; }
-  .pr-folder > :not(.pr-folder-open) { margin: 4px 2px 0 0; }
   .pr-notice { padding: 4px 12px; font-size: 12.5px; line-height: 1.3; }
   .pr-grid { gap: 7px; }
   .pr-grid > .pr-card { padding: 1px 2px 1px 4px; border-radius: 12px; }
