@@ -20,8 +20,8 @@ jobs:
       - name: Instalar dependências e gerar o bundle
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund
+          if [ -f package-lock.json ] && npm ci --no-audit --no-fund; then
+            echo "Dependências instaladas com npm ci."
           else
             npm install --no-audit --no-fund --no-package-lock
           fi
