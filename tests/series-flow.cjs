@@ -68,7 +68,7 @@ const LIB='canvas-biblico-sermon-library-v1';
   await page.locator('[data-library-view="series"]').click();assert.equal(await path(),'Cartas de João','a pasta continua aberta');
   await drag(row('O advogado'),row('Andar na luz'),0.1);assert.deepEqual(await names(),['O advogado','Andar na luz'],'arrastar pela linha muda a ordem sem abrir o item');
   await page.getByRole('button',{name:'Mover O advogado.'}).press('ArrowDown');assert.deepEqual(await names(),['Andar na luz','O advogado']);
-  await newFolder('Primeira');await page.locator('[data-series-up]').click();await page.waitForTimeout(150);await newFolder('Segunda');await page.goBack();
+  await newFolder('Primeira');await page.locator('[data-series-up]').click();await page.waitForTimeout(150);const pages=await page.evaluate(()=>history.state.index);await newFolder('Segunda');await page.waitForFunction(from=>history.state.index>from,pages);await page.goBack();
   assert.equal(await path(),'Cartas de João','voltar sobe uma pasta');assert.deepEqual(await folders(),['Primeira','Segunda']);
   await drag(row('Segunda'),row('Primeira'),0.1);assert.deepEqual(await folders(),['Segunda','Primeira'],'a borda troca a ordem');
   await drag(row('O advogado'),row('Primeira'));assert.deepEqual(await names(),['Andar na luz'],'entra na pasta');
