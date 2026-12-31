@@ -15,7 +15,7 @@ import {createOutlineVersions,outlineText} from './outline-versions.js';
 import {openOutlineVersions,versionLabel as outlineVersionLabel} from './outline-versions-ui.js';
 import {createQuickSearch,normalizeSearchText} from './quick-search.js';
 import {bookAnnotations,notebookAnnotations,pageAnnotations} from './annotation-search.js';
-import {FOLDERS as NOTEBOOK_FOLDERS_KEY,carryNotebook,usedInBible} from './notebook-folders.js';
+import {FOLDERS as NOTEBOOK_FOLDERS_KEY,carryNotebook,loadOrganizer,usedInBible} from './notebook-folders.js';
 import {createNotebookDesk,PAGES as NOTEBOOK_PAGES_KEY,changeNotebook as changeNotebookPages,loadPages as loadNotebookPages,notesOf as notebookNotes,noteTitle} from './notebook-desk.js';
 import {createBackup,readBackup,planRestore} from './backup.js';
 import {openHandwritingSidebar,refreshOpenHandwritingSidebar,updateHandwritingTriggerBadge,cloneHandwritingData,countHandwritingStrokes} from './handwriting-notes.js';
@@ -5102,7 +5102,7 @@ function homePlanItem(plan){
   return {id:plan.id,place:{screen:'plans',item:plan.id},done:plan.done,title:plan.title,meta:[`${plan.completed}/${plan.total} capítulos`,`${plan.pct}%`,notebook].filter(Boolean).join(' · '),
     open(){hideHomeScreen();getReadingPlansController().openPlanById(plan.id)}};
 }
-function homeGoalItem({id,title,goal}){return {id,title,meta:[goal.progress,goal.total&&`${goal.percent}%`,`até ${goal.deadline}`].filter(Boolean).join(' · '),open(){hideHomeScreen();getBookshelfController().openBookById(id)}}}
+function homeGoalItem({id,title,goal}){return {id,place:{screen:'books',item:id},title,meta:[goal.progress,goal.total&&`${goal.percent}%`,`até ${goal.deadline}`].filter(Boolean).join(' · '),open(){hideHomeScreen();getBookshelfController().openBookById(id)}}}
 function homeBookItem(book){return {id:book.id,place:{screen:'books',item:book.id},status:book.status,title:book.title,meta:[book.author,book.statusLabel].filter(Boolean).join(' · '),open(){hideHomeScreen();getBookshelfController().openBookById(book.id)}}}
 const homeChapterRef=entry=>JSON.stringify([entry.name,entry.bookId,entry.chapter]);
 function homeChapterItem(entry){return {title:`${entry.book} ${entry.chapter}`,meta:entry.name,open(){hideHomeScreen();openNotebookChapter(findBookOptionValue(bookSelect,entry.bookId,entry.book)||entry.bookId,entry.chapter,entry.version,entry.name)}}}
@@ -5627,7 +5627,7 @@ function tabPlaceInfo({screen,item='',sermonId='',passage='',range=null}){
   if(screen==='books')return titled(placeList(SHARE_LIST_KEYS.book).find(book=>book?.id===item)?.title);
   if(screen==='plans')return titled(placeList(SHARE_LIST_KEYS.plan).find(plan=>plan?.id===item)?.name);
   if(screen==='sermons')return titled(folderById(item)?.name);
-  if(screen==='notebooks'){const [name,noteId]=item.split('\n'),note=noteId&&notebookNotes(loadNotebookPages()).find(entry=>entry.id===noteId);return titled(note?noteTitle(note):name)}
+  if(screen==='notebooks'){const [name,noteId]=item.split('\n'),note=noteId&&notebookNotes(loadNotebookPages()).find(entry=>entry.id===noteId);return titled(note?noteTitle(note):name||noteId&&loadOrganizer().folder(noteId)?.name)}
   return titled('');
 }
 /** A página que um botão ou cartão abre, para abri-la em outra aba. */
@@ -5640,7 +5640,9 @@ function placeOfElement(element){
     ??at('[data-series-open]',node=>({screen:'sermons',item:node.dataset.seriesOpen}))
     ??at('[data-bs-open-book]',node=>({screen:'books',item:node.dataset.bsOpenBook}))
     ??at('[data-rp-open-plan]',node=>({screen:'plans',item:node.dataset.rpOpenPlan}))
+    ??at('[data-rp-goal-action="open"]',node=>({screen:'books',item:node.dataset.bookId}))
     ??at('[data-nb-open]',node=>({screen:'notebooks',item:node.dataset.nbOpen}))
+    ??at('[data-nb-folder]',node=>({screen:'notebooks',item:node.dataset.nbFolder&&`\n${node.dataset.nbFolder}`}))
     ??at('[data-home-target]',node=>({screen:node.dataset.homeTarget}))
     ??at('[data-nav-target]',node=>({screen:node.dataset.navTarget}))??null;
 }
