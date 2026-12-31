@@ -64,7 +64,9 @@ A pregação principal (a próxima marcada ou, sem nenhuma, a última feita) con
 
 ## Busca de livros
 
-**Estante > Adicionar livro** consulta Google Books, Apple Books e Open Library (e BrasilAPI para ISBN). Na Vercel, a consulta passa pelas funções em `api/`, que usam o mesmo código do `server.mjs`; no GitHub Pages, que não tem servidor, o navegador consulta os catálogos direto. O Google Books recusa consultas sem chave: para incluí-lo, crie a variável `GOOGLE_BOOKS_API_KEY` no projeto da Vercel. Sem ela, os outros catálogos respondem.
+**Estante > Adicionar livro** consulta Google Books, Apple Books e Open Library (e BrasilAPI para ISBN). Na Vercel, a consulta passa pelas funções em `api/`, que usam o mesmo código do `server.mjs`; no GitHub Pages, que não tem servidor e é o endereço dos apps de Windows e Android, a busca chama as funções de `teleios-bible.vercel.app`. Só o servidor lê o número de páginas na loja da Apple; se ele não responder, o navegador consulta os catálogos direto, sem esse dado. O Google Books recusa consultas sem chave: para incluí-lo, crie a variável `GOOGLE_BOOKS_API_KEY` no projeto da Vercel. Sem ela, os outros catálogos respondem.
+
+Na estante (Capas ou Lombadas), cada prateleira de um agrupamento tem o seu espaço de adicionar: o livro novo já vem com a tag, o autor, a editora, o ano, a avaliação ou o status dela. Na prateleira cheia, esse espaço encolhe no canto.
 
 ## Tags dos livros
 

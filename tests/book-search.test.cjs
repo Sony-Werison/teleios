@@ -42,3 +42,15 @@ test('capa permitida é repassada como imagem', async () => {
   const res = await call('book-cover?url=' + encodeURIComponent('https://covers.openlibrary.org/b/id/7-L.jpg'), () => new Response('img', {headers: {'content-type': 'image/jpeg'}}));
   assert.equal(res.headers.get('content-type'), 'image/jpeg'); assert.equal(await res.text(), 'img');
 });
+
+test('número de páginas: vem da loja da Apple e vale para a mesma edição em outro catálogo', async () => {
+  const isbn = n => `978655967015${n}`, item = n => ({trackId: n, trackName: `Introdução ao Novo Testamento ${n}`, artistName: `Autor ${n}`, trackViewUrl: `https://books.apple.com/br/book/x/id${n}`});
+  const page = n => new Response(`<script type="application/ld+json">${JSON.stringify({'@type': 'Book', isbn: isbn(n), numberOfPages: 100 + n})}</script>`);
+  const res = await call(q, url => url.hostname === 'itunes.apple.com' ? json({results: url.searchParams.get('country') === 'br' ? [1, 2, 3, 4, 5, 6].map(item) : []})
+    : url.hostname === 'books.apple.com' ? page(Number(url.pathname.match(/id(\d)$/)[1]))
+    : url.hostname === 'openlibrary.org' ? json({docs: [{...openLibrary.docs[0], isbn: [isbn(6)]}]}) : json({}, 429));
+  assert.equal(res.headers.get('access-control-allow-origin'), '*', 'os apps consultam o servidor de fora');
+  const {results} = await res.json();
+  assert.equal(results.length, 7);
+  for (const book of results) assert.equal(book.pages, 100 + Number(book.isbn.slice(-1)), book.title);
+});
