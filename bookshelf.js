@@ -1254,7 +1254,7 @@ export function createBookshelfController({
 
   function heroSummary(book) {
     const tags = normalizeTags(book.tags).length, rating = Number(book.rating) || 0;
-    return [STATUS_OPTIONS.find(option => option.id === book.status)?.label, rating && `${rating} ★`, READING_STATUSES.includes(book.status) && describeReading(book), describeGoal(book), tags && `${tags} ${tags === 1 ? 'tag' : 'tags'}`].filter(Boolean).join(' · ');
+    return [rating && `${rating} ★`, READING_STATUSES.includes(book.status) && describeReading(book), describeGoal(book), tags && `${tags} ${tags === 1 ? 'tag' : 'tags'}`].filter(Boolean).join(' · ');
   }
   const heroMetaText = book => [
     book.year, book.publisher, book.pages ? `${book.pages} págs.` : '', book.isbn ? `ISBN ${book.isbn}` : ''
@@ -2754,19 +2754,20 @@ export function createBookshelfController({
         ${renderCoverMarkup(book, escapeHtml, 'bs-cover bs-cover-lg')}
         <div class="bs-hero-info">
           <h1 id="bookshelf-title">${escapeHtml(book.title)}</h1>
-          <p class="bs-hero-author">${escapeHtml(book.author || 'Autor não informado')}</p>
+          <div class="bs-hero-byline">
+            <p class="bs-hero-author">${escapeHtml(book.author || 'Autor não informado')}</p>
+            <span class="bs-inline-select bs-hero-status">
+              <select data-bs-quick-status aria-label="Status de leitura" title="Status de leitura">
+                ${STATUS_OPTIONS.map(opt => `<option value="${opt.id}" ${book.status === opt.id ? 'selected' : ''}>${opt.label}</option>`).join('')}
+              </select>
+            </span>
+          </div>
           <p class="bs-hero-meta"><span data-bs-hero-meta>${escapeHtml(heroMetaText(book))}</span>${amazonUrl ? `<a href="${escapeHtml(amazonUrl)}" target="_blank" rel="noopener noreferrer">Ver na Amazon ↗</a>` : ''}</p>
           ${badge(book)}
           ${book.notes ? `<p class="bs-hero-notes">${escapeHtml(book.notes)}</p>` : ''}
         </div>
         <button type="button" class="bs-hero-toggle" data-bs-hero-toggle aria-expanded="${heroOpen}"><strong>Dados e leitura</strong><span>${escapeHtml(heroSummary(book))}</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         <div class="bs-hero-fields">
-          <label class="bs-hero-field bs-inline-select">
-            <span class="bs-field-title">Status</span>
-            <select data-bs-quick-status aria-label="Status de leitura">
-              ${STATUS_OPTIONS.map(opt => `<option value="${opt.id}" ${book.status === opt.id ? 'selected' : ''}>${opt.label}</option>`).join('')}
-            </select>
-          </label>
           <div class="bs-hero-field">
             <span class="bs-field-title">Avaliação</span>
             <div class="bs-rating-control" data-bs-rating-group role="group" aria-label="Avaliação do livro">
