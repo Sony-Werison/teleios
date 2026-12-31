@@ -21098,6 +21098,15 @@ body.dark-theme :is(.pj-panel, .pj-book) { --pr-accent: #cf86fa; --pj-paper: #20
 .prayer-screen[data-journal-side="left"] .pj-panel { margin: var(--pj-gap) 0 var(--pj-gap) 20px; }
 .prayer-screen.has-journal .library-header { grid-area: bar; }
 .prayer-screen.has-journal .prayer-main { grid-area: main; box-sizing: border-box; min-width: 0; }
+/* Com o diário ao lado, sobra menos largura: Compartilhar e, no tablet, Diário ficam só com o ícone. */
+@media (min-width: 860px) and (max-width: 1400px) {
+  .has-journal .rp-head-row .rp-head-actions .share-module { flex: none; width: 38px; min-width: 38px !important; padding: 0 !important; }
+  .has-journal .share-module-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (min-width: 860px) and (max-width: 1100px) {
+  .prayer-screen.has-journal button.pj-toggle { width: 38px; min-width: 38px; padding: 0; justify-content: center; }
+  .has-journal .pj-toggle span { display: none; }
+}
 .pj-panel-head { display: flex; flex: none; align-items: center; gap: 2px; min-height: 44px; padding: 3px 8px 3px 20px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .pj-panel-head strong { flex: 1; min-width: 0; overflow: hidden; font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
 :is(.pj-panel, .pj-book) button.pj-icon { display: grid; flex: none; place-items: center; width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted-foreground); }
