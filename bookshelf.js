@@ -741,6 +741,7 @@ export function createBookshelfController({
   let groupBy = readShelfPref(BOOKSHELF_GROUP_KEY, GROUP_BY_IDS, 'none');
   let collapsedGroups = new Set(); // `${groupBy}:${groupKey}`
   let isHeroTagEditorOpen = false;
+  let heroOpen = false; // a ficha abre recolhida em cada livro
   let viewMode = readShelfPref(BOOKSHELF_VIEW_KEY, ['covers', 'spines', 'cards'], 'covers');
   let woodFinish = readShelfPref(BOOKSHELF_WOOD_KEY, ['oak', 'walnut', 'ebony'], 'walnut');
   let searchQuery = '';
@@ -791,6 +792,7 @@ export function createBookshelfController({
     fieldModes.clear();
     fieldHeights.clear();
     openNotes = null;
+    heroOpen = false;
   }
 
   function destroyFieldPad(fieldKey) {
@@ -1225,6 +1227,10 @@ export function createBookshelfController({
     });
   }
 
+  function heroSummary(book) {
+    const tags = normalizeTags(book.tags).length, rating = Number(book.rating) || 0;
+    return [STATUS_OPTIONS.find(option => option.id === book.status)?.label, rating && `${rating} ★`, READING_STATUSES.includes(book.status) && describeReading(book), describeGoal(book), tags && `${tags} ${tags === 1 ? 'tag' : 'tags'}`].filter(Boolean).join(' · ');
+  }
   const heroMetaText = book => [
     book.year, book.publisher, book.pages ? `${book.pages} págs.` : '', book.isbn ? `ISBN ${book.isbn}` : ''
   ].filter(Boolean).join(' · ');
@@ -1448,6 +1454,16 @@ export function createBookshelfController({
         if (body) body.hidden = isCollapsed;
         if (!isCollapsed && body) hydrateSpineCoverColors(body);
       }
+      return;
+    }
+
+    const heroToggle = event.target.closest('[data-bs-hero-toggle]');
+    if (heroToggle && activeBookId) {
+      const book = getBooks().find(item => item.id === activeBookId);
+      heroOpen = !heroOpen;
+      heroToggle.setAttribute('aria-expanded', String(heroOpen));
+      if (book) heroToggle.querySelector('span').textContent = heroSummary(book);
+      heroToggle.closest('.bs-hero').classList.toggle('is-collapsed', !heroOpen);
       return;
     }
 
@@ -2693,7 +2709,7 @@ export function createBookshelfController({
         </div>
       </div>
 
-      <section class="bs-hero">
+      <section class="bs-hero ${heroOpen ? '' : 'is-collapsed'}">
         ${renderCoverMarkup(book, escapeHtml, 'bs-cover bs-cover-lg')}
         <div class="bs-hero-info">
           <h1 id="bookshelf-title">${escapeHtml(book.title)}</h1>
@@ -2702,6 +2718,7 @@ export function createBookshelfController({
           ${badge(book)}
           ${book.notes ? `<p class="bs-hero-notes">${escapeHtml(book.notes)}</p>` : ''}
         </div>
+        <button type="button" class="bs-hero-toggle" data-bs-hero-toggle aria-expanded="${heroOpen}"><strong>Dados e leitura</strong><span>${escapeHtml(heroSummary(book))}</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         <div class="bs-hero-fields">
           <label class="bs-hero-field bs-inline-select">
             <span class="bs-field-title">Status</span>
@@ -3377,14 +3394,15 @@ export function createBookshelfController({
     syncNav();
   }
 
-  /** `field`: anotação a mostrar ao abrir (campo do resumo, 'notes', 'general' ou 'note:<seção>'). */
-  function openBookById(bookId, field = '') {
+  /** `field`: anotação a mostrar ao abrir (campo do resumo, 'notes', 'general' ou 'note:<seção>'). `details`: com a ficha aberta, para quem veio de uma meta. */
+  function openBookById(bookId, field = '', { details = false } = {}) {
     flushPendingTextSave();
     const list = getBooks();
     const exists = bookId && list.some(b => b.id === bookId);
     destroyHandwritingPad();
     resetFieldViews();
     activeBookId = exists ? bookId : null;
+    heroOpen = details;
     if (exists) writeLastOpenedBookId(bookId);
     activeBookTab = isNoteField(field) ? 'notes' : 'flow';
     if (field) fieldModes.set(field, 'text');

@@ -4872,7 +4872,7 @@ function getReadingPlansController(){
         markChapter:(id,chapter)=>getBookshelfController().markChapterRead(id,chapter),
         start:id=>getBookshelfController().startReading(id),
         edit:(id,onSaved)=>getBookshelfController().openGoalEditor(id,onSaved),
-        openBook:id=>getBookshelfController().openBookById(id)
+        openBook:id=>getBookshelfController().openBookById(id,'',{details:true})
       }
     });
   }
@@ -4922,7 +4922,7 @@ function calendarEvents(types){
 function openCalendarEvent({type,ref}){
   if(['sermon','lesson','study'].includes(type)){const record=sermonLibrary.find(item=>item.id===ref);if(record){closeLibraryOverlays();openSermon(record)}}
   else if(type==='plan'){navigateToAppScreen('plans');getReadingPlansController().openPlanById(ref)}
-  else if(type==='goal'||type==='finished'){navigateToAppScreen('books');getBookshelfController().openBookById(ref)}
+  else if(type==='goal'||type==='finished'){navigateToAppScreen('books');getBookshelfController().openBookById(ref,'',{details:true})}
   else if(type==='note'){calendarController?.close();openStudyNotebookLibrary(ref.notebook,ref.id)}
   else{
     navigateToAppScreen('prayer');
