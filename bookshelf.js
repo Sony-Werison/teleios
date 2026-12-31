@@ -811,7 +811,7 @@ export function createBookshelfController({
   let fieldModes = new Map(); // fieldKey -> 'text' | 'handwriting'
   const fieldHeights = new Map(); // fieldKey -> altura pedida em "Mais espaço" enquanto o livro está aberto
   let statusFilter = 'all';
-  let sortBy = 'recent'; // 'recent' | 'title' | 'rating' | 'year'
+  let sortBy = 'recent'; // 'recent' | 'status' | 'title' | 'rating' | 'year'
   let groupBy = readShelfPref(BOOKSHELF_GROUP_KEY, GROUP_BY_IDS, 'none');
   let collapsedGroups = new Set(); // `${groupBy}:${groupKey}`
   let isHeroTagEditorOpen = false;
@@ -1172,9 +1172,12 @@ export function createBookshelfController({
   }
 
   function handleScreenContextMenu(event) {
-    const bookTrigger = event.target.closest?.('.bs-spine-btn, .bs-front-book-btn');
+    if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    const bookTrigger = event.target.closest?.('.bs-spine-btn, .bs-front-book-btn, .bs-card');
     if (!bookTrigger) return;
-    const bookId = bookTrigger.dataset.bsOpenBook;
+    const bookId = bookTrigger.dataset.bsOpenBook
+      || bookTrigger.querySelector?.('[data-bs-card-menu]')?.dataset.bsCardMenu
+      || bookTrigger.querySelector?.('[data-bs-open-book]')?.dataset.bsOpenBook;
     if (!bookId) return;
     event.preventDefault();
     openFloatingBookMenu(bookId, event.clientX, event.clientY);
@@ -1869,6 +1872,25 @@ export function createBookshelfController({
         return `${b.title || ''} ${b.author || ''} ${b.publisher || ''} ${tagsStr}`.toLowerCase().includes(q);
       })
       .sort((a, b) => {
+        if (sortBy === 'status') {
+          const goalOf = book => {
+            const goal = readingGoalStatus(book);
+            return goal && goal.state !== 'done' && book.status !== 'read' ? goal : null;
+          };
+          const rankOf = book => {
+            if (goalOf(book)) return 0;
+            if (book.status === 'reading') return 1;
+            if (book.status === 'partial') return 2;
+            if (book.status === 'read') return 3;
+            return 4;
+          };
+          const rankDiff = rankOf(a) - rankOf(b);
+          if (rankDiff !== 0) return rankDiff;
+          if (rankOf(a) === 0) {
+            const deadlineDiff = String(goalOf(a).goal.deadline || '').localeCompare(String(goalOf(b).goal.deadline || ''));
+            if (deadlineDiff !== 0) return deadlineDiff;
+          }
+        }
         if (sortBy === 'title') {
           return String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR');
         }
@@ -2451,6 +2473,7 @@ export function createBookshelfController({
               <span>Ordenar</span>
               <select class="bs-sort-select" data-bs-sort aria-label="Ordenar livros">
                 <option value="recent" ${sortBy === 'recent' ? 'selected' : ''}>Mais recentes</option>
+                <option value="status" ${sortBy === 'status' ? 'selected' : ''}>Status</option>
                 <option value="title" ${sortBy === 'title' ? 'selected' : ''}>Título (A–Z)</option>
                 <option value="rating" ${sortBy === 'rating' ? 'selected' : ''}>Melhor avaliação</option>
                 <option value="year" ${sortBy === 'year' ? 'selected' : ''}>Ano de publicação</option>

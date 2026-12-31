@@ -873,8 +873,9 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     }
     pendingResize = false;
     const room = Math.max(240, Math.floor(scrollEl.clientWidth || 360));
-    viewScale = pageWidth ? room / pageWidth : 1;
-    const w = pageWidth || room;
+    const inkMaxX = pageWidth && embedded ? (allStrokesBounds(data.strokes)?.maxX || 0) : 0;
+    const w = pageWidth ? Math.max(pageWidth, Math.ceil(inkMaxX + 16)) : room;
+    viewScale = pageWidth ? room / w : 1;
     const h = embedded ? computeNeededHeight() : Math.max(canvasCssHeight, computeNeededHeight());
     // Folhas muito altas passam do limite de tamanho do canvas do navegador.
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5, 16000 / (h * viewScale)) * viewScale;
@@ -2001,7 +2002,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const existing = allStrokesBounds(data.strokes);
-      const targetWidth = Math.max(320, canvasCssWidth || scrollEl.clientWidth || 720);
+      const targetWidth = Math.max(320, pageWidth || canvasCssWidth || scrollEl.clientWidth || 720);
       const offsetY = existing ? existing.maxY + 24 : 0;
       const result = parseSdocxToStrokes(bytes, { targetWidth, offsetY });
       const importedStrokes = normalizeHandwritingData({ template: data.template, strokes: result.strokes }, data.template).strokes;

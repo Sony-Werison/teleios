@@ -297,11 +297,11 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
           return openNoteMenu(noteId, noteRow, event.clientX, event.clientY, nbName);
         }
       }
-      const item = event.target.closest('[data-nb-open]'), place = event.target.closest('.nb-folder[data-nb-folder]');
+      const item = event.target.closest('[data-nb-open], [data-nb-item]'), place = event.target.closest('.nb-folder[data-nb-folder], [data-nb-folder-item]');
       if (!item && !place) return;
       event.preventDefault();
-      if (place) return openFolderMenu(place.dataset.nbFolder, place, event.clientX, event.clientY);
-      openMenu(item.dataset.nbOpen, item, event.clientX, event.clientY);
+      if (place) return openFolderMenu(place.dataset.nbFolder || place.dataset.nbFolderItem, place, event.clientX, event.clientY);
+      openMenu(item.dataset.nbOpen || item.dataset.nbItem, item, event.clientX, event.clientY);
     });
     screen.addEventListener('pointerdown', event => { drawing = Boolean(event.target.closest('[data-nb-pad]')); });
     for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { drawing = false; });
@@ -865,7 +865,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     const host = screen.querySelector('[data-nb-pad]'), session = editor;
     if (!host) return;
     const pad = createEmbeddedHandwritingPad({
-      handwritingKey: `note:${session.id}`, title: 'Nota manuscrita', value: session.ink, minHeight: Math.max(360, Math.round(innerHeight * 0.58)),
+      handwritingKey: `note:${session.id}`, title: 'Nota manuscrita', value: session.ink, pageWidth: 680, minHeight: Math.max(360, Math.round(innerHeight * 0.58)),
       emptyText: 'Escreva com a caneta, o dedo ou o mouse.', onSheet: true,
       confirmClear: onConfirm => confirmDialog({ title: 'Limpar o manuscrito desta nota?', message: 'O texto digitado continua na nota.', confirmLabel: 'Limpar', onConfirm }),
       onSave: data => { if (editor !== session) return; session.ink = cleanHandwriting(data); saveNote(); syncModes(); }
@@ -1641,10 +1641,18 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   }
   function onKeydown(event) {
     if (!screen || screen.hidden || document.querySelector('dialog[open]')) return;
-    if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && !event.defaultPrevented && editor && !editor.readOnly && event.target.matches?.('[data-nb-note-title]')) {
+    if ((event.key === 'Tab' || event.key === 'Enter') && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && !event.defaultPrevented && editor && !editor.readOnly && event.target.matches?.('[data-nb-note-title]')) {
+      event.preventDefault();
+      if (editor.mode !== 'text') {
+        const html = bodyHtml();
+        dropPad();
+        saveNote();
+        editor.mode = 'text';
+        lastMode = 'text';
+        renderNoteBody(editor.known.html || html);
+      }
       const field = textField();
-      if (editor.mode === 'text' && field) {
-        event.preventDefault();
+      if (field) {
         field.focus();
         const sel = window.getSelection?.();
         if (sel && !field.contains(sel.anchorNode)) {
@@ -1660,8 +1668,8 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
           sel.addRange(range);
         }
         toolbarState?.sync();
-        return;
       }
+      return;
     }
     if (menu && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
       const items = [...menu.querySelectorAll('[role="menuitem"]')], at = items.indexOf(document.activeElement);

@@ -110,6 +110,19 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       if (adding) { adding = null; render(); } else if (focusMode) setFocus(false);
     });
     screen.addEventListener('scroll', () => closeMenu(), { passive: true });
+    screen.addEventListener('contextmenu', event => {
+      if (inJournal(event) || event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const target = event.target.closest?.('.pr-folder, .pr-folder-head, .pr-reason, .pr-moment, .pr-card.is-person');
+      if (!target) return;
+      const anchor = target.matches('.pr-card.is-person')
+        ? target.querySelector(':scope > .pr-person > [data-pr="menu"]')
+        : target.matches('.pr-moment')
+          ? target.querySelector(':scope > .pr-answer > [data-pr="menu"]')
+          : target.querySelector(':scope > [data-pr="menu"]');
+      if (!anchor) return;
+      event.preventDefault();
+      openMenu(anchor, event.clientX, event.clientY);
+    });
     screen.addEventListener('pointerdown', event => { swipe = focusMode && event.isPrimary && !inJournal(event) ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : null; });
     screen.addEventListener('pointercancel', () => { swipe = null; });
     screen.addEventListener('pointerup', event => {
@@ -579,18 +592,25 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     menu = null;
     if (stale) { stale = false; queueMicrotask(render); }
   }
-  function openMenu(anchor) {
+  function openMenu(anchor, clientX = null, clientY = null) {
+    const atCursor = typeof clientX === 'number' && typeof clientY === 'number';
     const same = menu?.anchor === anchor;
     closeMenu();
-    if (same) return;
+    if (same && !atCursor) return;
     const { menu: kind, id } = anchor.dataset, element = document.createElement('div');
     element.className = 'pr-menu';
     element.setAttribute('role', 'menu');
     element.innerHTML = menuItems(kind, id).map(([action, label, icon, danger]) => `<button type="button" role="menuitem"${danger ? ' class="is-danger"' : ''} data-pr="${action}" data-id="${esc(id)}">${icon}<span>${esc(label)}</span></button>`).join('');
     screen.append(element);
-    const box = anchor.getBoundingClientRect(), { offsetWidth: width, offsetHeight: height } = element;
-    element.style.left = `${Math.max(8, Math.min(box.right - width, innerWidth - width - 8))}px`;
-    element.style.top = `${box.bottom + 4 + height > innerHeight - 8 ? Math.max(8, box.top - height - 4) : box.bottom + 4}px`;
+    const { offsetWidth: width, offsetHeight: height } = element;
+    if (atCursor) {
+      element.style.left = `${Math.max(8, Math.min(clientX, innerWidth - width - 8))}px`;
+      element.style.top = `${clientY + 4 + height > innerHeight - 8 ? Math.max(8, clientY - height - 4) : clientY + 4}px`;
+    } else {
+      const box = anchor.getBoundingClientRect();
+      element.style.left = `${Math.max(8, Math.min(box.right - width, innerWidth - width - 8))}px`;
+      element.style.top = `${box.bottom + 4 + height > innerHeight - 8 ? Math.max(8, box.top - height - 4) : box.bottom + 4}px`;
+    }
     anchor.setAttribute('aria-expanded', 'true');
     menu = { anchor, element };
     element.querySelector('button')?.focus({ preventScroll: true });

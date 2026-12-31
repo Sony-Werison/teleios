@@ -4356,8 +4356,25 @@ function formatVersesForCopy(snapshot){
   const code=isOriginalVersion(snapshot.version)?'':shortVersionBadgeLabel(versionLabel(snapshot.version),snapshot.version);
   return `“${body}”\n${snapshot.reference}${code?` (${code})`:''}`;
 }
-let appToastTimer=0,appToastSerial=0;
-function hideAppToast(){clearTimeout(appToastTimer);document.getElementById('app-toast')?.classList.remove('is-visible')}
+let appToastTimer=0,appToastHideTimer=0,appToastRaf=0,appToastSerial=0,appToastObserver=null;
+function stopAppToastObserver(){if(appToastObserver){appToastObserver.disconnect();appToastObserver=null}}
+function hideAppToast(){
+  appToastSerial++;
+  clearTimeout(appToastTimer);appToastTimer=0;
+  clearTimeout(appToastHideTimer);appToastHideTimer=0;
+  if(appToastRaf){cancelAnimationFrame(appToastRaf);appToastRaf=0}
+  stopAppToastObserver();
+  const toast=document.getElementById('app-toast');
+  if(!toast)return;
+  toast.classList.remove('is-visible');
+  appToastHideTimer=setTimeout(()=>{
+    appToastHideTimer=0;
+    const current=document.getElementById('app-toast');
+    if(!current||current.classList.contains('is-visible'))return;
+    current.hidden=true;
+    if(current.parentElement!==document.body)document.body.append(current);
+  },260);
+}
 // Devolve uma função que fecha este aviso, se ele ainda for o que está na tela.
 function showAppToast(message,{actionLabel='',onAction=null,durationMs=4200}={}){
   if(!message)return;
@@ -4369,17 +4386,20 @@ function showAppToast(message,{actionLabel='',onAction=null,durationMs=4200}={})
     toast.setAttribute('role','status');
     toast.setAttribute('aria-live','polite');
     toast.innerHTML='<span class="app-toast-message"></span><button type="button" class="app-toast-action" hidden></button><button type="button" class="app-toast-close" aria-label="Dispensar aviso" title="Dispensar aviso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
-    toast.querySelector('.app-toast-close').onclick=()=>hideAppToast();
+    toast.querySelector('.app-toast-close').onclick=event=>{event.stopPropagation();hideAppToast()};
     document.body.append(toast);
   }
+  stopAppToastObserver();
   // Com uma janela aberta, só o que está dentro dela aparece e recebe toques.
   const host=[...document.querySelectorAll('dialog:modal')].at(-1)||document.body;if(toast.parentElement!==host)host.append(toast);
   // Se a janela fechar em seguida, o aviso continua na tela. O evento close vem depois; quem remove a janela nele já não leva o aviso.
-  if(host!==document.body){const watch=new MutationObserver(()=>{if(toast.parentElement===host&&!host.open)document.body.append(toast);if(toast.parentElement!==host)watch.disconnect()});watch.observe(host,{attributes:true,attributeFilter:['open']})}
+  if(host!==document.body){const watch=new MutationObserver(()=>{if(toast.parentElement===host&&!host.open)document.body.append(toast);if(toast.parentElement!==host){watch.disconnect();if(appToastObserver===watch)appToastObserver=null}});watch.observe(host,{attributes:true,attributeFilter:['open']});appToastObserver=watch}
   const msgEl=toast.querySelector('.app-toast-message');
   const actionBtn=toast.querySelector('.app-toast-action');
   msgEl.textContent=message;
-  clearTimeout(appToastTimer);
+  clearTimeout(appToastTimer);appToastTimer=0;
+  clearTimeout(appToastHideTimer);appToastHideTimer=0;
+  if(appToastRaf){cancelAnimationFrame(appToastRaf);appToastRaf=0}
   if(actionLabel&&typeof onAction==='function'){
     actionBtn.textContent=actionLabel;
     actionBtn.hidden=false;
@@ -4390,9 +4410,10 @@ function showAppToast(message,{actionLabel='',onAction=null,durationMs=4200}={})
   }
   toast.hidden=false;
   const serial=++appToastSerial;
-  requestAnimationFrame(()=>{if(serial===appToastSerial)toast.classList.add('is-visible')});
-  appToastTimer=setTimeout(hideAppToast,durationMs);
-  return ()=>{if(serial===appToastSerial){appToastSerial++;hideAppToast()}};
+  appToastRaf=requestAnimationFrame(()=>{appToastRaf=0;if(serial===appToastSerial)toast.classList.add('is-visible')});
+  const safeDuration=Number.isFinite(durationMs)&&durationMs>0?durationMs:4200;
+  appToastTimer=setTimeout(()=>{appToastTimer=0;if(serial===appToastSerial)hideAppToast()},safeDuration);
+  return ()=>{if(serial===appToastSerial)hideAppToast()};
 }
 function renderSermonRowMenu(item,index,position=null) {
   const popoverId='sermon-row-options-'+index;
@@ -4673,6 +4694,21 @@ function bindSeriesRowActions(list) {
 }
 
 function positionSermonRowMenu(menu) {
+  const gap=6, edge=8;
+  const rawAt=menu.dataset.contextAt;
+  if(rawAt){
+    const [cx,cy]=rawAt.split(',').map(Number);
+    if(Number.isFinite(cx)&&Number.isFinite(cy)){
+      const height=menu.scrollHeight+2,width=menu.offsetWidth;
+      const below=innerHeight-cy-gap-edge,above=cy-gap-edge;
+      const opensAbove=height>below&&above>below;
+      menu.style.maxHeight=Math.max(0,opensAbove?above:below)+'px';
+      menu.style.left=Math.max(edge,Math.min(cx,innerWidth-width-edge))+'px';
+      menu.style.top=opensAbove?'auto':Math.max(edge,Math.min(cy+2,innerHeight-Math.min(height,below)-edge))+'px';
+      menu.style.bottom=opensAbove?Math.max(edge,innerHeight-cy+2)+'px':'auto';
+      return;
+    }
+  }
   const trigger=menu.previousElementSibling;
   const anchor=trigger.getBoundingClientRect();
   const table=trigger.closest('.library-table-scroll,.series-list').getBoundingClientRect();
@@ -4681,7 +4717,6 @@ function positionSermonRowMenu(menu) {
     menu.hidePopover();
     return;
   }
-  const gap=6, edge=8;
   const below=innerHeight-anchor.bottom-gap-edge;
   const above=anchor.top-gap-edge;
   const height=menu.scrollHeight+2;
@@ -4694,9 +4729,25 @@ function positionSermonRowMenu(menu) {
 }
 
 function bindSermonRowMenus(list) {
+  if(!list._contextMenuBound){
+    list._contextMenuBound=true;
+    list.addEventListener('contextmenu',event=>{
+      if(event.target.closest?.('input,textarea,select,[contenteditable="true"]'))return;
+      const row=event.target.closest?.('[data-sermon-row],.series-item,.series-block>header');
+      if(!row)return;
+      const menu=row.matches('.series-block>header')?row.querySelector(':scope>.library-row-menu'):row.querySelector('.library-row-menu');
+      if(!menu?.showPopover)return;
+      event.preventDefault();
+      for(const other of list.querySelectorAll('.library-row-menu:popover-open'))if(other!==menu)other.hidePopover();
+      menu.dataset.contextAt=`${event.clientX},${event.clientY}`;
+      menu.showPopover();
+      menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+    });
+  }
   for (const menu of list.querySelectorAll('.library-row-menu')) {
     menu.addEventListener('toggle',event=>{
       if(event.newState==='open')positionSermonRowMenu(menu);
+      else delete menu.dataset.contextAt;
     });
     for (const button of menu.querySelectorAll('button')) {
       button.addEventListener('click',()=>menu.hidePopover(),{capture:true});

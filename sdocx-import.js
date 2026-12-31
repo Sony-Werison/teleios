@@ -340,7 +340,54 @@ function classifyStroke(raw) {
 }
 
 function makeImportedId(index) {
-  return `sdx-${Date.now().toString(36)}-${index.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return `s${Date.now().toString(36)}-${index.toString(36)}`;
+}
+
+// Simplificação iterativa (Ramer-Douglas-Peucker) para reduzir pontos redundantes da S-Pen sem deformar as letras.
+function simplifyPoints(pts, epsilon) {
+  const n = pts.length;
+  if (n <= 2 || !(epsilon > 0)) return pts;
+  const keep = new Uint8Array(n);
+  keep[0] = 1;
+  keep[n - 1] = 1;
+  const epsSq = epsilon * epsilon;
+  const stack = [[0, n - 1]];
+  while (stack.length) {
+    const [start, end] = stack.pop();
+    const ax = pts[start][0], ay = pts[start][1];
+    const bx = pts[end][0], by = pts[end][1];
+    const dx = bx - ax, dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    let maxDistSq = -1;
+    let index = -1;
+    for (let i = start + 1; i < end; i++) {
+      const px = pts[i][0], py = pts[i][1];
+      let distSq;
+      if (lenSq <= 0.0001) {
+        const ex = px - ax, ey = py - ay;
+        distSq = ex * ex + ey * ey;
+      } else {
+        let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+        const cx = ax + t * dx - px;
+        const cy = ay + t * dy - py;
+        distSq = cx * cx + cy * cy;
+      }
+      if (distSq > maxDistSq) {
+        maxDistSq = distSq;
+        index = i;
+      }
+    }
+    if (maxDistSq > epsSq && index > start) {
+      keep[index] = 1;
+      if (index - start > 1) stack.push([start, index]);
+      if (end - index > 1) stack.push([index, end]);
+    }
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) if (keep[i]) out.push(pts[i]);
+  return out;
 }
 
 /**
@@ -429,24 +476,35 @@ export function parseSdocxToStrokes(zipBytes, { targetWidth = 720, offsetY = 0 }
       if (strokes.length >= MAX_IMPORTED_STROKES) break;
       const count = s.points.length >> 1;
       const mapped = [];
+      let prevX = NaN, prevY = NaN;
       for (let i = 0; i < count; i++) {
         const x = s.points[2 * i];
         const y = s.points[2 * i + 1];
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        const mx = round1(MARGIN + (x - originX) * scale);
+        const my = round1(cursorY + (y - originY) * scale);
+        if (i > 0 && i < count - 1) {
+          const ddx = mx - prevX, ddy = my - prevY;
+          if (ddx * ddx + ddy * ddy < 0.12) continue;
+        }
         const rawP = Number.isFinite(s.pressures[i]) ? s.pressures[i] : 0.5;
         const p = s.fixedWidth ? 0.5 : Math.max(0.08, Math.min(1, rawP > 1 ? rawP / 4096 : rawP));
-        mapped.push([
-          round1(MARGIN + (x - originX) * scale),
-          round1(cursorY + (y - originY) * scale),
-          round2(p),
-        ]);
+        mapped.push([mx, my, round2(p)]);
+        prevX = mx;
+        prevY = my;
       }
       if (!mapped.length) continue;
       const style = classifyStroke(s);
-      const rawW = Number.isFinite(s.size) && s.size > 0 ? s.size * scale : (style.tool === 'highlighter' ? 18 : 1.8);
+      const simplified = simplifyPoints(mapped, style.tool === 'highlighter' ? 0.9 : 0.5);
+      // No Samsung Notes `size` já representa a espessura máxima; no Téleios a curva de pressão multiplica
+      // a espessura (até 1,4× na tinteiro e 1,85× na pincel), então compensamos para manter os traços fiéis.
+      const widthFactor = style.tool === 'highlighter' ? 1 : (style.tool === 'pencil' ? 0.62 : (style.nib === 'brush' ? 0.45 : style.nib === 'ballpoint' ? 0.6 : 0.52));
+      const rawW = Number.isFinite(s.size) && s.size > 0
+        ? s.size * scale * widthFactor
+        : (style.tool === 'highlighter' ? 18 : 1.1);
       const width = style.tool === 'highlighter'
-        ? round1(Math.max(8, Math.min(40, rawW)))
-        : round1(Math.max(0.8, Math.min(14, rawW)));
+        ? round1(Math.max(6, Math.min(36, rawW)))
+        : round1(Math.max(0.6, Math.min(10, rawW)));
       strokes.push({
         id: makeImportedId(strokes.length),
         tool: style.tool,
@@ -454,7 +512,7 @@ export function parseSdocxToStrokes(zipBytes, { targetWidth = 720, offsetY = 0 }
         color: style.color,
         width,
         opacity: style.opacity,
-        points: mapped,
+        points: simplified,
       });
     }
     pagesWithInk++;

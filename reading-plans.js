@@ -490,6 +490,33 @@ export function createReadingPlansController({
     document.body.append(screen);
     attachHeader(screen, 'reading-plans-header-nav');
     screen.addEventListener('click', handleScreenClick);
+    screen.addEventListener('contextmenu', event => {
+      if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const card = event.target.closest?.('.rp-plan-card');
+      const menuBtn = card?.querySelector('[data-rp-card-menu]');
+      const targetId = menuBtn?.dataset.rpCardMenu;
+      if (!targetId) return;
+      const panel = card.querySelector(`[data-rp-card-menu-panel="${CSS.escape(targetId)}"]`);
+      if (!panel) return;
+      event.preventDefault();
+      closeCardMenus(false);
+      openCardMenuId = targetId;
+      menuBtn.setAttribute('aria-expanded', 'true');
+      panel.hidden = false;
+      panel.style.position = 'fixed';
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+      panel.style.zIndex = '2000';
+      panel.style.left = `${event.clientX}px`;
+      panel.style.top = `${event.clientY}px`;
+      const rect = panel.getBoundingClientRect();
+      const left = Math.max(8, Math.min(event.clientX, innerWidth - rect.width - 8));
+      const top = event.clientY + 4 + rect.height > innerHeight - 8 ? Math.max(8, event.clientY - rect.height - 4) : event.clientY + 4;
+      panel.style.left = `${left}px`;
+      panel.style.top = `${top}px`;
+      card.classList.add('has-menu-open');
+      panel.querySelector('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+    });
     wakeChimeOn(screen, '[data-rp-mark-next], [data-rp-goal-action="mark"], [data-rp-toggle-ch], [data-rp-bulk-book]');
     // Um toque em andamento adia a ocultação; redesenhar no meio dele perderia o clique.
     screen.addEventListener('pointerdown', scheduleHide);
@@ -570,6 +597,12 @@ export function createReadingPlansController({
         const card = menuBtn.closest('.rp-plan-card');
         const panel = card?.querySelector(`[data-rp-card-menu-panel="${CSS.escape(targetId)}"]`);
         if (panel) {
+          panel.style.position = '';
+          panel.style.left = '';
+          panel.style.top = '';
+          panel.style.right = '';
+          panel.style.bottom = '';
+          panel.style.zIndex = '';
           openCardMenuId = targetId;
           menuBtn.setAttribute('aria-expanded', 'true');
           panel.hidden = false;
