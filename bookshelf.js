@@ -5,6 +5,7 @@ import {
   countHandwritingStrokes
 } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
+import { HISTORY_ICON } from './share-history.js';
 import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
 import { createReadingRanges, describeReading } from './reading-ranges.js';
@@ -764,6 +765,7 @@ export function createBookshelfController({
   const isReceived = book => Boolean(share?.isReceived(book.id));
   const badge = book => share?.badge('book', book.id) || '';
   const shareButton = (book, attributes) => share ? `<button type="button" ${attributes} ${share.attributes('book', book.id, book.title)}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M18 8v6m-3-3h6"/></svg><span>${attributes.includes('rp-btn-sm') && isReceived(book) ? 'Compartilhado' : share.label(book.id)}</span></button>` : '';
+  const historyButton = book => share?.hasHistory('book', book.id) ? `<button type="button" class="bs-card-menu-item" role="menuitem" ${share.historyAttributes('book', book.id, book.title)}>${HISTORY_ICON}<span>Histórico de alterações</span></button>` : '';
   const spineButton = book => canEdit(book) && safeHttpsUrl(book.coverUrl || '') ? `<button type="button" class="bs-card-menu-item" role="menuitem" data-bs-edit-spine="${escapeHtml(book.id)}">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></svg>
         <span>Personalizar lombada</span>
@@ -1064,7 +1066,7 @@ export function createBookshelfController({
       </button>` : ''}
       ${goalButton(book)}
       ${spineButton(book)}
-      ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}
+      ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}${historyButton(book)}
       ${isReceived(book) ? '' : `<button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>
         <span>Excluir livro</span>
@@ -2122,7 +2124,7 @@ export function createBookshelfController({
               </button>` : ''}
               ${goalButton(book)}
               ${spineButton(book)}
-              ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}
+              ${shareButton(book, 'class="bs-card-menu-item" role="menuitem"')}${historyButton(book)}
               ${isReceived(book) ? '' : `<button type="button" class="bs-card-menu-item is-danger" role="menuitem" data-bs-delete-book="${escapeHtml(book.id)}">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>
                 <span>Excluir livro</span>

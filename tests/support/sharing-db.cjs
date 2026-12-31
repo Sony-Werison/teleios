@@ -35,7 +35,7 @@ function startDatabase() {
     return result.stdout.trim();
   };
   psql(STUB);
-  for (const file of ['20261208000000_user_app_state.sql', '20261230000000_content_sharing.sql']) psql(fs.readFileSync(path.join(MIGRATIONS, file), 'utf8'));
+  for (const file of ['20261208000000_user_app_state.sql', '20261230000000_content_sharing.sql', '20261231000000_shared_history.sql']) psql(fs.readFileSync(path.join(MIGRATIONS, file), 'utf8'));
   const quote = value => value === null || value === undefined ? 'null' : Array.isArray(value) ? `array[${value.map(quote).join(',')}]::text[]` : typeof value === 'object' ? `${quote(JSON.stringify(value))}::jsonb` : typeof value === 'boolean' || typeof value === 'number' ? String(value) : `'${String(value).replace(/'/g, "''")}'`;
   /** Executa como um usuário conectado (ou anônimo, sem id) e devolve as linhas. */
   const as = (id, select) => { const out = psql(`begin; set local role ${id ? 'authenticated' : 'anon'}; select set_config('request.jwt.sub', ${quote(id || '')}, true) \\g /dev/null\n select coalesce(jsonb_agg(to_jsonb(q)), '[]') from (${select}) q; commit;`); return JSON.parse(out || '[]'); };

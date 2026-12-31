@@ -2,6 +2,7 @@
 import { createPrayerStore, progressOf, prayables, activeMotives, isInboxGroup, isMandatory, isResolved, isOverdue, updatesOf, daysUntil, dayKey, cardRows, packSections, elapsedText, pickMemory } from './prayer.js';
 import { isSharedId } from './cloud-codec.js';
 import { mergeText } from './share-merge.js';
+import { HISTORY_ICON } from './share-history.js';
 
 const svg = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 // Mãos em oração: uma metade desenhada e a outra espelhada.
@@ -483,7 +484,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     const item = store.items().find(entry => entry.id === id), received = isSharedId(id), locked = Boolean(item) && !canEdit(item);
     const edit = locked ? ['edit', 'Ver detalhes', ICONS.list] : ['edit', 'Editar', ICONS.edit], swap = ['swap', 'Trocar por outro hoje', ICONS.swap];
     // Só o dono exclui; quem recebeu pode sair do compartilhamento.
-    const last = [...(share ? [[kind === 'category' ? 'share-category' : 'share', share.label(id), ICONS.share]] : []), ...(received ? [] : [[kind === 'category' ? 'delete-category' : 'delete-item', 'Excluir', ICONS.trash, true]])];
+    const past = kind !== 'head' && share?.hasHistory('prayer', shareId(id, kind), item ? parentsOf(item) : []);
+    const last = [...(past ? [[kind === 'category' ? 'log-category' : 'log', 'Histórico de alterações', HISTORY_ICON]] : []), ...(share ? [[kind === 'category' ? 'share-category' : 'share', share.label(id), ICONS.share]] : []), ...(received ? [] : [[kind === 'category' ? 'delete-category' : 'delete-item', 'Excluir', ICONS.trash, true]])];
     if (kind === 'head') return [
       ...(tab === 'today' && store.items().length ? [['size', `Quantidade por dia: ${store.sessionSize()}`, ICONS.list], ['shuffle', 'Sortear outros para hoje', ICONS.swap], ['reset', 'Começar novo ciclo', ICONS.reopen]] : []),
       ['new-person', 'Nova pessoa', ICONS.person], ['new-category', 'Nova categoria', ICONS.tag], ...(share ? [['share-all', 'Compartilhar tudo ou uma parte', ICONS.share]] : [])
@@ -577,6 +579,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       'delete-item': () => item && confirmDelete(item),
       share: () => item && share.open({ kind: 'prayer', id: shareId(id), title: item.title, parents: parentsOf(item) }),
       'share-category': () => share.open({ kind: 'prayer', id: shareId(id, 'category'), title: store.categories().find(entry => entry.id === id)?.name }),
+      log: () => item && share.openHistory({ kind: 'prayer', id: shareId(id), title: item.title }),
+      'log-category': () => share.openHistory({ kind: 'prayer', id: shareId(id, 'category'), title: store.categories().find(entry => entry.id === id)?.name }),
       'share-all': () => share.open({ kind: 'prayer' }),
       size: openSizeDialog,
       filter: () => { category = id; render(); },

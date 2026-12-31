@@ -436,6 +436,13 @@ export function createSharing({ storage = localStorage, store = createStore(), o
     /** Convites que dão acesso a um item meu, incluindo os que cobrem o módulo inteiro. */
     sharesFor: (kind, itemId, parents = []) => outgoing().filter(share => covers(share, kind, itemId, parents)),
     inviteAll, progress,
+    /** Alterações registradas pelo servidor, da mais nova para a mais antiga; before é a última já mostrada. */
+    async history({ owner = null, kind = null, recordId = '', before = null, limit = 30 }) {
+      if (!client) throw new Error('Entre na sua conta e conecte-se à internet para ver o histórico.');
+      const { data, error } = await client.rpc('read_shared_history', { p_owner: owner, p_kind: kind, p_record: recordId || null, p_before: before?.updated_at || null, p_before_id: before?.id || null, p_limit: limit });
+      if (error) throw Object.assign(new Error(missingTable(error) ? 'O histórico de alterações ainda não foi ativado no servidor.' : 'Não foi possível carregar o histórico. Confira a conexão e tente de novo.'), { inactive: missingTable(error) });
+      return data || [];
+    },
     setRole: (id, role) => call('update_share', { p_id: id, p_role: role }, false),
     setRoles: async (ids, role) => { try { await pool(ids, id => request('update_share', { p_id: id, p_role: role })); } finally { if (client) { await loadShares(); if (leader) void syncNow(); } } },
     acceptAll: async ids => { try { await pool(ids, id => request('accept_share', { p_id: id })); } finally { if (client) { await loadShares(); if (leader) await syncNow(); } } },
