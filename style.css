@@ -19349,7 +19349,6 @@ button.pr-filter[data-prayed] svg, .pr-choice-note svg { width: 13px; height: 13
 .prayer-screen .pr-notice .rp-link-btn, .prayer-screen .pr-answer-main > .rp-link-btn, .prayer-screen .rp-empty-inline .rp-link-btn { text-decoration: underline; text-underline-offset: 3px; }
 .pr-session-end { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-block: 6px 4px; text-align: center; }
 .prayer-screen button.pr-finish { justify-content: center; gap: 9px; width: min(100%, 340px); min-height: 50px; padding-inline: 22px; border-radius: 12px; font-size: 15.5px; }
-.pr-finish svg { width: 20px; height: 20px; }
 .pr-when { color: var(--muted-foreground); font-size: 12.5px; }
 
 /* Cartões: os da mesma linha têm a mesma altura, e todas as linhas têm as mesmas colunas. */
