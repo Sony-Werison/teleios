@@ -5684,17 +5684,26 @@ body.dark-theme .diagram-mindmap-promote-zone{background:color-mix(in srgb,var(-
 .bible-search-sidebar button:focus-visible,.bible-search-sidebar input:focus-visible,.bible-search-sidebar select:focus-visible,.bible-search-sidebar summary:focus-visible { outline:2px solid var(--primary);outline-offset:1px; }
 .bible-search-body { display:flex;flex:1;min-height:0;min-width:0;flex-direction:column;overflow-y:auto;overflow-x:hidden;padding:12px 14px 16px;gap:12px; }
 .bible-search-form { display:grid;grid-template-columns:minmax(0,1fr);gap:11px;min-width:0;width:100%; }
-.bible-search-section,.bible-search-subsection,.bible-search-field-stack { display:grid;grid-template-columns:minmax(0,1fr);gap:5px;min-width:0; }
-.bible-search-label-row { display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:600;color:var(--muted-foreground); }
-.bible-search-link-btn { min-height:24px;padding:2px 6px;border:0;border-radius:5px;background:transparent;color:var(--primary);font:inherit;font-size:11px;font-weight:600;cursor:pointer; }
+.bible-search-subsection,.bible-search-field-stack { display:grid;grid-template-columns:minmax(0,1fr);gap:5px;min-width:0; }
+.bible-search-label-row { display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600;color:var(--muted-foreground); }
+.bible-search-link-btn { min-height:24px;padding:2px 6px;border:0;border-radius:5px;background:transparent;color:var(--primary);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer; }
 @media (any-hover: hover) { .bible-search-link-btn:hover { background:var(--surface-muted); } }
-.bible-search-versions { display:flex;flex-wrap:wrap;gap:6px; }
-.bible-search-version-chip { display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:3px 9px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface-muted);color:var(--foreground);font-size:11px;font-weight:600;cursor:pointer;user-select:none;transition:background .12s,border-color .12s; }
-.bible-search-version-chip input { margin:0;accent-color:var(--primary);cursor:pointer; }
-.bible-search-version-chip:has(input:checked) { border-color:var(--primary);background:color-mix(in srgb,var(--primary) 13%,var(--surface));color:var(--foreground); }
-.bible-search-version-chip.is-original { --orig-chip-accent:#a64324; }
-.bible-search-version-chip.is-original:has(input:checked) { border-color:var(--orig-chip-accent);background:color-mix(in srgb,var(--orig-chip-accent) 12%,var(--surface)); }
-.bible-search-version-chip.is-original input { accent-color:var(--orig-chip-accent); }
+.bible-search-query-head { display:flex;align-items:center;justify-content:space-between;gap:8px;position:relative;min-width:0; }
+.bible-search-query-head>span { font-size:12.5px;font-weight:600;color:var(--muted-foreground); }
+.bible-search-versions-menu { min-width:0; }
+.bible-search-versions-menu>summary { display:flex;align-items:center;gap:6px;min-height:30px;padding:3px 9px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface);color:var(--foreground);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;list-style:none;user-select:none; }
+.bible-search-versions-menu>summary>span { min-width:0;overflow:hidden;text-overflow:ellipsis; }
+.bible-search-versions-menu>summary::-webkit-details-marker { display:none; }
+.bible-search-versions-menu>summary::after { content:"▾";font-size:10px;opacity:.75; }
+.bible-search-versions-menu[open]>summary::after { content:"▴"; }
+.bible-search-versions-panel { position:absolute;inset:calc(100% + 4px) 0 auto auto;z-index:20;display:grid;gap:4px;width:min(290px,100%);padding:8px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);box-shadow:0 12px 32px rgba(0,0,0,.2); }
+.bible-search-versions-panel .bible-search-label-row { padding-inline-start:8px; }
+.bible-search-versions { display:grid;max-height:min(300px,45dvh);overflow-y:auto;overscroll-behavior:contain; }
+.bible-search-version-option { display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 8px;border-radius:7px;color:inherit;font-size:13px;font-weight:600;line-height:1.3;cursor:pointer;user-select:none; }
+.bible-search-version-option>small { display:block;flex:1 1 0;min-width:0;color:var(--muted-foreground);font-size:12px;font-weight:450; }
+.bible-search-version-option input { flex:none;margin:0;accent-color:var(--primary);cursor:pointer; }
+.bible-search-version-option.is-original input { accent-color:#a64324; }
+@media (any-hover: hover) { .bible-search-version-option:hover,.bible-search-versions-menu>summary:hover { background:var(--surface-muted); } }
 .bible-search-fav-star { color:#c98a1c;font-size:11px;line-height:1;margin-inline-start:1px; }
 .bible-search-suggestions { display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:9px 11px;border:1px solid color-mix(in srgb,#a64324 28%,var(--border));border-radius:9px;background:color-mix(in srgb,#a64324 5%,var(--surface));min-width:0; }
 .bible-search-suggestions[hidden] { display:none; }
@@ -5715,23 +5724,23 @@ body.dark-theme .diagram-mindmap-promote-zone{background:color-mix(in srgb,var(-
 .bible-search-no-versions { display:grid;gap:6px;justify-items:start;padding:8px 10px;border:1px dashed var(--border-strong);border-radius:8px;font-size:12px;color:var(--muted-foreground); }
 .bible-search-no-versions p { margin:0; }
 .bible-search-field { display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0; }
-.bible-search-field>span { font-size:11.5px;font-weight:600;color:var(--muted-foreground); }
-.bible-search-form input[type="search"],.bible-search-form input[type="text"],.bible-search-form input[type="number"],.bible-search-form select { width:100%;max-width:100%;min-width:0;min-height:36px;padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface);color:var(--foreground);font:inherit;font-size:12.5px;box-sizing:border-box; }
+.bible-search-field>span { font-size:12.5px;font-weight:600;color:var(--muted-foreground); }
+.bible-search-form input[type="search"],.bible-search-form input[type="text"],.bible-search-form input[type="number"],.bible-search-form select { width:100%;max-width:100%;min-width:0;min-height:36px;padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface);color:var(--foreground);font:inherit;font-size:14px;box-sizing:border-box; }
 .bible-search-input-row { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;min-width:0; }
-.bible-search-input-row button { min-height:36px;padding:0 13px;font-size:12.5px;font-weight:600;white-space:nowrap; }
+.bible-search-input-row button { min-height:36px;padding:0 13px;font-size:14px;font-weight:600;white-space:nowrap; }
 .bible-search-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0; }
-.bible-search-check { display:flex;align-items:flex-start;gap:7px;font-size:12px;line-height:1.4;color:var(--foreground);cursor:pointer;user-select:none; }
+.bible-search-check { display:flex;align-items:flex-start;gap:7px;font-size:13px;line-height:1.4;color:var(--foreground);cursor:pointer;user-select:none; }
 .bible-search-check input { margin:2px 0 0;flex:none;accent-color:var(--primary);cursor:pointer; }
-.bible-search-inline-hint { color:var(--muted-foreground);font-size:11px;font-weight:400; }
+.bible-search-inline-hint { color:var(--muted-foreground);font-size:12px;font-weight:400; }
 .bible-search-filters { border:1px solid var(--border);border-radius:9px;background:var(--surface-muted);min-width:0; }
-.bible-search-filters>summary { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;font-size:12px;font-weight:600;color:var(--foreground);cursor:pointer;list-style:none;user-select:none; }
+.bible-search-filters>summary { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;font-size:14px;font-weight:600;color:var(--foreground);cursor:pointer;list-style:none;user-select:none; }
 .bible-search-filters>summary::-webkit-details-marker { display:none; }
 .bible-search-filters>summary::after { content:'▸';font-size:11px;color:var(--muted-foreground);transition:transform .15s;margin-inline-start:auto; }
 .bible-search-filters[open]>summary::after { transform:rotate(90deg); }
 .bible-search-filter-count { display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--primary);color:#fff;font-size:10px;font-weight:700; }
 .bible-search-filter-count[hidden] { display:none; }
 .bible-search-filters-body { display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:11px 11px 13px;border-top:1px solid var(--border); }
-.bible-search-help { margin:0;font-size:11px;line-height:1.45;color:var(--muted-foreground);white-space:normal;overflow-wrap:anywhere; }
+.bible-search-help { margin:0;font-size:12px;line-height:1.45;color:var(--muted-foreground);white-space:normal;overflow-wrap:anywhere; }
 .bible-search-rules { display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0; }
 .bible-search-rule-row { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px;gap:5px;padding:7px;border:1px solid var(--border);border-radius:7px;background:var(--surface);min-width:0; }
 .bible-search-rule-row input[type="text"] { grid-column:1/3; }
@@ -5739,9 +5748,9 @@ body.dark-theme .diagram-mindmap-promote-zone{background:color-mix(in srgb,var(-
 @media (any-hover: hover) { .bible-search-rule-remove:hover { background:var(--surface-muted);color:var(--danger,#a83232); } }
 .bible-search-proximity { display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);min-width:0; }
 .bible-search-proximity[hidden] { display:none; }
-.bible-search-distance-row { display:grid;grid-template-columns:auto 54px minmax(0,1fr);align-items:center;gap:5px;font-size:11px;color:var(--muted-foreground);min-width:0; }
+.bible-search-distance-row { display:grid;grid-template-columns:auto 54px minmax(0,1fr);align-items:center;gap:5px;font-size:12.5px;color:var(--muted-foreground);min-width:0; }
 .bible-search-form-actions { display:flex;justify-content:flex-end; }
-.bible-search-form-actions .quiet-button { min-height:28px;padding:4px 9px;font-size:11px; }
+.bible-search-form-actions .quiet-button { min-height:30px;padding:4px 9px;font-size:13px; }
 .bible-search-status-bar { display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding-top:8px;border-top:1px solid var(--border);min-width:0; }
 .bible-search-status { margin:0;font-size:12.5px;font-weight:600;color:var(--foreground);white-space:normal; }
 .bible-search-summary { margin:0;font-size:11px;line-height:1.45;color:var(--muted-foreground);white-space:normal;overflow-wrap:anywhere; }
@@ -5778,10 +5787,10 @@ body.dark-theme .bible-search-sidebar>header,body.dark-theme .bible-search-statu
 body.dark-theme .bible-search-filters { border-color:#383838;background:#1a1a1a; }
 body.dark-theme .bible-search-rule-row,body.dark-theme .bible-search-proximity,body.dark-theme .bible-search-card,body.dark-theme .bible-search-library-controls { border-color:#383838;background:#252525; }
 @media (any-hover: hover) { body.dark-theme .bible-search-card:hover { border-color:#78ad8c;background:#2b302c; } }
-body.dark-theme .bible-search-version-chip { border-color:#444;background:#282828;color:#e9e9e7; }
-body.dark-theme .bible-search-version-chip:has(input:checked) { border-color:#78ad8c;background:#27382e; }
-body.dark-theme .bible-search-version-chip.is-original { --orig-chip-accent:#e39474; }
-body.dark-theme .bible-search-version-chip.is-original:has(input:checked) { border-color:#e39474;background:color-mix(in srgb,#e39474 16%,#282828); }
+body.dark-theme .bible-search-versions-menu>summary { border-color:#444;background:#282828;color:#e9e9e7; }
+body.dark-theme .bible-search-versions-panel { border-color:#444;background:#282828;box-shadow:0 12px 32px rgba(0,0,0,.45); }
+body.dark-theme .bible-search-version-option.is-original input { accent-color:#e39474; }
+@media (any-hover: hover) { body.dark-theme .bible-search-version-option:hover,body.dark-theme .bible-search-versions-menu>summary:hover { background:#333; } }
 body.dark-theme .bible-search-fav-star { color:#f0b84a; }
 body.dark-theme .bible-search-suggestions { border-color:color-mix(in srgb,#e39474 34%,#3a3530);background:color-mix(in srgb,#e39474 8%,#23211e); }
 body.dark-theme .bible-search-suggestion-chip { border-color:#443e38;background:#282522;color:#f0ede8; }
@@ -5818,6 +5827,10 @@ body:not(.is-phone-viewport) .scripture-quick-tools .mobile-cat-trigger,
 body:not(.is-phone-viewport) .diagram-command-strip .diagram-command-group > .mobile-cat-trigger { display:none !important; }
 .bible-search-options-collapse > summary { display:none; }
 .bible-search-options-body { display:grid;gap:10px; }
+/* Só o iOS aproxima a tela ao focar um campo com letra menor que 16px. */
+@supports (-webkit-touch-callout:none) {
+  @media (max-width:768px) { .bible-search-form :is(input[type="search"],input[type="text"],input[type="number"],select) { font-size:16px !important; } }
+}
 
 @media (max-width: 768px) {
   html, body {
@@ -5960,11 +5973,6 @@ body:not(.is-phone-viewport) .diagram-command-strip .diagram-command-group > .mo
     height:30px !important;
     min-height:30px !important;
   }
-  .bible-search-version-chip {
-    min-height:32px;
-    padding:4px 10px;
-    font-size:11.5px;
-  }
   .inline-footnote-ref {
     position:relative;
     top:auto;
@@ -5996,10 +6004,6 @@ body:not(.is-phone-viewport) .diagram-command-strip .diagram-command-group > .mo
   /* Keep 16px on full-width editable text inputs to avoid iOS zoom, compact height */
   .auth-email-form input,
   .library-search input,
-  .bible-search-form input[type="search"],
-  .bible-search-form input[type="text"],
-  .bible-search-form input[type="number"],
-  .bible-search-form select,
   .comparison-controls select,
   .sermon-stage textarea,
   .sermon-stage input,
@@ -6877,22 +6881,6 @@ body:not(.is-phone-viewport) .diagram-command-strip .diagram-command-group > .mo
   .bible-search-form {
     gap:6px !important;
   }
-  .bible-search-section {
-    display:flex !important;
-    flex-direction:row !important;
-    align-items:center !important;
-    gap:8px !important;
-  }
-  .bible-search-section .bible-search-label-row {
-    flex:0 0 auto !important;
-    margin:0 !important;
-    font-size:11px !important;
-  }
-  .bible-search-version-chip {
-    min-height:26px !important;
-    padding:2px 8px !important;
-    font-size:11px !important;
-  }
   .bible-search-input-row input[type="search"] {
     min-height:36px !important;
     height:36px !important;
@@ -6902,19 +6890,18 @@ body:not(.is-phone-viewport) .diagram-command-strip .diagram-command-group > .mo
     min-height:36px !important;
     height:36px !important;
     padding:0 12px !important;
-    font-size:12.5px !important;
   }
   .bible-search-options-collapse > summary {
     display:flex !important;
     align-items:center;
     justify-content:space-between;
     gap:8px;
-    padding:6px 10px;
+    min-height:36px;padding:4px 10px;
     border:1px solid var(--border);
     border-radius:7px;
     background:var(--surface-muted);
     color:var(--foreground);
-    font-size:12px;
+    font-size:14px;
     font-weight:600;
     cursor:pointer;
     list-style:none;

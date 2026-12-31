@@ -9735,6 +9735,8 @@ function closeEscapeSurface(event){
   if(footnoteEditor){event.preventDefault();event.stopImmediatePropagation();footnoteEditor.querySelector('button')?.click();return}
   const floatingMenu=[...document.querySelectorAll('.translation-version-menu,.independent-reader-presets')].at(-1);
   if(floatingMenu){event.preventDefault();event.stopImmediatePropagation();floatingMenu.remove();return}
+  const versionsMenu=document.querySelector('[data-bs-versions-menu][open]');
+  if(versionsMenu){event.preventDefault();event.stopImmediatePropagation();versionsMenu.open=false;versionsMenu.querySelector('summary').focus();return}
   const openRefPopup=[...document.querySelectorAll('.pulpit-bible-reference-popup:not([hidden])')].at(-1);
   if(openRefPopup){event.preventDefault();event.stopImmediatePropagation();openRefPopup.hidden=true;delete openRefPopup._activeAnchor;return}
   const openFootnote=[...document.querySelectorAll('.footnote-anchor.open')].at(-1);
@@ -10139,7 +10141,7 @@ function populateBibleSearchVersions(sidebar,activeVersionId){
   for(const bible of installed){
     const isFav=favId===bible.id;
     const label=document.createElement('label');
-    label.className='bible-search-version-chip'+(isFav?' is-favorite':'');
+    label.className='bible-search-version-option';
     if(isFav)label.dataset.isFavorite='true';
     const input=document.createElement('input');
     input.type='checkbox';
@@ -10148,8 +10150,10 @@ function populateBibleSearchVersions(sidebar,activeVersionId){
     input.addEventListener('change',()=>{syncBibleSearchToggleAll(sidebar);syncBibleSearchInputHint(sidebar)});
     const code=document.createElement('span');
     code.textContent=String(bible.abbreviation||bible.id||'').toUpperCase();
+    const name=document.createElement('small');
+    name.textContent=bibleEdition(bible.abbreviation||bible.id)?.name||bible.name;
     label.title=isFav?`${bibleDisplayName(bible)} (Favorita)`:bibleDisplayName(bible);
-    label.append(input,code);
+    label.append(input,code,name);
     if(isFav){
       const star=document.createElement('span');
       star.className='bible-search-fav-star';
@@ -10161,7 +10165,7 @@ function populateBibleSearchVersions(sidebar,activeVersionId){
   }
   const origIsFav=favId===ORIGINAL_VERSION_ID;
   const origLabel=document.createElement('label');
-  origLabel.className='bible-search-version-chip is-original'+(origIsFav?' is-favorite':'');
+  origLabel.className='bible-search-version-option is-original';
   if(origIsFav)origLabel.dataset.isFavorite='true';
   const origInput=document.createElement('input');
   origInput.type='checkbox';
@@ -10170,8 +10174,10 @@ function populateBibleSearchVersions(sidebar,activeVersionId){
   origInput.addEventListener('change',()=>{syncBibleSearchToggleAll(sidebar);syncBibleSearchInputHint(sidebar)});
   const origText=document.createElement('span');
   origText.textContent='Original';
+  const origName=document.createElement('small');
+  origName.textContent='Hebraico, aramaico e grego';
   origLabel.title=origIsFav?'Original — Hebraico / Aramaico e Grego Koiné (Favorita)':'Original — Hebraico / Aramaico e Grego Koiné';
-  origLabel.append(origInput,origText);
+  origLabel.append(origInput,origText,origName);
   if(origIsFav){
     const star=document.createElement('span');
     star.className='bible-search-fav-star';
@@ -10191,7 +10197,15 @@ function syncBibleSearchToggleAll(sidebar){
   const allChecked=boxes.length>0&&boxes.every(box=>box.checked);
   const favId=getFavoriteBibleSearchId(offlineBibles||[]);
   btn.textContent=allChecked?(favId?'Apenas favorita':'Apenas atual'):'Selecionar todas';
+  const label=sidebar.querySelector('[data-bs-versions-label]');
+  if(!label)return;
+  const names=boxes.filter(box=>box.checked).map(box=>box.nextElementSibling.textContent);
+  label.textContent=!names.length?'Escolher versão':allChecked&&names.length>1?'Todas as versões':names.length>2?`${names.length} versões`:names.join(', ');
+  label.parentElement.setAttribute('aria-label',`Versões para pesquisar: ${names.join(', ')||'nenhuma'}`);
 }
+document.addEventListener('pointerdown',event=>{
+  for(const menu of document.querySelectorAll('[data-bs-versions-menu][open]'))if(!menu.contains(event.target))menu.open=false;
+});
 function populateBibleSearchBooks(sidebar,currentBookId){
   const select=sidebar.querySelector('[data-bs-scope-book]');
   if(!select)return;
@@ -10549,16 +10563,22 @@ function updateBibleSearchHelpers(panel){
 function buildBibleSearchFormMarkup({allowCurrentChapter=true}={}){
   const currentChapterOption=allowCurrentChapter?'<option value="chapter">Capítulo atual</option>':'';
   return `<form class="bible-search-form" data-bs-form>
-    <section class="bible-search-section">
-      <div class="bible-search-label-row"><span>Versões</span><button type="button" class="bible-search-link-btn" data-bs-toggle-all hidden>Selecionar todas</button></div>
-      <div class="bible-search-versions" data-bs-versions role="group" aria-label="Versões bíblicas para pesquisar"></div>
-    </section>
-    <label class="bible-search-field"><span>O que você procura?</span>
+    <div class="bible-search-field">
+      <div class="bible-search-query-head">
+        <span>O que você procura?</span>
+        <details class="bible-search-versions-menu" data-bs-versions-menu>
+          <summary><span data-bs-versions-label>Versões</span></summary>
+          <div class="bible-search-versions-panel">
+            <div class="bible-search-label-row"><span>Versões</span><button type="button" class="bible-search-link-btn" data-bs-toggle-all hidden>Selecionar todas</button></div>
+            <div class="bible-search-versions" data-bs-versions role="group" aria-label="Versões bíblicas para pesquisar"></div>
+          </div>
+        </details>
+      </div>
       <div class="bible-search-input-row">
-        <input type="search" data-bs-query placeholder="Ex.: amor graça" autocomplete="off">
+        <input type="search" data-bs-query aria-label="O que você procura?" placeholder="Ex.: amor graça" autocomplete="off">
         <button type="submit" class="primary">Pesquisar</button>
       </div>
-    </label>
+    </div>
     <details class="bible-search-options-collapse" data-bs-options open>
       <summary><span>Opções e filtros</span><span class="bible-search-options-summary" data-bs-options-summary></span></summary>
       <div class="bible-search-options-body">
@@ -10675,6 +10695,11 @@ function wireBibleSearchPanel(panel){
     panel.querySelector('[data-bs-query]').value=chip.dataset.bsChip;
     panel.querySelector('[data-bs-form]').requestSubmit();
   });
+  const versionsMenu=panel.querySelector('[data-bs-versions-menu]');
+  versionsMenu.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&event.target.matches('input')){event.preventDefault();versionsMenu.open=false}
+  });
+  versionsMenu.addEventListener('focusout',event=>{if(event.relatedTarget&&!versionsMenu.contains(event.relatedTarget))versionsMenu.open=false});
   const optionsDetails=panel.querySelector('[data-bs-options]');
   if(optionsDetails&&window.innerWidth<=768)optionsDetails.open=false;
   panel.querySelector('[data-bs-form]').addEventListener('submit',event=>{
