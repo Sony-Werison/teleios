@@ -19445,6 +19445,8 @@ body.dark-theme .pr-folder[data-folder="starred"] { --tone: #facc15; }
 /* A pasta inteira abre com um toque; o menu e o compartilhamento ficam por cima. */
 .pr-folder-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .pr-folder > :not(.pr-folder-open) { position: relative; z-index: 1; margin: 5px 3px 0 0; }
+.pr-folder > .share-badge { position: absolute; bottom: 10px; left: 12px; max-width: calc(100% - 24px); margin: 0; pointer-events: none; }
+.prayer-screen .pr-folder:has(> .share-badge) button.pr-folder-open { padding-bottom: 40px; }
 .pr-folder-open strong { display: flex; align-items: center; gap: 6px; max-width: 100%; font-family: "Lora", Georgia, serif; font-size: 16.5px; line-height: 1.3; overflow-wrap: anywhere; }
 .pr-folder-open strong svg { flex: none; color: var(--tone); fill: currentColor; }
 .pr-folder-names { display: -webkit-box; margin-top: 5px; overflow: hidden; color: var(--muted-foreground); font-size: 13px; font-weight: 400; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
@@ -19658,6 +19660,8 @@ body.dark-theme .pr-dialog { --pr-accent: #cf86fa; }
   .pr-notes { font-size: 12px; }
   .pr-toolbar .rp-search-input { max-width: none; }
   .pr-toolbar-end { display: none; }
+  .pr-share-filter { flex-wrap: nowrap; }
+  .pr-share-filter button.pr-filter { flex: 1 1 auto; justify-content: center; min-width: 0; height: 36px; min-height: 36px; padding: 0 8px; font-size: 12.5px; white-space: nowrap; }
   .pr-list { gap: 8px; }
   .pr-timeline { gap: 10px; }
   .pr-section-head { min-height: 32px; margin-bottom: 2px; }

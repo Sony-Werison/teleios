@@ -31,6 +31,8 @@ export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, s
   const moduleLabel = kind => { const count = wholeCount(kind); return `Compartilhar ${ALL_TEXT[kind]}${count ? ` (${count} ${count === 1 ? 'pessoa tem' : 'pessoas têm'} acesso)` : ''}`; };
   const moduleButton = kind => `<button type="button" class="rp-secondary-btn share-module" ${attributes(kind)} data-share-module data-count="${wholeCount(kind) || ''}" aria-label="${moduleLabel(kind)}" title="${moduleLabel(kind)}">${SHARE_ICON}</button>`;
   const isReceived = id => Boolean(parseLocalId(id));
+  /** Recebido de alguém, ou compartilhado por mim: o item, um de seus pais ou o módulo inteiro. */
+  const isShared = (kind, id, parents = []) => isReceived(id) || sharing.sharesFor(kind, id, parents).length > 0;
   const label = id => isReceived(id) ? 'Sobre o compartilhamento' : 'Compartilhar';
 
   function ensureDialog() {
@@ -229,5 +231,5 @@ export function createShareUI({ sharing, escapeHtml, showToast, confirmDialog, s
     if (event.target.closest?.('[data-share-center]')) openCenter();
   });
 
-  return { badge, moduleButton, attributes, label, isReceived, open, openCenter, syncNotices, refresh: () => { syncNotices(); render(); }, canEdit: sharing.canEdit };
+  return { badge, isShared, moduleButton, attributes, label, isReceived, open, openCenter, syncNotices, refresh: () => { syncNotices(); render(); }, canEdit: sharing.canEdit };
 }
