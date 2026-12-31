@@ -63,8 +63,24 @@ async function run(browser, base, device, viewport, theme, reducedMotion) {
     await page.locator('[data-nb-back]').click(); await page.locator('.nb-desk').waitFor();
   }
 
+  // Ordem das notas: escolhida na lista, pelo menu, pelo teclado e arrastando
+  const titles = () => page.locator('.nb-row .nb-line-title').allTextContents(), order = async () => (await stored()).find(item => item.notebook === 'Ideias'), grip = title => page.locator('.nb-row', {has: page.locator('.nb-line-title', {hasText: new RegExp(`^${title}$`)})}).locator('.nb-grip');
+  const first = async list => { await page.waitForFunction(want => JSON.stringify([...document.querySelectorAll('.nb-spread .nb-row .nb-line-title')].slice(0, want.length).map(node => node.textContent)) === JSON.stringify(want), list).catch(async () => assert.deepEqual((await titles()).slice(0, list.length), list, device)); };
+  await page.locator('[data-nb-open="Ideias"]').click(); await page.locator('.nb-row').first().waitFor(); await page.waitForTimeout(reducedMotion === 'reduce' ? 50 : 900);
+  await page.locator('[data-nb-note-sort]').selectOption('title'); await first(['Ideia 0', 'Ideia 1', 'Ideia 2']); assert.equal((await order()).notesSort, 'title');
+  await grip('Ideia 1').click(); await page.locator('.nb-menu [data-nb-note-move="start"]').click(); await first(['Ideia 1', 'Ideia 0', 'Ideia 2']); assert.equal(await page.locator('[data-nb-note-sort]').inputValue(), 'manual'); assert.equal((await order()).notesOrder.length, 13);
+  await page.keyboard.press('ArrowDown'); await first(['Ideia 0', 'Ideia 1', 'Ideia 2']); assert.equal(await page.evaluate(() => document.activeElement.dataset.nbGrip), 'n1', 'o foco acompanha a nota');
+  const drag = async (from, x, y, wait) => { const box = await from.boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 12, {steps: 3}); await page.mouse.move(x, y, {steps: 10}); if (wait) await page.locator(wait).waitFor(); await page.mouse.up(); await page.waitForFunction(() => !document.documentElement.classList.contains('is-drag-sorting')); };
+  let row = await page.locator('.nb-row').nth(1).boundingBox(); await drag(grip('Ideia 0'), row.x + row.width - 20, row.y + row.height * 0.95); await first(['Ideia 1', 'Ideia 0', 'Ideia 2']); assert.equal(await page.locator('.nb-menu').count(), 0, 'soltar não abre o menu'); await shot('7-ordem');
+  const arrow = await page.locator('[data-nb-leaf="1"]').boundingBox(); await drag(grip('Ideia 1'), arrow.x + arrow.width / 2, arrow.y + arrow.height / 2, '[data-nb-leaf].is-drop-into');
+  await page.waitForFunction(() => document.querySelector('[data-nb-leaf-select]').value === '1'); assert.ok((await titles()).includes('Ideia 1'), 'a nota foi para a página seguinte');
+  await page.locator('[data-nb-back]').click(); await page.locator('.nb-desk').waitFor(); await page.locator('[data-nb-open="Ideias"]').click(); await first(['Ideia 0', 'Ideia 2']); await page.locator('[data-nb-note-sort]').selectOption('recent'); assert.equal(await page.locator('[data-nb-note-sort]').inputValue(), 'recent'); await page.locator('[data-nb-back]').click(); await page.locator('.nb-desk').waitFor();
+
   // Pastas e subpastas
   await newFolder('Estudos'); await menu('Romanos', 'move'); await small.locator('label', {hasText: 'Estudos'}).click(); await small.locator('[type=submit]').click(); await page.waitForFunction(() => !document.querySelector('[data-nb-open="Romanos"]')); await shot('3-mesa-com-pasta');
+  await page.locator('[data-nb-folder-menu]').click(); await page.locator('.nb-menu [data-nb-folder-act="rename"]').click();
+  for (const label of ['Couro', 'Roxo', 'Cruz']) await small.locator(`input[aria-label="${label}"]`).check(); await small.locator('.nb-folder-art.is-couro .nb-folder-symbol').waitFor(); await shot('8-personalizar'); await small.locator('[type=submit]').click(); await page.locator('.nb-folder-item .nb-folder-art.is-couro .nb-folder-symbol').waitFor();
+  { const {name, style, color, symbol} = (await stored()).find(item => item.kind === 'folder'); assert.deepEqual({name, style, color, symbol}, {name: 'Estudos', style: 'couro', color: 'roxo', symbol: 'cruz'}); }
   await folder('Estudos').click(); await page.locator('.nb-crumbs strong', {hasText: 'Estudos'}).waitFor(); assert.deepEqual(await names(), ['Romanos']);
   await newFolder('Antigo Testamento'); await page.locator('[data-notebook-manage="create"]').last().click(); await page.locator('.nb-dialog [name=name]').fill('Profetas'); await page.locator('.nb-dialog [name=bible]').uncheck(); await page.locator('.nb-dialog [type=submit]').click(); await page.locator('[data-nb-open="Profetas"]').waitFor(); await page.waitForTimeout(reducedMotion === 'reduce' ? 50 : 1000);
   assert.deepEqual(await names(), ['Profetas', 'Romanos'], 'o caderno novo nasce na pasta aberta');

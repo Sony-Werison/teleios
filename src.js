@@ -13072,8 +13072,8 @@ function changeNotebook(action,selected,name=''){
   }};
   mutateCache(passageCache);persistPassageData();
   for(const key of Object.keys(localStorage).filter(key=>key.startsWith('canvas-biblico-independent-reader-v1:'))){try{const state=JSON.parse(localStorage.getItem(key));mutateCache(state.cache);localStorage.setItem(key,JSON.stringify(state))}catch{}}
-  changeNotebookPages(action,selected,name);
-  carryNotebook(action,selected,name);
+  const copies=changeNotebookPages(action,selected,name);
+  carryNotebook(action,selected,name,localStorage,copies);
  }
  localStorage.setItem(notebookCatalogKey,JSON.stringify(catalog));
  if(action==='rename')void sharing.renameNotebook(selected,name).catch(()=>{});
