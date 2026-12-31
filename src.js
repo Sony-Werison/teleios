@@ -5180,6 +5180,60 @@ function formatHomeArtPassageRef(art){
   }
   return rawTitle;
 }
+// O catálogo marca intervalos abertos com “+” e usa travessão; o leitor recebe a referência já normalizada.
+function homeArtReaderRef(art){
+  const label=formatHomeArtPassageRef(art).replace(/\+$/,'').replace(/\s*[–—]\s*/g,'-');
+  if(parseReference(label))return label;
+  const chapter=label.match(/^(.*?\p{L}\s+\d+)/u)?.[1]||'';
+  return parseReference(chapter)?chapter:'';
+}
+function homeArtCreditMarkup(art){
+  const passageRef=formatHomeArtPassageRef(art),source=escapeHtml(String(art.source||'').trim()),sourceUrl=String(art.sourceUrl||'').trim();
+  const parts=[];
+  if(passageRef)parts.push(`Imagem<span class="home-art-credit-extra"> de fundo</span>: <button type="button" class="home-art-passage" data-home-art-passage title="Abrir ${escapeHtml(passageRef)} na Bíblia" aria-label="Abrir ${escapeHtml(passageRef)} na Bíblia">${escapeHtml(passageRef)}</button>`);
+  if(source){
+    const linkedSource=/^https?:\/\//i.test(sourceUrl)?`<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noreferrer">${source}</a>`:source;
+    parts.push(passageRef?`Crédito: ${linkedSource}`:`Imagem de fundo · Crédito: ${linkedSource}`);
+  }
+  return parts.join(' · ');
+}
+function bindHomeArtPassage(root,art,beforeOpen){
+  root.querySelector('[data-home-art-passage]')?.addEventListener('click',()=>{
+    beforeOpen?.();
+    // A lista de livros pode ainda não ter carregado quando o crédito foi desenhado; por isso a referência é resolvida no clique.
+    openReferenceFromQuickSearch(homeArtReaderRef(art)||formatHomeArtPassageRef(art));
+  });
+}
+function renderHomeArtCredit(credit,art){
+  if(!credit)return;
+  const markup=homeArtCreditMarkup(art);
+  credit.hidden=!markup;
+  if(!markup)return;
+  credit.innerHTML=`<span class="home-art-credit-text">${markup}</span><button type="button" class="home-art-view-button" data-home-art-view title="Ocultar os elementos e ver a imagem" aria-label="Ocultar os elementos e ver a imagem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg><span>Ver imagem</span></button>`;
+  bindHomeArtPassage(credit,art);
+  credit.querySelector('[data-home-art-view]').addEventListener('click',()=>openHomeArtView(art));
+}
+// Só a imagem de fundo na tela. Por ser um dialog, Esc e o Voltar do celular fecham como nos outros painéis.
+function openHomeArtView(art){
+  const dialog=document.createElement('dialog'),passageRef=formatHomeArtPassageRef(art),url=escapeHtml(art.url);
+  dialog.className='home-art-view';
+  dialog.setAttribute('aria-label',passageRef?`Imagem de ${passageRef}`:'Imagem de fundo');
+  dialog.innerHTML=`<img class="home-art-view-fill" src="${url}" alt="" aria-hidden="true" referrerpolicy="no-referrer"><img class="home-art-view-image" src="${url}" alt="${escapeHtml(passageRef?`Ilustração de ${passageRef}`:'Imagem de fundo')}" referrerpolicy="no-referrer"><div class="home-art-view-bar"><span class="home-art-credit-text">${homeArtCreditMarkup(art)}</span><button type="button" class="home-art-view-close" data-home-art-close autofocus>Voltar</button></div>`;
+  const image=dialog.querySelector('.home-art-view-image');
+  image.style.objectPosition=art.objectPosition||'50% 34%';
+  // Preenche a tela quando o corte é pequeno; senão mostra a imagem inteira.
+  const fit=()=>{
+    const ratio=(image.naturalWidth/image.naturalHeight)/(innerWidth/innerHeight);
+    dialog.classList.toggle('is-whole',Math.min(ratio,1/ratio)<.85);
+  };
+  image.addEventListener('load',fit);
+  window.addEventListener('resize',fit);
+  dialog.addEventListener('close',()=>{window.removeEventListener('resize',fit);dialog.remove()});
+  dialog.addEventListener('click',event=>{if(!event.target.closest('.home-art-view-bar')||event.target.closest('[data-home-art-close]'))dialog.close()});
+  bindHomeArtPassage(dialog,art,()=>dialog.close());
+  document.body.append(dialog);
+  dialog.showModal();
+}
 let lastHomeArtUrl='',homeArtRequestSerial=0,homeArtLayerIndex=0;
 function applyHomeRandomArtwork(screen=document.querySelector('#home-screen')){
   if(!screen)return;
@@ -5204,25 +5258,7 @@ function applyHomeRandomArtwork(screen=document.querySelector('#home-screen')){
         nextLayer.classList.add('is-visible');
         prevLayer.classList.remove('is-visible');
       });
-      if(credit){
-        const passageRef=formatHomeArtPassageRef(art);
-        const sourceUrl=String(art.sourceUrl||'').trim();
-        const source=String(art.source||'').trim();
-        if(passageRef||source){
-          const safeHref=/^https?:\/\//i.test(sourceUrl)?escapeHtml(sourceUrl):'';
-          const parts=[];
-          if(passageRef)parts.push(`Imagem de fundo: ${escapeHtml(passageRef)}`);
-          if(source){
-            const sourceText=escapeHtml(source);
-            const linkedSource=safeHref?`<a href="${safeHref}" target="_blank" rel="noreferrer">${sourceText}</a>`:sourceText;
-            parts.push(passageRef?`Crédito: ${linkedSource}`:`Imagem de fundo · Crédito: ${linkedSource}`);
-          }
-          credit.innerHTML=parts.join(' · ');
-          credit.hidden=false;
-        }else{
-          credit.hidden=true;
-        }
-      }
+      renderHomeArtCredit(credit,art);
     };
     img.onerror=()=>{
       if(reqId!==homeArtRequestSerial)return;
