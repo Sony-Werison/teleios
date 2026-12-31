@@ -37,7 +37,7 @@ const data={'canvas-biblico-sermon-library-v1':[{id:'s1',title:'A esperança viv
  try{
   const page=await open({viewport:{width:1280,height:800}});
   await none(page); // A tela inicial é o menu: não tem explicação.
-  for(const screen of ['notebooks','search','sermons','plans','books','prayer']){
+  for(const screen of ['notebooks','search','sermons','plans','books','prayer','calendar']){
    await page.go(screen);await page.locator(`.module-intro[data-module="${screen}"]`).waitFor();
    assert.equal(await opened(page),1,'uma janela por vez em '+screen);
    assert.ok(await intro(page).evaluate(box=>box.scrollHeight<=box.clientHeight+1),'cabe sem rolar: '+screen);
@@ -54,7 +54,7 @@ const data={'canvas-biblico-sermon-library-v1':[{id:'s1',title:'A esperança viv
   await page.go('sermons');await none(page);
   await page.locator('[data-open-sermon="s1"]').click();await page.locator('.module-intro[data-module="editor"]').waitFor();await shot(page,'computador-editor');
   await page.goBack();await none(page);assert.ok(await page.evaluate(()=>document.body.classList.contains('sermon-editor-mode')),'voltar fecha só a explicação');
-  assert.deepEqual(Object.keys(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),KEY)).sort(),['bible','books','editor','notebooks','plans','prayer','search','sermons']);
+  assert.deepEqual(Object.keys(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),KEY)).sort(),['bible','books','calendar','editor','notebooks','plans','prayer','search','sermons']);
 
   // Rever pelo menu da conta; no início a opção não aparece.
   const menu=async()=>{await page.locator(await page.evaluate(()=>document.body.classList.contains('home-screen-open'))?'#home-screen [data-account-trigger]':await page.evaluate(()=>document.body.classList.contains('prayer-open'))?'#prayer-screen [data-account-trigger]':'#cloud-account-button').click();return page.locator('.account-context-menu:visible [data-module-intro]')};

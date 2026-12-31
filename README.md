@@ -46,6 +46,15 @@ Na ficha de cada livro, a aba **Anotações** tem um campo geral e seções cria
 
 O campo geral usa `typedNotes` e `handwriting` do livro, onde já estavam as anotações antigas; as seções ficam em `noteSections` (`book-notes.js`).
 
+## Calendário
+
+A tela **Calendário** reúne o que tem data no app: pregações, aulas, prazos de planos, metas e encerramento de livros, prazos, respostas e diário de oração. Tempo de estudo, novidades dos motivos, dias de oração e notas dos cadernos começam desligados. Cada item abre na tela dele; livros terminados só com o mês aparecem em "sem dia certo".
+
+- **Filtros** valem na hora e somam tipos; não ficam guardados.
+- **O que aparece** define os tipos que entram no calendário. A escolha acompanha a conta em `canvas-biblico-calendar-v1` (`types` guarda só o que mudou do padrão; `view` é Mês ou Lista).
+
+O calendário não guarda cópia de nada: `collectCalendarEvents()`, em `calendar-events.js`, monta a lista a partir dos dados de cada tela. Um tipo novo entra em `CALENDAR_TYPES` e nessa função.
+
 ## Oração
 
 A tela **Oração** reúne pessoas e motivos por categoria. Em **Hoje**, o app escolhe quem lembrar no dia: motivos marcados como "todos os dias" entram sempre, depois os prazos mais próximos e um sorteio equilibrado entre as categorias. Quem já foi lembrado só volta ao sorteio quando você começa um novo ciclo. Uma pessoa sem motivo cadastrado conta como um motivo. Em **Orar agora**, um item por vez, o círculo marca o motivo como respondido; ele continua na sessão atual, para agradecer, e no fim um botão marca todos como orados. Motivos respondidos e o histórico ficam guardados.

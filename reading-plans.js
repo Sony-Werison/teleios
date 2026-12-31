@@ -1419,6 +1419,7 @@ export function createReadingPlansController({
       id: plan.id,
       title: plan.name || plan.title || 'Plano de leitura',
       range: plan.range || '',
+      deadline: metrics.deadline,
       notebook: nb.linked ? nb.name : '',
       notebookMissing: nb.linked && !nb.exists,
       completed: metrics.read,
