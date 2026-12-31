@@ -1,4 +1,4 @@
-// "Plim" de capítulo concluído: duas notas curtas de sino, geradas na hora para não depender de rede.
+// "Plim" de capítulo concluído, nos planos e nos livros da Estante: duas notas curtas de sino, geradas na hora para não depender de rede.
 const NOTES = [{ hz: 1318.5, at: 0 }, { hz: 1975.5, at: 0.09 }]; // Mi6 e Si6
 const PARTIALS = [[1, 0.16], [2.76, 0.035]]; // o segundo harmônico, desafinado, dá o brilho metálico
 let audio = null;
