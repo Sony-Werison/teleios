@@ -12,9 +12,22 @@ test('pastas, subpastas e cadernos: criar, mover, renomear e excluir sem perder 
   assert.deepEqual(now.children('').map(item => item.name), ['Estudos', 'Igreja']); assert.deepEqual(now.path(b).map(item => item.name), ['Estudos', 'Antigo Testamento']); assert.deepEqual(now.tree(a), [a, b]);
   assert.equal(now.folderOf(' SALMOS '), b); assert.equal(now.folderOf('Outro'), '');
   assert.equal(f.moveFolder(a, b, store), false, 'uma pasta não entra na própria subpasta'); assert.equal(f.moveFolder(b, c, store), true); f.moveFolder(b, a, store);
-  f.renameFolder(a, 'Bíblia', store); f.deleteFolder(b, store); now = f.loadOrganizer(store);
+  f.changeFolder(a, {name: 'Bíblia'}, store); f.deleteFolder(b, store); now = f.loadOrganizer(store);
   assert.equal(now.folder(a).name, 'Bíblia'); assert.equal(now.folderOf('Salmos'), a, 'o caderno sobe um nível');
   f.deleteFolder(a, store); now = f.loadOrganizer(store); assert.equal(now.folderOf('Salmos'), ''); assert.deepEqual(store.json().map(item => item.id), [c], 'não sobra registro vazio');
+});
+test('o visual da pasta é guardado, e o que falta ou não existe volta para o padrão', () => {
+  const store = memory(), id = f.createFolder('Estudos', '', store), auto = f.folderLook(f.loadOrganizer(store).folder(id));
+  assert.equal(auto.style, 'elastico'); assert.equal(auto.symbol, ''); f.changeFolder(id, {name: 'Outro nome'}, store); assert.deepEqual(f.folderLook(f.loadOrganizer(store).folder(id)), auto, 'renomear não troca a cor');
+  f.changeFolder(id, {style: 'couro', color: 'roxo', symbol: 'cruz'}, store); assert.deepEqual(f.folderLook(f.loadOrganizer(store).folder(id)), {style: 'couro', color: 'roxo', symbol: 'cruz'});
+  assert.deepEqual(f.folderLook({id, style: 'x', color: 'y', symbol: 'z'}), auto);
+});
+test('ordem das notas: escolha, ordem própria, nota nova no começo e cópia do caderno', () => {
+  const store = memory(), notes = [['a', 'Zelo', 3], ['b', 'Aula 10', 1], ['c', 'Aula 2', 2]].map(([id, title, day]) => ({id, title, createdAt: `2026-01-0${day}`})), ids = name => f.orderNotes(notes, f.loadOrganizer(store).noteOrder(name), note => note.title).map(note => note.id).join('');
+  assert.equal(ids('Ideias'), 'abc'); f.setNotebook('Ideias', {notesSort: 'title'}, store); assert.equal(ids('ideias'), 'cba'); f.setNotebook('Ideias', {notesSort: 'created'}, store); assert.equal(ids('Ideias'), 'bca');
+  f.setNotebook('Ideias', {notesSort: 'manual', notesOrder: ['c', 'a']}, store); assert.equal(ids('Ideias'), 'bca'); f.setNotebook('Ideias', {bible: false}, store); assert.equal(ids('Ideias'), 'bca', 'outras opções não mexem na ordem');
+  f.carryNotebook('duplicate', 'Ideias', 'Cópia', store, new Map([['a', 'x'], ['c', 'y']])); assert.deepEqual(f.loadOrganizer(store).noteOrder('Cópia').order, ['y', 'x']); f.carryNotebook('delete', 'Cópia', '', store);
+  f.setNotebook('Ideias', {notesSort: 'recent', bible: true}, store); assert.deepEqual(store.json(), []);
 });
 test('uso na Bíblia é ligado por padrão, e a opção acompanha o caderno', () => {
   const store = memory(), folder = f.createFolder('Pasta', '', store);
