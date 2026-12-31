@@ -3,7 +3,7 @@ import { createEmbeddedHandwritingPad } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
 import { HISTORY_ICON } from './share-history.js';
 import { textSizeBar } from './text-size.js';
-import { enableOutlineMarkdown } from './outline-markdown.js';
+import { editableMarks, enableOutlineMarkdown, markdownOutlineHtml } from './outline-markdown.js';
 import { outlineText } from './outline-versions.js';
 import { NOTE_WORDS, openOutlineVersions, versionLabel } from './outline-versions-ui.js';
 import { bindRichToolbar, printButton, replaceKeepingCaret, richToolbarMarkup } from './rich-toolbar.js';
@@ -51,6 +51,7 @@ const ICONS = {
   bottom: icon('<path d="M5 20h14M12 4v11m-5-5 5 5 5-5"/>', 14),
   pen: '<svg class="nb-pen-badge" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Inclui escrita à mão"><title>Inclui escrita à mão</title><path d="m12 19 7-7 3 3-7 7-3-3Z"/><path d="m18 13-1.5-7.500L2 2l3.5 14.500L13 18l5-5Z"/></svg>',
   width: icon('<path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/>', 15),
+  importMd: icon('<path d="M12 3v12m-4-4 4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>', 14),
   dots: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>'
 };
 /* O que fica em volta dos cadernos, visto de cima. */
@@ -66,6 +67,42 @@ const fold = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const readPref = (key, list, fallback) => { try { const value = localStorage.getItem(key); return list.some(item => item.id === value) ? value : fallback; } catch { return fallback; } };
 const writePref = (key, value) => { try { localStorage.setItem(key, value); } catch { /* fica só nesta visita */ } };
+
+const MD_EXTENSIONS = /\.(?:md|markdown|mdown|mkd|txt)$/i;
+const MD_TYPES = new Set(['text/markdown', 'text/x-markdown', 'text/plain']);
+const MAX_MD_BYTES = 2 * 1024 * 1024;
+const isMarkdownFile = file => Boolean(file && (MD_EXTENSIONS.test(file.name || '') || MD_TYPES.has(file.type)));
+const stripInlineMarkdown = text => String(text || '')
+  .replace(/\\([\\`*_~=])/g, '$1')
+  .replace(/`([^`]+)`/g, '$1')
+  .replace(/\*\*\*([^\n]+?)\*\*\*|___([^\n]+?)___/g, '$1$2')
+  .replace(/\*\*([^\n]+?)\*\*|__([^\n]+?)__/g, '$1$2')
+  .replace(/~~([^\n]+?)~~|==([^\n]+?)==/g, '$1$2')
+  .replace(/\*([^\n*]+?)\*|_([^\n_]+?)_/g, '$1$2')
+  .trim();
+const fileTitle = name => String(name || '').replace(/\.[^.]+$/, '').trim();
+function parseFrontmatter(source) {
+  const match = source.match(/^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/);
+  if (!match) return { title: '', body: source };
+  const rows = match[1].split('\n').filter(line => line.trim() && !/^[ \t]*#/.test(line));
+  if (!rows.length || !rows.every(line => /^[A-Za-z0-9_-]+[ \t]*:|^[ \t]+/.test(line))) return { title: '', body: source };
+  const titleMatch = match[1].match(/^title[ \t]*:[ \t]*(.+)$/m);
+  let title = '';
+  if (titleMatch) {
+    title = titleMatch[1].trim();
+    if (/^"[\s\S]*"$/.test(title)) title = title.slice(1, -1).replace(/\\(["\\])/g, '$1').trim();
+    else if (/^'[\s\S]*'$/.test(title)) title = title.slice(1, -1).replace(/''/g, "'").trim();
+  }
+  return { title, body: source.slice(match[0].length) };
+}
+function formatTaskLists(body) {
+  let inFence = false;
+  return body.split('\n').map(line => {
+    if (/^\s*```/.test(line)) { inFence = !inFence; return line; }
+    if (inFence) return line;
+    return line.replace(/^([ \t]*(?:[-+*]|\d{1,9}\.)[ \t]+)\[([ xX])\][ \t]+/, (_, prefix, mark) => `${prefix}${mark.toLowerCase() === 'x' ? '☑' : '☐'} `);
+  }).join('\n');
+}
 
 /** Reduz a foto da capa: ela vai junto com a conta, então precisa ser leve. */
 async function coverPhoto(file) {
@@ -97,6 +134,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   let active = '', innerQuery = '', folder = '', menu = null, menuFor = null;
   let leaf = { opening: 0, anchor: null, columns: 2, pages: [] }; // onde o caderno está aberto
   let editor = null, lastMode = 'text', drawing = false, composing = false, toolbar = null, toolbarState = null;
+  let importInput = null, importTarget = '';
 
   /* ---------- dados ---------- */
   function notebooks() {
@@ -198,6 +236,39 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     window.addEventListener('pagehide', saveNote);
     window.addEventListener('teleios:flush-edits', saveNote);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNote(); });
+    screen.addEventListener('dragover', event => {
+      if (!active || editor || !event.dataTransfer?.types?.includes('Files') || !find(active)?.canEdit) return;
+      const spread = event.target.closest('[data-nb-spread]');
+      if (!spread) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      spread.classList.add('is-file-drop');
+    });
+    screen.addEventListener('dragleave', event => {
+      const spread = event.target.closest?.('[data-nb-spread]');
+      if (spread && !spread.contains(event.relatedTarget)) spread.classList.remove('is-file-drop');
+    });
+    screen.addEventListener('drop', event => {
+      const spread = event.target.closest?.('[data-nb-spread]');
+      if (!spread) return;
+      spread.classList.remove('is-file-drop');
+      if (!active || editor || !event.dataTransfer?.files?.length) return;
+      event.preventDefault();
+      void importMarkdownFiles(event.dataTransfer.files, active);
+    });
+    importInput = document.createElement('input');
+    importInput.type = 'file';
+    importInput.accept = '.md,.markdown,.mdown,.mkd,.txt,text/markdown,text/plain';
+    importInput.multiple = true;
+    importInput.className = 'sr-only';
+    importInput.setAttribute('aria-hidden', 'true');
+    importInput.tabIndex = -1;
+    importInput.addEventListener('change', () => {
+      const files = [...(importInput.files || [])], target = importTarget;
+      importInput.value = ''; importTarget = '';
+      if (files.length && target) void importMarkdownFiles(files, target);
+    });
+    screen.append(importInput);
   }
   const main = () => screen.querySelector('[data-nb-main]');
 
@@ -377,7 +448,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
           <h1 id="study-notebook-library-title">${esc(book.name)}</h1>
           <p class="bs-hero-meta">${esc([sizeText(book), !book.bible && 'fora do seletor da Bíblia', last && `modificado em ${last}`].filter(Boolean).join(' · '))}</p>
           ${badge(book)}
-          ${book.canEdit ? `<div class="nb-hero-actions"><button type="button" class="rp-primary-btn" data-nb-act="new-note">+ Nova nota</button>${book.bible ? '<button type="button" class="rp-secondary-btn" data-notebook-manage="new-chapter">+ Anotar capítulo</button>' : ''}</div>` : ''}
+          ${book.canEdit ? `<div class="nb-hero-actions"><button type="button" class="rp-primary-btn" data-nb-act="new-note">+ Nova nota</button>${book.bible ? '<button type="button" class="rp-secondary-btn" data-notebook-manage="new-chapter">+ Anotar capítulo</button>' : ''}<button type="button" class="rp-secondary-btn" data-nb-act="import-md">${ICONS.importMd}<span>Importar .md</span></button></div>` : ''}
         </div>
         ${book.size >= SEARCH_FROM || innerQuery ? `<input type="search" class="rp-search-input nb-inner-search" data-nb-inner-search placeholder="Buscar neste caderno…" aria-label="Buscar neste caderno" value="${esc(innerQuery)}">` : ''}
       </section>
@@ -746,6 +817,79 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     editor = null;
   }
 
+  /* ---------- importar markdown ---------- */
+  function parseMarkdownNote(raw, fileName) {
+    const clean = String(raw || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    const front = parseFrontmatter(clean);
+    let body = front.body, title = front.title;
+    const lead = body.match(/^[ \t]*\n*#[ \t]+([^\n]+?)(?:[ \t]+#+)?[ \t]*(?:\n|$)/);
+    if (lead) {
+      const headingTitle = stripInlineMarkdown(lead[1]);
+      if (!title) { title = headingTitle; body = body.slice(lead[0].length); }
+      else if (fold(headingTitle) === fold(title)) body = body.slice(lead[0].length);
+    }
+    body = formatTaskLists(body).trim();
+    if (!title && body) title = fileTitle(fileName);
+    title = title.replace(/\s+/g, ' ').trim().slice(0, 160);
+    const html = body ? solid(sanitize(editableMarks(markdownOutlineHtml(body)))) : '';
+    return { title, html, text: outlineText(html) };
+  }
+  function pickMarkdownFiles(name) {
+    const book = find(name);
+    if (!book) return;
+    if (!book.canEdit) return notifyReadOnly();
+    importTarget = book.name;
+    importInput.value = '';
+    importInput.click();
+  }
+  async function importMarkdownFiles(fileList, name) {
+    const book = find(name);
+    if (!book) return;
+    if (!book.canEdit) return notifyReadOnly();
+    const files = [...fileList];
+    const imported = [];
+    let skippedFormat = 0, skippedSize = 0, skippedEmpty = 0, skippedRead = 0, quotaFull = false;
+    const baseTime = Date.now();
+    for (const file of files) {
+      if (!isMarkdownFile(file)) { skippedFormat++; continue; }
+      if (file.size > MAX_MD_BYTES) { skippedSize++; continue; }
+      let raw;
+      try { raw = await file.text(); } catch { skippedRead++; continue; }
+      const parsed = parseMarkdownNote(raw, file.name);
+      if (!hasNoteContent(parsed) && !/<(?:hr|li|table)\b/i.test(parsed.html)) { skippedEmpty++; continue; }
+      const stamp = new Date(baseTime + imported.length).toISOString();
+      const note = { ...newNote(book.name, book.received, stamp), title: parsed.title, text: parsed.text, updatedAt: stamp };
+      if (parsed.html) note.html = parsed.html;
+      try { putNote(note); imported.push({ id: note.id, fileName: file.name }); }
+      catch { quotaFull = true; break; }
+    }
+    const notes = [
+      skippedFormat && `${plural(skippedFormat, 'arquivo não suportado', 'arquivos não suportados')}`,
+      skippedSize && `${plural(skippedSize, 'arquivo grande demais', 'arquivos grandes demais')} (máx. 2 MB)`,
+      skippedEmpty && `${plural(skippedEmpty, 'arquivo vazio', 'arquivos vazios')}`,
+      skippedRead && `${plural(skippedRead, 'arquivo ilegível', 'arquivos ilegíveis')}`,
+      quotaFull && 'espaço neste aparelho esgotado'
+    ].filter(Boolean);
+    const tail = notes.length ? ` (${notes.join('; ')})` : '';
+    if (!imported.length) {
+      showToast(quotaFull ? 'Não há espaço neste aparelho para importar a nota.' : `Nenhuma nota importada${tail}.`);
+      return;
+    }
+    organized();
+    syncNav('notebooks');
+    active = book.name;
+    innerQuery = '';
+    leaf.anchor = null;
+    if (imported.length === 1) {
+      openNote(imported[0].id);
+      showToast(`Nota importada de “${imported[0].fileName}”${tail}.`);
+    } else {
+      closeEditor();
+      render();
+      showToast(`${plural(imported.length, 'nota importada', 'notas importadas')}${tail}.`);
+    }
+  }
+
   /* ---------- menu ---------- */
   function closeMenu(restore = false) {
     if (!menu) return;
@@ -769,6 +913,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     showMenu(`<div class="bs-floating-menu-head">${esc(book.name)}</div>
       ${active ? '' : item('open', ICONS.open, 'Abrir caderno')}
       ${book.canEdit && !active ? item('new-note', ICONS.note, 'Nova nota') : ''}
+      ${book.canEdit ? item('import-md', ICONS.importMd, 'Importar Markdown…') : ''}
       ${book.canEdit && !active && book.bible ? item('new-chapter', ICONS.chapter, 'Anotar capítulo') : ''}
       ${book.canEdit ? item('edit', ICONS.cover, book.received ? 'Personalizar capa' : 'Nome e capa') : ''}
       ${item('move', ICONS.folder, 'Mover para pasta…')}
@@ -801,6 +946,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     if (!book) return;
     if (action === 'open') openNotebook(book.name);
     if (action === 'new-note') { if (!active) { active = book.name; innerQuery = ''; } openNote(''); }
+    if (action === 'import-md') return pickMarkdownFiles(book.name);
     if (action === 'new-chapter') { closeEditor(); newChapter(book.name); }
     if (action === 'edit') coverDialog('edit', book);
     if (action === 'move') moveDialog({ title: `Mover “${book.name}”`, current: book.folder, onMove: id => moveNotebook(book.name, id) });

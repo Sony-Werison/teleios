@@ -21561,6 +21561,7 @@ body.dark-theme .nb-page.is-right { background: linear-gradient(90deg, rgb(0 0 0
 body.dark-theme :is(.nb-spread, .nb-sheet, .nb-opening) { --paper: #202020; --paper-line: rgb(255 255 255 / 0.075); --paper-ink: #e9e9e7; --paper-soft: #9b9b96; --margin-line: rgb(214 118 110 / 0.22); --paper-link: #9dd1ac; }
 .nb-spread { position: relative; display: grid; grid-template-columns: 1fr 1fr; min-height: 420px; border-radius: 10px; background: var(--paper); color: var(--paper-ink); box-shadow: 0 0 0 1px rgb(60 45 25 / 0.12), 3px 4px 0 -1px color-mix(in srgb, var(--paper) 84%, #7a6a4c), 6px 8px 0 -2px color-mix(in srgb, var(--paper) 74%, #7a6a4c), 0 22px 40px -18px rgb(30 20 8 / 0.42); }
 body.dark-theme .nb-spread { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.07), 3px 4px 0 -1px color-mix(in srgb, var(--paper) 82%, #000), 6px 8px 0 -2px color-mix(in srgb, var(--paper) 70%, #000), 0 22px 40px -18px rgb(0 0 0 / 0.65); }
+.nb-spread.is-file-drop { outline: 3px dashed #77a889; outline-offset: 6px; }
 .nb-page { min-width: 0; padding: 26px 30px 14px; }
 .nb-page.is-left { background: linear-gradient(270deg, rgb(50 35 12 / 0.15), rgb(50 35 12 / 0.03) 22px, transparent 56px); }
 .nb-page.is-right { background: linear-gradient(90deg, rgb(50 35 12 / 0.19), rgb(50 35 12 / 0.04) 22px, transparent 56px); }
