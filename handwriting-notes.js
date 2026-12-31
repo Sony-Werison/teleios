@@ -578,6 +578,8 @@ export function createEmbeddedHandwritingPad({
     destroy: () => el._hwDestroy?.(),
     getStrokeCount: () => el._hwGetStrokeCount?.() || 0,
     resize: () => el._hwResize?.(),
+    /** A cor da folha em volta mudou. */
+    repaint: () => el._hwRepaint?.(),
     /** Traz para a folha o que `read` devolve agora, sem perder o que acabou de ser escrito. */
     reload: () => { el._hwLoadContext(context, { preserveState: true }); el._hwResize(); },
   };
@@ -734,7 +736,8 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   const sideBtn = sidebar.querySelector('[data-hw-side]');
   const expandBtn = sidebar.querySelector('[data-hw-expand]');
 
-  const isDarkTheme = () => document.body.classList.contains('dark-theme');
+  // Uma folha com cor própria (`data-paper`) decide o tom da tinta no lugar do tema.
+  const isDarkTheme = () => { const paper = sidebar.closest('[data-paper]')?.dataset.paper; return paper ? paper === 'dark' : document.body.classList.contains('dark-theme'); };
 
   function showTransientNotice(msg, ms = 1900) {
     lastNotice = msg;
@@ -2105,6 +2108,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   sidebar._hwFlush = flushSave;
   sidebar._hwHideCursor = hideCursorRing;
   sidebar._hwResize = resizeCanvas;
+  sidebar._hwRepaint = () => { syncToolbarUI(); render(); };
   sidebar._hwGetStrokeCount = () => data.strokes.length;
   sidebar._hwDestroy = () => {
     flushSave();

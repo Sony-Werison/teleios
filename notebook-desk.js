@@ -2,9 +2,13 @@
 import { createEmbeddedHandwritingPad } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
 import { HISTORY_ICON } from './share-history.js';
+import { enableOutlineMarkdown } from './outline-markdown.js';
+import { outlineText } from './outline-versions.js';
+import { NOTE_WORDS, openOutlineVersions, versionLabel } from './outline-versions-ui.js';
+import { bindRichToolbar, printButton, replaceKeepingCaret, richToolbarMarkup } from './rich-toolbar.js';
 import {
-  COVER_COLORS, COVER_STYLES, COVER_SYMBOLS, PAGES, changeNotebook, cleanHandwriting, coverOf, defaultCover, hasNoteContent,
-  loadPages, newNote, normalizeCover, notebookKey, notebookSeed, noteTitle, notesOf, putNote, removeNote, setCover, strokesOf
+  COVER_COLORS, COVER_STYLES, COVER_SYMBOLS, PAGES, PAPER_COLORS, changeNotebook, cleanHandwriting, cleanPaper, coverOf, defaultCover, hasNoteContent,
+  loadPages, newNote, normalizeCover, notebookKey, notebookSeed, noteTitle, notesOf, paperLook, paperOf, putNote, removeNote, setCover, strokesOf
 } from './notebook-pages.js';
 
 const VIEW_KEY = 'canvas-biblico-notebook-view-v1', WOOD_KEY = 'canvas-biblico-notebook-desk-wood-v1';
@@ -64,13 +68,14 @@ async function coverPhoto(file) {
 
 /**
  * `getEntries` devolve os capítulos anotados; `mutate(ação, nome, novoNome)` renomeia, duplica, cria ou exclui;
- * `receivedInfo(nome)` identifica um caderno de outra pessoa.
+ * `receivedInfo(nome)` identifica um caderno de outra pessoa. `references` reconhece e abre referências bíblicas no texto;
+ * `versions` guarda as versões anteriores das notas; `sanitize` limpa o texto formatado.
  */
-export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, getCatalog, openEntry, newChapter, matchesChapter, chapterOrder, versionsText, mutate, receivedInfo, confirmDialog, showToast, share, syncNav, notifyReadOnly = () => {} }) {
+export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, getCatalog, openEntry, newChapter, matchesChapter, chapterOrder, versionsText, mutate, receivedInfo, confirmDialog, showToast, share, syncNav, notifyReadOnly = () => {}, references, versions, sanitize, initMobileToolbar }) {
   let screen = null, view = readPref(VIEW_KEY, VIEWS, 'desk'), wood = readPref(WOOD_KEY, WOODS, 'walnut');
   let query = '', sort = 'recent', table = { sort: 'chapter', dir: 'asc', page: 0, notebook: '' };
   let active = '', innerQuery = '', expanded = new Set(), menu = null, menuFor = null;
-  let editor = null, lastMode = 'text', drawing = false;
+  let editor = null, lastMode = 'text', drawing = false, composing = false, toolbar = null, toolbarState = null;
 
   /* ---------- dados ---------- */
   function notebooks() {
@@ -133,7 +138,9 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     screen.addEventListener('click', onClick);
     screen.addEventListener('input', onInput);
     screen.addEventListener('change', onChange);
-    screen.addEventListener('focusout', event => { if (event.target.matches('[data-nb-note-title], [data-nb-note-text]')) saveNote(); });
+    screen.addEventListener('focusout', event => { if (!event.target.matches('[data-nb-note-title], [data-nb-note-text]')) return; saveNote(); if (editor && event.target === textField()) references.link(event.target); });
+    screen.addEventListener('compositionstart', () => { composing = true; });
+    screen.addEventListener('compositionend', () => { composing = false; });
     screen.addEventListener('contextmenu', event => {
       const item = event.target.closest('[data-nb-open]');
       if (!item) return;
@@ -142,7 +149,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     });
     screen.addEventListener('pointerdown', event => { drawing = Boolean(event.target.closest('[data-nb-pad]')); });
     for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { drawing = false; });
-    document.addEventListener('click', event => { if (menu && !event.target.closest('.nb-menu, [data-nb-menu]')) closeMenu(); });
+    document.addEventListener('click', event => { if (menu && !event.target.closest('.nb-menu, [data-nb-menu]')) closeMenu(); if (!event.target.closest('.nb-paper')) closePaper(); });
     document.addEventListener('keydown', onKeydown);
     window.addEventListener('pagehide', saveNote);
     window.addEventListener('teleios:flush-edits', saveNote);
@@ -301,7 +308,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
         </div>
         ${book.size >= SEARCH_FROM || innerQuery ? `<input type="search" class="rp-search-input nb-inner-search" data-nb-inner-search placeholder="Buscar neste caderno…" aria-label="Buscar neste caderno" value="${esc(innerQuery)}">` : ''}
       </section>
-      <section class="nb-spread" data-nb-spread></section>`;
+      <section class="nb-spread" data-nb-spread ${paperAttributes(book.cover.paperColor)}></section>`;
     renderSpread(book);
   }
   function renderSpread(book) {
@@ -323,7 +330,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   }
   function noteLine(note) {
     const title = noteTitle(note), body = String(note.text || '').replace(/\s+/g, ' ').trim(), excerpt = String(note.title || '').trim() ? body : body.slice(title.replace(/…$/, '').length).trim();
-    return `<button type="button" class="nb-line" data-nb-note="${esc(note.id)}"><span class="nb-line-title">${esc(title)}${strokesOf(note) ? ICONS.pen : ''}</span><span class="nb-line-date">${esc(dateText(note.updatedAt))}</span>${excerpt ? `<span class="nb-line-text">${esc(excerpt.slice(0, 160))}</span>` : ''}</button>`;
+    return `<button type="button" class="nb-line" data-nb-note="${esc(note.id)}"><span class="nb-line-title">${cleanPaper(note.paperColor) ? `<i class="nb-line-paper" style="background:${cleanPaper(note.paperColor)}" title="Folha com cor própria"></i>` : ''}${esc(title)}${strokesOf(note) ? ICONS.pen : ''}</span><span class="nb-line-date">${esc(dateText(note.updatedAt))}</span>${excerpt ? `<span class="nb-line-text">${esc(excerpt.slice(0, 160))}</span>` : ''}</button>`;
   }
   function chapterLine(entry) {
     const count = entry.noteCount + Number(entry.chapterNote), marks = entry.markCount + entry.breakCount;
@@ -342,7 +349,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       note = newNote(book.name, book.received);
     }
     const written = Boolean(id), ink = strokesOf(note) > 0 && !String(note.text || '').trim();
-    editor = { id: note.id, base: note, written, readOnly: !book.canEdit, mode: mode || (written ? ink ? 'handwriting' : 'text' : lastMode), known: { title: note.title || '', text: note.text || '', handwriting: cleanHandwriting(note.handwriting) }, ink: cleanHandwriting(note.handwriting), pad: null, timer: 0 };
+    editor = { id: note.id, base: note, written, readOnly: !book.canEdit, mode: mode || (written ? ink ? 'handwriting' : 'text' : lastMode), known: pick(note), ink: cleanHandwriting(note.handwriting), paper: cleanPaper(note.paperColor), pad: null, timer: 0 };
     render();
     screen.scrollTop = 0;
     if (!written) screen.querySelector('[data-nb-note-title]')?.focus();
@@ -360,41 +367,181 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
           ${readOnly || book.received ? '' : '<button type="button" class="rp-secondary-btn rp-btn-sm is-danger" data-nb-act="delete-note">Excluir</button>'}
         </div>
       </div>
-      <article class="nb-sheet">
+      <article class="nb-sheet" ${paperAttributes(paperOf(note, book.cover))}>
         <div class="nb-sheet-head">
           <input type="text" class="nb-note-title" data-nb-note-title id="study-notebook-library-title" maxlength="160" placeholder="Título (opcional)" aria-label="Título da nota" value="${esc(editor.known.title)}" ${readOnly ? 'readonly' : ''}>
           <div class="nb-sheet-tools"><span class="nb-sheet-date">${esc(dateText(note.createdAt))}</span>
-            <div class="bs-field-mode-switch" role="group" aria-label="Formato da nota">
-              <button type="button" data-nb-mode="text">Digitar</button><button type="button" data-nb-mode="handwriting">Manuscrito</button>
-            </div></div>
+            <div class="nb-sheet-controls">${readOnly ? '' : paperPicker(book)}
+              <div class="bs-field-mode-switch" role="group" aria-label="Formato da nota">
+                <button type="button" data-nb-mode="text">Digitar</button><button type="button" data-nb-mode="handwriting">Manuscrito</button>
+              </div></div></div>
         </div>
-        <div data-nb-note-body></div>
+        <div class="nb-note-body" data-nb-note-body></div>
       </article>
       <nav class="nb-turns" aria-label="Outras notas deste caderno">${step(-1, '← Mais recente')}${step(1, 'Mais antiga →')}</nav>`;
-    renderNoteBody(editor.known.text);
+    renderNoteBody(editor.known.html);
   }
   function syncModes() {
     for (const button of screen.querySelectorAll('[data-nb-mode]')) {
-      const on = button.dataset.nbMode === editor.mode, content = button.dataset.nbMode === 'text' ? editor.text?.trim() : editor.ink?.strokes?.length;
+      const on = button.dataset.nbMode === editor.mode, content = button.dataset.nbMode === 'text' ? outlineText(editor.html) : editor.ink?.strokes?.length;
       button.classList.toggle('is-active', on);
       button.setAttribute('aria-pressed', String(on));
       button.classList.toggle('has-content', Boolean(content));
     }
   }
-  function renderNoteBody(text) {
+  function renderNoteBody(html) {
     const host = screen.querySelector('[data-nb-note-body]');
     dropPad();
-    editor.text = text;
+    closeReference();
+    editor.html = html;
     if (editor.mode === 'handwriting') {
       host.innerHTML = '<div class="nb-pad" data-nb-pad></div>';
       mountPad();
-    } else {
-      host.innerHTML = `<textarea class="nb-note-text" data-nb-note-text placeholder="Comece a escrever…" aria-label="Texto da nota" ${editor.readOnly ? 'readonly' : ''}>${esc(text)}</textarea>`;
-      grow(host.firstElementChild);
-    }
+    } else mountText(host);
     syncModes();
   }
-  function grow(field) { const top = screen.scrollTop; field.style.height = 'auto'; field.style.height = `${field.scrollHeight + 2}px`; screen.scrollTop = top; }
+
+  /* ---------- texto da nota ---------- */
+  const textField = () => screen?.querySelector('[data-nb-note-text]');
+  // Um parágrafo vazio é só o lugar do cursor: não conta como texto.
+  const solid = html => /<(?:hr|li)\b/i.test(html) || outlineText(html) ? html : '';
+  const bodyHtml = () => { const field = textField(); return field ? solid(sanitize(field.innerHTML)) : editor.html; };
+  const wordsIn = text => String(text || '').split(/\s+/).filter(Boolean);
+  /** O texto formatado da nota. As antigas, e as mudadas por uma versão anterior do app, só têm o texto simples. */
+  function htmlOf(note) {
+    const html = solid(sanitize(note.html || '')), text = String(note.text || '');
+    if (html) { const known = new Set(wordsIn(outlineText(html))); if (wordsIn(text).every(word => known.has(word))) return html; }
+    return text.trim() ? sanitize(text.split('\n').map(line => `<p>${esc(line) || '<br>'}</p>`).join('')) : '';
+  }
+  function setBody(field, html) { replaceKeepingCaret(field, html || '<p><br></p>'); references.link(field); markEmpty(field); }
+  const markEmpty = field => field.classList.toggle('is-empty', !field.textContent.trim() && !field.querySelector('hr, li, h1, h2, h3, h4, h5, h6, blockquote, pre'));
+  function mountText(host) {
+    const field = document.createElement('div');
+    field.className = 'nb-note-text';
+    field.dataset.nbNoteText = '';
+    field.dataset.placeholder = 'Comece a escrever…';
+    field.setAttribute('role', 'textbox');
+    field.setAttribute('aria-multiline', 'true');
+    field.setAttribute('aria-label', 'Texto da nota');
+    if (editor.readOnly) field.setAttribute('aria-readonly', 'true');
+    else {
+      field.contentEditable = 'true';
+      enableOutlineMarkdown(field);
+      for (const type of ['keyup', 'mouseup']) field.addEventListener(type, () => toolbarState.sync());
+    }
+    host.replaceChildren(...(editor.readOnly ? [] : [noteToolbar()]), field);
+    setBody(field, editor.html);
+  }
+  /** A mesma barra do esboço dos sermões. Uma só serve a todas as notas. */
+  function noteToolbar() {
+    if (toolbar) return toolbar;
+    const holder = document.createElement('div');
+    holder.innerHTML = richToolbarMarkup('Ferramentas de edição da nota');
+    toolbar = holder.firstElementChild;
+    toolbarState = bindRichToolbar(toolbar, { reading: textField, changed: textChanged, versions: showVersions });
+    toolbar.append(printButton('Imprimir ou salvar a nota como PDF'));
+    initMobileToolbar(toolbar);
+    return toolbar;
+  }
+  function textChanged(event) {
+    const field = textField();
+    if (!editor || !field) return;
+    if (event && !event.isComposing) references.linkAtCaret(field);
+    editor.html = bodyHtml();
+    markEmpty(field);
+    syncModes();
+    scheduleSave();
+  }
+  function openReference(link) {
+    const raw = link.dataset.bibleReference || link.textContent, field = textField();
+    if (editor.readOnly) void references.read(raw, field);
+    else void references.insert(raw, field, link, () => { textChanged(); saveNote(); });
+  }
+  function closeReference() { screen?.querySelector(':scope > .pulpit-bible-reference-sidebar')?.remove(); }
+  const versionId = id => `nota:${id}`;
+  function showVersions() {
+    saveNote();
+    const id = editor.id;
+    const swap = html => {
+      if (editor?.id !== id || editor.readOnly || !textField()) return false;
+      editor.keepVersion = true;
+      setBody(textField(), html);
+      editor.html = bodyHtml();
+      saveNote(); syncModes();
+    };
+    void openOutlineVersions({
+      load: () => versions.list(versionId(id)), current: editor.known.html, sanitize, words: NOTE_WORDS, canRestore: () => editor?.id === id && !editor.readOnly,
+      restore: version => {
+        const previous = bodyHtml();
+        if (swap(version.html) === false) return false;
+        showToast(`Nota de ${versionLabel(version.at)} recuperada.`, { durationMs: 8000, actionLabel: 'Desfazer', onAction: () => swap(previous) });
+      }
+    });
+  }
+
+  /* ---------- cor da folha ---------- */
+  function paperAttributes(color) {
+    const look = paperLook(color);
+    return look ? `data-paper="${look.tone}" style="${Object.entries(look.vars).map(([name, value]) => `${name}:${value}`).join(';')}"` : '';
+  }
+  const AUTO_PAPER = 'Automática, segue o tema';
+  /** `base`: o que vale sem uma cor escolhida ({label, color}). */
+  function paperChoices(value, base) {
+    const custom = value && !PAPER_COLORS.some(item => item.id === value);
+    const swatch = (item, color) => `<label class="nb-choice" title="${item.label}"><input type="radio" name="paperColor" value="${item.id}" aria-label="${item.label}" ${value === item.id ? 'checked' : ''}><span class="nb-paper-swatch${color ? '' : ' is-auto'}" ${color ? `style="background:${color}"` : ''}></span></label>`;
+    return `<div class="nb-choices">${swatch({ id: '', label: base.label }, base.color)}${PAPER_COLORS.map(item => swatch(item, item.id)).join('')}<label class="nb-choice nb-paper-custom${custom ? ' is-on' : ''}" title="Outra cor"><input type="color" name="paperCustom" value="${custom ? value : '#f4e3c1'}" aria-label="Outra cor"><span class="nb-paper-swatch" ${custom ? `style="background:${value}"` : ''}>+</span></label></div>`;
+  }
+  /** A cor escolhida em `target`, ou `null` se o campo não é de cor da folha. */
+  function pickedPaper(target) {
+    if (!['paperColor', 'paperCustom'].includes(target.name)) return null;
+    const box = target.closest('.nb-choices'), custom = box.querySelector('.nb-paper-custom'), own = target.name === 'paperCustom';
+    if (own) box.querySelectorAll('[name="paperColor"]').forEach(input => { input.checked = false; });
+    custom.classList.toggle('is-on', own);
+    custom.querySelector('span').style.background = own ? target.value : '';
+    return cleanPaper(target.value);
+  }
+  const paperBase = book => ({ label: book.cover.paperColor ? 'Cor do caderno' : AUTO_PAPER, color: book.cover.paperColor });
+  function paperPicker(book) {
+    return `<div class="nb-paper"><button type="button" class="nb-paper-button" data-nb-paper-toggle aria-expanded="false" aria-controls="nb-paper-panel" aria-label="Cor da folha" title="Cor da folha"><i class="nb-paper-dot" aria-hidden="true"></i><span>Folha</span></button>
+      <div class="nb-paper-panel" id="nb-paper-panel" role="group" aria-label="Cor da folha" hidden><strong>Cor desta folha</strong><div data-nb-paper-choices>${paperChoices(cleanPaper(editor.paper), paperBase(book))}</div><button type="button" class="rp-link-btn" data-nb-paper-all>Usar como cor do caderno</button></div></div>`;
+  }
+  function togglePaper(open) {
+    const panel = screen?.querySelector('.nb-paper-panel');
+    if (!panel || panel.hidden === !open) return;
+    panel.hidden = !open;
+    screen.querySelector('[data-nb-paper-toggle]').setAttribute('aria-expanded', String(open));
+    if (open) { syncPaperPanel(); panel.querySelector('input:checked, .is-on input')?.focus({ preventScroll: true }); }
+  }
+  const closePaper = () => togglePaper(false);
+  function syncPaperPanel() {
+    const book = find(active), all = screen.querySelector('[data-nb-paper-all]');
+    if (all) all.hidden = !editor.paper || editor.paper === book.cover.paperColor;
+  }
+  /** Pinta a folha aberta com a cor da nota ou do caderno. */
+  function applyPaper() {
+    const sheet = screen.querySelector('.nb-sheet'), book = find(active);
+    if (!sheet || !book) return;
+    const look = paperLook(paperOf({ paperColor: editor.paper }, book.cover));
+    sheet.removeAttribute('style');
+    if (look) { sheet.dataset.paper = look.tone; for (const [name, value] of Object.entries(look.vars)) sheet.style.setProperty(name, value); }
+    else delete sheet.dataset.paper;
+    editor.pad?.repaint();
+    syncPaperPanel();
+  }
+  function setPaper(color) { editor.paper = color; applyPaper(); scheduleSave(); }
+  /** A cor desta folha vira a do caderno; as notas com cor própria continuam com a delas. */
+  function paperForAll() {
+    const book = find(active), color = editor.paper;
+    if (!book || !color) return;
+    try { setCover(book.name, { ...book.cover, paperColor: color }, book.received); }
+    catch { showToast('Não há espaço neste aparelho para guardar a cor.'); return; }
+    editor.paper = '';
+    saveNote();
+    screen.querySelector('[data-nb-paper-choices]').innerHTML = paperChoices('', paperBase(find(active)));
+    applyPaper(); closePaper();
+    showToast('Cor aplicada ao caderno. Folhas com cor própria não mudam.');
+  }
+
   function mountPad() {
     const host = screen.querySelector('[data-nb-pad]'), session = editor;
     if (!host) return;
@@ -408,6 +555,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     host.append(pad.element);
     host.inert = session.readOnly;
     pad.resize();
+    if (host.closest('[data-paper]')) pad.repaint();
   }
   function dropPad() { if (!editor?.pad) return; const pad = editor.pad; pad.flush(); editor.pad = null; pad.destroy(); }
   const status = text => { const node = screen?.querySelector('[data-nb-save-status]'); if (node) node.textContent = text; };
@@ -417,35 +565,41 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   function saveNote() {
     if (!editor || editor.readOnly) return;
     clearTimeout(editor.timer);
+    if (composing) { editor.timer = setTimeout(saveNote, 450); return; }
     const stored = loadPages().find(item => item.id === editor.id), known = editor.known;
-    const titleField = screen.querySelector('[data-nb-note-title]'), textField = screen.querySelector('[data-nb-note-text]');
-    const mine = { title: titleField?.value ?? known.title, text: textField?.value ?? editor.text, handwriting: editor.ink };
-    const changed = mine.title !== known.title || mine.text !== known.text || !same(mine.handwriting, known.handwriting);
+    const titleField = screen.querySelector('[data-nb-note-title]'), field = textField();
+    const mine = { title: titleField?.value ?? known.title, html: bodyHtml(), paperColor: editor.paper, handwriting: editor.ink };
+    const changed = mine.title !== known.title || mine.html !== known.html || mine.paperColor !== known.paperColor || !same(mine.handwriting, known.handwriting);
     if (!changed) { if (!stored || same(pick(stored), known)) { status(editor.written ? 'Salvo automaticamente' : ''); return; } }
     const other = stored ? pick(stored) : known;
-    const next = { title: mergeText(known.title, mine.title, other.title), text: mergeText(known.text, mine.text, other.text), handwriting: cleanHandwriting(merge3(known.handwriting, mine.handwriting, other.handwriting)) };
-    const inkMoved = !same(next.handwriting, mine.handwriting);
-    editor.known = next; editor.ink = next.handwriting; editor.text = next.text;
+    const next = { title: mergeText(known.title, mine.title, other.title), html: solid(sanitize(mergeText(known.html, mine.html, other.html))), paperColor: cleanPaper(merge3(known.paperColor, mine.paperColor, other.paperColor, 'paperColor')), handwriting: cleanHandwriting(merge3(known.handwriting, mine.handwriting, other.handwriting)) };
+    const inkMoved = !same(next.handwriting, mine.handwriting), paperMoved = next.paperColor !== mine.paperColor;
+    editor.known = next; editor.ink = next.handwriting; editor.html = next.html; editor.paper = next.paperColor;
     if (titleField) setFieldKeepingCaret(titleField, next.title);
-    if (textField && textField.value !== next.text) { setFieldKeepingCaret(textField, next.text); grow(textField); }
+    if (field && mine.html !== next.html) setBody(field, next.html);
+    if (paperMoved) applyPaper();
     if (inkMoved && editor.pad) { const pad = editor.pad; editor.pad = null; pad.destroy(); screen.querySelector('[data-nb-pad]').innerHTML = ''; mountPad(); }
-    if (changed && (stored || hasNoteContent(next))) {
-      const { handwriting, ...plain } = next, saved = { ...editor.base, ...stored, ...plain, id: editor.id, updatedAt: new Date().toISOString() };
-      delete saved.handwriting;
-      if (handwriting) saved.handwriting = handwriting;
+    const text = outlineText(next.html);
+    if (changed && (stored || hasNoteContent({ ...next, text }))) {
+      if (stored) versions.capture(versionId(editor.id), { html: other.html, at: stored.updatedAt }, next.html, { force: Boolean(editor.keepVersion) });
+      editor.keepVersion = false;
+      const saved = { ...editor.base, ...stored, ...next, text, id: editor.id, updatedAt: new Date().toISOString() };
+      for (const name of ['html', 'paperColor', 'handwriting']) if (!saved[name]) delete saved[name];
       try { putNote(saved); editor.base = saved; const first = !editor.written; editor.written = true; if (first) syncNav('notebooks'); status('Salvo automaticamente'); }
       catch { status('Não foi possível salvar'); showToast('Não há espaço neste aparelho para salvar a nota.'); }
     } else status(editor.written ? 'Salvo automaticamente' : '');
   }
-  const pick = note => ({ title: note.title || '', text: note.text || '', handwriting: cleanHandwriting(note.handwriting) });
+  const pick = note => ({ title: note.title || '', html: htmlOf(note), paperColor: cleanPaper(note.paperColor), handwriting: cleanHandwriting(note.handwriting) });
   function closeEditor() {
     if (!editor) return;
+    composing = false;
     dropPad();
     saveNote();
+    closeReference();
     clearTimeout(editor.timer);
     // Uma nota que ficou sem nada não ocupa lugar no caderno.
     const stored = loadPages().find(item => item.id === editor.id);
-    if (stored && !editor.readOnly && !find(active)?.received && !hasNoteContent(stored)) removeNote(stored.id);
+    if (stored && !editor.readOnly && !find(active)?.received && !hasNoteContent(stored)) { removeNote(stored.id); versions.forget([versionId(stored.id)]); }
     editor = null;
   }
 
@@ -499,12 +653,12 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     if (action === 'history') share.openHistory({ kind: 'notebook', id: book.received?.id || book.key, title: book.name });
     if (action === 'delete') confirmDialog({
       title: `Excluir o caderno “${book.name}”?`, message: 'As notas dele e todas as anotações, realces e escrita à mão que ele tem nos capítulos da Bíblia serão removidos.', confirmLabel: 'Excluir caderno',
-      onConfirm: () => { const result = mutate('delete', book.name); if (!result.ok) return showToast(result.message); if (notebookKey(active) === book.key) { closeEditor(); active = ''; } render(); showToast('Caderno excluído.'); }
+      onConfirm: () => { const result = mutate('delete', book.name); if (!result.ok) return showToast(result.message); const gone = book.notes.filter(note => !loadPages().some(item => item.id === note.id)); if (gone.length) versions.forget(gone.map(note => versionId(note.id))); if (notebookKey(active) === book.key) { closeEditor(); active = ''; } render(); showToast('Caderno excluído.'); }
     });
     if (action === 'delete-note' && editor) {
       const id = editor.id, written = editor.written;
-      const drop = () => { if (editor?.id !== id) return; clearTimeout(editor.timer); const pad = editor.pad; editor.pad = null; editor.readOnly = true; pad?.destroy(); editor = null; if (written) removeNote(id); render(); if (written) showToast('Nota excluída.'); };
-      if (!written && !screen.querySelector('[data-nb-note-text]')?.value.trim()) drop();
+      const drop = () => { if (editor?.id !== id) return; clearTimeout(editor.timer); const pad = editor.pad; editor.pad = null; editor.readOnly = true; pad?.destroy(); editor = null; closeReference(); if (written) { removeNote(id); versions.forget([versionId(id)]); } render(); if (written) showToast('Nota excluída.'); };
+      if (!written && !outlineText(bodyHtml())) drop();
       else confirmDialog({ title: 'Excluir esta nota?', message: 'O texto e o manuscrito dela serão removidos.', confirmLabel: 'Excluir nota', onConfirm: drop });
     }
   }
@@ -531,6 +685,8 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     stage.className = 'nb-opening';
     stage.setAttribute('aria-hidden', 'true');
     stage.style.cssText = `left:${to.left}px;top:${to.top}px;width:${to.width}px;height:${height}px`;
+    const look = paperLook(find(active)?.cover.paperColor);
+    if (look) for (const [name, value] of Object.entries(look.vars)) stage.style.setProperty(name, value);
     stage.innerHTML = `<span class="nb-opening-paper"></span><span class="nb-opening-cover">${html}<span class="nb-opening-back"></span></span>`;
     screen.append(stage);
     const start = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / height})`;
@@ -609,6 +765,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
           <fieldset><legend>Estilo</legend><div class="nb-choices">${COVER_STYLES.map(item => choice('style', item, `<span>${item.label}</span>`, 'is-text')).join('')}</div></fieldset>
           <fieldset><legend>Cor</legend><div class="nb-choices">${COVER_COLORS.map(item => choice('color', item, `<span class="nb-swatch" style="--nb-bg:${item.bg};--nb-shade:${item.shade}"></span>`)).join('')}</div></fieldset>
           <fieldset><legend>Símbolo</legend><div class="nb-choices">${COVER_SYMBOLS.map(item => choice('symbol', item, `<span class="nb-symbol">${item.path ? `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${item.path}</svg>` : '—'}</span>`)).join('')}</div></fieldset>
+          <fieldset><legend>Folhas</legend>${paperChoices(cover.paperColor || '', { label: AUTO_PAPER, color: '' })}</fieldset>
           <div class="nb-photo-row"><label class="rp-secondary-btn rp-btn-sm nb-photo-btn"><span data-nb-photo-label></span><input type="file" accept="image/*" class="sr-only" data-nb-photo></label><button type="button" class="rp-link-btn" data-nb-photo-remove>Tirar a foto</button></div>
         </div>
       </div>
@@ -624,6 +781,8 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     form.oninput = event => { if (event.target === field) { fail(''); draw(); } };
     form.onchange = async event => {
       if (['style', 'color', 'symbol'].includes(event.target.name)) { cover = normalizeCover({ ...cover, [event.target.name]: event.target.value }, name); draw(); }
+      const paper = pickedPaper(event.target);
+      if (paper !== null) cover = normalizeCover({ ...cover, paperColor: paper }, name);
       if (event.target.matches('[data-nb-photo]') && event.target.files[0]) {
         try { cover = normalizeCover({ ...cover, image: await coverPhoto(event.target.files[0]) }, name); fail(''); } catch { fail('Não foi possível abrir esta imagem. Tente outra.'); }
         event.target.value = ''; draw();
@@ -660,6 +819,9 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   function onClick(event) {
     const on = selector => event.target.closest(selector);
     let node;
+    if (editor && (node = on('.nb-note-text .pulpit-bible-reference'))) { event.preventDefault(); return openReference(node); }
+    if (on('[data-nb-paper-toggle]')) return togglePaper(screen.querySelector('.nb-paper-panel').hidden);
+    if (on('[data-nb-paper-all]')) return paperForAll();
     if (node = on('[data-nb-act]')) return act(node.dataset.nbAct, node.dataset.nbName || active);
     if (node = on('[data-notebook-manage]')) return act(node.dataset.notebookManage, active);
     if (node = on('[data-nb-menu]')) return openMenu(node.dataset.nbMenu, node);
@@ -675,11 +837,11 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     if (node = on('[data-nb-wood]')) { wood = node.dataset.nbWood; writePref(WOOD_KEY, wood); renderBody(); screen.querySelector(`[data-nb-wood="${wood}"]`).focus(); return; }
     if (node = on('[data-nb-mode]')) {
       if (node.dataset.nbMode === editor.mode) return;
-      const text = screen.querySelector('[data-nb-note-text]')?.value ?? editor.text;
+      const html = bodyHtml();
       dropPad(); saveNote();
       editor.mode = node.dataset.nbMode;
       if (!editor.readOnly) lastMode = editor.mode;
-      renderNoteBody(editor.known.text || text);
+      renderNoteBody(editor.known.html || html);
       return;
     }
     if (node = on('[data-nb-show-all]')) { expanded.add(node.dataset.nbShowAll); return renderSpread(find(active)); }
@@ -690,10 +852,11 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     const field = event.target;
     if (field.matches('[data-notebook-search]')) { query = field.value; table.page = 0; renderBody(); }
     else if (field.matches('[data-nb-inner-search]')) { innerQuery = field.value; renderSpread(find(active)); }
-    else if (field.matches('[data-nb-note-title], [data-nb-note-text]')) { if (field.matches('textarea')) { editor.text = field.value; grow(field); syncModes(); } scheduleSave(); }
+    else if (field.matches('[data-nb-note-title], [data-nb-note-text]')) { if (field === textField()) textChanged(event); else scheduleSave(); }
   }
   function onChange(event) {
-    const field = event.target;
+    const field = event.target, paper = editor ? pickedPaper(field) : null;
+    if (paper !== null) return setPaper(paper);
     if (field.matches('[data-nb-sort]')) sort = field.value;
     else if (field.matches('[data-notebook-library-select]')) table.notebook = field.value;
     else if (field.matches('[data-notebook-sort]')) { table.sort = field.value; table.dir = field.value === 'updated' ? 'desc' : 'asc'; }
@@ -711,6 +874,8 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       items[at < 0 ? 0 : (at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
       return;
     }
+    if (event.key === 'Escape' && !event.defaultPrevented && (document.querySelector('.app-color-palette:popover-open') || screen.querySelector('.mobile-cat-drawer:not([hidden])'))) return;
+    if (event.key === 'Escape' && !event.defaultPrevented && screen.querySelector('.nb-paper-panel:not([hidden])')) { event.preventDefault(); closePaper(); screen.querySelector('[data-nb-paper-toggle]').focus(); return; }
     if (event.key !== 'Escape' || event.defaultPrevented || screen.querySelector('.brand-nav-menu:not([hidden])')) return;
     if (menu) { event.preventDefault(); closeMenu(true); return; }
     if (event.target.matches?.('input[type="search"]') && event.target.value) return;
@@ -737,15 +902,16 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   /** Chegou mudança de fora: redesenha sem tirar do lugar quem está escrevendo. */
   function refresh() {
     if (!screen || screen.hidden || menu || dialog?.open) return;
-    if (drawing) { setTimeout(refresh, 500); return; }
+    if (drawing || composing) { setTimeout(refresh, 500); return; }
     if (editor) {
       const book = find(active), stored = loadPages().some(item => item.id === editor.id);
-      const title = screen.querySelector('[data-nb-note-title]')?.value ?? '', text = screen.querySelector('[data-nb-note-text]')?.value ?? editor.text;
-      const pending = title !== editor.known.title || text !== editor.known.text || !same(editor.ink, editor.known.handwriting);
-      if (!book || editor.written && !stored && !pending) { const pad = editor.pad; editor.readOnly = true; editor.pad = null; pad?.destroy(); clearTimeout(editor.timer); editor = null; render(); showToast('Esta nota foi excluída.'); return; }
+      const title = screen.querySelector('[data-nb-note-title]')?.value ?? '';
+      const pending = title !== editor.known.title || bodyHtml() !== editor.known.html || editor.paper !== editor.known.paperColor || !same(editor.ink, editor.known.handwriting);
+      if (!book || editor.written && !stored && !pending) { const pad = editor.pad; editor.readOnly = true; editor.pad = null; pad?.destroy(); clearTimeout(editor.timer); editor = null; closeReference(); render(); showToast('Esta nota foi excluída.'); return; }
       if (editor.readOnly !== !book.canEdit || editor.readOnly) { const id = editor.id, mode = editor.mode, top = screen.scrollTop; openNote(id, mode); screen.scrollTop = top; return; }
       editor.pad?.flush();
       saveNote();
+      applyPaper();
       return;
     }
     const top = screen.scrollTop, field = screen.contains(document.activeElement) && document.activeElement.matches('input[type="search"]') ? document.activeElement : null, caret = field?.selectionStart, inner = field?.matches('[data-nb-inner-search]');
@@ -755,7 +921,9 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
   }
   const getLocation = () => active ? editor?.written ? `${active}\n${editor.id}` : active : '';
   function restore(location) { const [name = '', noteId = ''] = String(location || '').split('\n'); if (name || !active) open(name, noteId); else { closeEditor(); backToLibrary(); } }
-  return { open, close, refresh, getLocation, restore, isOpen: () => Boolean(screen && !screen.hidden) };
+  /** As referências só são reconhecidas depois que a Bíblia instalada termina de carregar. */
+  function relink() { const field = textField(); if (editor && field && document.activeElement !== field) references.link(field); }
+  return { open, close, refresh, relink, getLocation, restore, isOpen: () => Boolean(screen && !screen.hidden) };
 }
 
 export { PAGES, changeNotebook, loadPages, notesOf, noteTitle };
