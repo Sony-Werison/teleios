@@ -358,7 +358,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     if (!finished.length) doneOpen = false;
     return `
       <section class="pr-start" aria-label="Oração de hoje">
-        ${left ? `<button type="button" class="rp-primary-btn pr-pray-now" data-pr="focus" data-pr-key="focus">${ICONS.prayed} Orar agora</button>` : `<p class="pr-complete" role="status"><span>${ICONS.check}</span>Oração de hoje completa</p>`}
+        ${left ? `<button type="button" class="rp-primary-btn pr-pray-now" data-pr="focus" data-pr-key="focus">Orar agora</button>` : `<p class="pr-complete" role="status"><span>${ICONS.check}</span>Oração de hoje completa</p>`}
         <p class="pr-start-note"><span>${esc([choiceText(), streakText()].filter(Boolean).join(' · '))}</span>${changeButton}</p>
       </section>
       ${overdueMarkup()}
