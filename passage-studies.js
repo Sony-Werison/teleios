@@ -145,7 +145,7 @@ export function verseLabel(verses) {
   for (const verse of sorted) { const last = parts.at(-1); if (last && verse === last[1] + 1) last[1] = verse; else parts.push([verse, verse]); }
   return parts.map(([from, to]) => (to > from ? `${from}–${to}` : from)).join(', ');
 }
-function studyNotes(chapters, target, hasHandwriting) {
+function studyNotes(chapters, target, hasHandwriting, open) {
   const rows = new Map();
   const add = (key, row) => {
     const same = rows.get(key);
@@ -175,13 +175,15 @@ function studyNotes(chapters, target, hasHandwriting) {
     }
   }
   const order = row => (row.kind === 'chapter' ? 0 : row.kind === 'handwriting' ? 999 : Math.min(...row.verses));
-  return [...rows.values()].sort((a, b) => a.cites - b.cites || b.exact - a.exact || a.book - b.book || a.chapter - b.chapter || order(a) - order(b));
+  // O caderno aberto já mostra as anotações dele no próprio texto.
+  const inView = row => !row.cites && row.places.some(place => place.source === open?.source && place.id === open.id && place.profileId === open.profileId);
+  return [...rows.values()].filter(row => !inView(row)).sort((a, b) => a.cites - b.cites || b.exact - a.exact || a.book - b.book || a.chapter - b.chapter || order(a) - order(b));
 }
 
 function studyBooks(books, target) {
   return books.map(book => {
     const summary = book.summary || {};
-    const texts = [book.notes, book.typedNotes, summary.theme, summary.thesis, ...(summary.chapters || []).flatMap(chapter => [chapter?.title, chapter?.argument, ...(chapter?.sections || []).flatMap(section => [section?.name, section?.argument])])]
+    const texts = [book.notes, book.typedNotes, ...(book.noteSections || []).flatMap(section => [section?.title, section?.text]), summary.theme, summary.thesis, ...(summary.chapters || []).flatMap(chapter => [chapter?.title, chapter?.argument, ...(chapter?.sections || []).flatMap(section => [section?.name, section?.argument])])]
       .filter(text => typeof text === 'string' && text);
     const cited = citation(texts, target);
     return cited && { book, exact: cited.exact, label: referenceLabel(cited.ref), excerpt: cited.excerpt };
@@ -191,14 +193,15 @@ function studyBooks(books, target) {
 /**
  * target: { book: 1–66, chapter, start, end }, com start nulo para o capítulo inteiro.
  * Tudo do capítulo entra; o que toca nos versículos abertos vem primeiro.
+ * openNotebook ({ source, id, profileId }) é o caderno à vista: as anotações dele neste capítulo ficam de fora.
  */
-export function collectPassageStudies({ target, sermons = [], chapters = [], books = [], bookNumber = () => 0, hasHandwriting = () => false }) {
+export function collectPassageStudies({ target, sermons = [], chapters = [], books = [], bookNumber = () => 0, hasHandwriting = () => false, openNotebook = null }) {
   const goal = { endChapter: target.chapter, ...target, start: target.start ?? null, end: target.end ?? null };
   const records = sermons.map(record => studyOfRecord(record, goal, bookNumber)).filter(Boolean)
     .sort((a, b) => b.about - a.about || b.exact - a.exact || b.date.localeCompare(a.date) || String(b.record.updatedAt || '').localeCompare(String(a.record.updatedAt || '')));
   const found = {
     sermons: records.filter(item => !isLesson(item.record)), lessons: records.filter(item => isLesson(item.record)),
-    notes: studyNotes(chapters, goal, hasHandwriting), books: studyBooks(books, goal)
+    notes: studyNotes(chapters, goal, hasHandwriting, openNotebook), books: studyBooks(books, goal)
   };
   return { ...found, total: found.sermons.length + found.lessons.length + found.notes.length + found.books.length };
 }
@@ -217,8 +220,8 @@ const OTHER_PANELS = '[data-note-close],[data-preset-close],[data-scripture-note
  * getTarget devolve a passagem aberta ou null; collect faz a busca; actions abre cada item.
  */
 export function bindPassageStudies(root, { passageRoot, getTarget, collect, actions, escapeHtml, formatDate }) {
-  const strip = root.querySelector('[data-passage-studies]');
-  if (!strip) return;
+  const chip = root.querySelector('[data-passage-studies]');
+  if (!chip) return;
   let timer = 0, sidebar = null, rows = [], shownFor = '';
   const expanded = new Set();
 
@@ -250,7 +253,7 @@ export function bindPassageStudies(root, { passageRoot, getTarget, collect, acti
     const content = sidebar.querySelector('.passage-studies-content'), top = content.scrollTop;
     const markup = found.total
       ? section('sermons', 'Sermões', found.sermons, recordItem) + section('lessons', 'Aulas', found.lessons, recordItem) + section('notes', 'Anotações', found.notes, noteItem) + section('books', 'Livros', found.books, bookItem)
-      : `<p class="passage-studies-empty">Nada ainda sobre ${escapeHtml(label)}. Sermões, aulas, anotações e livros que tratam deste texto ou o citam aparecem aqui.</p>`;
+      : `<p class="passage-studies-empty">Nada sobre ${escapeHtml(label)} fora do caderno aberto. Sermões, aulas, livros e anotações de outros cadernos que tratam deste texto ou o citam aparecem aqui.</p>`;
     // Redesenhar sem mudança tiraria o foco do teclado.
     if (content._markup === markup) return;
     content._markup = markup; content.innerHTML = markup; content.scrollTop = top;
@@ -259,11 +262,12 @@ export function bindPassageStudies(root, { passageRoot, getTarget, collect, acti
   function refresh() {
     clearTimeout(timer);
     const target = root.isConnected ? getTarget() : null;
-    if (!target) { strip.hidden = true; close(false); return; }
+    if (!target) { chip.hidden = true; close(false); return; }
     const found = collect(target), summary = studiesSummary(found);
-    strip.hidden = !found.total;
-    strip.querySelector('span').textContent = summary ? `Você já tem ${summary}` : '';
-    strip.setAttribute('aria-label', `O que já tenho sobre este texto: ${summary}`);
+    chip.hidden = !found.total;
+    chip.querySelector('span').textContent = found.total || '';
+    chip.title = `Você já tem ${summary} sobre este texto`;
+    chip.setAttribute('aria-label', `O que já tenho sobre este texto: ${summary}`);
     if (isOpen()) renderPanel(target, found);
   }
   const schedule = () => { clearTimeout(timer); timer = setTimeout(refresh, 120); };
@@ -272,8 +276,8 @@ export function bindPassageStudies(root, { passageRoot, getTarget, collect, acti
   function close(focus = true) {
     if (!isOpen()) return;
     sidebar.hidden = true;
-    strip.setAttribute('aria-expanded', 'false');
-    if (focus && !strip.hidden) strip.focus({ preventScroll: true });
+    chip.setAttribute('aria-expanded', 'false');
+    if (focus && !chip.hidden) chip.focus({ preventScroll: true });
   }
   function ensureSidebar(body) {
     if (sidebar?.parentElement === body) return;
@@ -305,7 +309,7 @@ export function bindPassageStudies(root, { passageRoot, getTarget, collect, acti
       if (isOpen() && changes.some(({ target }) => target !== sidebar && target.parentElement === body && target.tagName === 'ASIDE' && !target.hidden)) close(false);
     }).observe(body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
   }
-  strip.addEventListener('click', event => {
+  chip.addEventListener('click', event => {
     event.preventDefault(); event.stopPropagation();
     if (isOpen()) { close(); return; }
     const body = root.closest('.dock-pane-body');
@@ -313,7 +317,7 @@ export function bindPassageStudies(root, { passageRoot, getTarget, collect, acti
     for (const other of body.children) if (other.tagName === 'ASIDE' && !other.hidden) other.querySelector(OTHER_PANELS)?.click();
     ensureSidebar(body);
     sidebar.hidden = false;
-    strip.setAttribute('aria-expanded', 'true');
+    chip.setAttribute('aria-expanded', 'true');
     refresh();
     sidebar.querySelector('[data-studies-close]').focus({ preventScroll: true });
   });

@@ -1,5 +1,5 @@
 // Andamento dos motivos de oração: motivo diário, novidades com data e prazo vencido, em dois aparelhos. Dados fictícios.
-const {chromium} = require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const {startDatabase} = require('./support/sharing-db.cjs'), {createBackend} = require('./support/fake-supabase.cjs');
@@ -14,6 +14,7 @@ const day = offset => { const date = new Date(); date.setHours(12, 0, 0, 0); dat
 const at = `${day(-40)}T12:00:00.000Z`;
 const reason = (id, title, categoryId, extra = {}) => ({id, kind: 'reason', title, categoryId, personId: '', notes: '', dueDate: '', starred: false, cycleDone: false, prayedAt: '', resolvedAt: '', createdAt: at, updatedAt: at, ...extra});
 const seed = {
+  'canvas-biblico-prayer-session-v1': {configured: true},
   [K.categories]: [{id: 'fam', name: 'Família', updatedAt: at}, {id: 'igr', name: 'Igreja', updatedAt: at}],
   [K.items]: [
     {id: 'p1', kind: 'person', title: 'Marina Exemplo', categoryId: 'fam', createdAt: at, updatedAt: at},
@@ -45,13 +46,14 @@ const seed = {
       await page.waitForFunction(() => document.querySelector('[data-sync-chip]')?.dataset.state === 'synced' && localStorage.getItem('teleios-offline-owner-v1'));
       await page.locator('[data-home-target="prayer"]').click();
       await page.locator('#prayer-screen').waitFor({state: 'visible'});
+      await page.locator('[data-pr-key="tab-today"]').click();
       return page;
     };
     const desk = await enter('computador', {viewport: {width: 1280, height: 800}}), phone = await enter('celular', {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
     const shot = async (page, name) => { if (shots) { await page.waitForTimeout(700); await page.screenshot({path: path.join(shots, name + '.png')}); } };
     const item = (page, id) => page.evaluate(([key, id]) => JSON.parse(localStorage.getItem(key)).find(entry => entry.id === id), [K.items, id]);
     const key = (page, name) => page.locator(`#prayer-screen [data-pr-key="${name}"]`), dialog = page => page.locator('.pr-dialog').last();
-    const tab = (page, id) => key(page, 'tab-' + id).click(), closed = page => page.waitForFunction(() => !document.querySelector('.pr-dialog'));
+    const tab = (page, id) => key(page, 'tab-' + id).click(), folder = async (page, id) => { await tab(page, 'list'); await key(page, 'folder-' + id).click(); }, closed = page => page.waitForFunction(() => !document.querySelector('.pr-dialog'));
     const fits = async page => assert.ok(await page.evaluate(() => [document.querySelector('#prayer-screen'), ...document.querySelectorAll('.pr-dialog .rp-modal-card')].every(box => box.scrollWidth <= box.clientWidth + 1)), 'sem rolagem lateral');
     const cut = route => route.abort('internetdisconnected'), network = async (page, on) => { if (on) await page.context().unroute(/supabase\.co/, cut); else await page.context().route(/supabase\.co/, cut); await page.context().setOffline(!on); };
     const synced = page => page.waitForFunction(() => !localStorage.getItem('teleios-pending-edits-v1') && document.querySelector('[data-sync-chip]').dataset.state === 'synced');
@@ -59,7 +61,6 @@ const seed = {
     // 1. Orado ontem: o diário volta pendente; o comum espera o próximo ciclo
     assert.equal(await key(desk, 'pray-r1').getAttribute('aria-pressed'), 'false');
     assert.equal((await item(desk, 'r1')).cycleDone, true, 'abrir a tela não grava a virada do dia');
-    await desk.getByText('Neste ciclo, 1 de 4 já foram lembrados.').waitFor();
     await key(desk, 'pray-r1').click();
     assert.equal(await key(desk, 'pray-r1').getAttribute('aria-pressed'), 'true');
     assert.equal((await item(desk, 'r1')).prayedAt.slice(0, 7), new Date().toISOString().slice(0, 7));
@@ -77,10 +78,10 @@ const seed = {
     // Na lista, a etiqueta do prazo abre a mesma pergunta
     await synced(desk); await phone.waitForFunction(([key, date]) => JSON.parse(localStorage.getItem(key)).find(entry => entry.id === 'r3').dueDate === date, [K.items, day(15)]);
     await desk.evaluate(([key, date]) => { const list = JSON.parse(localStorage.getItem(key)); list.find(entry => entry.id === 'r3').dueDate = date; localStorage.setItem(key, JSON.stringify(list)); }, [K.items, day(-3)]);
-    await tab(desk, 'list'); await key(desk, 'overdue-r3').click(); await shot(desk, '03-pergunta-na-lista'); await dialog(desk).locator('[data-choice="clear"]').click(); await closed(desk); assert.equal((await item(desk, 'r3')).dueDate, '');
+    await folder(desk, 'igr'); await key(desk, 'overdue-r3').click(); await shot(desk, '03-pergunta-na-lista'); await dialog(desk).locator('[data-choice="clear"]').click(); await closed(desk); assert.equal((await item(desk, 'r3')).dueDate, '');
 
     // 3. História: a última novidade no cartão; editar, registrar e recusar data futura
-    await shot(desk, '04-computador-motivos');
+    await folder(desk, 'fam'); await shot(desk, '04-computador-motivos');
     assert.match(await key(desk, 'story-r1').innerText(), /A cirurgia foi marcada/);
     await desk.locator('[data-pr-search]').fill('nada grave'); assert.equal(await desk.locator('.pr-reason').count(), 1, 'a busca encontra as novidades'); await desk.locator('[data-pr-search]').fill('');
     await key(desk, 'story-r1').click(); await fits(desk);
@@ -93,7 +94,7 @@ const seed = {
     // 4. O celular fica sem internet; os dois registram novidades no mesmo motivo
     await network(phone, false); await phone.waitForFunction(() => document.querySelector('[data-sync-chip]').textContent.includes('salvo neste aparelho'));
     const write = async (page, id, text) => { await key(page, `menu-reason-list-${id}`).click(); await page.locator('.pr-menu [data-pr="update"]').click(); await dialog(page).locator('[name="text"]').fill(text); await dialog(page).locator('[type="submit"]').click(); await dialog(page).locator('.pr-story').getByText(text).waitFor(); };
-    await tab(phone, 'list'); await write(phone, 'r1', 'A cirurgia correu bem.'); await fits(phone); await shot(phone, '06-celular-historia'); await dialog(phone).locator('[aria-label="Fechar"]').click();
+    await folder(phone, 'fam'); await write(phone, 'r1', 'A cirurgia correu bem.'); await fits(phone); await shot(phone, '06-celular-historia'); await dialog(phone).locator('[aria-label="Fechar"]').click();
     await write(desk, 'r1', 'A família chegou para ajudar.'); await dialog(desk).locator('[aria-label="Fechar"]').click(); await synced(desk);
     await network(phone, true); await synced(phone);
     const texts = async page => (await item(page, 'r1')).updates.map(entry => entry.text).sort();
@@ -101,14 +102,14 @@ const seed = {
     assert.equal((await texts(phone)).length, 4); assert.deepEqual(await texts(phone), await texts(desk)); assert.equal((await item(phone, 'r1')).notes, seed[K.items][1].notes, 'as anotações continuam iguais');
 
     // 5. Pelo diálogo de edição, sem perder o que está sendo escrito
-    await desk.locator('.pr-reason-body[data-id="r5"]').click(); await dialog(desk).locator('[name="notes"]').fill('Falta um visto.'); await shot(desk, '07-computador-editar'); await dialog(desk).locator('[data-pr-story] button').click();
+    await folder(desk, 'igr'); await desk.locator('.pr-reason-body[data-id="r5"]').click(); await dialog(desk).locator('[name="notes"]').fill('Falta um visto.'); await shot(desk, '07-computador-editar'); await dialog(desk).locator('[data-pr-story] button').click();
     await dialog(desk).locator('[name="text"]').fill('Um visto saiu.'); await dialog(desk).locator('[type="submit"]').click(); await dialog(desk).locator('.pr-story').getByText('Um visto saiu.').waitFor(); await dialog(desk).locator('[aria-label="Fechar"]').click();
     await dialog(desk).getByText('Ver a história (1)').waitFor(); await dialog(desk).locator('[type="submit"]').last().click(); await closed(desk);
     assert.equal((await item(desk, 'r5')).notes, 'Falta um visto.'); assert.equal((await item(desk, 'r5')).updates.length, 1);
 
     // 6. Orar agora e a resposta, com a história inteira
     await tab(phone, 'today'); await key(phone, 'focus').click(); for (let i = 0; i < 6 && !await phone.locator('.pr-guide-latest').count(); i++) await phone.keyboard.press('ArrowLeft'); assert.equal(await phone.locator('.pr-guide-latest').count(), 1); await shot(phone, '08-celular-orar-agora'); await phone.locator('.pr-guide-top [data-pr="focus"]').click();
-    await tab(phone, 'list'); await key(phone, 'menu-reason-list-r1').click(); await phone.locator('.pr-menu [data-pr="resolve"]').click(); assert.equal(await dialog(phone).locator('.pr-story .is-update').count(), 4); await dialog(phone).locator('textarea').fill('Marina voltou para casa curada.'); await fits(phone); await shot(phone, '09-celular-resposta');
+    await folder(phone, 'fam'); await key(phone, 'menu-reason-list-r1').click(); await phone.locator('.pr-menu [data-pr="resolve"]').click(); assert.equal(await dialog(phone).locator('.pr-story .is-update').count(), 4); await dialog(phone).locator('textarea').fill('Marina voltou para casa curada.'); await fits(phone); await shot(phone, '09-celular-resposta');
     await dialog(phone).locator('[type="submit"]').click(); await closed(phone); await tab(phone, 'answered'); await key(phone, 'story-r1').click();
     assert.match(await dialog(phone).locator('.pr-story li').last().innerText(), /Deus respondeu[\s\S]*curada/); assert.equal(await dialog(phone).locator('form').isVisible(), false, 'respondido, a história é para reler'); await fits(phone); await shot(phone, '10-celular-historia-completa'); await dialog(phone).locator('[aria-label="Fechar"]').click(); await synced(phone);
     // Excluir uma novidade

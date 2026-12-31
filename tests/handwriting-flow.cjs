@@ -1,5 +1,5 @@
 // Manuscrito: botão da S Pen, cursor de hover, altura do campo e limpeza dos traços.
-const {chromium} = require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const root = path.resolve(__dirname, '..'), shots = process.env.SHOTS;
@@ -154,13 +154,9 @@ const books = [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: '
       const seen = await panel.evaluate(node => { node.scrollIntoView({block: 'center'}); const box = node.getBoundingClientRect(), at = document.elementFromPoint(box.left + box.width / 2, Math.min(innerHeight - 4, box.bottom - 6)); return node.scrollHeight <= node.clientHeight + 1 && node.contains(at); });
       assert.equal(seen, true, 'opções da caneta visíveis');
       if (shots) await page.screenshot({path: path.join(shots, `${device}-opcoes.png`)});
-      // A visualização do livro é só a página; o que foi escrito continua lá.
-      await themeMode('text'); await page.locator('[data-bs-flow-theme]').fill('A jornada da fé');
-      await page.locator('[data-bs-tab="preview"]').first().click();
-      const preview = await page.locator('[data-bs-main]').innerText();
-      assert.match(preview, /A jornada da fé/); assert.match(preview, /inclui manuscrito/); assert.doesNotMatch(preview, /markdown/i);
+      // Digitar no mesmo campo não apaga o que foi escrito à mão.
+      await themeMode('text'); await page.locator('[data-bs-flow-theme]').fill('A jornada da fé'); await saved();
       assert.equal(await stored(), 1, 'o manuscrito continua salvo');
-      if (shots) await page.screenshot({path: path.join(shots, `${device}-visualizar.png`)});
       assert.deepEqual(errors, []);
       await context.close();
     }

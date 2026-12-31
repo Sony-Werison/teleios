@@ -1,5 +1,5 @@
 // Duas pessoas, cada uma no próprio navegador, sobre a migração real em um PostgreSQL temporário. Nomes fictícios.
-const {chromium} = require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), http = require('node:http'), path = require('node:path');
 const {startDatabase} = require('./support/sharing-db.cjs'), {createBackend} = require('./support/fake-supabase.cjs');
@@ -14,7 +14,7 @@ const content = note => ({breaks: [], marks: {}, notes: {}, chapterNote: note, u
 const seed = {
   [K.sermon]: [{id: 's1', title: 'A esperança viva', updatedAt: at, data: {sermonTitle: 'A esperança viva', sermonOutlineHtml: '<p>Primeira parte</p><p>Segunda parte</p>'}}, {id: 's2', title: 'O bom pastor', updatedAt: at, data: {sermonTitle: 'O bom pastor'}}],
   [K.plan]: [{id: 'p1', name: 'Cartas de João', range: '1Jo 1-5', completed: [], createdAt: at, updatedAt: at}, {id: 'p2', name: 'Rute em família', range: 'Rt 1-4', completed: [], createdAt: at, updatedAt: at}],
-  [K.book]: [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: 'reading', createdAt: at, updatedAt: at, summary: {theme: 'Uma viagem', thesis: '', chapters: [{id: 'c1', title: 'A cidade', argument: '', sections: []}]}}, {id: 'b2', title: 'Livro reservado', status: 'read', createdAt: at, updatedAt: at}],
+  [K.book]: [{id: 'b1', title: 'O peregrino', author: 'John Bunyan', status: 'reading', createdAt: at, updatedAt: at, typedNotes: 'Nota geral da Ana', noteSections: [{id: 'n1', title: 'Dia 1', text: 'O fardo'}, {id: 'n2', title: 'À mão', text: '', handwriting: {template: 'lined', strokes: [{id: 'st-1', tool: 'pen', nib: 'fountain', color: 'ink-auto', width: 2.5, opacity: 1, points: [[20, 40, 0.5], [160, 60, 0.5]]}]}}], summary: {theme: 'Uma viagem', thesis: '', chapters: [{id: 'c1', title: 'A cidade', argument: '', sections: []}]}}, {id: 'b2', title: 'Livro reservado', status: 'read', createdAt: at, updatedAt: at}],
   [K.categories]: [{id: 'fam', name: 'Família', updatedAt: at}, {id: 'trab', name: 'Trabalho', updatedAt: at}],
   [K.items]: [{id: 'mae', kind: 'person', title: 'Mãe', categoryId: 'fam', createdAt: at, updatedAt: at}, {id: 'saude', kind: 'reason', title: 'Saúde', categoryId: 'fam', personId: 'mae', createdAt: at, updatedAt: at}, {id: 'chefe', kind: 'reason', title: 'Motivo reservado', categoryId: 'trab', createdAt: at, updatedAt: at}],
   [K.notes]: {'offline:acf:jo:3': {breaks: [], marks: {}, notes: {}, selected: [], chapterNote: 'Nascer de novo', activeStudyNotebookId: 'n1', studyNotebooks: [{id: 'n1', name: 'Estudo de João', updatedAt: at, content: content('Nascer de novo')}, {id: 'n2', name: 'Diário', updatedAt: at, content: content('Anotação reservada')}]}}
@@ -131,8 +131,8 @@ const seed = {
 
     // 4. Estante inteira, para colaborar: inclui o que já existe e o que for criado depois
     await go(ana, 'books'); await ana.locator('#bookshelf-screen [data-share-module], .bookshelf-main [data-share-module]').first().click();
-    assert.deepEqual(await ana.locator('.share-kinds :checked').evaluateAll(list => list.map(input => input.value)), ['book']);
-    await shot(ana, '06-compartilhar-tudo'); await invite(ana, BETO.email, 'edit');
+    assert.equal(await ana.locator('[name=scope]:checked').inputValue(), 'all');
+    await shot(ana, '06-compartilhar-modulo'); await invite(ana, BETO.email, 'edit');
     await acceptAll(beto); await until(beto, K.book, list => list.length === 2);
     const openBook = async page => { await go(page, 'books'); await page.locator('.bookshelf-main', {hasText: 'O peregrino'}).waitFor(); await page.locator('[data-bs-open-book="b1"], [data-bs-open-book$="~b1"]').first().click(); await page.locator('[data-bs-flow-thesis]').waitFor(); };
     await openBook(ana); await openBook(beto);
@@ -146,6 +146,18 @@ const seed = {
     const theme = () => document.querySelector('[data-bs-flow-theme]').value === 'Ana: Uma viagem longa';
     await Promise.all([ana.waitForFunction(theme), beto.waitForFunction(theme)]);
     assert.equal(await beto.locator('[data-bs-delete-book]').count(), 0, 'só o dono exclui');
+    // Só para ver: as anotações aparecem inteiras, digitadas e à mão, sem poder mudar.
+    const [bookShare] = db.as(ANA.id, "select id from public.content_shares where kind = 'book'"), bookRole = async role => {
+      await go(ana, 'books'); if (await ana.locator('[data-bs-back]').count()) await ana.locator('[data-bs-back]').click(); await ana.locator('#bookshelf-screen [data-share-module], .bookshelf-main [data-share-module]').first().click();
+      await ana.locator(`[data-share-role="${bookShare.id}"]`).selectOption(role); await ana.getByText('Permissão atualizada.').waitFor(); await ana.locator('.share-dialog [data-share-action=close]').click();
+      await beto.waitForFunction(([id, role]) => JSON.parse(localStorage['teleios-shares-v1']).find(share => share.id === id).role === role, [bookShare.id, role]);
+    };
+    await bookRole('view'); await beto.locator('[data-bs-back]').click(); await openBook(beto); await beto.locator('[data-bs-tab="notes"]').click();
+    assert.equal(await beto.locator('[data-bs-note-general]').inputValue(), 'Nota geral da Ana'); assert.equal(await beto.locator('[data-bs-note-general]').evaluate(node => node.readOnly), true);
+    await beto.locator('[data-bs-note-toggle="n1"]').click(); assert.equal(await beto.locator('[data-bs-note-text="n1"]').inputValue(), 'O fardo'); assert.equal(await beto.locator('[data-bs-note-text="n1"]').evaluate(node => node.readOnly), true);
+    assert.equal(await beto.locator('[data-note-card="n2"] canvas').count(), 1); assert.equal(await beto.locator('[data-bs-inline-hw="note:n2"]').evaluate(node => node.inert), true);
+    assert.equal(await beto.locator('[data-bs-add-note], [data-bs-del-note], .bs-notes [data-bs-grip]').count(), 0); await shot(beto, '07-livro-so-leitura');
+    await bookRole('edit');
 
     // 5. Um plano, só para ver, ao lado do plano da própria pessoa
     await go(ana, 'plans'); await ana.locator('[data-rp-card-menu="p2"], [data-rp-card-menu-toggle="p2"], [aria-controls][data-rp-menu="p2"]').first().click().catch(async () => { await ana.locator('.rp-plan-card, article', {hasText: 'Rute em família'}).locator('[title="Mais opções"]').first().click(); });
@@ -157,11 +169,16 @@ const seed = {
     // 6. Oração: uma categoria para colaborar
     await go(ana, 'prayer'); await ana.locator('[data-pr="tab"][data-id="list"]').click();
     await ana.locator('[data-pr-key="menu-category-fam"]').click(); await ana.locator('.pr-menu [data-pr="share-category"]').click(); await invite(ana, BETO.email, 'edit');
-    await acceptAll(beto); await go(beto, 'prayer'); await beto.locator('[data-pr="tab"][data-id="list"]').click();
-    await beto.locator('.pr-section', {hasText: 'Família'}).getByText('Saúde').waitFor();
+    // O filtro separa o que está compartilhado do que não está, nas pastas e dentro delas
+    const folderNames = page => page.locator('.pr-folder-open strong').allInnerTexts(), only = (page, id) => page.locator(`[data-pr-key="share-filter-${id}"]`).click();
+    await only(ana, 'shared'); assert.deepEqual(await folderNames(ana), ['Família']); await shot(ana, '09-filtro'); await only(ana, 'private'); assert.deepEqual(await folderNames(ana), ['Trabalho']);
+    await ana.locator('.pr-folder-open', {hasText: 'Trabalho'}).click(); await ana.locator('.pr-list').getByText('Motivo reservado').waitFor(); await only(ana, 'shared'); await ana.getByText('Nenhum motivo compartilhado neste envelope.').waitFor(); await ana.locator('.pr-list [data-pr="share-filter"]').click(); await ana.locator('.pr-list').getByText('Motivo reservado').waitFor();
+    await ana.locator('[data-pr-key="folder-back"]').click(); assert.deepEqual(await folderNames(ana), ['Família', 'Trabalho']);
+    await ana.locator('.pr-folder-open', {hasText: 'Família'}).click(); await acceptAll(beto); await go(beto, 'prayer'); await beto.locator('[data-pr="tab"][data-id="list"]').click(); await only(beto, 'shared'); assert.deepEqual(await folderNames(beto), ['Família'], 'o que veio de outra pessoa também é compartilhado'); await beto.locator('.pr-folder-open', {hasText: 'Família'}).click();
+    await beto.locator('.pr-list').getByText('Saúde').waitFor();
     assert.equal(await beto.getByText('Motivo reservado').count(), 0);
     await beto.locator('[aria-label="Adicionar motivo para: Mãe"]').click(); await beto.locator('.pr-inline-add input').fill('Consulta de março'); await beto.keyboard.press('Enter');
-    await ana.locator('.pr-section', {hasText: 'Família'}).getByText('Consulta de março').waitFor(); await shot(ana, '09-oracao'); await shot(beto, '10-oracao-de-quem-recebeu');
+    await ana.locator('.pr-list').getByText('Consulta de março').waitFor(); await shot(ana, '09-oracao'); await shot(beto, '10-oracao-de-quem-recebeu');
     // Marcar como orado é de cada um
     await beto.locator('.pr-reason', {hasText: 'Saúde'}).locator('[data-pr="menu"]').click(); await beto.locator('.pr-menu [data-pr="pray"]').click(); await beto.waitForTimeout(1200);
     assert.equal(Boolean((await stored(ana, K.items)).find(item => item.id === 'saude').cycleDone), false);
@@ -172,15 +189,20 @@ const seed = {
 
     // 7. Um caderno
     await go(ana, 'notebooks');
-    await ana.locator('[data-notebook-library-select]').selectOption({label: 'Estudo de João'}).catch(async () => { const value = await ana.locator('[data-notebook-library-select] option', {hasText: 'Estudo de João'}).first().getAttribute('value'); await ana.locator('[data-notebook-library-select]').selectOption(value); });
-    await ana.locator('[data-notebook-manage-menu] summary').click(); await ana.locator('[data-notebook-manage="share"]').click(); await invite(ana, BETO.email, 'edit');
+    await ana.locator('[data-nb-open="Estudo de João"]').first().click(); await ana.locator('.nb-hero-actions [data-nb-act="new-note"]').click(); await ana.locator('[data-nb-note-title]').fill('Nota livre'); await ana.locator('[data-nb-note-text]').fill('Escrita pela Ana'); await ana.locator('[data-nb-back]').click();
+    await ana.locator('[data-nb-act="share"]').first().click(); await invite(ana, BETO.email, 'edit');
     await acceptAll(beto);
     await until(beto, K.notes, value => value['offline:acf:jo:3'].studyNotebooks.some(item => item.content.chapterNote === 'Nascer de novo'));
     assert.ok(!JSON.stringify(await stored(beto, K.notes)).includes('Anotação reservada'), 'o outro caderno não vai junto');
-    await go(beto, 'notebooks'); await beto.locator('.study-notebook-library-list').getByText('João 3').first().waitFor(); await shot(beto, '11-cadernos');
+    // As notas livres vão junto, e os dois escrevem nelas
+    const PAGES = 'canvas-biblico-notebook-pages-v1';
+    await until(beto, PAGES, list => list.some(item => item.text === 'Escrita pela Ana'));
+    await go(beto, 'notebooks'); await beto.locator('[data-nb-open*="Estudo de João"]').first().click(); await beto.locator('[data-nb-note]').first().click(); await beto.locator('[data-nb-note-text]').click(); await beto.keyboard.press('Control+End'); await beto.keyboard.type(' e pelo Beto');
+    await until(ana, PAGES, list => list.some(item => item.text === 'Escrita pela Ana e pelo Beto')); await beto.locator('[data-nb-back]').click(); await beto.locator('[data-nb-back]').click();
+    await beto.locator('[data-nb-view="table"]').click(); await beto.locator('.study-notebook-library-list').getByText('João 3').first().waitFor(); await shot(beto, '11-cadernos');
 
     // Os dois na mesma nota do capítulo, ao mesmo tempo
-    const openNote = async page => { await go(page, 'notebooks'); await page.locator('.study-notebook-library-list button', {hasText: 'João 3'}).first().click(); await page.locator('[data-reader-chapter-note]').first().click(); await page.locator('.chapter-annotation-tab[data-tab="chapter"]').first().click(); const editor = page.locator('[data-chapter-note-editor]').first(); await editor.click(); await page.keyboard.press('Control+End'); return editor; };
+    const openNote = async page => { await go(page, 'notebooks'); await page.evaluate(() => { while (document.querySelector('.notebook-library-screen [data-nb-back]')) document.querySelector('.notebook-library-screen [data-nb-back]').click(); }); await page.locator('[data-nb-view="table"]').click(); await page.locator('.study-notebook-library-list tbody tr', {hasText: 'Estudo de João'}).locator('button', {hasText: 'João 3'}).first().click(); await page.locator('[data-reader-chapter-note]').first().click(); await page.locator('.chapter-annotation-tab[data-tab="chapter"]').first().click(); const editor = page.locator('[data-chapter-note-editor]').first(); await editor.click(); await page.keyboard.press('Control+End'); return editor; };
     await openNote(ana); await openNote(beto); await beto.keyboard.press('Enter');
     await Promise.all([ana.keyboard.type(' pela água e pelo Espírito', {delay: 45}), beto.keyboard.type('Comparar com Ezequiel', {delay: 45})]);
     const note = () => document.querySelector('[data-chapter-note-editor]').innerText.trim() === 'Nascer de novo pela água e pelo Espírito\nComparar com Ezequiel';

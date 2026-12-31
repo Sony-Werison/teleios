@@ -20,7 +20,10 @@ export function notebookAnnotations(content) {
   return result.map(({ verses, ...entry }) => verses ? { ...entry, label: `v. ${verses.join(', ')}` } : entry);
 }
 
-/** Um livro da Estante. `key` é o campo do resumo; `named` diz que o rótulo foi escrito pela pessoa e também vale na busca. */
+/** Uma nota avulsa de caderno. O título já é o nome do resultado. */
+export function pageAnnotations(note) { const text = clean(note?.text); return text ? [{ key: 'note', label: 'Nota', text }] : []; }
+
+/** Um livro da Estante. `key` é o campo do resumo ou das anotações; `named` diz que o rótulo foi escrito pela pessoa e também vale na busca. */
 export function bookAnnotations(book) {
   const result = [], summary = book?.summary || {};
   const add = (key, label, value, named = false) => { const text = clean(value); if (text || named) result.push({ key, label, text, ...(named ? { named } : {}) }); };
@@ -35,6 +38,7 @@ export function bookAnnotations(book) {
     }
   });
   add('notes', 'Observações', book?.notes);
-  add('typedNotes', 'Anotações anteriores', book?.typedNotes);
+  add('general', 'Anotações gerais', book?.typedNotes);
+  for (const section of Array.isArray(book?.noteSections) ? book.noteSections : []) add(`note:${section?.id}`, clean(section?.title) || 'Seção sem título', section?.text, Boolean(clean(section?.title)));
   return result;
 }

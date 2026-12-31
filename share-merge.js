@@ -149,8 +149,18 @@ export function cleanHtml(text, parser = globalThis.DOMParser) {
 }
 
 const STRUCTURAL = /(^|[a-z_])(id|ids|key)$|color|style|kind|type|status|template|version|book$|family|align|position|width|height|size|opacity|date$|At$/i;
+// O banco recusa o caractere nulo e metades soltas de um emoji (um título cortado no meio dele).
+const LONE = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+const storable = text => text.replace(LONE, '');
+/** O valor como o banco aceita, sem mudar mais nada. */
+export function sendable(value) {
+  if (typeof value === 'string') return storable(value);
+  if (Array.isArray(value)) return value.map(sendable);
+  return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([name, item]) => [storable(name), sendable(item)])) : value;
+}
 /** Limpa um registro recebido antes de ele chegar às telas. */
 export function cleanRecord(value, key = '') {
+  if (typeof value === 'string') value = storable(value);
   if (typeof value === 'string') return STRUCTURAL.test(key) && !/note|text|html|title/i.test(key) ? value.replace(/[<>"'`]/g, '') : cleanHtml(value);
   if (Array.isArray(value)) return value.map(item => cleanRecord(item, key));
   if (!isPlain(value)) return value;

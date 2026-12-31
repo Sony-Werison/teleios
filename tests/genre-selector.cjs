@@ -1,4 +1,4 @@
-const {chromium}=require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const fs=require('node:fs/promises');
 const http=require('node:http');
 const path=require('node:path');

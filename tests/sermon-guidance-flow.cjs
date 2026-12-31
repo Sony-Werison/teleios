@@ -1,5 +1,5 @@
 // Orientações das perguntas recolhidas e abas do sermão sem contorno depois do clique.
-const {chromium}=require('playwright');
+const {chromium}=require('./support/browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const http=require('node:http');

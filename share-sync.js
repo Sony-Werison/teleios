@@ -1,13 +1,28 @@
 // Mantém iguais, entre as pessoas, os registros compartilhados. Funciona dos dois lados:
 // o dono publica o que compartilhou; quem recebe vê os registros nas próprias telas.
 import { isSharedId, mayHoldShared } from './cloud-codec.js';
-import { same, merge3, cleanRecord } from './share-merge.js';
-import { KINDS, NOTES, ITEMS, LIST_KEYS, collect, apply, applyPersonal, applySeries, settlePrayer, settleSeries, protect, covers, localId, parseLocalId, notebookKey, recordKey, kindOfKey } from './share-model.js';
+import { same, merge3, cleanRecord, sendable } from './share-merge.js';
+import { KINDS, NOTES, PAGES, isPageRecord, ITEMS, LIST_KEYS, collect, apply, applyPersonal, applySeries, settlePrayer, settleSeries, protect, covers, relinkPrayer, titleOf, localId, parseLocalId, notebookKey, recordKey, kindOfKey } from './share-model.js';
 
 const SHARES_KEY = 'teleios-shares-v1';
 const DB_NAME = 'teleios-sharing-v1';
 const PUSH_DELAY = 400;
+const RECEIVE_DELAY = 120;
+const PARALLEL = 6;
+const PAGE_ITEMS = 40, PAGE_CHARS = 6000; // o endereço de cada leitura tem limite de tamanho
+const SETTLE_MS = 10 * 60000;
 const missingTable = error => ['PGRST205', 'PGRST202', '42P01', '42883'].includes(error?.code) || Number(error?.status) === 404;
+const isFull = error => /quota/i.test(`${error?.name || ''} ${error?.message || ''}`) || error?.code === 22;
+// Recusas que não mudam ao tentar de novo: valor inválido, regra da tabela.
+const isPermanent = error => /^(22|23|P0001|PGRST1)/.test(String(error?.code || '')) || Number(error?.status) === 413;
+/** Executa uma tarefa por item, algumas por vez. A primeira falha impede as que ainda não começaram. */
+async function pool(items, task) {
+  let next = 0, failure = null;
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, items.length) }, async () => {
+    while (next < items.length && !failure) { const item = items[next++]; try { await task(item); } catch (error) { failure ||= error; } }
+  }));
+  if (failure) throw failure;
+}
 const firstName = value => String(value || '').trim().split(/\s+/)[0] || 'outra pessoa';
 
 /** Última versão comum de cada registro, por aparelho. Sem ela a junção de edições não sabe o que mudou. */
@@ -36,12 +51,13 @@ function createStore() {
   };
 }
 
-export function createSharing({ storage = localStorage, store = createStore(), onChange = () => {}, onBlocked = () => {}, onApplied = () => {} } = {}) {
+export function createSharing({ storage = localStorage, store = createStore(), onChange = () => {}, onBlocked = () => {}, onApplied = () => {}, onProgress = () => {} } = {}) {
   const tab = Math.random().toString(36).slice(2) + Date.now().toString(36);
   let client = null, user = null, channel = null, broadcast = null, releaseLock = null, generation = 0;
   let leader = false, applying = false, pulled = false, available = null, pushTimer = 0, poll = 0, failures = 0, queue = Promise.resolve();
   let shares = (() => { try { return JSON.parse(storage.getItem(SHARES_KEY)) || []; } catch { return []; } })();
-  const remote = new Map(), warned = new Set();
+  const remote = new Map(), warned = new Set(), full = new Set(), refused = new Map();
+  let inbox = [], inboxTimer = 0, sending = { total: 0, sent: 0, active: false };
 
   const me = () => user?.id || shares.me || '';
   const outgoing = () => shares.filter(share => share.owner_id === user?.id);
@@ -112,13 +128,22 @@ export function createSharing({ storage = localStorage, store = createStore(), o
     onChange();
   }
 
-  const setBase = row => {
-    const key = recordKey(row.owner_id, row.kind, row.record_id);
-    const record = { key, owner: row.owner_id, kind: row.kind, recordId: row.record_id, rev: Number(row.rev), parents: row.parents || [], deleted: Boolean(row.deleted), value: row.deleted ? null : cleanRecord(row.value) };
-    remote.set(key, record);
-    void store.put(record);
-    return record;
-  };
+  // here: este aparelho já teve o registro; só então a falta dele aqui é uma exclusão.
+  const toBase = (row, here) => ({ key: recordKey(row.owner_id, row.kind, row.record_id), owner: row.owner_id, kind: row.kind, recordId: row.record_id, rev: Number(row.rev), parents: row.parents || [], deleted: Boolean(row.deleted), value: row.deleted ? null : cleanRecord(row.value), here, at: row.updated_at || new Date().toISOString() });
+  const keep = record => { remote.set(record.key, record); void store.put(record); return record; };
+  const setBase = (row, here = true) => keep(toBase(row, here));
+  const removedHere = base => base.here !== false || Date.now() - Date.parse(base.at) > SETTLE_MS;
+  // Um motivo pode chegar antes da pessoa ou da categoria dele: ao chegarem, os dois se ligam.
+  const relink = () => relinkPrayer(storage, id => { const parsed = parseLocalId(id); return remote.get(recordKey(parsed.owner, 'prayer', parsed.recordId))?.value; }, nameFor);
+  /** Grava o que chegou. Sem espaço no aparelho, avisa e deixa de insistir até a próxima abertura. */
+  function storeLocally(kind, changes) {
+    try { return [...new Set([...apply(storage, kind, changes, nameFor), ...(kind === 'prayer' ? relink() : [])])]; } catch (error) {
+      if (!isFull(error)) throw error;
+      full.add(kind);
+      onBlocked('Este aparelho está sem espaço para guardar tudo o que compartilharam com você. Libere espaço no navegador e abra o app de novo.');
+      return null;
+    }
+  }
   const dropBase = key => { remote.delete(key); void store.remove(key); };
 
   /** O que está neste navegador para um registro, já sem o que é só da tela de quem recebe. */
@@ -145,16 +170,18 @@ export function createSharing({ storage = localStorage, store = createStore(), o
     const keys = write(() => {
       const touched = [];
       for (const kind of KINDS) {
-        const news = rows.filter(row => row.kind === kind && Number(row.rev) > (remote.get(recordKey(row.owner_id, kind, row.record_id))?.rev || 0));
+        const news = rows.filter(row => row.kind === kind && !full.has(kind) && Number(row.rev) > (remote.get(recordKey(row.owner_id, kind, row.record_id))?.rev || 0));
         if (!news.length) continue;
-        const local = localEntries(kind), changes = [];
+        const local = localEntries(kind), changes = [], bases = [];
         for (const row of news) {
           const key = recordKey(row.owner_id, kind, row.record_id), previous = remote.get(key), mine = local.get(key), own = row.owner_id === user.id;
-          const base = setBase(row), target = { owner: own ? '' : row.owner_id, recordId: row.record_id, passageId: previous?.value?.passageId || mine?.value?.passageId };
+          const base = toBase(row, Boolean(mine) || (previous ? previous.here !== false : false)), target = { owner: own ? '' : row.owner_id, recordId: row.record_id, passageId: previous?.value?.passageId || mine?.value?.passageId };
+          bases.push(base);
           if (base.deleted) { if (!own) changes.push({ ...target, value: null }); continue; }
           if (!mine) {
-            // Excluído aqui pelo dono: o envio seguinte leva a exclusão.
+            // Excluído aqui pelo dono, e o envio seguinte leva a exclusão; ou criado em outro aparelho dele, e chega pela conta.
             if (own && (previous?.value || row.updated_by === user.id)) { again = true; continue; }
+            base.here = true;
             changes.push({ ...target, value: base.value });
             continue;
           }
@@ -163,7 +190,10 @@ export function createSharing({ storage = localStorage, store = createStore(), o
           if (!same(value, base.value)) again = true;
           if (!same(value, mine.value) || !own) changes.push({ ...target, value });
         }
-        touched.push(...apply(storage, kind, changes, nameFor));
+        const written = storeLocally(kind, changes);
+        if (!written) continue;
+        bases.forEach(keep);
+        touched.push(...written);
       }
       return touched;
     });
@@ -171,7 +201,7 @@ export function createSharing({ storage = localStorage, store = createStore(), o
     if (again) schedulePush();
   }
 
-  const COLUMNS = 'owner_id,kind,record_id,parents,value,deleted,rev,updated_by,client';
+  const COLUMNS = 'owner_id,kind,record_id,parents,value,deleted,rev,updated_by,updated_at,client';
   async function pull() {
     await loadShares();
     if (!shares.length && !remote.size && !hasSharedLocally()) { pulled = true; return; }
@@ -185,24 +215,35 @@ export function createSharing({ storage = localStorage, store = createStore(), o
     for (const row of index) {
       const key = recordKey(row.owner_id, row.kind, row.record_id);
       present.add(key);
-      if (Number(row.rev) <= (remote.get(key)?.rev || 0)) continue;
+      if (full.has(row.kind) || Number(row.rev) <= (remote.get(key)?.rev || 0)) continue;
       const group = `${row.owner_id}|${row.kind}`;
       wanted.set(group, [...(wanted.get(group) || []), row]);
     }
-    for (const rows of wanted.values()) for (let at = 0; at < rows.length; at += 40) {
-      const part = rows.slice(at, at + 40);
-      receive(check(await client.from('shared_records').select(COLUMNS).eq('owner_id', part[0].owner_id).eq('kind', part[0].kind).in('record_id', part.map(row => row.record_id))) || []);
+    const pages = [];
+    for (const rows of wanted.values()) {
+      let page = [], size = 0;
+      for (const row of rows) {
+        const length = encodeURIComponent(row.record_id).length + 9;
+        if (page.length && (page.length >= PAGE_ITEMS || size + length > PAGE_CHARS)) { pages.push(page); page = []; size = 0; }
+        page.push(row); size += length;
+      }
+      if (page.length) pages.push(page);
     }
+    // Tudo entra de uma vez nas telas; se a conexão cair no meio, o que já veio não se perde.
+    const received = [];
+    try {
+      await pool(pages, async page => { received.push(...check(await client.from('shared_records').select(COLUMNS).eq('owner_id', page[0].owner_id).eq('kind', page[0].kind).in('record_id', page.map(row => row.record_id))) || []); });
+    } finally { if (received.length && user) receive(received); }
     for (const key of [...remote.keys()]) if (!present.has(key)) dropBase(key);
     restoreAndSweep();
     pulled = true;
   }
 
-  const hasSharedLocally = () => [NOTES, ITEMS, ...Object.values(LIST_KEYS)].some(key => String(storage.getItem(key) || '').includes('"s~'));
+  const hasSharedLocally = () => [NOTES, PAGES, ITEMS, ...Object.values(LIST_KEYS)].some(key => String(storage.getItem(key) || '').includes('"s~'));
 
   // Repõe o que sumiu deste navegador e retira o que deixou de ser compartilhado.
   function restoreAndSweep() {
-    announce(write(() => KINDS.flatMap(kind => {
+    announce(write(() => KINDS.filter(kind => !full.has(kind)).flatMap(kind => {
       const local = localEntries(kind), changes = [];
       for (const base of remote.values()) {
         if (base.kind !== kind || base.owner === user.id || base.deleted || !roleOf(base.owner, kind, base.recordId, base.parents)) continue;
@@ -214,7 +255,7 @@ export function createSharing({ storage = localStorage, store = createStore(), o
         const isNew = !base && role === 'edit' && ['prayer', 'notebook'].includes(kind);
         if (!role || base?.deleted || (!base && !isNew)) changes.push({ owner: entry.owner, recordId: entry.recordId, value: null, passageId: entry.value.passageId });
       }
-      return apply(storage, kind, changes, nameFor);
+      return storeLocally(kind, changes) || [];
     })));
   }
 
@@ -222,31 +263,52 @@ export function createSharing({ storage = localStorage, store = createStore(), o
     if (!pulled || !user || !shares.length) return;
     if (incoming().some(share => share.kind === 'prayer')) write(() => settlePrayer(storage, (owner, parents) => roleOf(owner, 'prayer', '', parents) === 'edit'));
     if (incoming().some(share => share.kind === 'sermon')) write(() => settleSeries(storage));
-    const mine = outgoing(), kinds = new Set([...mine, ...incoming().filter(share => share.role === 'edit')].map(share => share.kind));
+    const mine = outgoing(), kinds = new Set([...mine, ...incoming().filter(share => share.role === 'edit')].map(share => share.kind)), jobs = [];
     for (const kind of kinds) {
       const local = localEntries(kind);
       for (const [key, entry] of local) {
         const base = remote.get(key), own = entry.owner === user.id;
+        if (own && base?.here === false) keep({ ...base, here: true });
         if (own ? !mine.some(share => covers(share, kind, entry.recordId, entry.parents)) && !(base && !base.deleted) : roleOf(entry.owner, kind, entry.recordId, base?.parents || entry.parents) !== 'edit') continue;
-        if (base && !base.deleted && same(base.value, entry.value) && same(base.parents, entry.parents)) continue;
-        await save(key, kind, entry);
+        if (base && !base.deleted && same(base.parents, entry.parents) && (same(base.value, entry.value) || same(base.value, cleanRecord(entry.value)))) continue;
+        jobs.push({ key, kind, entry });
       }
       // Sem a chave local não há como saber o que foi excluído.
       const loaded = kind === 'notebook' ? NOTES : kind === 'prayer' ? ITEMS : LIST_KEYS[kind];
       if (storage.getItem(loaded) === null) continue;
-      for (const base of [...remote.values()]) {
-        if (base.kind === kind && base.owner === user.id && !base.deleted && !local.has(base.key)) await save(base.key, kind, { owner: user.id, recordId: base.recordId, parents: base.parents, value: null });
+      for (const base of remote.values()) {
+        if (base.kind === kind && base.owner === user.id && !base.deleted && !local.has(base.key) && removedHere(base) && !(kind === 'notebook' && isPageRecord(base.recordId) && storage.getItem(PAGES) === null)) jobs.push({ key: base.key, kind, entry: { owner: user.id, recordId: base.recordId, parents: base.parents, value: null } });
       }
     }
+    for (const key of [...refused.keys()]) if (!jobs.some(job => job.key === key)) refused.delete(key);
+    // O que o servidor recusou só é tentado de novo depois de mudar.
+    const waiting = jobs.filter(({ key, entry }) => !refused.has(key) || !same(refused.get(key).value, entry.value));
+    if (!waiting.length) { if (sending.active) report({ active: false }); return; }
+    // Na retomada, a contagem continua de onde parou.
+    report(sending.active && sending.total > waiting.length ? { sent: sending.total - waiting.length } : { total: waiting.length, sent: 0, active: true });
+    const at = generation;
+    await pool(waiting, async ({ key, kind, entry }) => {
+      if (at !== generation) return;
+      let problem = '';
+      try { problem = await save(key, kind, entry) || ''; } catch (error) { if (!isPermanent(error)) throw error; problem = 'recusado'; }
+      if (at !== generation) return;
+      if (problem) refused.set(key, { value: entry.value, title: titleOf(kind, entry.value), kind, reason: problem }); else refused.delete(key);
+      failures = 0;
+      report({ sent: sending.sent + 1 });
+    });
+    report({ active: false });
   }
+  const progress = () => ({ ...sending, failed: [...refused.values()].map(({ title, kind, reason }) => ({ title, kind, reason })) });
+  function report(change) { sending = { ...sending, ...change }; onProgress(progress()); }
 
+  /** Devolve o motivo quando o servidor não aceita o registro. */
   async function save(key, kind, entry) {
     for (let attempt = 0; attempt < 6; attempt++) {
       const base = remote.get(key);
-      const result = check(await client.rpc('save_shared_record', { p_owner: entry.owner, p_kind: kind, p_record: entry.recordId, p_parents: entry.parents, p_value: entry.value, p_rev: base?.rev || 0, p_deleted: !entry.value, p_client: tab }));
+      const result = check(await client.rpc('save_shared_record', { p_owner: entry.owner, p_kind: kind, p_record: entry.recordId, p_parents: entry.parents, p_value: sendable(entry.value), p_rev: base?.rev || 0, p_deleted: !entry.value, p_client: tab }));
       const row = { owner_id: entry.owner, kind, record_id: entry.recordId };
       if (result.status === 'saved') { setBase({ ...row, rev: result.rev, parents: entry.parents, value: entry.value, deleted: !entry.value }); return; }
-      if (result.status === 'too_large') { if (!warned.has(key)) { warned.add(key); onBlocked('Este item é grande demais para compartilhar.'); } return; }
+      if (result.status === 'too_large') { if (!warned.has(key)) { warned.add(key); onBlocked(`“${titleOf(kind, entry.value) || 'Um item'}” é grande demais para compartilhar.`); } return 'grande demais'; }
       if (result.status !== 'conflict') { await loadShares(); return; }
       const incomingRow = { ...row, rev: result.rev, value: result.value, deleted: result.deleted, parents: result.parents, updated_by: 'other' };
       if (!entry.value) { setBase(incomingRow); continue; } // o dono excluiu: a exclusão vale sobre a última versão
@@ -254,11 +316,24 @@ export function createSharing({ storage = localStorage, store = createStore(), o
       if (Number(result.rev) <= (base?.rev || 0)) return;
       receive([incomingRow]);
       const next = localEntries(kind).get(key), current = remote.get(key);
-      if (!next || !current || current.deleted || same(current.value, next.value) && same(current.parents, next.parents)) return;
+      if (!next || !current || current.deleted || same(current.value, cleanRecord(next.value)) && same(current.parents, next.parents)) return;
       entry = next;
     }
   }
 
+  async function readInbox() {
+    const rows = inbox; inbox = [];
+    try {
+      // Registros grandes chegam sem o conteúdo.
+      const missing = rows.filter(row => !row.deleted && !row.value), whole = rows.filter(row => row.deleted || row.value);
+      await pool(missing, async row => { whole.push(...check(await client.from('shared_records').select(COLUMNS).eq('owner_id', row.owner_id).eq('kind', row.kind).eq('record_id', row.record_id)) || []); });
+      if (whole.some(row => row.owner_id !== user.id && !roleOf(row.owner_id, row.kind, row.record_id, row.parents))) await loadShares();
+      // De várias versões do mesmo registro, vale a mais nova.
+      const latest = new Map();
+      for (const row of whole) { const key = recordKey(row.owner_id, row.kind, row.record_id); if (Number(row.rev) > Number(latest.get(key)?.rev || 0)) latest.set(key, row); }
+      receive([...latest.values()]);
+    } catch (error) { inbox = [...rows, ...inbox]; throw error; }
+  }
   function subscribe() {
     const refresh = () => void enqueue(async () => { await pull(); await push(); });
     channel = client.channel(`sharing-${user.id}-${tab}`)
@@ -270,16 +345,13 @@ export function createSharing({ storage = localStorage, store = createStore(), o
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shared_records' }, payload => {
         const row = payload.new;
         if (payload.eventType === 'DELETE' || !row?.record_id || row.client === tab) return;
-        void enqueue(async () => {
-          // Registros grandes chegam sem o conteúdo.
-          const full = row.deleted || row.value ? [row] : check(await client.from('shared_records').select(COLUMNS).eq('owner_id', row.owner_id).eq('kind', row.kind).eq('record_id', row.record_id)) || [];
-          if (full[0] && full[0].owner_id !== user.id && !roleOf(full[0].owner_id, full[0].kind, full[0].record_id, full[0].parents)) await loadShares();
-          receive(full);
-        });
+        // Avisos próximos entram juntos, para as telas não se redesenharem a cada item.
+        inbox.push(row);
+        inboxTimer ||= setTimeout(() => { inboxTimer = 0; void enqueue(readInbox); }, RECEIVE_DELAY);
       })
       .subscribe(status => { if (status === 'SUBSCRIBED') refresh(); });
   }
-  const onVisible = () => { if (document.visibilityState === 'visible' && leader && failures < 8) void enqueue(async () => { await pull(); await push(); }); else if (document.visibilityState === 'hidden' && leader && pushTimer) { clearTimeout(pushTimer); void enqueue(push); } };
+  const onVisible = () => { if (document.visibilityState === 'visible' && leader) { failures = 0; void enqueue(async () => { await pull(); await push(); }); } else if (document.visibilityState === 'hidden' && leader && pushTimer) { clearTimeout(pushTimer); void enqueue(push); } };
   const onOnline = () => { failures = 0; if (leader) void enqueue(async () => { await pull(); await push(); }); };
   const onStorage = event => { if (leader && event.key && kindOfKey(event.key) && shares.length) schedulePush(); };
 
@@ -318,7 +390,8 @@ export function createSharing({ storage = localStorage, store = createStore(), o
   }
   function stop() {
     generation++; leader = false; pulled = false; failures = 0;
-    clearTimeout(pushTimer); clearInterval(poll);
+    clearTimeout(pushTimer); clearTimeout(inboxTimer); clearInterval(poll);
+    inbox = []; inboxTimer = 0; full.clear(); refused.clear(); warned.clear(); sending = { total: 0, sent: 0, active: false };
     if (channel) void client?.removeChannel(channel);
     broadcast?.close(); releaseLock?.();
     window.removeEventListener('online', onOnline);
@@ -328,17 +401,33 @@ export function createSharing({ storage = localStorage, store = createStore(), o
   }
   async function clear() { stop(); shares = []; storage.removeItem(SHARES_KEY); await store.clear(); }
 
-  const call = async (name, args) => {
+  const request = async (name, args) => {
     if (!client) throw new Error('Entre na sua conta para compartilhar.');
     const { data, error } = await client.rpc(name, args);
     if (error) {
       if (missingTable(error)) { available = false; throw new Error('O compartilhamento ainda não foi ativado no servidor.'); }
       throw new Error(error.message || 'Não foi possível concluir agora. Tente de novo.');
     }
-    await loadShares();
-    if (leader) await enqueue(async () => { await pull(); await push(); });
     return data;
   };
+  const syncNow = () => enqueue(async () => { await pull(); await push(); });
+  const call = async (name, args, wait = true) => {
+    const data = await request(name, args);
+    await loadShares();
+    if (leader) { const done = syncNow(); if (wait) await done; }
+    return data;
+  };
+  /**
+   * Convida para vários itens e retira os convites que a escolha nova dispensa. O envio
+   * do conteúdo segue depois, com o andamento em progress(). Os convites novos entram
+   * antes de os antigos saírem, para o que continua compartilhado não ser apagado.
+   */
+  async function inviteAll({ email, role, items, drop = [] }) {
+    try {
+      await pool(items, ({ kind, itemId = '', title = '' }) => request('share_content', { p_kind: kind, p_item: itemId, p_title: sendable(title), p_email: email, p_role: role }));
+      await pool(drop, id => request('remove_share', { p_id: id }));
+    } finally { if (client) { await loadShares(); if (leader) void syncNow(); } }
+  }
 
   return {
     start, stop, clear, guard, changed, info,
@@ -346,8 +435,18 @@ export function createSharing({ storage = localStorage, store = createStore(), o
     canEdit: (kind, id, parents) => { const found = info(kind, id, parents); return !found || found.canEdit; },
     /** Convites que dão acesso a um item meu, incluindo os que cobrem o módulo inteiro. */
     sharesFor: (kind, itemId, parents = []) => outgoing().filter(share => covers(share, kind, itemId, parents)),
-    invite: ({ kind, itemId = '', title = '', email, role }) => call('share_content', { p_kind: kind, p_item: itemId, p_title: title, p_email: email, p_role: role }),
-    setRole: (id, role) => call('update_share', { p_id: id, p_role: role }),
+    inviteAll, progress,
+    /** Alterações registradas pelo servidor, da mais nova para a mais antiga; before é a última já mostrada. */
+    async history({ owner = null, kind = null, recordId = '', before = null, limit = 30 }) {
+      if (!client) throw new Error('Entre na sua conta e conecte-se à internet para ver o histórico.');
+      const { data, error } = await client.rpc('read_shared_history', { p_owner: owner, p_kind: kind, p_record: recordId || null, p_before: before?.updated_at || null, p_before_id: before?.id || null, p_limit: limit });
+      if (error) throw Object.assign(new Error(missingTable(error) ? 'O histórico de alterações ainda não foi ativado no servidor.' : 'Não foi possível carregar o histórico. Confira a conexão e tente de novo.'), { inactive: missingTable(error) });
+      return data || [];
+    },
+    setRole: (id, role) => call('update_share', { p_id: id, p_role: role }, false),
+    setRoles: async (ids, role) => { try { await pool(ids, id => request('update_share', { p_id: id, p_role: role })); } finally { if (client) { await loadShares(); if (leader) void syncNow(); } } },
+    acceptAll: async ids => { try { await pool(ids, id => request('accept_share', { p_id: id })); } finally { if (client) { await loadShares(); if (leader) await syncNow(); } } },
+    removeAll: async ids => { try { await pool(ids, id => request('remove_share', { p_id: id })); } finally { if (client) { await loadShares(); if (leader) await syncNow(); } } },
     accept: id => call('accept_share', { p_id: id }),
     remove: id => call('remove_share', { p_id: id }),
     /** Convites pelos quais recebi um item, para poder sair. */
@@ -359,6 +458,6 @@ export function createSharing({ storage = localStorage, store = createStore(), o
     personalChanged() { announce(write(() => applyPersonal(storage) ? [ITEMS] : [])); },
     seriesChanged() { announce(write(() => applySeries(storage) ? [LIST_KEYS.sermon] : [])); },
     ownerFirstName: owner => firstName(ownerName(owner)),
-    isSharedId, localId, me, sync: () => enqueue(async () => { await pull(); await push(); })
+    isSharedId, localId, me, sync: syncNow
   };
 }

@@ -53,7 +53,7 @@ export function readBackup(text) {
   if (!entries.length) throw new Error('O backup está vazio.');
   const sermons = entries.find(([key]) => key === SERMONS);
   if (sermons && !hasIds(parse(sermons[1]))) throw new Error('A lista de sermões do backup está danificada.');
-  return { createdAt: backup.createdAt || '', entries };
+  return { createdAt: backup.createdAt || '', entries, prayerInk: backup.prayerInk };
 }
 
 export function planRestore(storage, entries) {

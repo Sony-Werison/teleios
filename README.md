@@ -12,11 +12,17 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Exportar PowerPoint** divide o texto longo em trechos, criando para cada trecho um slide com as posições originais e outro com o quadro organizado. Esta versão ainda não implementa todos os recursos do plugin original e não importa arquivos de desenhos do Excalidraw.
 
+**Imagem da tela inicial:** nos créditos, a referência abre a passagem da cena no leitor e **Ver imagem** (o olho, no celular) oculta os elementos e mostra só a arte. Um toque na imagem, **Voltar** ou Esc trazem a tela de volta.
+
 **Atalhos da tela inicial:** começam vazios; cada pessoa adiciona até 8 cartões e os organiza em **Personalizar**. Os automáticos seguem uma condição (próxima pregação, última passagem aberta, planos em andamento) e agrupam de 1 a 10 itens, à escolha da pessoa (as próximas pregações aparecem todas); os manuais abrem um item específico. O de oração mostra se a pessoa já orou hoje e há quantos dias seguidos.
 
-**Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). Também procura no que você digitou nos cadernos e nos livros da Estante, mostra o trecho e abre na anotação. Texto manuscrito não entra na busca. A tecla `?` mostra os atalhos.
+**Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). Também procura no que você digitou nos cadernos, nas notas livres e nos livros da Estante, mostra o trecho e abre na anotação. Texto manuscrito não entra na busca. A tecla `?` mostra os atalhos.
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
+
+## Primeira visita a cada módulo
+
+Na primeira vez em cada módulo (e no editor), uma janela curta diz para que ele serve e por onde começar. **Conta > Como funciona** mostra de novo. Os textos ficam em `module-intro.js`, e o que já foi visto acompanha a conta (`canvas-biblico-module-intros-v1`). A explicação espera qualquer janela aberta fechar; o que abre janela ao entrar em um módulo deve passar por `moduleIntro.after(tela, função)`. Os testes usam `tests/support/browser.cjs`, que desliga essas janelas.
 
 ## Séries e aulas
 
@@ -34,6 +40,12 @@ A pregação principal (a próxima marcada ou, sem nenhuma, a última feita) con
 
 **Estante > Adicionar livro** consulta Google Books, Apple Books e Open Library (e BrasilAPI para ISBN). Na Vercel, a consulta passa pelas funções em `api/`, que usam o mesmo código do `server.mjs`; no GitHub Pages, que não tem servidor, o navegador consulta os catálogos direto. O Google Books recusa consultas sem chave: para incluí-lo, crie a variável `GOOGLE_BOOKS_API_KEY` no projeto da Vercel. Sem ela, os outros catálogos respondem.
 
+## Anotações dos livros
+
+Na ficha de cada livro, a aba **Anotações** tem um campo geral e seções criadas pela pessoa: o próximo capítulo (sugerido pelo Fluxo de resumo), o dia de hoje ou um título livre. Cada uma aceita texto e escrita à mão, pode ser recolhida e muda de lugar pela alça. Uma nota nova começa no formato usado por último naquele aparelho. O texto entra na busca rápida e em "O que já tenho sobre este texto".
+
+O campo geral usa `typedNotes` e `handwriting` do livro, onde já estavam as anotações antigas; as seções ficam em `noteSections` (`book-notes.js`).
+
 ## Oração
 
 A tela **Oração** reúne pessoas e motivos por categoria. Em **Hoje**, o app escolhe quem lembrar no dia: motivos marcados como "todos os dias" entram sempre, depois os prazos mais próximos e um sorteio equilibrado entre as categorias. Quem já foi lembrado só volta ao sorteio quando você começa um novo ciclo. Uma pessoa sem motivo cadastrado conta como um motivo. Em **Orar agora**, um item por vez, o círculo marca o motivo como respondido; ele continua na sessão atual, para agradecer, e no fim um botão marca todos como orados. Motivos respondidos e o histórico ficam guardados.
@@ -44,16 +56,42 @@ Cada motivo guarda novidades com data em `updates`, à parte das anotações. **
 
 Quando o prazo de um motivo passa, a aba **Hoje** pergunta se Deus respondeu, se é para mudar a data ou continuar sem prazo. A pergunta aparece uma por vez e só para quem pode editar o motivo.
 
+Na primeira vez, a aba **Hoje** pergunta como montar a sessão: pedidos sorteados entre todos (e quantos), ou categorias ou pessoas que você escolhe a cada dia. Nesses dois modos, a pergunta volta todos os dias, e o que já foi orado neste ciclo aparece marcado, mas pode ser escolhido de novo. **Começar novo ciclo** limpa as marcas. A escolha fica em `canvas-biblico-prayer-session-v1` (`mode`, `size`, `categoryIds`, `personIds`, `configured`), e `pickedOn` diz em que dia as categorias ou pessoas foram escolhidas. As marcas vêm de `cycleDone`; o que foi escolhido para hoje conta como pendente até ser orado hoje, pela mesma regra dos motivos de "todos os dias".
+
+A aba **Motivos**, a primeira da tela, é um mural: cada categoria é um envelope preso com percevejo ou fita, mais **Todos os dias** e **Sem categoria** quando há algo neles. A busca no mural alcança todos os envelopes; dentro de um, só ele. Quando há algo compartilhado, um filtro separa **Compartilhados** (recebidos ou enviados, inclusive pela pessoa, pela categoria ou pela lista inteira) de **Não compartilhados**.
+
+Em **Nome e envelope**, no menu do envelope, a pessoa escolhe papel, cor, selo e como ele fica preso. A escolha fica no campo `look` da categoria e acompanha quem a recebeu por compartilhamento; sem escolha, `envelopeLook()` em `prayer-envelopes.js` dá uma aparência pela ordem de criação e pelo nome. Os cartões de pessoas e motivos, dentro dos envelopes e na aba **Hoje**, usam o papel, a cor e o percevejo ou a fita da categoria. O fundo do mural (cortiça, parede clara ou feltro escuro) vale só para o aparelho. Os atalhos de oração da tela inicial e do app Android abrem direto na aba **Hoje**.
+
 Em **Hoje**, quem já foi orado se recolhe em **Já orados**. **Respondidas** é uma linha do tempo com o tempo entre o pedido e a resposta; uma resposta com mais de 30 dias reaparece em **Hoje** no aniversário dela e em cerca de um a cada três dias.
+
+### Diário e caderno de oração
+
+Em **Hoje**, em **Motivos** e em **Orar agora**, o botão **Diário** divide a tela com uma folha para digitar ou escrever à mão a oração do dia. Tudo fica na aba **Caderno**, com calendário, lista e busca por título e texto (a busca rápida também encontra). Um dia pode ter mais de uma oração, e o diário nunca entra nos compartilhamentos.
+
+- Título, texto e data ficam em `canvas-biblico-prayer-journal-v1`. Cada entrada tem `id` próprio, então as que foram escritas em dois aparelhos sem internet se somam.
+- Os traços não vão para o `localStorage`: cada folha é um registro da conta (`canvas-biblico-prayer-ink-v1:<id>`) com cópia no IndexedDB (`teleios-prayer-ink-v1`). `inkAt`, na entrada, diz qual versão da folha vale; ver `prayer-journal.js`.
+- O painel fica dentro da tela, à esquerda ou à direita (em pé, em cima ou embaixo). `panel-side.js` pergunta o lado na primeira abertura, aqui e nas notas manuscritas da Bíblia. O lado do diário fica em `canvas-biblico-prayer-journal-side-v1`; o do manuscrito, nas preferências dele.
+- A folha manuscrita tem sempre 680 de largura e muda só de escala (`pageWidth` em `createEmbeddedHandwritingPad`).
+
+## Cadernos
+
+A **Biblioteca de cadernos** abre como uma **Mesa**, com cada caderno representado pela capa. **Lista** mostra os mesmos cadernos em cartões e **Tabela** mostra uma linha por capítulo anotado ou nota livre. A escolha vale para os outros aparelhos da conta. A capa tem estilo, cor, símbolo e foto opcional; o caderno que ainda não foi personalizado recebe uma capa estável, calculada pelo nome.
+
+Dentro do caderno ficam as **Notas**, livres de qualquer passagem, digitadas ou manuscritas, e os **Capítulos da Bíblia** anotados nele. Notas salvam sozinhas, e uma nota deixada em branco não fica guardada.
+
+Notas livres e capas ficam em `canvas-biblico-notebook-pages-v1`, uma lista com um item por nota e um por capa (`kind`), ligados ao caderno pelo nome. Cada item é um registro próprio na conta, então as notas criadas em dois aparelhos sem internet se somam. As anotações de capítulo continuam em `canvas-biblico-scripture-notes-v1`.
 
 ## Compartilhamento
 
-Sermões, cadernos, planos, livros e orações podem ser compartilhados com outra conta, um item por vez (menu **⋯ > Compartilhar**) ou por inteiro (botão de compartilhar no cabeçalho do módulo ou **Compartilhar tudo**, que inclui o que for criado depois). Em Oração, também dá para compartilhar uma categoria ou uma pessoa com os motivos dela.
+O botão **Compartilhar**, no cabeçalho de cada módulo, envia **Tudo** (com o que for criado depois) ou **Só uma parte**: categorias, pessoas ou motivos de oração, planos, cadernos, livros, sermões ou séries inteiras. Um item só também pode ir pelo menu **⋯ > Compartilhar**, e **Conta > Compartilhamentos** convida para vários módulos de uma vez. **Alterar**, ao lado de cada pessoa, muda depois o que ela recebe. Marcar uma série compartilha os sermões que estão nela naquele momento.
 
 - **Pode ver** só permite ler; **Pode editar** permite alterar, e as mudanças aparecem em tempo real para todos. A permissão pode mudar a qualquer momento.
 - O convite vale para o e-mail informado e aparece na tela inicial da pessoa. O app não envia e-mails: use **Enviar link do convite**.
 - Edições simultâneas são juntadas por trecho. Se as duas pessoas mudarem a mesma palavra, vale a última que chegou.
+- O conteúdo sai do aparelho de quem compartilha. Em listas grandes o app mostra o andamento; se for fechado antes do fim, o envio continua na próxima abertura. Um item recusado pelo servidor não segura os outros e aparece em **Compartilhamentos**.
 - Só o dono exclui. Quem recebeu pode sair do compartilhamento ou, em sermões, planos e livros, fazer uma cópia própria. Orações marcadas e destaques são de cada um.
+- **Histórico de alterações**, no menu **⋯** de cada item compartilhado, mostra quem mudou, quando e o quê. **Conta > Compartilhamentos > Alterações recentes** reúne tudo. Mudanças da mesma pessoa no mesmo item, com menos de dez minutos entre elas, viram uma entrada só.
+- Um caderno compartilhado leva os capítulos, as notas livres e a capa.
 - Compartilhados comigo, compartilhados por mim e convites ficam em **Conta > Compartilhamentos**.
 
 ## Sem internet
@@ -71,9 +109,15 @@ No **Reverso** do painel do original, cada palavra da tradução aparece com a h
 
 A numeração hebraica é convertida para a das traduções (títulos dos salmos, Joel, Malaquias etc.) em `original-versification.js`. Para refazer as tabelas, veja `scripts/alignment/README.md`.
 
+## Versões da Bíblia
+
+O seletor de passagem só abre com uma versão instalada e uma favorita. Sem isso, o app pede para baixar; com uma só versão, ela vira a favorita, e com várias a pessoa escolhe. Durante o download, a janela mostra o progresso e não fecha. Sem internet, com falha ou com a conexão parada por 20 segundos, aparece uma saída.
+
+Há um só download por vez (`installBibleEditions` em `src.js`), pedido na janela ou vindo da conta em um aparelho novo. Em testes que abrem o seletor, use `installBible` de `tests/support/install-bible.cjs`.
+
 ## O que já tenho sobre este texto
 
-Ao abrir uma passagem no leitor, um aviso acima do texto mostra quantos sermões, aulas, anotações e livros já tratam dela ou a citam. O toque abre o painel com a lista. Entram o texto base, as passagens e o esboço de cada sermão ou aula, as anotações de todos os cadernos e os resumos da Estante. Tudo do capítulo aparece; o que toca nos versículos abertos vem primeiro. A busca fica em `passage-studies.js`, que reconhece referências escritas por extenso ou abreviadas (`Jo 3:16, 18; 4:2`).
+Ao abrir uma passagem no leitor, um botão no cabeçalho mostra quantos sermões, aulas, anotações e livros já tratam dela ou a citam. As anotações do caderno aberto não contam, porque já estão no texto. O toque abre o painel com a lista. Entram o texto base, as passagens e o esboço de cada sermão ou aula, as anotações de todos os cadernos e os resumos da Estante. Tudo do capítulo aparece; o que toca nos versículos abertos vem primeiro. A busca fica em `passage-studies.js`, que reconhece referências escritas por extenso ou abreviadas (`Jo 3:16, 18; 4:2`).
 
 ## Desenvolvimento
 
