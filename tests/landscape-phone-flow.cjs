@@ -8,7 +8,11 @@ const path=require('node:path');
 const root=path.resolve(__dirname,'..'),shots=process.env.SHOTS;
 const mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.svg':'image/svg+xml'};
 const server=http.createServer(async(req,res)=>{try{const name=decodeURIComponent(new URL(req.url,'http://local.test').pathname),file=path.resolve(root,'.'+(name==='/'?'/index.html':name));if(!file.startsWith(root+path.sep))throw new Error();const body=await fs.readFile(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});res.end(body)}catch{res.writeHead(404);res.end()}});
-const rows=[{storage_key:'canvas-biblico-sermon-library-v1',value:JSON.stringify([{id:'s1',title:'A esperança viva',updatedAt:'2026-01-01T00:00:00Z',data:{sermonTitle:'A esperança viva'}}])}];
+const at='2026-01-01T00:00:00Z',today=new Date().toLocaleDateString('sv');
+const notebook={breaks:[],marks:{},notes:{},chapterNote:'Nicodemos veio de noite',updatedAt:at};
+const rows=[{storage_key:'canvas-biblico-sermon-library-v1',value:JSON.stringify([{id:'s1',title:'A esperança viva',updatedAt:'2026-01-01T00:00:00Z',data:{sermonTitle:'A esperança viva',form_dataPregacao:today}}])},
+ {storage_key:'canvas-biblico-bookshelf-v1',value:JSON.stringify([{id:'b1',title:'O peregrino',author:'John Bunyan',pages:300,status:'reading',tags:['clássicos'],readingGoal:{scope:'book',unit:'pages',deadline:today},createdAt:at,updatedAt:at}])},
+ {storage_key:'canvas-biblico-scripture-notes-v1',value:JSON.stringify({'offline:acf:jo:3':{selected:[],...notebook,studyNotebooks:[{id:'n1',name:'Devocional',content:notebook}],activeStudyNotebookId:'n1'}})}];
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const base='http://127.0.0.1:'+server.address().port;
@@ -33,12 +37,20 @@ const rows=[{storage_key:'canvas-biblico-sermon-library-v1',value:JSON.stringify
    await page.goto(base+'/');await ready();await installBible(page);await page.reload();await ready();
    const dock=await page.locator('.home-dock-item').evaluateAll(list=>list.map(node=>Math.round(node.getBoundingClientRect().top)));
    assert.equal(new Set(dock).size,1,`${where}: módulos do início em uma linha`);
-   for(const screen of ['sermons','plans','books','prayer','notebooks','search']){
+   for(const screen of ['sermons','plans','books','prayer','notebooks','search','calendar']){
     await go(screen);const main=page.locator('.sermon-library-main:visible').first();await main.waitFor();await page.waitForTimeout(200);await shot(screen);
     const size=await main.evaluate(node=>{const r=node.getBoundingClientRect(),header=node.closest('.sermon-library-screen').querySelector('.library-header');return{left:r.left,right:r.right,scroll:document.documentElement.scrollWidth,header:header.getBoundingClientRect().height}});
     assert.ok(size.scroll<=width&&size.left>=inset&&size.right<=width-inset,`${where}: ${screen} fora da área visível: ${JSON.stringify(size)}`);
     assert.ok(size.header<=48,`${where}: ${screen} com cabeçalho de ${size.header}px`);
    }
+   // Calendário: o mês ao lado do dia escolhido, com as semanas à vista.
+   await go('calendar');await page.locator('.cal-grid').waitFor();const grid=await box('.cal-grid'),side=await box('.cal-side');
+   assert.ok(side.left>=grid.right,`${where}: o dia escolhido fica ao lado do mês`);assert.ok(await page.locator('.cal-side .cal-row').count()>=2);
+   // Páginas do caderno e anotações do livro, com a barra de ferramentas em uma linha.
+   const inside=async(selector,name)=>{const size=await page.locator(selector).first().evaluate(node=>{const r=node.getBoundingClientRect();return{left:r.left,right:r.right,scroll:document.documentElement.scrollWidth}});assert.ok(size.scroll<=width&&size.left>=inset&&size.right<=width-inset,`${where}: ${name} fora da área visível: ${JSON.stringify(size)}`)};
+   await go('notebooks');await page.locator('.notebook-library-screen [data-nb-open]').first().click();await page.locator('.nb-spread').waitFor();await page.waitForTimeout(900);await inside('.nb-spread','caderno');await shot('notebook-pages');
+   await go('books');await page.locator('#bookshelf-screen [data-bs-open-book]').first().click();await page.locator('[data-bs-tab="notes"]').click();await page.locator('.bs-notes').waitFor();await inside('.bs-notes','livro');await shot('book');
+   const note=page.locator('.bs-notes .pulpit-editor-toolbar:visible').first();await note.scrollIntoViewIfNeeded();await inside('.bs-notes .pulpit-editor-toolbar','barra da anotação');assert.ok((await note.boundingBox()).height<=56,`${where}: barra da anotação em uma linha`);await shot('book-note');
    // A Bíblia sozinha: só uma barra em cima e outra embaixo, e o timer fora do texto.
    await page.keyboard.press('Control+k');await page.keyboard.type('Jo 3');await page.keyboard.press('Enter');
    await page.waitForFunction(()=>document.querySelector('#passage-title')?.textContent==='João 3');await page.waitForTimeout(300);await shot('bible');

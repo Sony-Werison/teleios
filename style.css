@@ -21930,7 +21930,7 @@ body.is-phone-viewport .is-bar-hidden .bs-notes .pulpit-editor-toolbar { top: 6p
 @media (min-width: 560px) and (max-width: 960px) and (max-height: 500px) {
   :root { --edge-l: max(10px, env(safe-area-inset-left)); --edge-r: max(10px, env(safe-area-inset-right)); }
   .brand-nav-wrap.is-corner-arc .brand-nav-brand { display: none; }
-  .home-screen button.home-dock-item { width: calc(100% / 7 - 4px); }
+  .home-screen button.home-dock-item { width: calc(100% / 8 - 4px); }
   .home-screen .home-icon-dock { flex-wrap: nowrap; }
 
   /* O recorte da câmera fica de um dos lados */
@@ -21977,4 +21977,9 @@ body.is-phone-viewport .is-bar-hidden .bs-notes .pulpit-editor-toolbar { top: 6p
   /* Oração: mais envelopes por linha; com o diário ao lado, as abas rolam */
   .prayer-screen.has-journal .pr-tabs .rp-filter-tab { flex: 1 0 auto; padding: 0 9px !important; }
   .pr-folders { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)) !important; }
+
+  /* Calendário: o dia escolhido ao lado do mês, e semanas mais baixas */
+  .cal-layout { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
+  .cal-grid small { padding: 4px 0; }
+  .cal-day { min-height: 40px; padding: 1px 0; gap: 1px; }
 }
