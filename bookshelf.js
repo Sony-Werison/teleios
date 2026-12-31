@@ -8,7 +8,8 @@ import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js'
 import { HISTORY_ICON } from './share-history.js';
 import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
-import { createReadingRanges, describeReading } from './reading-ranges.js';
+import { countSelection, createReadingRanges, describeReading } from './reading-ranges.js';
+import { playChapterChime } from './chapter-chime.js';
 import { describeGoal, goalBadgeMarkup, goalPanelMarkup, openGoalDialog, readingGoalStatus } from './reading-goals.js';
 import { startSort } from './drag-sort.js';
 import { applyNoteOrder, nextChapterTitle, normalizeNoteSections, noteHasContent, noteHeadline, noteStats, todayTitle } from './book-notes.js';
@@ -1161,7 +1162,11 @@ export function createBookshelfController({
       readOnly: !canEdit(book),
       onChange: changed => {
         flushPendingTextSave();
+        const readBefore = getBooks().find(item => item.id === bookId)?.readChapters || '';
         const ok = flushBookSave(bookId, current => ({ ...current, ...changed }));
+        // O mesmo "plim" dos planos: só quando entra capítulo novo, não ao desmarcar.
+        const { readChapters = '' } = changed;
+        if (ok && countSelection(readChapters) > countSelection(readChapters, readBefore)) playChapterChime();
         scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
         const current = getBooks().find(item => item.id === bookId);
         if ('pages' in changed) updateHeroMeta(current);
