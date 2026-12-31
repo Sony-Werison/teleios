@@ -9,7 +9,7 @@ export const PRAYER_KEYS = {
   session: 'canvas-biblico-prayer-session-v1'
 };
 export const DEFAULT_SESSION_SIZE = 5;
-/** De onde vêm os pedidos do dia: sorteio geral, sorteio em algumas categorias ou sempre as mesmas pessoas. */
+/** De onde vêm os pedidos do dia: sorteio geral ou as categorias ou pessoas que o usuário escolhe a cada dia. */
 export const SESSION_MODES = ['random', 'categories', 'people'];
 const CATEGORY_COLORS = 8;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -146,12 +146,11 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   const read = (key, valid, fallback) => { try { const value = JSON.parse(storage.getItem(key)); return valid(value) ? value : fallback; } catch { return fallback; } };
   const write = (key, value) => storage.setItem(key, JSON.stringify(value));
   const list = key => read(key, Array.isArray, []).filter(item => isPlain(item) && item.id);
-  // O motivo diário e os das pessoas escolhidas para todo dia valem só no dia em que foram orados. Isso é calculado ao ler, sem gravar:
+  // O motivo diário e o que foi escolhido para hoje valem só no dia em que foram orados. Isso é calculado ao ler, sem gravar:
   // a virada do dia não disputa com uma oração marcada em outro aparelho.
   const stored = () => list(PRAYER_KEYS.items);
   const items = () => {
-    const today = dayKey(clock()), { mode, personIds } = settings(), people = new Set(mode === 'people' && Array.isArray(personIds) ? personIds : []);
-    const daily = item => isStarred(item) || people.has(item.id) || people.has(item.personId);
+    const today = dayKey(clock()), picked = picks(), daily = item => isStarred(item) || picked.has(item.id) || picked.has(item.personId) || picked.has(item.categoryId);
     return stored().map(item => item.cycleDone && daily(item) && dayKey(item.prayedAt || '') !== today ? { ...item, cycleDone: false } : item);
   };
   // A cor segue a ordem de criação: renomear ou criar outra categoria não muda as anteriores.
@@ -262,31 +261,33 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   }
 
   const cleanSize = value => Math.min(50, Math.max(1, Math.round(Number(value)) || DEFAULT_SESSION_SIZE));
-  /** A escolha dos pedidos do dia. O que foi excluído sai; sem nada escolhido, vale o sorteio geral. */
+  // Categorias e pessoas são escolhidas a cada dia: a escolha de ontem não vale hoje.
+  function picks() {
+    const { mode, pickedOn, categoryIds, personIds } = settings(), ids = mode === 'categories' ? categoryIds : mode === 'people' ? personIds : [];
+    return new Set(pickedOn === dayKey(clock()) && Array.isArray(ids) ? ids : []);
+  }
+  /** Como o dia é montado; pending pede que o usuário escolha as categorias ou pessoas de hoje. */
   function sessionChoice() {
-    const { mode, size, categoryIds, personIds, configured } = settings(), keep = (ids, known) => { const index = new Set(known.map(item => item.id)); return (Array.isArray(ids) ? ids : []).filter(id => index.has(id)); };
-    const choice = { mode, size: cleanSize(size), configured: Boolean(configured), categoryIds: keep(categoryIds, list(PRAYER_KEYS.categories)), personIds: keep(personIds, stored().filter(item => item.kind === 'person')) };
-    if (!SESSION_MODES.includes(mode) || mode === 'categories' && !choice.categoryIds.length || mode === 'people' && !choice.personIds.length) choice.mode = 'random';
-    return choice;
+    const { mode: saved, size, configured } = settings(), mode = SESSION_MODES.includes(saved) ? saved : 'random', picked = picks();
+    const known = mode === 'categories' ? list(PRAYER_KEYS.categories) : stored().filter(item => item.kind === 'person'), ids = known.map(item => item.id).filter(id => picked.has(id));
+    return { mode, size: cleanSize(size), configured: Boolean(configured), ids, pending: mode !== 'random' && !ids.length };
+  }
+  /** Categorias (com motivos) ou pessoas que podem ser escolhidas; prayed diz quem já foi orado neste ciclo. */
+  function sessionOptions(mode) {
+    const all = buildGroups(stored(), categories()), option = (id, name, own, extra) => ({ id, name, prayed: own.flatMap(prayables).every(item => item.cycleDone), ...extra });
+    if (mode === 'people') return all.filter(group => group.person).map(group => option(group.id, group.title, [group]));
+    return categories().map(category => [category, all.filter(group => group.categoryId === category.id && prayables(group).length)]).filter(([, own]) => own.length).map(([category, own]) => option(category.id, category.name, own, { color: category.color }));
   }
   function saveSession(ids) { write(PRAYER_KEYS.session, { ...settings(), date: dayKey(clock()), size: sessionChoice().size, ids }); }
-  /** Guarda a escolha. A lista de hoje só muda se a escolha mudou. */
-  function saveSessionChoice({ mode, size, categoryIds = [], personIds = [] }) {
-    if (mode === 'categories' && !categoryIds.length) throw new Error('Escolha pelo menos uma categoria.');
-    if (mode === 'people' && !personIds.length) throw new Error('Escolha pelo menos uma pessoa.');
-    const key = ({ mode, size, categoryIds, personIds }) => JSON.stringify([mode, mode !== 'people' && size, mode === 'categories' && [...categoryIds].sort(), mode === 'people' && [...personIds].sort()]);
-    const before = key(sessionChoice());
-    write(PRAYER_KEYS.session, { ...settings(), mode, size: cleanSize(size), categoryIds, personIds, configured: true });
-    if (key(sessionChoice()) !== before) reshuffle();
+  /** Guarda a escolha. O sorteio de hoje só é refeito se algo mudou. */
+  function saveSessionChoice({ mode, size, ids = [] }) {
+    if (mode === 'categories' && !ids.length) throw new Error('Escolha pelo menos uma categoria.');
+    if (mode === 'people' && !ids.length) throw new Error('Escolha pelo menos uma pessoa.');
+    const before = sessionChoice(), today = dayKey(clock());
+    write(PRAYER_KEYS.session, { ...settings(), mode, size: cleanSize(size), configured: true, ...(mode === 'random' ? {} : { pickedOn: today, [mode === 'people' ? 'personIds' : 'categoryIds']: ids }) });
+    if (mode === 'random' && (before.mode !== 'random' || before.size !== cleanSize(size))) reshuffle();
   }
   const groups = () => buildGroups(items(), categories());
-
-  /** Os grupos que a escolha alcança; o que é de todos os dias entra sempre. */
-  function pool(all) {
-    const { mode, categoryIds, personIds } = sessionChoice();
-    if (mode === 'random') return all;
-    return all.filter(group => isMandatory(group) || (mode === 'categories' ? categoryIds.includes(group.categoryId) : personIds.includes(group.id)));
-  }
 
   // Respondidos hoje guardam a vaga: responder não traz outro motivo para a lista do dia.
   const answeredToday = all => {
@@ -297,33 +298,32 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
   /** Sessão de hoje; peek não grava, para a tela inicial poder consultar. */
   function today({ peek = false } = {}) {
     const all = groups(), date = dayKey(clock()), { mode, size } = sessionChoice();
-    if (mode === 'people') return sessionGroups(all, { ids: pool(all).map(group => group.id) });
+    if (mode !== 'random') { const picked = picks(); return sessionGroups(all, { ids: all.filter(group => picked.has(mode === 'people' ? group.id : group.categoryId)).map(group => group.id) }); }
     const stored = settings(), current = stored.date === date ? sessionGroups(all, stored) : [];
     // Vagas abertas por um item novo ou excluído são preenchidas no mesmo dia.
     const answered = answeredToday(all), missing = size - current.length - (current.length ? answered.length : 0), taken = new Set(current.map(group => group.id));
-    const extra = missing > 0 ? generateSession(pool(all).filter(group => !taken.has(group.id)), { date, size: missing }) : [];
+    const extra = missing > 0 ? generateSession(all.filter(group => !taken.has(group.id)), { date, size: missing }) : [];
     const result = [...current, ...extra];
     if (extra.length && !peek) saveSession([...result.map(group => group.id), ...answered]);
     return result;
   }
 
   function reshuffle(seed = `shuffle-${Date.now()}`) {
-    saveSession(generateSession(pool(groups()), { date: dayKey(clock()), size: sessionChoice().size, seed }).map(group => group.id));
+    saveSession(generateSession(groups(), { date: dayKey(clock()), size: sessionChoice().size, seed }).map(group => group.id));
   }
 
   function swap(id) {
     const current = today().map(group => group.id);
-    const candidates = generateSession(pool(groups()).filter(group => !current.includes(group.id)), { date: dayKey(clock()), size: 1, seed: `swap-${Date.now()}` });
+    const candidates = generateSession(groups().filter(group => !current.includes(group.id)), { date: dayKey(clock()), size: 1, seed: `swap-${Date.now()}` });
     if (!candidates.length) return false;
     saveSession([...current.map(other => other === id ? candidates[0].id : other), ...answeredToday(groups())]);
     return true;
   }
 
-  /** Com categorias escolhidas, só elas recomeçam. */
   function resetCycle() {
-    const at = stamp(), scope = new Set(pool(groups()).flatMap(group => [group.id, ...group.motives.map(motive => motive.id)]));
-    write(PRAYER_KEYS.items, stored().map(item => scope.has(item.id) && !isResolved(item) && item.cycleDone ? { ...item, cycleDone: false, prayedAt: '', updatedAt: at } : item));
-    reshuffle();
+    const at = stamp();
+    write(PRAYER_KEYS.items, stored().map(item => !isResolved(item) && item.cycleDone ? { ...item, cycleDone: false, prayedAt: '', updatedAt: at } : item));
+    if (sessionChoice().mode === 'random') reshuffle();
   }
 
   /** Resumo do histórico: vezes e último dia por motivo, e dias seguidos com oração. */
@@ -345,5 +345,5 @@ export function createPrayerStore(storage = localStorage, clock = () => new Date
     return { byItem, streak, today };
   }
 
-  return { insights, items, categories, history, groups, pool, today, sessionChoice, saveSessionChoice, apply, saveItem, removeItem, saveUpdate, removeUpdate, overdue, saveCategory, removeCategory, reshuffle, swap, resetCycle };
+  return { insights, items, categories, history, groups, today, sessionChoice, sessionOptions, saveSessionChoice, apply, saveItem, removeItem, saveUpdate, removeUpdate, overdue, saveCategory, removeCategory, reshuffle, swap, resetCycle };
 }

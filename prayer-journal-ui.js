@@ -1,6 +1,7 @@
 // Telas do diário de oração: o painel ao lado da sessão diária e dos motivos, e o caderno com todas as orações.
-import { JOURNAL_KEY, TITLE_MAX, TEXT_MAX, createJournal, entryLabel, isBlankEntry, searchEntries } from './prayer-journal.js';
+import { JOURNAL_KEY, JOURNAL_SIDE_KEY, TITLE_MAX, TEXT_MAX, createJournal, entryLabel, isBlankEntry, searchEntries } from './prayer-journal.js';
 import { createEmbeddedHandwritingPad, normalizeHandwritingData } from './handwriting-notes.js';
+import { DOCK_ICONS, askPanelSide, oppositeSide } from './panel-side.js';
 import { mergeText, setFieldKeepingCaret } from './share-merge.js';
 import { dayKey } from './prayer.js';
 
@@ -33,9 +34,9 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
     const element = document.createElement('article');
     element.className = 'pj-entry';
     element.innerHTML = `
-      <div class="pj-entry-head"><h2 class="pj-date"></h2><span class="pj-status" role="status"></span></div>
+      <div class="pj-entry-head"><div><h2 class="pj-date"></h2><span class="pj-status" role="status"></span></div>
+        <div class="bs-field-mode-switch pj-modes" role="group" aria-label="Como escrever"><button type="button" data-pj-mode="text">Digitar</button><button type="button" data-pj-mode="ink">Manuscrito</button></div></div>
       <input class="pj-title" maxlength="${TITLE_MAX}" autocomplete="off" placeholder="Título (opcional)" aria-label="Título da oração">
-      <div class="bs-field-mode-switch pj-modes" role="group" aria-label="Como escrever"><button type="button" data-pj-mode="text">Digitar</button><button type="button" data-pj-mode="ink">Manuscrito</button></div>
       <textarea class="pj-text" rows="6" maxlength="${TEXT_MAX}" aria-label="Oração" placeholder="Escreva a sua oração…"></textarea>
       <div class="pj-ink" hidden></div>`;
     const title = element.querySelector('.pj-title'), text = element.querySelector('.pj-text'), box = element.querySelector('.pj-ink'), status = element.querySelector('.pj-status');
@@ -177,7 +178,31 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
   }
 
   /* Painel */
-  function buildPanel() {
+  // O lado é o mesmo em todos os aparelhos da conta; em pé, a escolha é entre em cima e embaixo.
+  const stacked = window.matchMedia('(max-width: 859px), (orientation: portrait)');
+  function sideChoice() {
+    let saved = null;
+    try { saved = JSON.parse(recall(JOURNAL_SIDE_KEY)); } catch { /* Sem escolha guardada, vale o padrão. */ }
+    return { side: saved?.side === 'left' ? 'left' : 'right', portraitSide: saved?.portraitSide === 'top' ? 'top' : 'bottom', asked: { landscape: saved?.asked?.landscape === true, portrait: saved?.asked?.portrait === true } };
+  }
+  const currentSide = () => sideChoice()[stacked.matches ? 'portraitSide' : 'side'];
+  function paintSide() {
+    if (!panel) return;
+    const side = currentSide(), next = oppositeSide(side), button = panel.querySelector('[data-pj="side"]'), label = `Mover o diário para ${{ left: 'a esquerda', right: 'a direita', top: 'cima', bottom: 'baixo' }[next]}`;
+    panel.closest('.prayer-screen').dataset.journalSide = side;
+    button.innerHTML = DOCK_ICONS[next]; button.title = label; button.setAttribute('aria-label', label);
+  }
+  function moveTo(portrait, side) {
+    const saved = sideChoice();
+    remember(JOURNAL_SIDE_KEY, JSON.stringify({ ...saved, [portrait ? 'portraitSide' : 'side']: side, asked: { ...saved.asked, [portrait ? 'portrait' : 'landscape']: true } }));
+    paintSide();
+  }
+  async function askSide() {
+    const portrait = stacked.matches;
+    if (!panelShown || sideChoice().asked[portrait ? 'portrait' : 'landscape']) return;
+    moveTo(portrait, await askPanelSide({ title: 'Onde você prefere o diário?', portrait, current: currentSide() }));
+  }
+  function buildPanel(screen) {
     panel = document.createElement('aside');
     panel.id = 'prayer-journal-panel';
     panel.className = 'pj-panel';
@@ -186,6 +211,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
     panel.innerHTML = `<header class="pj-panel-head"><strong>Diário de oração</strong>
         <button type="button" class="pj-icon" data-pj="new" aria-label="Escrever outra oração hoje" title="Escrever outra oração hoje">${ICONS.plus}</button>
         <button type="button" class="pj-icon" data-pj="book" aria-label="Abrir o caderno de oração" title="Abrir o caderno de oração">${ICONS.book}</button>
+        <button type="button" class="pj-icon" data-pj="side"></button>
         <button type="button" class="pj-icon" data-pj="expand" aria-pressed="false" aria-label="Ampliar o diário" title="Ampliar">${ICONS.expand}</button>
         <button type="button" class="pj-icon" data-pj="close" aria-label="Fechar o diário" title="Fechar">${ICONS.close}</button></header>
       <div class="pj-panel-body"></div>`;
@@ -195,6 +221,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
     panel.addEventListener('click', event => {
       const action = event.target.closest('[data-pj]')?.dataset.pj;
       if (action === 'close') toggle(false);
+      else if (action === 'side') { if (panel.classList.contains('is-expanded')) setExpanded(false); moveTo(stacked.matches, oppositeSide(currentSide())); }
       else if (action === 'expand') setExpanded(!panel.classList.contains('is-expanded'));
       else if (action === 'new') {
         if (editor.blank) { editor.focus(); return; }
@@ -206,16 +233,18 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
     const fit = () => {
       const view = window.visualViewport, typing = panelShown && panel.contains(document.activeElement) && document.activeElement.matches('input, textarea') && view && window.innerHeight - view.height > 120;
       panel.classList.toggle('is-typing', Boolean(typing));
-      if (typing) { panel.style.setProperty('--pj-top', `${view.offsetTop}px`); panel.style.setProperty('--pj-room', `${view.height}px`); }
+      if (typing) { panel.style.setProperty('--pj-top', `${view.offsetTop}px`); panel.style.setProperty('--pj-typing', `${view.height}px`); }
     };
     window.visualViewport?.addEventListener('resize', fit);
     window.visualViewport?.addEventListener('scroll', fit);
     panel.addEventListener('focusin', fit);
     panel.addEventListener('focusout', () => setTimeout(fit, 60));
-    document.body.append(panel);
+    screen.querySelector('.sermon-library-shell').append(panel);
+    stacked.addEventListener('change', paintSide);
   }
   function setExpanded(value) {
     panel.classList.toggle('is-expanded', value);
+    panel.closest('.prayer-screen').classList.toggle('is-journal-expanded', value);
     const button = panel.querySelector('[data-pj="expand"]'), label = value ? 'Voltar a dividir a tela' : 'Ampliar o diário';
     button.innerHTML = value ? ICONS.shrink : ICONS.expand;
     button.setAttribute('aria-pressed', String(value)); button.setAttribute('aria-label', label); button.title = label;
@@ -224,12 +253,14 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
     panelOpen = value;
     remember(OPEN_KEY, value ? '1' : '0');
     onPanelChange(value);
+    if (value) void askSide();
   }
   /** Divide a tela com o painel, quando ele está aberto e a tela da vez aceita. */
   function place(screen, allowed) {
     const shown = panelOpen && allowed;
-    if (shown && !panel) buildPanel();
+    if (shown && !panel) buildPanel(screen);
     screen.classList.toggle('has-journal', shown);
+    if (shown) paintSide();
     if (shown === panelShown) return;
     panelShown = shown;
     if (shown) { panel.hidden = false; panel.editor.open(todayEntry()); }

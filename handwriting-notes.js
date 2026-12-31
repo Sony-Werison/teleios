@@ -1,5 +1,6 @@
 import { merge3, same } from './share-merge.js';
 import { isAndroidApp, androidSend, androidOn } from './android-app.js';
+import { DOCK_ICONS, askPanelSide, oppositeSide } from './panel-side.js';
 
 // O app Android lê o botão da S Pen direto do sistema, inclusive com a ponta encostada, o que o navegador não informa.
 let nativePenErase = false;
@@ -39,6 +40,7 @@ const DEFAULT_PREFS = {
   prefsVersion: PREFS_VERSION,
   side: 'left',
   portraitSide: 'bottom',
+  sideAsked: { landscape: false, portrait: false },
   penOnly: true, // Palm rejection enabled by default (blocks touch, allows S-Pen & mouse)
   snapLines: true,
   tool: 'pen',
@@ -80,6 +82,7 @@ const PEN_NIBS = [
 ];
 
 const ICONS = {
+  dockLeft: DOCK_ICONS.left, dockRight: DOCK_ICONS.right, dockTop: DOCK_ICONS.top, dockBottom: DOCK_ICONS.bottom,
   pen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
   pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
   highlighter: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>',
@@ -88,10 +91,6 @@ const ICONS = {
   undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   redo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>',
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
-  dockLeft: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m15 9-3 3 3 3"/></svg>',
-  dockRight: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/><path d="m9 9 3 3-3 3"/></svg>',
-  dockTop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="m9 16 3-3 3 3"/></svg>',
-  dockBottom: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="m9 8 3 3 3-3"/></svg>',
   expand: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
   shrink: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>',
   stylus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19 7-7 3 3-7 7-3-3Z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5Z"/><path d="m2 2 7.5 7.5"/><circle cx="11" cy="11" r="2"/></svg>',
@@ -142,6 +141,8 @@ export function loadHandwritingPrefs() {
         prefsVersion: PREFS_VERSION,
         side: raw.side === 'right' ? 'right' : 'left',
         portraitSide: raw.portraitSide === 'top' ? 'top' : 'bottom',
+        // Quem já tirou o painel do lugar padrão já escolheu.
+        sideAsked: { landscape: raw.sideAsked?.landscape === true || raw.side === 'right', portrait: raw.sideAsked?.portrait === true || raw.portraitSide === 'top' },
         penOnly: migratedToV2 ? Boolean(raw.penOnly) : true,
         snapLines: raw.snapLines !== false,
         penNib: PEN_NIBS.some(n => n.id === raw.penNib) ? raw.penNib : 'fountain',
@@ -163,9 +164,11 @@ export function loadHandwritingPrefs() {
   };
 }
 
-function saveHandwritingPrefs(prefs) {
+const sideChoice = ({ side, portraitSide, sideAsked }) => ({ side, portraitSide, sideAsked });
+/** Cada folha aberta tem a sua cópia das preferências; só quem mudou o lado do painel o grava. */
+function saveHandwritingPrefs(prefs, { withSide = false } = {}) {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, prefsVersion: PREFS_VERSION }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, ...(withSide ? {} : sideChoice(loadHandwritingPrefs())), prefsVersion: PREFS_VERSION }));
   } catch {}
 }
 
@@ -519,6 +522,7 @@ export function openHandwritingSidebar(reader, context, { confirmClear = onConfi
   sidebar._hwHideCursor?.();
   sidebar._hwLoadContext(context);
   context.trigger?.setAttribute('aria-expanded', 'true');
+  sidebar._hwAskSide();
 }
 
 export function refreshOpenHandwritingSidebar(reader, context) {
@@ -1987,17 +1991,25 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     showTransientNotice(prefs.penOnly ? 'Rejeição de palma ativada.' : 'Toque com o dedo liberado.');
   });
 
-  sideBtn?.addEventListener('click', () => {
-    if (isPortraitViewport()) {
-      prefs.portraitSide = prefs.portraitSide === 'top' ? 'bottom' : 'top';
-    } else {
-      prefs.side = prefs.side === 'left' ? 'right' : 'left';
-    }
-    saveHandwritingPrefs(prefs);
+  function moveTo(portrait, side) {
+    prefs[portrait ? 'portraitSide' : 'side'] = side;
+    prefs.sideAsked = { ...prefs.sideAsked, [portrait ? 'portrait' : 'landscape']: true };
+    saveHandwritingPrefs(prefs, { withSide: true });
     closePopover();
     syncToolbarUI();
     requestAnimationFrame(resizeCanvas);
+  }
+  sideBtn?.addEventListener('click', () => {
+    const portrait = isPortraitViewport();
+    moveTo(portrait, oppositeSide(portrait ? prefs.portraitSide : prefs.side));
   });
+  sidebar._hwAskSide = async () => {
+    Object.assign(prefs, sideChoice(loadHandwritingPrefs()));
+    syncToolbarUI();
+    const portrait = isPortraitViewport();
+    if (prefs.sideAsked[portrait ? 'portrait' : 'landscape']) return;
+    moveTo(portrait, await askPanelSide({ title: 'Onde você prefere as notas manuscritas?', portrait, current: portrait ? prefs.portraitSide : prefs.side }));
+  };
 
   expandBtn?.addEventListener('click', () => {
     expanded = !expanded;

@@ -19319,8 +19319,7 @@ body.dark-theme .prayer-screen [data-color] { --cat-text: color-mix(in srgb, var
 
 /* Resumo de hoje */
 .pr-start { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-block: 4px; text-align: center; }
-.prayer-screen button.pr-pray-now { justify-content: center; gap: 11px; width: min(100%, 420px); min-height: 60px; padding-inline: 26px; border-radius: 16px; font-size: 18px; font-weight: 650; }
-.pr-pray-now svg { width: 25px; height: 25px; }
+.prayer-screen button.pr-pray-now { justify-content: center; width: min(100%, 420px); min-height: 60px; padding-inline: 26px; border-radius: 16px; font-size: 18px; font-weight: 650; }
 .pr-start-note { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 8px; margin: 0; color: var(--muted-foreground); font-size: 13.5px; }
 .prayer-screen .pr-start-note .rp-link-btn { min-height: 32px; padding: 0 2px; font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px; }
 .pr-complete { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-size: 17px; font-weight: 650; }
@@ -19338,6 +19337,12 @@ body.dark-theme .prayer-screen [data-color] { --cat-text: color-mix(in srgb, var
 .pr-choice-mode small { color: var(--muted-foreground); font-size: 13px; font-weight: 400; line-height: 1.4; }
 .prayer-screen button.pr-choice-mode[aria-pressed="true"] { border-color: var(--pr-accent); background: color-mix(in srgb, var(--pr-accent) 9%, var(--surface)); box-shadow: inset 0 0 0 1px var(--pr-accent); }
 .pr-choice-mode[aria-pressed="true"] > svg { color: var(--pr-accent); }
+button.pr-filter[data-prayed]:not([aria-pressed="true"]) { background: transparent; color: var(--muted-foreground); font-weight: 450; }
+button.pr-filter[data-prayed] svg, .pr-choice-note svg { width: 13px; height: 13px; color: var(--pr-accent); fill: none; stroke-width: 3; }
+.pr-choice-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.prayer-screen .pr-choice .pr-sub .rp-link-btn { min-height: 32px; padding: 0 2px; font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px; }
+.pr-choice .pr-chips button.pr-filter { height: 38px; min-height: 38px; padding-inline: 14px; font-size: 14px; }
+.pr-choice .pr-chips { gap: 8px; }
 .pr-choice .pr-dialog-actions { justify-content: flex-end; }
 .pr-choice .pr-dialog-actions button { min-height: 44px; padding-inline: 20px; }
 .pr-notice { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 13px; }
@@ -19431,17 +19436,17 @@ button.pr-filter[aria-pressed="true"], button.pr-filter[aria-pressed="true"]:hov
 .pr-list, .pr-section { display: flex; flex-direction: column; }
 .pr-list { gap: 16px; }
 /* Pastas: a aba no alto à esquerda leva a cor da categoria. */
-.pr-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 20px 14px; padding-top: 8px; }
-.pr-folder { --tone: var(--cat-text, var(--cat, var(--muted-foreground))); --paper: color-mix(in srgb, var(--tone) 10%, var(--surface)); --edge: color-mix(in srgb, var(--tone) 34%, var(--border)); position: relative; display: flex; align-items: flex-start; min-width: 0; min-height: 112px; border: 1px solid var(--edge); border-radius: 0 14px 14px 14px; background: var(--paper); }
+.pr-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 22px 14px; padding-top: 8px; }
+.pr-folder { --tone: var(--cat-text, var(--cat, var(--muted-foreground))); --paper: color-mix(in srgb, var(--tone) 10%, var(--surface)); --edge: color-mix(in srgb, var(--tone) 34%, var(--border)); position: relative; display: flex; align-items: flex-start; min-width: 0; min-height: 126px; border: 1px solid var(--edge); border-radius: 0 14px 14px 14px; background: var(--paper); }
 .pr-folder::before { content: ""; position: absolute; top: -10px; left: -1px; box-sizing: border-box; width: 42%; max-width: 110px; height: 10px; border: 1px solid var(--edge); border-bottom: 0; border-radius: 9px 9px 0 0; background: color-mix(in srgb, var(--tone) 26%, var(--surface)); }
 body.dark-theme .pr-folder { --paper: color-mix(in srgb, var(--tone) 11%, #232322); }
 .pr-folder[data-folder="starred"] { --tone: #b7791f; }
 body.dark-theme .pr-folder[data-folder="starred"] { --tone: #facc15; }
-.prayer-screen button.pr-folder-open { display: flex; flex: 1; flex-direction: column; align-items: flex-start; align-self: stretch; justify-content: flex-start; gap: 3px; min-width: 0; height: auto; padding: 14px 4px 14px 16px; border: 0; border-radius: inherit; background: transparent; color: var(--foreground); text-align: left; white-space: normal; }
+.prayer-screen button.pr-folder-open { display: flex; flex: 1; flex-direction: column; align-items: flex-start; align-self: stretch; justify-content: flex-start; gap: 3px; min-width: 0; height: auto; padding: 12px 0 12px 13px; border: 0; border-radius: inherit; background: transparent; color: var(--foreground); text-align: left; white-space: normal; }
 /* A pasta inteira abre com um toque; o menu e o compartilhamento ficam por cima. */
 .pr-folder-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.pr-folder > :not(.pr-folder-open) { position: relative; z-index: 1; margin: 9px 6px 0 0; }
-.pr-folder-open strong { display: flex; align-items: center; gap: 6px; max-width: 100%; font-family: "Lora", Georgia, serif; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.pr-folder > :not(.pr-folder-open) { position: relative; z-index: 1; margin: 5px 3px 0 0; }
+.pr-folder-open strong { display: flex; align-items: center; gap: 6px; max-width: 100%; font-family: "Lora", Georgia, serif; font-size: 16.5px; line-height: 1.3; overflow-wrap: anywhere; }
 .pr-folder-open strong svg { flex: none; color: var(--tone); fill: currentColor; }
 .pr-folder-names { display: -webkit-box; margin-top: 5px; overflow: hidden; color: var(--muted-foreground); font-size: 13px; font-weight: 400; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 @media (any-hover: hover) {
@@ -19627,12 +19632,9 @@ body.dark-theme .pr-dialog { --pr-accent: #cf86fa; }
   .pr-tabs .rp-filter-tab { flex: 1 1 auto; justify-content: center; min-width: 0; gap: 4px; padding: 0 4px !important; }
   .pr-choice { gap: 18px; }
   .prayer-screen button.pr-choice-mode { flex-direction: row; gap: 12px; padding: 11px 13px; }
-  .pr-choice .pr-dialog-actions .rp-primary-btn { flex: 1; justify-content: center; }
+  .pr-choice .pr-dialog-actions { flex-flow: row wrap-reverse; }
+  .pr-choice .pr-dialog-actions button { flex: 1 0 auto; justify-content: center; }
   .pr-folders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 10px; }
-  .pr-folder { min-height: 104px; }
-  .prayer-screen button.pr-folder-open { padding: 11px 0 11px 12px; }
-  .pr-folder-open strong { font-size: 16px; }
-  .pr-folder > :not(.pr-folder-open) { margin: 4px 2px 0 0; }
   .pr-notice { padding: 4px 12px; font-size: 12.5px; line-height: 1.3; }
   .pr-grid { gap: 7px; }
   .pr-grid > .pr-card { padding: 1px 2px 1px 4px; border-radius: 12px; }
@@ -20706,39 +20708,79 @@ body.dark-theme :is(.pj-panel, .pj-book) { --pr-accent: #cf86fa; --pj-paper: #20
 .prayer-screen button.pj-toggle[aria-pressed="true"] { border-color: var(--pr-accent) !important; background: color-mix(in srgb, var(--pr-accent) 13%, var(--surface)) !important; color: var(--foreground); }
 .prayer-screen button.pr-icon.pj-toggle span { display: none; }
 
-/* O painel divide a tela: ao lado na horizontal, embaixo na vertical. */
-.pj-panel { position: fixed; z-index: 1001; inset: 0 0 0 auto; box-sizing: border-box; display: flex; flex-direction: column; width: var(--pj-width); border-left: 1px solid var(--border-strong); background: var(--pj-paper); color: var(--foreground); }
+/* O painel fica dentro da tela, abaixo da barra do topo: ao lado do conteúdo na horizontal, embaixo ou em cima dele na vertical. */
+.prayer-screen { --pj-bar: var(--app-topbar-height); --pj-gap: 14px; --pj-room: calc(100dvh - var(--pj-bar) - 2 * var(--pj-gap)); }
+.pj-panel { position: sticky; z-index: 2; top: calc(var(--pj-bar) + var(--pj-gap)); box-sizing: border-box; display: flex; flex-direction: column; grid-area: journal; width: auto; height: var(--pj-room); margin: var(--pj-gap) 20px var(--pj-gap) 0; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--pj-paper); color: var(--foreground); }
 .pj-panel[hidden] { display: none; }
-.prayer-screen.has-journal { right: var(--pj-width); }
-.pj-panel-head { display: flex; flex: none; align-items: center; gap: 2px; min-height: 48px; padding: max(4px, env(safe-area-inset-top)) 10px 4px 20px; border-bottom: 1px solid var(--border); background: var(--surface); }
-.pj-panel-head strong { flex: 1; min-width: 0; font-size: 14.5px; }
+.prayer-screen.has-journal .sermon-library-shell { display: grid; grid-template: "bar bar" auto "main journal" 1fr / minmax(0, 1fr) var(--pj-width); }
+.prayer-screen.has-journal[data-journal-side="left"] .sermon-library-shell { grid-template: "bar bar" auto "journal main" 1fr / var(--pj-width) minmax(0, 1fr); }
+.prayer-screen[data-journal-side="left"] .pj-panel { margin: var(--pj-gap) 0 var(--pj-gap) 20px; }
+.prayer-screen.has-journal .library-header { grid-area: bar; }
+.prayer-screen.has-journal .prayer-main { grid-area: main; box-sizing: border-box; min-width: 0; }
+.pj-panel-head { display: flex; flex: none; align-items: center; gap: 2px; min-height: 44px; padding: 3px 8px 3px 20px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.pj-panel-head strong { flex: 1; min-width: 0; overflow: hidden; font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
 :is(.pj-panel, .pj-book) button.pj-icon { display: grid; flex: none; place-items: center; width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted-foreground); }
 :is(.pj-panel, .pj-book) button.pj-icon[hidden] { display: none; }
 :is(.pj-panel, .pj-book) button.pj-icon:disabled { opacity: .35; }
+.pj-panel [data-pj="side"] svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (hover: hover) { :is(.pj-panel, .pj-book) button.pj-icon:not(:disabled):hover { background: var(--surface-muted); color: var(--foreground); } }
 .pj-panel-body { flex: 1 1 0; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; }
-.pj-panel.is-expanded { width: 100%; border-left: 0; }
-.pj-panel.is-expanded .pj-entry { width: 100%; max-width: 860px; margin-inline: auto; }
+
+/* Orar agora: a barra com o andamento continua inteira no alto, e o diário fica abaixo dela. */
+.prayer-screen.has-journal.is-focus { --pj-bar: calc(max(10px, env(safe-area-inset-top)) + 44px); }
+.prayer-screen.has-journal.is-focus .sermon-library-shell { display: flex; }
+.prayer-screen.has-journal.is-focus .prayer-main { width: 100%; }
+.has-journal.is-focus .pr-guide-top { height: var(--pj-bar); max-width: none; padding-inline: 20px; }
+.has-journal.is-focus .pj-panel { position: fixed; right: 0; margin-block: 0; width: calc(var(--pj-width) - 20px); }
+.has-journal.is-focus .pr-guide-scroll { margin-right: var(--pj-width); }
+.has-journal.is-focus[data-journal-side="left"] .pj-panel { right: auto; left: 0; margin-block: 0; }
+.has-journal.is-focus[data-journal-side="left"] .pr-guide-scroll { margin: 0 0 0 var(--pj-width); }
+
 @media (max-width: 859px), (orientation: portrait) {
-  .pj-panel { inset: auto 0 0; width: 100%; height: var(--pj-height); border-top: 1px solid var(--border-strong); border-left: 0; box-shadow: 0 -6px 20px rgba(20, 20, 20, .08); }
-  .pj-panel-head { padding-top: 4px; }
-  .prayer-screen.has-journal { right: 0; bottom: var(--pj-height); }
-  .prayer-screen.has-journal.is-focus .prayer-main { height: calc(100dvh - var(--pj-height)); }
-  .pj-panel.is-expanded { height: 100dvh; }
-  .pj-panel.is-expanded .pj-panel-head { padding-top: max(4px, env(safe-area-inset-top)); }
-  .pj-panel.is-typing { top: var(--pj-top, 0); bottom: auto; height: var(--pj-room, 100dvh); }
+  .prayer-screen { --pj-gap: 0px; }
+  .prayer-screen.has-journal[data-journal-side] .sermon-library-shell { grid-template: "bar" auto "main" 1fr "journal" auto / minmax(0, 1fr); }
+  .prayer-screen.has-journal[data-journal-side="top"] .sermon-library-shell { grid-template: "bar" auto "journal" auto "main" 1fr / minmax(0, 1fr); }
+  .prayer-screen[data-journal-side] .pj-panel { top: auto; bottom: 0; height: var(--pj-height); margin: 0; border-width: 1px 0 0; border-radius: 14px 14px 0 0; box-shadow: 0 -6px 20px rgba(20, 20, 20, .08); }
+  .prayer-screen[data-journal-side="top"] .pj-panel { top: var(--pj-bar); bottom: auto; border-width: 0 0 1px; border-radius: 0 0 14px 14px; box-shadow: 0 6px 20px rgba(20, 20, 20, .08); }
+  /* Com o diário logo abaixo dela, a barra do topo não some ao rolar. */
+  .has-journal[data-journal-side="top"].is-bar-hidden :is(.library-header, .sermon-library-main > .rp-head-row):not(:focus-within) { transform: none; }
+  .has-journal.is-focus[data-journal-side] .pj-panel { right: 0; left: 0; width: 100%; }
+  .has-journal.is-focus[data-journal-side] .pr-guide-scroll { margin: 0 0 var(--pj-height); }
+  .has-journal.is-focus[data-journal-side="top"] .pr-guide-scroll { margin: var(--pj-height) 0 0; }
 }
+.has-journal[data-journal-side] .pj-panel.is-expanded { position: fixed; z-index: 3; inset: var(--pj-bar) 0 0; width: 100%; height: auto; margin: 0; border-width: 0; border-radius: 0; box-shadow: none; }
+.pj-panel.is-expanded .pj-entry { width: 100%; max-width: 860px; margin-inline: auto; }
+.prayer-screen.is-journal-expanded { overflow: hidden; }
+.is-journal-expanded.is-bar-hidden .library-header { transform: none !important; }
+/* Com o teclado do celular aberto, o painel ocupa o espaço que sobra acima dele. */
+@media (max-width: 859px), (orientation: portrait) {
+  .has-journal[data-journal-side] .pj-panel.is-typing { position: fixed; z-index: 30; inset: var(--pj-top, 0) 0 auto; height: var(--pj-typing, 100dvh); border-width: 0; border-radius: 0; }
+}
+
+/* Pergunta de que lado fica o painel de escrita */
+.panel-side-dialog { width: min(440px, calc(100% - 28px)); }
+.panel-side-dialog h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+.panel-side-dialog p { margin: 6px 0 16px; color: var(--muted-foreground); font-size: 13.5px; line-height: 1.45; }
+.panel-side-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.panel-side-dialog .panel-side-options button { display: grid; justify-items: center; gap: 10px; width: 100%; height: auto; min-height: 0; padding: 16px 10px 12px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--foreground); font-size: 14.5px; font-weight: 600; }
+.panel-side-options svg { width: 112px; height: auto; fill: none; stroke: currentColor; stroke-linecap: round; }
+.panel-side-options .page { stroke: var(--border-strong); stroke-width: 1.5; }
+.panel-side-options .text { stroke: var(--muted-foreground); stroke-width: 2; opacity: .55; }
+.panel-side-options .pane { fill: color-mix(in srgb, var(--primary) 16%, transparent); stroke: var(--primary); stroke-width: 1.5; }
+.panel-side-options .ink { stroke: var(--primary); stroke-width: 2; }
+@media (hover: hover) { .panel-side-dialog .panel-side-options button:hover { border-color: var(--primary); background: var(--surface-muted); } }
 
 /* A entrada */
 .pj-entry { box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; min-height: 100%; padding: 14px 20px 28px; }
-.pj-entry-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pj-entry-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pj-entry-head > div:first-child { position: relative; flex: 1; min-width: 0; }
 .pj-date { margin: 0; color: var(--muted-foreground); font-size: 13px; font-weight: 550; letter-spacing: 0; }
 .pj-date::first-letter { text-transform: uppercase; }
-.pj-status { color: var(--muted-foreground); font-size: 12px; }
+.pj-status { display: block; min-height: 15px; overflow: hidden; color: var(--muted-foreground); font-size: 11.5px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .pj-entry input.pj-title, body.dark-theme .pj-entry input.pj-title { box-sizing: border-box; width: 100%; height: auto; min-height: 40px; padding: 2px 0; border: 0; border-radius: 0; outline: none; background: transparent !important; box-shadow: none; color: var(--foreground); font-family: "Lora", Georgia, serif; font-size: 24px; font-weight: 600; }
 .pj-entry input.pj-title:focus-visible { box-shadow: 0 1.5px 0 var(--pr-accent); }
 .pj-entry :is(.pj-title, .pj-text)::placeholder { color: color-mix(in srgb, var(--foreground) 48%, transparent); }
-.pj-entry .pj-modes { align-self: flex-start; }
+.pj-entry .pj-modes { flex: none; }
 .pj-entry .pj-modes button { position: relative; min-height: 34px; height: 34px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; box-shadow: none; color: var(--muted-foreground); font-size: 13px; font-weight: 550; }
 .pj-entry .pj-modes button.is-active { background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); color: var(--foreground); }
 body.dark-theme .pj-entry .pj-modes button.is-active { background: #3a3a37; }
@@ -20796,7 +20838,8 @@ body.dark-theme .pj-entry .pj-modes button.is-active { background: #3a3a37; }
   .pj-page .pj-entry { padding: 14px 14px 28px 22px; }
 }
 @media (max-width: 640px) {
-  .pj-panel-head { min-height: 44px; padding-left: 14px; }
+  .pj-panel-head { padding: 1px 4px 1px 14px; }
+  .pj-entry .pj-modes button { padding: 0 10px; }
   .pj-entry { gap: 6px; padding: 10px 14px 24px; }
   .pj-entry input.pj-title { font-size: 21px !important; }
   .prayer-screen .rp-head-actions .pj-toggle span { display: none; }

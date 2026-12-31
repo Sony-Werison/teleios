@@ -6,6 +6,7 @@ import { merge3, same } from './share-merge.js';
 import { dayKey } from './prayer.js';
 
 export const JOURNAL_KEY = 'canvas-biblico-prayer-journal-v1';
+export const JOURNAL_SIDE_KEY = 'canvas-biblico-prayer-journal-side-v1';
 export const TITLE_MAX = 200;
 export const TEXT_MAX = 100000;
 const isPlain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
