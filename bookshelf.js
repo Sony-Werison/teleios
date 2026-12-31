@@ -6,6 +6,7 @@ import {
 } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
 import { markdownFieldOf } from './markdown-field.js';
+import { createMarkdownToolbar } from './markdown-toolbar.js';
 import { HISTORY_ICON } from './share-history.js';
 import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
@@ -725,6 +726,7 @@ export function createBookshelfController({
   confirmDialog = ({ onConfirm }) => onConfirm?.(),
   showToast = () => {},
   syncNav = () => {},
+  initMobileToolbar = () => {},
   share = null
 } = {}) {
   let screen = null;
@@ -2570,9 +2572,28 @@ export function createBookshelfController({
     if (nextMode === 'handwriting') {
       mountInlineFieldPad(book, fieldKey);
     } else {
+      mountNoteToolbars(book);
       bodyEl.querySelector('textarea')?.focus();
     }
   }
+
+  // A barra de cada anotação é criada uma vez e volta ao lugar quando a tela é redesenhada.
+  const noteToolbars = new Map();
+  function mountNoteToolbars(book) {
+    if (!canEdit(book)) return;
+    for (const field of screen.querySelectorAll('[data-bs-notes] textarea[data-markdown]')) {
+      const key = field.closest('[data-bs-field-box]').dataset.bsFieldBox, id = `${book.id}:${key}`;
+      if (!noteToolbars.has(id)) {
+        const toolbar = createMarkdownToolbar('Ferramentas de edição da anotação', () => toolbar.element.parentElement?.querySelector('textarea[data-markdown]'));
+        initMobileToolbar(toolbar.element);
+        noteToolbars.set(id, toolbar);
+      }
+      field.before(noteToolbars.get(id).element);
+    }
+  }
+  document.addEventListener('selectionchange', () => {
+    if (screen?.hidden === false) for (const { element, sync } of noteToolbars.values()) if (element.isConnected) sync();
+  });
 
   function buildNotesMarkup(book) {
     const sections = book.noteSections, editable = canEdit(book);
@@ -2630,6 +2651,7 @@ export function createBookshelfController({
 
   function mountNotes(book) {
     for (const host of screen.querySelectorAll('[data-bs-notes] [data-bs-inline-hw]')) mountInlineFieldPad(book, host.dataset.bsInlineHw);
+    mountNoteToolbars(book);
   }
 
   // Abrir, criar ou mover uma seção redesenha só as anotações: a ficha acima não pisca nem perde o lugar.

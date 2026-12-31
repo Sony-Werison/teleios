@@ -58,10 +58,33 @@ const bible = {id: 'nvi', name: 'NVI', abbreviation: 'NVI', books: [{id: 'jo', n
       await sheet.press('Control+End');
       await keys('!Enter', 'dentro', '!Tab', '!Enter', 'mais', '!Enter', '!Enter', '!Enter', '## Graça', '!Enter', 'Um **peso** e um *fardo* ==leve==', '!Enter', '> Vinde a mim');
       await until(typed, 'Texto antigo\n- um item\n  - dentro\n  - mais\n## Graça\nUm **peso** e um *fardo* ==leve==\n> Vinde a mim');
-      assert.deepEqual(await sheet.evaluate(node => ['h2', 'strong', 'em', 'mark', 'blockquote', 'ul ul'].map(tag => node.querySelectorAll(tag).length)), [1, 1, 1, 1, 1, 1]);
+      assert.deepEqual(await sheet.evaluate(node => ['h2', 'strong', 'em', '[style*="255, 231, 147"]', 'blockquote', 'ul ul'].map(tag => node.querySelectorAll(tag).length)), [1, 1, 1, 1, 1, 1]);
       await shot('estante');
       await keys('!Enter', '!Enter', '**ops**', '!Control+z', ' fica'); await until(async () => (await typed()).split('\n').at(-1), '\\*\\*ops\\*\\* fica');
       await search('vinde'); assert.match(await page.locator('.quick-search-option').first().innerText(), /Um peso e um fardo leve Vinde a mim/); await page.keyboard.press('Escape');
+
+      // Barra de ferramentas: os mesmos botões do esboço, menos os que o markdown não guarda.
+      await page.keyboard.press('Control+a'); await page.keyboard.press('Delete');
+      const bar = page.locator('[data-bs-field-box="general"] .pulpit-editor-toolbar'), pressed = name => bar.locator(`button[aria-label="${name}"]`).getAttribute('aria-pressed');
+      const tool = async (group, name) => { if (mobile) await bar.locator('.mobile-cat-trigger', {hasText: group}).tap(); const button = bar.locator(`button[aria-label="${name}"]`); await (mobile ? button.tap() : button.click()); await page.waitForTimeout(80); };
+      assert.equal(await bar.locator('[data-command="underline"], [data-command^="justify"], input[type="color"], [data-outline-versions]').count(), 0);
+      await sheet.click(); await keys('Título'); await tool('Blocos', 'Aplicar título'); await until(typed, '# Título'); assert.equal(await pressed('Aplicar título'), 'true');
+      await keys('!Enter', 'graça e paz'); await tool('Blocos', 'Lista com marcadores'); await keys('!Enter', 'dentro'); await tool('Blocos', 'Aumentar recuo'); await until(typed, '# Título\n- graça e paz\n  - dentro');
+      await tool('Blocos', 'Formatar como citação'); await until(typed, '# Título\n- graça e paz\n> dentro'); await tool('Blocos', 'Formatar como citação'); await until(typed, '# Título\n- graça e paz\ndentro');
+      await keys('!Home', '!Shift+End'); await tool('Texto', 'Negrito'); await tool('Texto', 'Realçar'); await until(typed, '# Título\n- graça e paz\n**==dentro==**'); await shot('estante-barra');
+      await tool('Texto', 'Realçar'); await until(typed, '# Título\n- graça e paz\n**dentro**'); await tool('Mais', 'Desfazer'); await until(typed, '# Título\n- graça e paz\n**==dentro==**');
+      // Fechar e abrir mostra o realce guardado, que também sai pela barra.
+      await page.locator('[data-bs-field-box="general"] [data-bs-field-mode="handwriting"]').click(); assert.equal(await bar.count(), 0); await page.locator('[data-bs-field-box="general"] [data-bs-field-mode="text"]').click(); await bar.waitFor();
+      await sheet.locator('[style*="255, 231, 147"]').click(); await until(() => pressed('Realçar'), 'true'); await tool('Texto', 'Realçar'); await until(typed, '# Título\n- graça e paz\n**dentro**');
+      await keys('!Control+a'); await tool('Mais', 'Limpar formatação'); await shot('estante-barra-limpa'); await until(typed, 'Título\ngraça e paz\ndentro');
+      // Em uma anotação longa a barra continua à vista, abaixo do cabeçalho.
+      await sheet.press('Control+End'); for (let line = 0; line < 40; line++) await keys('!Enter', 'linha'); await page.waitForTimeout(200); await shot('estante-longa');
+      const inSight = async () => { const spot = await bar.evaluate(node => { const box = node.getBoundingClientRect(), button = [...node.querySelectorAll('button')].find(item => item.offsetWidth).getBoundingClientRect(), hit = document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2); return {top: box.top, bottom: box.bottom, free: node.contains(hit)}; });
+      assert.ok(spot.free && spot.top >= 0 && spot.bottom < viewport.height, JSON.stringify(spot)); };
+      await inSight(); await page.evaluate(() => document.querySelector('.bookshelf-screen').scrollBy(0, -120)); await page.waitForTimeout(400); await inSight(); await shot('estante-longa-sobe');
+      await page.keyboard.press('Control+a'); await page.keyboard.press('Delete'); await keys('primeira'); await page.locator('[data-bs-add-note="blank"]').click();
+      const part = page.locator('.bs-note-card.is-open').last(); await part.locator('.md-surface').click(); await keys('seção'); await part.locator('.pulpit-editor-toolbar').waitFor();
+      await until(async () => (await stored(BOOKS))[0].noteSections.at(-1).text, 'seção'); await until(typed, 'primeira');
 
       // Anotações da Bíblia: referências continuam virando links, e o texto comum com asteriscos não muda.
       await search('primeira linha'); await page.locator('.quick-search-option').first().click();

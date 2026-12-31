@@ -21871,7 +21871,7 @@ textarea.md-source { display:none!important; }
 :is(.md-surface,.md-text,.chapter-note-editor) pre code { padding:0;background:transparent;font-size:1em; }
 :is(.md-surface,.md-text,.chapter-note-editor) mark { padding:0 .1em;border-radius:2px;background:#ffe793;color:#26231a; }
 /* Ao juntar dois blocos, o navegador copia o tamanho antigo para dentro do texto. */
-:is(.md-surface,.chapter-note-editor) :is(span,font) { background:transparent!important;color:inherit!important;font-family:inherit!important;font-size:inherit!important; }
+:is(.md-surface,.chapter-note-editor) :is(span,font):not([style*="rgb(255, 231, 147)"]) { background:transparent!important;color:inherit!important;font-family:inherit!important;font-size:inherit!important; }
 /* A folha pautada do diário só casa com as linhas se tudo tiver a altura de uma linha. */
 .pj-entry .pj-text + .md-surface :is(h1,h2,h3,h4,h5,h6,blockquote,pre) { margin-block:0;padding-block:0;line-height:32px; }
 .pj-entry .pj-text + .md-surface hr { height:32px;margin:0;background:linear-gradient(var(--border-strong),var(--border-strong)) center/100% 1px no-repeat; }
@@ -21879,3 +21879,9 @@ textarea.md-source { display:none!important; }
 .pr-dialog .md-surface { max-height:45dvh;overflow-y:auto; }
 .pr-story .pr-story-text { margin:2px 0 0;font-size:14px;line-height:1.5; }
 .pr-answer .pr-answer-text.md-text,.pr-guide-notes.md-text { white-space:pre-wrap; }
+/* Barra de ferramentas das anotações da Estante: fica à vista enquanto o texto rola. */
+.bs-notes .pulpit-editor-toolbar { top: 62px; width: auto; max-width: none; margin: 0 0 8px; border: 1px solid var(--border); border-radius: 8px; }
+body.is-phone-viewport .bs-notes .pulpit-editor-toolbar { position: sticky !important; margin: 0 0 8px !important; transition: top .18s ease; }
+body.is-phone-viewport .is-bar-hidden .bs-notes .pulpit-editor-toolbar { top: 6px; }
+.pulpit-editor-toolbar button:disabled { opacity: .38; cursor: default; }
+:is(.md-surface,.chapter-note-editor) [style*="rgb(255, 231, 147)"] { padding: 0 .1em; border-radius: 2px; color: #26231a !important; }
