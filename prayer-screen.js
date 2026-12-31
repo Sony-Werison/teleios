@@ -285,8 +285,8 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   const streakText = () => seen.streak > 1 ? `${seen.streak} dias seguidos` : '';
 
   const isPrayed = group => { const { done, total } = progressOf([group]); return done === total; };
-  // Com as mesmas pessoas todos os dias, não há sorteio para trocar.
-  const canSwap = group => !isMandatory(group) && store.sessionChoice().mode !== 'people';
+  // Só o sorteio tem o que trocar.
+  const canSwap = group => !isMandatory(group) && store.sessionChoice().mode === 'random';
   function todayCards(groups) {
     return `<div class="pr-grid pr-day-cards">${groups.map(group => group.person ? personMarkup(group, { daily: true }) : `<article class="pr-card">${reasonMarkup(group.motives[0], { categoryId: group.categoryId, swapId: canSwap(group) ? group.id : '' })}</article>`).join('')}</div>`;
   }
@@ -309,31 +309,37 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
   }
 
   /* Pedidos do dia: quantos são e de onde vêm */
-  const needsChoice = () => !isReadOnly() && !store.sessionChoice().configured && allPrayed().some(group => prayables(group).length);
-  const nameOf = (list, id) => list.find(entry => entry.id === id);
+  const needsChoice = () => { const { pending, configured } = store.sessionChoice(); return pending || !configured && !isReadOnly(); };
+  const hasPrayers = () => allPrayed().some(group => prayables(group).length);
   function choiceText() {
-    const { mode, size, categoryIds, personIds } = store.sessionChoice(), count = plural(size, 'pedido', 'pedidos');
-    if (mode === 'people') return personIds.length === 1 ? `${nameOf(store.items(), personIds[0]).title}, todos os dias` : `As mesmas ${personIds.length} pessoas todos os dias`;
-    if (mode === 'random') return `${count} por dia, ${size === 1 ? 'sorteado' : 'sorteados'} entre todos`;
-    const names = categoryIds.map(id => nameOf(store.categories(), id).name);
-    return `${count} por dia, de ${names.length > 2 ? `${names.length} categorias` : names.join(' e ')}`;
+    const { mode, size, ids } = store.sessionChoice(), people = mode === 'people';
+    if (mode === 'random') return `${plural(size, 'pedido', 'pedidos')} por dia, ${size === 1 ? 'sorteado' : 'sorteados'} entre todos`;
+    const names = ids.map(id => (people ? store.items() : store.categories()).find(entry => entry.id === id)).map(entry => people ? entry.title : entry.name);
+    return `Hoje: ${names.length > 2 ? `${names.length} ${people ? 'pessoas' : 'categorias'}` : names.join(' e ')}`;
+  }
+  // Quem já foi orado neste ciclo aparece marcado e no fim, mas pode ser escolhido de novo.
+  function pickMarkup(mode, ids, chip) {
+    const options = store.sessionOptions(mode).sort((a, b) => a.prayed - b.prayed), people = mode === 'people', prayed = options.filter(entry => entry.prayed).length;
+    if (!options.length) return `<p class="pr-sub">${people ? 'Você ainda não cadastrou pessoas. <button type="button" class="rp-link-btn" data-pr="new-person">Nova pessoa</button>' : 'Nenhuma categoria tem motivos ainda. <button type="button" class="rp-link-btn" data-pr="new-reason">Novo motivo</button>'}</p>`;
+    const done = people ? 'já lembrada em oração' : 'já orada', note = prayed === options.length ? `Você já orou por ${people ? 'todas as pessoas' : 'todas as categorias'}.` : `${ICONS.check} ${people ? 'Pessoas' : 'Categorias'} pelas quais você já orou.`;
+    return `<div class="pr-chips">${options.map(entry => chip('choice-pick', entry.id, `${esc(entry.name)}${entry.prayed ? ICONS.check : ''}`, ids.includes(entry.id), `${entry.color === undefined ? '' : ` data-color="${entry.color}"`}${entry.prayed ? ` data-prayed aria-label="${esc(entry.name)}, ${done}"` : ''}`)).join('')}</div>
+      ${prayed ? `<p class="pr-sub pr-choice-note"><span>${note}</span><button type="button" class="rp-link-btn" data-pr="reset">Começar novo ciclo</button></p>` : ''}`;
   }
   function choiceMarkup() {
     draft ||= store.sessionChoice();
-    const first = !store.sessionChoice().configured, { mode, size } = draft, sizes = [...new Set([...SIZES, size])].sort((a, b) => a - b);
+    const saved = store.sessionChoice(), first = !saved.configured, { mode, size, ids } = draft, sizes = [...new Set([...SIZES, size])].sort((a, b) => a - b);
+    // No dia a dia a pergunta é só quem entra hoje; o jeito de escolher fica a um toque.
+    const daily = !first && saved.pending && !draft.full;
     const chip = (action, id, label, pressed, extra = '') => `<button type="button" class="pr-filter" aria-pressed="${pressed}" data-pr="${action}" data-id="${esc(id)}" data-pr-key="${action}-${esc(id)}"${extra}>${label}</button>`;
-    const modes = [['random', 'Aleatórios', 'O app sorteia entre todos os seus motivos.', ICONS.shuffle], ['categories', 'Categorias', 'O sorteio usa só as categorias que você escolher.', ICONS.tag], ['people', 'Pessoas', 'As pessoas que você escolher, todos os dias.', ICONS.person]];
-    const picked = mode === 'people' ? draft.personIds : draft.categoryIds;
-    const options = mode === 'categories' ? store.categories().map(entry => chip('choice-pick', entry.id, esc(entry.name), picked.includes(entry.id), ` data-color="${entry.color}"`))
-      : mode === 'people' ? store.groups().filter(group => group.person).map(group => chip('choice-pick', group.id, esc(group.title), picked.includes(group.id))) : [];
-    const empty = mode === 'people' ? `Você ainda não cadastrou pessoas. <button type="button" class="rp-link-btn" data-pr="new-person">Nova pessoa</button>` : `Você ainda não criou categorias. <button type="button" class="rp-link-btn" data-pr="new-category">Nova categoria</button>`;
+    const modes = [['random', 'Aleatórios', 'O app sorteia entre todos os seus motivos.', ICONS.shuffle], ['categories', 'Categorias', 'A cada dia, você escolhe as categorias.', ICONS.tag], ['people', 'Pessoas', 'A cada dia, você escolhe as pessoas.', ICONS.person]];
+    const question = mode === 'people' ? 'Por quem você quer orar hoje?' : 'Por quais categorias você quer orar hoje?';
+    const daysNote = store.items().some(item => item.starred && !isResolved(item)) ? '<p class="pr-sub">Os motivos marcados como “todos os dias” entram sempre.</p>' : '';
     return `<section class="pr-choice" aria-labelledby="pr-choice-title">
-      <div><h2 id="pr-choice-title">${first ? 'Como você quer orar a cada dia?' : 'Pedidos de cada dia'}</h2><p class="pr-sub">${first ? 'Você pode mudar isso depois, aqui mesmo na aba Hoje.' : 'Mudar a escolha refaz a lista de hoje.'}</p></div>
+      ${daily ? `<div class="pr-choice-part"><h2 id="pr-choice-title">${question}</h2>${pickMarkup(mode, ids, chip)}</div>` : `<div><h2 id="pr-choice-title">${first ? 'Como você quer orar a cada dia?' : 'Pedidos de cada dia'}</h2><p class="pr-sub">${first ? 'Você pode mudar isso depois, aqui mesmo na aba Hoje.' : 'Mudar a escolha refaz a lista de hoje.'}</p></div>
       <div class="pr-choice-modes" role="group" aria-label="De onde vêm os pedidos">${modes.map(([id, label, text, icon]) => `<button type="button" class="pr-choice-mode" aria-pressed="${mode === id}" data-pr="choice-mode" data-id="${id}" data-pr-key="choice-mode-${id}">${icon}<span><strong>${label}</strong><small>${text}</small></span></button>`).join('')}</div>
-      ${mode === 'random' ? '' : `<div class="pr-choice-part"><h3>${mode === 'people' ? 'Por quem você quer orar?' : 'Quais categorias?'}</h3>${options.length ? `<div class="pr-chips">${options.join('')}</div>` : `<p class="pr-sub">${empty}</p>`}</div>`}
-      ${mode === 'people' ? '' : `<div class="pr-choice-part"><h3>Quantos pedidos por dia?</h3><div class="pr-sizes">${sizes.map(value => chip('choice-size', value, value, value === size)).join('')}</div><p class="pr-sub">Uma pessoa com vários motivos conta como um pedido.</p></div>`}
-      ${store.items().some(item => item.starred && !isResolved(item)) ? '<p class="pr-sub">Os motivos marcados como “todos os dias” entram sempre.</p>' : ''}
-      <div class="pr-dialog-actions">${first ? '' : plainButton('choice-cancel', 'Cancelar')}<button type="button" class="rp-primary-btn" data-pr="choice-save" data-pr-key="choice-save">${first ? 'Ver os pedidos de hoje' : 'Salvar'}</button></div>
+      ${mode === 'random' ? `<div class="pr-choice-part"><h3>Quantos pedidos por dia?</h3><div class="pr-sizes">${sizes.map(value => chip('choice-size', value, value, value === size)).join('')}</div><p class="pr-sub">Uma pessoa com vários motivos conta como um pedido.</p></div>` : `<div class="pr-choice-part"><h3>${question}</h3>${pickMarkup(mode, ids, chip)}</div>`}`}
+      ${daysNote}
+      <div class="pr-dialog-actions">${daily ? plainButton('choice-full', 'Orar de outro jeito', ' data-pr-key="choice-full"') : first ? '' : plainButton('choice-cancel', 'Cancelar')}<button type="button" class="rp-primary-btn" data-pr="choice-save" data-pr-key="choice-save">${first || saved.pending ? 'Ver os pedidos de hoje' : 'Salvar'}</button></div>
     </section>`;
   }
   function saveChoice() {
@@ -346,11 +352,12 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
 
   function todayMarkup() {
     if (!store.items().length) return firstUseMarkup();
-    if (draft || needsChoice()) return choiceMarkup();
-    const groups = todayGroups(), changeButton = `<button type="button" class="rp-link-btn" data-pr="choose" data-pr-key="choose" aria-label="Mudar os pedidos de cada dia">Mudar</button>`;
+    if (draft || hasPrayers() && needsChoice()) return choiceMarkup();
+    const groups = todayGroups(), changeButton = `<button type="button" class="rp-link-btn" data-pr="choose" data-pr-key="choose" aria-label="Mudar os pedidos de hoje">Mudar</button>`;
     if (!groups.length) {
       return overdueMarkup() + inboxNotice() + memoryMarkup() + (allPrayed().some(group => prayables(group).length)
-        ? emptyMarkup('Você orou por todos', store.sessionChoice().mode === 'categories' ? 'Tudo o que há nas categorias escolhidas já foi lembrado neste ciclo.' : 'Todas as pessoas e motivos deste ciclo já foram lembrados.', '<div class="pr-empty-actions"><button type="button" class="rp-primary-btn" data-pr="reset">Começar novo ciclo</button>' + plainButton('choose', 'Mudar os pedidos') + '</div>')
+        ? store.sessionChoice().mode === 'random' ? emptyMarkup('Você orou por todos', 'Todas as pessoas e motivos deste ciclo já foram lembrados.', `<div class="pr-empty-actions"><button type="button" class="rp-primary-btn" data-pr="reset">Começar novo ciclo</button>${plainButton('choose', 'Mudar os pedidos')}</div>`)
+          : emptyMarkup('Nada mais para hoje', 'O que você escolheu para hoje não tem mais motivos em aberto.', '<button type="button" class="rp-primary-btn" data-pr="choose">Escolher outros</button>')
         : emptyMarkup('Nada para orar hoje', 'Adicione um motivo a uma categoria ou pessoa para ele entrar no sorteio diário.', '<button type="button" class="rp-primary-btn" data-pr="new-reason">Novo motivo</button>'));
     }
     const { done, total } = progressOf(groups), left = total - done;
@@ -517,7 +524,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
     // Só o dono exclui; quem recebeu pode sair do compartilhamento.
     const last = [...(share ? [[kind === 'category' ? 'share-category' : 'share', share.label(id), ICONS.share]] : []), ...(received ? [] : [[kind === 'category' ? 'delete-category' : 'delete-item', 'Excluir', ICONS.trash, true]])];
     if (kind === 'head') return [
-      ...(tab === 'today' && store.items().length && !draft ? [['choose', 'Mudar os pedidos de cada dia', ICONS.list], ...(store.sessionChoice().mode === 'people' ? [] : [['shuffle', 'Sortear outros para hoje', ICONS.swap], ['reset', 'Começar novo ciclo', ICONS.reopen]])] : []),
+      ...(tab === 'today' && store.items().length && !draft ? [['choose', 'Mudar os pedidos de hoje', ICONS.list], ...(store.sessionChoice().mode === 'random' ? [['shuffle', 'Sortear outros para hoje', ICONS.swap]] : []), ['reset', 'Começar novo ciclo', ICONS.reopen]] : []),
       ['new-person', 'Nova pessoa', ICONS.person], ['new-category', 'Nova categoria', ICONS.tag], ...(share ? [['share-all', 'Compartilhar tudo', ICONS.share]] : [])
     ];
     if (kind === 'category') return [...(canAdd({ id }) ? [['new-reason', 'Novo motivo aqui', ICONS.plus], ['edit-category', 'Renomear', ICONS.edit]] : []), ...last];
@@ -617,10 +624,11 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       share: () => item && share.open({ kind: 'prayer', id: shareId(id), title: item.title, parents: parentsOf(item) }),
       'share-category': () => share.open({ kind: 'prayer', id: shareId(id, 'category'), title: store.categories().find(entry => entry.id === id)?.name }),
       'share-all': () => share.open({ kind: 'prayer' }),
-      choose: () => { if (isReadOnly()) { showToast('Conecte-se à internet para alterar suas orações.'); return; } draft = store.sessionChoice(); render(); screen.scrollTop = 0; screen.querySelector(`[data-pr-key="choice-mode-${draft.mode}"]`)?.focus({ preventScroll: true }); },
-      'choice-mode': () => { draft.mode = id; render(); },
+      choose: () => { if (isReadOnly()) { showToast('Conecte-se à internet para alterar suas orações.'); return; } draft = { ...store.sessionChoice(), full: true }; render(); screen.scrollTop = 0; screen.querySelector(`[data-pr-key="choice-mode-${draft.mode}"]`)?.focus({ preventScroll: true }); },
+      'choice-full': () => { draft.full = true; render(); screen.querySelector(`[data-pr-key="choice-mode-${draft.mode}"]`)?.focus({ preventScroll: true }); },
+      'choice-mode': () => { const now = store.sessionChoice(); draft.ids = id === now.mode ? now.ids : []; draft.mode = id; render(); },
       'choice-size': () => { draft.size = Number(id); render(); },
-      'choice-pick': () => { const name = draft.mode === 'people' ? 'personIds' : 'categoryIds'; draft[name] = draft[name].includes(id) ? draft[name].filter(other => other !== id) : [...draft[name], id]; render(); },
+      'choice-pick': () => { draft.ids = draft.ids.includes(id) ? draft.ids.filter(other => other !== id) : [...draft.ids, id]; render(); },
       'choice-cancel': () => { draft = null; render(); screen.querySelector('[data-pr-key="choose"]')?.focus({ preventScroll: true }); },
       'choice-save': saveChoice,
       folder: () => openFolder(id),
@@ -634,7 +642,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
       shuffle: () => mutate(() => store.reshuffle()),
       finish: () => prayAll(store.today()),
       'guide-finish': () => { if (prayAll(guideGroups())) setFocus(false); },
-      reset: () => confirmDialog({ title: 'Começar um novo ciclo?', message: `${store.sessionChoice().mode === 'categories' ? 'O que foi orado nas categorias escolhidas' : 'Tudo o que foi orado'} volta a ficar pendente. As respostas e o histórico continuam guardados.`, confirmLabel: 'Começar', destructive: false, onConfirm: () => mutate(() => store.resetCycle()) }),
+      reset: () => confirmDialog({ title: 'Começar um novo ciclo?', message: 'Tudo o que foi orado volta a ficar pendente. As respostas e o histórico continuam guardados.', confirmLabel: 'Começar', destructive: false, onConfirm: () => mutate(() => store.resetCycle()) }),
       focus: () => setFocus(!focusMode),
       organize: () => setTab('list', 'none'),
       day: () => { selectedDay = id; render(); },
@@ -912,6 +920,7 @@ export function createPrayerController({ escapeHtml, attachHeader, confirmDialog
 
   function getSummaryStats() {
     if (!store.items().length) return { meta: 'Comece sua lista' };
+    if (store.sessionChoice().pending) return { meta: 'Escolha por quem orar hoje' };
     const { done, total } = progressOf(store.today({ peek: true }));
     return { meta: !total ? 'Ciclo completo' : done === total ? 'Oração de hoje completa' : 'Motivos de hoje para orar' };
   }

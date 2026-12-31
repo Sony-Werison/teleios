@@ -19337,6 +19337,12 @@ body.dark-theme .prayer-screen [data-color] { --cat-text: color-mix(in srgb, var
 .pr-choice-mode small { color: var(--muted-foreground); font-size: 13px; font-weight: 400; line-height: 1.4; }
 .prayer-screen button.pr-choice-mode[aria-pressed="true"] { border-color: var(--pr-accent); background: color-mix(in srgb, var(--pr-accent) 9%, var(--surface)); box-shadow: inset 0 0 0 1px var(--pr-accent); }
 .pr-choice-mode[aria-pressed="true"] > svg { color: var(--pr-accent); }
+button.pr-filter[data-prayed]:not([aria-pressed="true"]) { background: transparent; color: var(--muted-foreground); font-weight: 450; }
+button.pr-filter[data-prayed] svg, .pr-choice-note svg { width: 13px; height: 13px; color: var(--pr-accent); fill: none; stroke-width: 3; }
+.pr-choice-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.prayer-screen .pr-choice .pr-sub .rp-link-btn { min-height: 32px; padding: 0 2px; font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px; }
+.pr-choice .pr-chips button.pr-filter { height: 38px; min-height: 38px; padding-inline: 14px; font-size: 14px; }
+.pr-choice .pr-chips { gap: 8px; }
 .pr-choice .pr-dialog-actions { justify-content: flex-end; }
 .pr-choice .pr-dialog-actions button { min-height: 44px; padding-inline: 20px; }
 .pr-notice { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 13px; }
@@ -19626,7 +19632,8 @@ body.dark-theme .pr-dialog { --pr-accent: #cf86fa; }
   .pr-tabs .rp-filter-tab { flex: 1 1 auto; justify-content: center; min-width: 0; gap: 4px; padding: 0 4px !important; }
   .pr-choice { gap: 18px; }
   .prayer-screen button.pr-choice-mode { flex-direction: row; gap: 12px; padding: 11px 13px; }
-  .pr-choice .pr-dialog-actions .rp-primary-btn { flex: 1; justify-content: center; }
+  .pr-choice .pr-dialog-actions { flex-flow: row wrap-reverse; }
+  .pr-choice .pr-dialog-actions button { flex: 1 0 auto; justify-content: center; }
   .pr-folders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 10px; }
   .pr-folder { min-height: 104px; }
   .prayer-screen button.pr-folder-open { padding: 11px 0 11px 12px; }

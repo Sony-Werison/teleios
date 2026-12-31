@@ -90,11 +90,17 @@ const seed={'canvas-biblico-prayer-items-v1':items,'canvas-biblico-prayer-catego
   await screen.locator('[data-pr-key="choice-mode-people"]').click();assert.equal(await page.evaluate(()=>document.activeElement.dataset.prKey),'choice-mode-people');
   await screen.locator('[data-pr="choice-save"]').click();await page.getByText('Escolha pelo menos uma pessoa.').waitFor();
   await pick('Marina Exemplo');await shot('05-escolha-pessoas');await screen.locator('[data-pr="choice-save"]').click();
-  await screen.getByText('Marina Exemplo, todos os dias').waitFor();assert.equal(await screen.locator('.pr-card').count(),1);
+  await screen.getByText('Hoje: Marina Exemplo').waitFor();assert.equal(await screen.locator('.pr-card').count(),1);
   await screen.locator('[data-pr-key="menu-head-"]').click();assert.equal(await screen.locator('.pr-menu [data-pr="shuffle"]').count(),0);await page.keyboard.press('Escape');
-  await screen.locator('[data-pr-key="choose"]').click();await screen.locator('[data-pr-key="choice-mode-categories"]').click();await pick('Igreja');await pick('3');await shot('05-escolha-categorias');await screen.locator('[data-pr="choice-save"]').click();
-  assert.equal(await startNote.innerText(),'3 pedidos por dia, de Igreja');assert.equal(await screen.locator('.pr-card').count(),3,'duas da igreja e a que tem motivo diário');
+  // No dia seguinte pergunta de novo, com quem já foi orado marcado
+  await screen.locator('[data-pr="finish"]').click();await screen.getByText('Oração de hoje completa').waitFor();
+  const yesterday=()=>page.evaluate(()=>{const day=new Date(Date.now()-864e5),key='canvas-biblico-prayer-session-v1',items='canvas-biblico-prayer-items-v1';localStorage.setItem(key,JSON.stringify({...JSON.parse(localStorage.getItem(key)),pickedOn:'2026-01-01'}));localStorage.setItem(items,JSON.stringify(JSON.parse(localStorage.getItem(items)).map(item=>item.prayedAt?{...item,prayedAt:day.toISOString()}:item)))});
+  await yesterday();await screen.locator('.pr-tabs [data-id="today"]').click();await screen.getByRole('heading',{name:'Por quem você quer orar hoje?'}).waitFor();await shot('05-dia-seguinte');await page.setViewportSize({width:360,height:740});await fits();await page.setViewportSize({width:1280,height:800});
+  assert.deepEqual(await choice.locator('.pr-chips button').allInnerTexts(),['Otávio Exemplo','Marina Exemplo']);assert.equal(await choice.locator('[data-prayed]').innerText(),'Marina Exemplo');assert.equal(await choice.locator('[aria-pressed="true"]').count(),0,'nada vem escolhido');
+  await screen.locator('[data-pr="choice-full"]').click();await screen.locator('[data-pr-key="choice-mode-categories"]').click();await pick('Igreja');await shot('05-escolha-categorias');await screen.locator('[data-pr="choice-save"]').click();
+  assert.equal(await startNote.innerText(),'Hoje: Igreja');assert.equal(await screen.locator('.pr-card').count(),3,'as duas da igreja e a que tem motivo diário');
   await screen.locator('[data-pr-key="choose"]').click();await screen.locator('[data-pr-key="choice-mode-random"]').click();await screen.locator('[data-pr="choice-cancel"]').click();assert.equal((await saved()).mode,'categories','cancelar mantém a escolha');
+  await screen.locator('[data-pr-key="choose"]').click();await choice.locator('[data-pr="reset"]').click();await page.locator('#app-confirm-dialog [value="confirm"]').click();await choice.locator('[data-prayed]').waitFor({state:'detached'});await screen.locator('[data-pr="choice-cancel"]').click();
   await screen.locator('[data-pr-key="choose"]').click();await screen.locator('[data-pr-key="choice-mode-random"]').click();await pick('5');await screen.locator('[data-pr="choice-save"]').click();
   assert.equal(await startNote.innerText(),'5 pedidos por dia, sorteados entre todos');await shot('05-hoje');await fits();assert.equal(await screen.getByText(/\d+ de \d+ orados/).count(),0);
   assert.equal(await screen.locator('.pr-card').count(),3);const count=async done=>assert.equal(await screen.locator('.pr-check.is-done').count(),done);await count(0);
