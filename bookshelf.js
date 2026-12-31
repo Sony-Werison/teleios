@@ -84,20 +84,23 @@ function formatDatePtBr(iso, { compact = false } = {}) {
       year: 'numeric'
     }).format(dt);
   }
+  if (/^\d{4}$/.test(raw)) return raw;
   return '';
 }
 
 function buildDateSortKey(iso) {
   const raw = String(iso || '').trim();
+  if (/^\d{4}$/.test(raw)) return `${raw}-01-01`;
   if (/^\d{4}-\d{2}$/.test(raw)) return `${raw}-01`;
   return raw;
 }
 
-function sanitizeBookDate(raw, allowMonth = false) {
+function sanitizeBookDate(raw, allowPartial = false) {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-  if (allowMonth && /^\d{4}-\d{2}$/.test(trimmed)) return trimmed;
+  if (allowPartial && /^\d{4}-\d{2}$/.test(trimmed)) return trimmed;
+  if (allowPartial && /^\d{4}$/.test(trimmed)) return trimmed;
   return '';
 }
 
@@ -151,28 +154,54 @@ export function applyOutlineOrder(summary, order) {
 const READING_STATUSES = ['reading', 'partial'];
 const readingValues = book => ({ readChapters: book?.readChapters, readPages: book?.readPages, chapterTotal: book?.chapterTotal, pages: book?.pages, mapped: book?.summary?.chapters?.length });
 
-/** Encerramento da leitura: dia completo ou só o mês. */
-const finishedModeOf = value => /^\d{4}-\d{2}$/.test(String(value || '').trim()) ? 'month' : 'date';
+/** Encerramento da leitura: dia completo, só o mês ou só o ano. */
+const finishedModeOf = value => {
+  const raw = String(value || '').trim();
+  if (/^\d{4}$/.test(raw)) return 'year';
+  if (/^\d{4}-\d{2}$/.test(raw)) return 'month';
+  return 'date';
+};
+function applyFinishedInputMode(input, mode) {
+  if (mode === 'year') {
+    input.type = 'number';
+    input.inputMode = 'numeric';
+    input.min = '1';
+    input.max = '9999';
+    input.step = '1';
+    input.placeholder = 'AAAA';
+    return;
+  }
+  input.removeAttribute('min');
+  input.removeAttribute('step');
+  input.removeAttribute('inputmode');
+  input.removeAttribute('placeholder');
+  input.type = mode;
+  input.max = mode === 'month' ? '9999-12' : '9999-12-31';
+}
 function finishedFieldMarkup(value, { id, label, attributes = '' }) {
   const mode = finishedModeOf(value);
+  const inputAttrs = mode === 'year'
+    ? 'type="number" inputmode="numeric" min="1" max="9999" step="1" placeholder="AAAA"'
+    : `type="${mode}" max="${mode === 'month' ? '9999-12' : '9999-12-31'}"`;
   return `
     <div class="bs-field-label-row">
       <label for="${id}">${label}</label>
       <div class="bs-date-mode-switch" role="group" aria-label="Precisão da data de encerramento">
-        ${[['date', 'Dia'], ['month', 'Mês']].map(([item, text]) => `<button type="button" class="${mode === item ? 'is-active' : ''}" data-bs-finished-mode="${item}" aria-pressed="${mode === item}">${text}</button>`).join('')}
+        ${[['date', 'Dia'], ['month', 'Mês'], ['year', 'Ano']].map(([item, text]) => `<button type="button" class="${mode === item ? 'is-active' : ''}" data-bs-finished-mode="${item}" aria-pressed="${mode === item}">${text}</button>`).join('')}
       </div>
     </div>
-    <input id="${id}" type="${mode}" ${attributes} max="${mode === 'month' ? '9999-12' : '9999-12-31'}" value="${sanitizeBookDate(value, true)}">
+    <input id="${id}" ${inputAttrs} ${attributes} value="${sanitizeBookDate(value, true)}">
   `;
 }
 function bindFinishedField(root, onChange = () => {}) {
   const input = root.querySelector('input');
-  let mode = input.type === 'month' ? 'month' : 'date', exact = mode === 'date' ? input.value : '';
+  let mode = input.type === 'number' ? 'year' : input.type === 'month' ? 'month' : 'date';
+  let exact = mode === 'date' ? input.value : '';
+  let exactMonth = mode === 'date' || mode === 'month' ? input.value.slice(0, 7) : '';
   const show = (next, value) => {
     mode = next;
     input.value = '';
-    input.type = next;
-    input.max = next === 'month' ? '9999-12' : '9999-12-31';
+    applyFinishedInputMode(input, next);
     input.value = value;
     root.querySelectorAll('[data-bs-finished-mode]').forEach(button => {
       const active = button.dataset.bsFinishedMode === next;
@@ -183,14 +212,35 @@ function bindFinishedField(root, onChange = () => {}) {
   root.addEventListener('click', event => {
     const next = event.target.closest('[data-bs-finished-mode]')?.dataset.bsFinishedMode;
     if (!next || next === mode || input.disabled) return;
-    const value = input.value;
-    if (mode === 'date' && value) exact = value;
-    // Voltar para o dia recupera o que estava lá; sem ele, o mês continua salvo até um dia ser escolhido.
-    show(next, next === 'month' ? value.slice(0, 7) : exact && (!value || exact.startsWith(value)) ? exact : '');
-    if (input.value) onChange(input.value);
+    const value = String(input.value || '').trim();
+    if (mode === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) { exact = value; exactMonth = value.slice(0, 7); }
+    else if (mode === 'month' && /^\d{4}-\d{2}$/.test(value)) exactMonth = value;
+    let nextValue = '';
+    if (next === 'year') nextValue = /^\d{4}/.test(value) ? value.slice(0, 4) : '';
+    else if (next === 'month') nextValue = /^\d{4}-\d{2}/.test(value) ? value.slice(0, 7) : (exactMonth && (!value || exactMonth.startsWith(value)) ? exactMonth : '');
+    else nextValue = exact && (!value || exact.startsWith(value)) ? exact : '';
+    // Voltar para uma precisão maior recupera o que estava lá; sem ele, a data menos precisa continua salva até outra ser escolhida.
+    show(next, nextValue);
+    if (input.value) onChange(sanitizeBookDate(input.value, true));
   });
-  input.addEventListener('change', () => { if (!input.validity.badInput) onChange(sanitizeBookDate(input.value, true)); });
-  return { set(value) { if (document.activeElement !== input && value !== input.value && !(input.type === 'date' && !input.value && finishedModeOf(value) === 'month')) show(finishedModeOf(value), value); } };
+  input.addEventListener('change', () => {
+    if (input.validity.badInput) return;
+    const raw = String(input.value || '').trim();
+    if (!raw) { onChange(''); return; }
+    const cleaned = sanitizeBookDate(raw, true);
+    if (!cleaned) return;
+    if (mode === 'date') { exact = cleaned; exactMonth = cleaned.slice(0, 7); }
+    else if (mode === 'month') exactMonth = cleaned;
+    onChange(cleaned);
+  });
+  return {
+    set(value) {
+      const nextMode = finishedModeOf(value);
+      const keepingPartial = (mode === 'date' && !input.value && (nextMode === 'month' || nextMode === 'year'))
+        || (mode === 'month' && !input.value && nextMode === 'year');
+      if (document.activeElement !== input && value !== input.value && !keepingPartial) show(nextMode, value);
+    }
+  };
 }
 
 const GRIP_ICON = '<svg viewBox="0 0 16 20" width="14" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="4" r="1.6"/><circle cx="11" cy="4" r="1.6"/><circle cx="5" cy="10" r="1.6"/><circle cx="11" cy="10" r="1.6"/><circle cx="5" cy="16" r="1.6"/><circle cx="11" cy="16" r="1.6"/></svg>';

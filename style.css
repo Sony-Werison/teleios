@@ -20788,7 +20788,7 @@ body.splash-active #home-screen :is(*, *::before, *::after) { animation-play-sta
 .bs-hero-field { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 5px; }
 .bs-hero-field .bs-rating-control, .bs-hero-field .bs-hero-tags { min-height: 34px; margin: 0; }
 .bs-hero-field .bs-rating-control { margin-left: -5px; }
-.bs-hero-finished { width: 168px; }
+.bs-hero-finished { width: 206px; }
 @media (min-width: 641px) and (max-width: 900px) {
   .bs-hero-fields { column-gap: 14px; }
 }
@@ -20804,7 +20804,7 @@ body.splash-active #home-screen :is(*, *::before, *::after) { animation-play-sta
 .bs-hero-field.is-goal button { min-height: 34px; }
 .bs-hero-finished .bs-field-label-row { width: 100%; height: 16px; }
 .bs-hero .bs-hero-finished .bs-date-mode-switch { padding: 1px; }
-.bs-hero .bs-hero-finished .bs-date-mode-switch button { min-height: 17px; padding: 0 7px; }
+.bs-hero .bs-hero-finished .bs-date-mode-switch button { min-height: 17px; padding: 0 6px; }
 .bs-hero-finished .bs-field-label-row label { color: var(--muted-foreground); font-size: 12px; }
 .bs-hero-finished input { box-sizing: border-box; width: 100%; height: 34px; min-height: 34px; padding: 0 9px 0 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-muted); color: var(--foreground); font-size: 13px; font-weight: 600; }
 body.dark-theme .bs-hero-finished input { border-color: rgba(255, 255, 255, 0.13); background: #262625; color-scheme: dark; }
