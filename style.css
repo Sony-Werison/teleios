@@ -18220,6 +18220,29 @@ body.dark-theme .bookshelf-screen button.bs-add-slot.is-spine {
   border-radius: 3px 3px 1px 1px;
   gap: 8px;
 }
+.bs-shelf-origin {
+  margin: -10px 0 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.bs-shelf-origin strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+/* Prateleira cheia: uma tira estreita no canto, sem abrir outra prateleira (as medidas finas vêm de fitAddSlots) */
+.has-tight-slot .bs-shelf-books {
+  flex: 1 1 auto;
+}
+.bookshelf-screen button.bs-add-slot.is-tight,
+body.dark-theme .bookshelf-screen button.bs-add-slot.is-tight {
+  width: 30px;
+  min-width: 0;
+  height: 112px;
+  margin-left: auto;
+  padding: 0;
+  border-radius: 3px 3px 1px 1px;
+}
 .bs-add-slot-plus {
   font-size: 22px;
   font-weight: 300;
