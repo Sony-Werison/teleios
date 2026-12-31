@@ -68,7 +68,7 @@ const data={
 
   // Plano, oração guiada e pastas.
   await go('plans');await page.locator('[data-rp-open-plan="p1"]').first().click();await at('plans','p1');await back('plans');await forward('plans','p1');
-  await go('prayer');await page.locator('[data-pr-key="focus"]').click();await at('prayer','guided');
+  await go('prayer');await page.locator('[data-pr-key="tab-today"]').click();await page.locator('[data-pr-key="focus"]').click();await at('prayer','guided');
   await page.keyboard.press('Alt+ArrowLeft');await at('prayer');await forward('prayer','guided');await page.keyboard.press('Escape');await at('prayer');
   await go('sermons');await page.locator('[data-library-view="series"]').click();
   await page.locator('[data-series-open]',{hasText:'Cartas'}).click();await at('sermons','f1');await page.locator('[data-series-open]',{hasText:'Parte 1'}).click();await at('sermons','f2');

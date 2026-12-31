@@ -46,6 +46,7 @@ const seed = {
       await page.waitForFunction(() => document.querySelector('[data-sync-chip]')?.dataset.state === 'synced' && localStorage.getItem('teleios-offline-owner-v1'));
       await page.locator('[data-home-target="prayer"]').click();
       await page.locator('#prayer-screen').waitFor({state: 'visible'});
+      await page.locator('[data-pr-key="tab-today"]').click();
       return page;
     };
     const desk = await enter('computador', {viewport: {width: 1280, height: 800}}), phone = await enter('celular', {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
