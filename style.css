@@ -16277,46 +16277,58 @@ body.dark-theme .rp-chapter-cell.is-read .rp-chapter-btn {
 .reading-plans-screen { --tap-read: #1a7fc4; }
 body.dark-theme .reading-plans-screen { --tap-read: #5cc0f7; }
 .rp-tap-mode {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  font-size: 13px;
-  color: var(--muted-foreground);
-}
-.rp-tap-mode-options {
-  display: inline-flex;
-  gap: 3px;
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  flex: none;
+  box-sizing: border-box;
+  height: 40px;
   padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: var(--surface-muted);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
-.reading-plans-screen .rp-tap-mode-options button {
+/* A peça clara desliza até a opção escolhida. */
+.rp-tap-mode::before {
+  content: '';
+  position: absolute;
+  inset: 3px 50% 3px 3px;
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  transition: transform 200ms cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+body.dark-theme .rp-tap-mode::before { background: #3b3b39; }
+.rp-tap-mode:has([data-rp-tap-mode="read"][aria-pressed="true"])::before { transform: translateX(100%); }
+.reading-plans-screen .rp-tap-mode button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 36px;
+  height: 34px;
+  min-height: 34px;
   padding: 0 14px;
-  border: 1px solid transparent !important;
-  border-radius: 8px;
+  border: 0 !important;
+  border-radius: 9px;
   background: transparent !important;
+  box-shadow: none !important;
   color: var(--muted-foreground) !important;
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+  transition: color 160ms ease;
 }
-.reading-plans-screen .rp-tap-mode-options button[aria-pressed="true"] {
-  --tap-accent: var(--primary);
-  border-color: color-mix(in srgb, var(--tap-accent) 45%, transparent) !important;
-  background: color-mix(in srgb, var(--tap-accent) 14%, var(--surface)) !important;
-  color: var(--tap-accent) !important;
-}
-body.dark-theme .reading-plans-screen .rp-tap-mode-options button[aria-pressed="true"] { --tap-accent: #88c29e; }
-.reading-plans-screen .rp-tap-mode-options button[data-rp-tap-mode="read"][aria-pressed="true"],
-body.dark-theme .reading-plans-screen .rp-tap-mode-options button[data-rp-tap-mode="read"][aria-pressed="true"] { --tap-accent: var(--tap-read); }
+.reading-plans-screen .rp-tap-mode button svg { width: 14px; height: 14px; }
+.reading-plans-screen .rp-tap-mode button[aria-pressed="true"] { color: var(--foreground) !important; }
+.rp-tap-mode [data-rp-tap-mode="mark"][aria-pressed="true"] svg { color: var(--primary); }
+body.dark-theme .rp-tap-mode [data-rp-tap-mode="mark"][aria-pressed="true"] svg { color: #88c29e; }
+.rp-tap-mode [data-rp-tap-mode="read"][aria-pressed="true"] svg { color: var(--tap-read); }
+@media (prefers-reduced-motion: reduce) { .rp-tap-mode::before { transition: none; } }
+/* Uma linha só: o que o toque faz à esquerda, filtros à direita, tudo na mesma altura. */
+.rp-detail-toolbar .rp-search-input { min-width: 140px; flex: 1 1 140px; height: 40px; min-height: 40px; }
+.rp-tap-mode + .rp-search-input { margin-left: auto; }
+.rp-detail-toolbar .rp-btn-sm { min-height: 40px; }
 .rp-chapter-cell.opens-reader:not(.is-read, .is-next) .rp-chapter-btn,
 body.dark-theme .rp-chapter-cell.opens-reader:not(.is-read, .is-next) .rp-chapter-btn {
   border-color: color-mix(in srgb, var(--tap-read) 42%, transparent) !important;
@@ -19831,8 +19843,9 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .rp-metric strong { font-size: 14px; }
   .rp-metric small { display: none; }
   .rp-progress-lg { height: 5px; }
-  .rp-detail-toolbar { flex-wrap: nowrap; gap: 10px; }
-  .rp-detail-toolbar .rp-search-input { flex: 1 1 0; min-width: 0; width: auto; }
+  .rp-detail-toolbar { gap: 8px 10px; }
+  .rp-detail-toolbar .rp-search-input { flex: 1 1 0; min-width: 0; width: auto; height: 36px; min-height: 36px; }
+  .rp-detail-toolbar .rp-btn-sm { min-height: 36px; }
   .rp-detail-toolbar-right { flex: none; width: auto; gap: 8px; }
   .rp-checkbox-label { gap: 5px; font-size: 12px; }
   .rp-groups { gap: 8px; }
@@ -19842,8 +19855,8 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .rp-chapter-open { top: 3px; right: 3px; }
   .rp-chapter-check { bottom: 3px; left: 3px; }
   .rp-chapter-check svg { width: 9px; height: 9px; }
-  .rp-tap-mode-options { flex: 1 1 100%; }
-  .rp-tap-mode-options button { flex: 1 1 0; }
+  .rp-tap-mode { flex: 1 1 100%; height: 44px; }
+  .reading-plans-screen .rp-tap-mode button { height: 38px; min-height: 38px; }
 
   /* Estante: três livros por prateleira e controles em três linhas curtas */
   .bs-toolbar { flex-flow: row wrap; gap: 6px; }

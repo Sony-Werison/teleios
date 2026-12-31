@@ -1023,6 +1023,12 @@ Cumprimento`,centerSubtitle:"ANTIGO E NOVO TESTAMENTO",layoutMode:"center",nodeS
       </div>
 
       <div class="rp-detail-toolbar">
+        ${M(we)?`
+          <div class="rp-tap-mode" role="group" aria-label="Ao tocar no cap\xEDtulo">
+            <button type="button" data-rp-tap-mode="mark" aria-pressed="${b==="mark"}" title="Tocar em um cap\xEDtulo marca como lido">${To.check}<span>Marcar lido</span></button>
+            <button type="button" data-rp-tap-mode="read" aria-pressed="${b==="read"}" title="Tocar em um cap\xEDtulo abre a passagem">${To.openReader}<span>Abrir na B\xEDblia</span></button>
+          </div>
+        `:""}
         <input type="search" class="rp-search-input" data-rp-book-filter placeholder="Filtrar livro..." value="${t(h)}" aria-label="Filtrar livro no plano">
         <div class="rp-detail-toolbar-right">
           <label class="rp-checkbox-label">
@@ -1036,16 +1042,6 @@ Cumprimento`,centerSubtitle:"ANTIGO E NOVO TESTAMENTO",layoutMode:"center",nodeS
           `:""}
         </div>
       </div>
-
-      ${M(we)?`
-        <div class="rp-tap-mode" role="group" aria-labelledby="rp-tap-mode-label">
-          <span id="rp-tap-mode-label">Ao tocar no cap\xEDtulo:</span>
-          <div class="rp-tap-mode-options">
-            <button type="button" data-rp-tap-mode="mark" aria-pressed="${b==="mark"}">${To.check}<span>Marcar lido</span></button>
-            <button type="button" data-rp-tap-mode="read" aria-pressed="${b==="read"}">${To.openReader}<span>Abrir na B\xEDblia</span></button>
-          </div>
-        </div>
-      `:""}
 
       <div class="rp-groups" data-rp-groups>${de(we,Se)}</div>
     `}function pe(){if(g=null,!d)return;d.hidden||c("plans");let Z=d.querySelector("[data-rp-main]");if(Z){if(u){let we=_().find(Se=>Se.id===u);if(we){Y(Z,we);return}u=null}ue(Z)}}function k(Z=null){let we=Q(),Se=ne(Z?.notebook,we),ke=[...Se.linked&&!Se.exists?[`<option value="${t(Se.name)}" selected>${t(Se.name)} (n\xE3o encontrado)</option>`]:[],...we.map(q=>{let K=Se.exists&&Cr(Se.name)===Cr(q);return`<option value="${t(q)}"${K?" selected":""}>${t(q)}</option>`})].join(""),Ae=document.createElement("dialog");Ae.className="app-modal-dialog rp-modal-dialog",Ae.innerHTML=`

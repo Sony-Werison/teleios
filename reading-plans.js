@@ -1124,6 +1124,12 @@ export function createReadingPlansController({
       </div>
 
       <div class="rp-detail-toolbar">
+        ${canEdit(plan) ? `
+          <div class="rp-tap-mode" role="group" aria-label="Ao tocar no capítulo">
+            <button type="button" data-rp-tap-mode="mark" aria-pressed="${tapMode === 'mark'}" title="Tocar em um capítulo marca como lido">${ICONS.check}<span>Marcar lido</span></button>
+            <button type="button" data-rp-tap-mode="read" aria-pressed="${tapMode === 'read'}" title="Tocar em um capítulo abre a passagem">${ICONS.openReader}<span>Abrir na Bíblia</span></button>
+          </div>
+        ` : ''}
         <input type="search" class="rp-search-input" data-rp-book-filter placeholder="Filtrar livro..." value="${escapeHtml(bookFilterQuery)}" aria-label="Filtrar livro no plano">
         <div class="rp-detail-toolbar-right">
           <label class="rp-checkbox-label">
@@ -1137,16 +1143,6 @@ export function createReadingPlansController({
           ` : ''}
         </div>
       </div>
-
-      ${canEdit(plan) ? `
-        <div class="rp-tap-mode" role="group" aria-labelledby="rp-tap-mode-label">
-          <span id="rp-tap-mode-label">Ao tocar no capítulo:</span>
-          <div class="rp-tap-mode-options">
-            <button type="button" data-rp-tap-mode="mark" aria-pressed="${tapMode === 'mark'}">${ICONS.check}<span>Marcar lido</span></button>
-            <button type="button" data-rp-tap-mode="read" aria-pressed="${tapMode === 'read'}">${ICONS.openReader}<span>Abrir na Bíblia</span></button>
-          </div>
-        </div>
-      ` : ''}
 
       <div class="rp-groups" data-rp-groups>${buildChaptersMarkup(plan, m)}</div>
     `;
