@@ -41,8 +41,10 @@ const tag = '[data-bs-group-section="tag:cheia"]';
       const page = await context.newPage(), errors = []; page.setDefaultTimeout(8000); page.on('pageerror', error => errors.push(error.message));
       const shot = name => shots ? page.screenshot({path: path.join(shots, `${device}-${name}.png`)}) : null;
       const open = async list => {
+        // Sai da página antes de trocar os dados: o último salvamento dela não pode cair sobre a estante nova.
+        await page.goto(base + '/style.css'); await page.waitForTimeout(300); await page.evaluate(() => localStorage.clear());
         books = list; rows = [{storage_key: KEY, value: JSON.stringify(books)}, {storage_key: 'canvas-biblico-theme', value: theme}];
-        await page.goto(base + '/style.css'); await page.evaluate(() => localStorage.clear()); await page.goto(base + '/'); await page.locator('#home-screen').waitFor({state: 'visible'});
+        await page.goto(base + '/'); await page.locator('#home-screen').waitFor({state: 'visible'});
         await page.locator('#home-screen [data-home-card="books"], #home-screen .home-dock-item', {hasText: /Estante|Livros/}).first().click(); await page.locator('#bookshelf-title').waitFor();
       };
       const group = value => page.locator('[data-bs-group]').selectOption(value), view = value => page.locator(`[data-bs-view="${value}"]`).click();
