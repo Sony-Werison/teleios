@@ -2,6 +2,7 @@
 import { createEmbeddedHandwritingPad } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
 import { HISTORY_ICON } from './share-history.js';
+import { textSizeControl } from './text-size.js';
 import {
   COVER_COLORS, COVER_STYLES, COVER_SYMBOLS, PAGES, changeNotebook, cleanHandwriting, coverOf, defaultCover, hasNoteContent,
   loadPages, newNote, normalizeCover, notebookKey, notebookSeed, noteTitle, notesOf, putNote, removeNote, setCover, strokesOf
@@ -363,7 +364,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       <article class="nb-sheet">
         <div class="nb-sheet-head">
           <input type="text" class="nb-note-title" data-nb-note-title id="study-notebook-library-title" maxlength="160" placeholder="Título (opcional)" aria-label="Título da nota" value="${esc(editor.known.title)}" ${readOnly ? 'readonly' : ''}>
-          <div class="nb-sheet-tools"><span class="nb-sheet-date">${esc(dateText(note.createdAt))}</span>
+          <div class="nb-sheet-tools"><span class="nb-sheet-date">${esc(dateText(note.createdAt))}</span>${textSizeControl()}
             <div class="bs-field-mode-switch" role="group" aria-label="Formato da nota">
               <button type="button" data-nb-mode="text">Digitar</button><button type="button" data-nb-mode="handwriting">Manuscrito</button>
             </div></div>
@@ -395,6 +396,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     syncModes();
   }
   function grow(field) { const top = screen.scrollTop; field.style.height = 'auto'; field.style.height = `${field.scrollHeight + 2}px`; screen.scrollTop = top; }
+  window.addEventListener('teleios:text-size', () => { const field = screen?.querySelector('[data-nb-note-text]'); if (field?.offsetParent) grow(field); });
   function mountPad() {
     const host = screen.querySelector('[data-nb-pad]'), session = editor;
     if (!host) return;

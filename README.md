@@ -20,6 +20,12 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
+## Letras e tamanho do texto
+
+A letra do app é a **Atkinson Hyperlegible Next**, em `--font-sans` e `--font-reading` (`style.css`). O texto grego usa Gentium Plus (`--font-greek`), o hebraico usa Noto Serif Hebrew (`--font-hebrew`), e a Noto Sans cobre o grego no meio de uma frase e as letras de transliteração que faltam na Atkinson, como ḥ e ʾ. A Lora fica nos títulos. O diagrama continua em Arial e o mapa mental em Poppins, porque as medidas salvas e o PowerPoint dependem delas. Todas ficam em `assets/fonts` e funcionam sem internet.
+
+**A−** e **A+** mudam o tamanho do texto nos painéis laterais, nas perguntas do sermão e nos campos de anotação de cadernos, livros e oração. O valor é um só, também aparece em Configurações e vale por aparelho (`teleios-text-size`). Em um painel novo, chame `addTextSize(painel, seletorDoBotãoFechar)` de `text-size.js`: o que não for `<header>` acompanha o tamanho. Folhas manuscritas ficam de fora, porque o traço depende da escala.
+
 ## Primeira visita a cada módulo
 
 Na primeira vez em cada módulo (e no editor), uma janela curta diz para que ele serve e por onde começar. **Conta > Como funciona** mostra de novo. Os textos ficam em `module-intro.js`, e o que já foi visto acompanha a conta (`canvas-biblico-module-intros-v1`). A explicação espera qualquer janela aberta fechar; o que abre janela ao entrar em um módulo deve passar por `moduleIntro.after(tela, função)`. Os testes usam `tests/support/browser.cjs`, que desliga essas janelas.

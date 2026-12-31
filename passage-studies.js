@@ -2,6 +2,7 @@
 // tratam da passagem aberta no leitor ou que a citam. A busca não toca na tela.
 import { bibleReferenceBooks } from './bible-reference.js';
 import { isLesson, kindWords } from './sermon-series.js';
+import { addTextSize } from './text-size.js';
 
 const plain = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const aliasKey = value => String(value || '').toLocaleLowerCase('pt-BR').replace(/[\s.ªº°]/g, '');
@@ -288,6 +289,7 @@ export function bindPassageStudies(root, { passageRoot, getTarget, collect, acti
     sidebar.setAttribute('aria-label', 'O que já tenho sobre este texto');
     sidebar.innerHTML = '<header><div><strong>O que já tenho sobre este texto</strong><span data-studies-reference></span></div><button type="button" data-studies-close aria-label="Fechar painel">×</button></header><div class="passage-studies-content"></div>';
     body.append(sidebar);
+    addTextSize(sidebar, '[data-studies-close]');
     sidebar.addEventListener('click', event => {
       if (event.target.closest('[data-studies-close]')) { close(); return; }
       const more = event.target.closest('[data-study-more]');

@@ -4,6 +4,7 @@ import { createEmbeddedHandwritingPad, normalizeHandwritingData } from './handwr
 import { DOCK_ICONS, askPanelSide, oppositeSide } from './panel-side.js';
 import { mergeText, setFieldKeepingCaret } from './share-merge.js';
 import { dayKey } from './prayer.js';
+import { addTextSize, textSizeControl } from './text-size.js';
 
 const svg = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 export const JOURNAL_ICON = svg('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 3v18M11.5 8H16M11.5 12H16"/>');
@@ -169,6 +170,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
       if (next === 'text') text.focus({ preventScroll: true });
     });
     new ResizeObserver(() => grow()).observe(element);
+    window.addEventListener('teleios:text-size', grow);
     return { element, open, close, flush, refresh, refreshInk, get id() { return id; }, get date() { return date; }, get blank() { return !id && !typed; }, focus: () => (mode === 'text' ? text : title).focus({ preventScroll: true }) };
   }
 
@@ -215,6 +217,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
         <button type="button" class="pj-icon" data-pj="expand" aria-pressed="false" aria-label="Ampliar o diário" title="Ampliar">${ICONS.expand}</button>
         <button type="button" class="pj-icon" data-pj="close" aria-label="Fechar o diário" title="Fechar">${ICONS.close}</button></header>
       <div class="pj-panel-body"></div>`;
+    addTextSize(panel, '[data-pj="new"]');
     const editor = createEditor({ onGone: () => editor.open(todayEntry()) });
     panel.editor = editor;
     panel.querySelector('.pj-panel-body').append(editor.element);
@@ -276,8 +279,8 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
         <section class="pr-card pr-calendar" aria-label="Orações por data"></section>
         <div class="pj-list" aria-live="polite"></div></div>
       <section class="pj-page" aria-label="Página do caderno">
-        <div class="pj-page-nav"><button type="button" class="rp-secondary-btn pj-back" data-pj="back">${ICONS.prev}<span>Caderno</span></button>
-          <button type="button" class="pj-icon" data-pj="older" aria-label="Oração anterior" title="Oração anterior">${ICONS.prev}</button><span class="pj-place"></span><button type="button" class="pj-icon" data-pj="newer" aria-label="Próxima oração" title="Próxima oração">${ICONS.next}</button>
+        <div class="pj-page-nav"><button type="button" class="rp-secondary-btn pj-back" data-pj="back" aria-label="Voltar ao caderno">${ICONS.prev}<span>Caderno</span></button>
+          <button type="button" class="pj-icon" data-pj="older" aria-label="Oração anterior" title="Oração anterior">${ICONS.prev}</button><span class="pj-place"></span><button type="button" class="pj-icon" data-pj="newer" aria-label="Próxima oração" title="Próxima oração">${ICONS.next}</button>${textSizeControl()}
           <button type="button" class="pj-icon" data-pj="delete" aria-label="Excluir esta oração" title="Excluir">${ICONS.trash}</button></div>
       </section>`;
     const editor = createEditor({ onSaved: () => paintBook(), onGone: () => openPage(journal.entries()[0]) });

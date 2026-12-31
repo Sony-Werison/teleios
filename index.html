@@ -61,7 +61,8 @@
   <title>T&#233;leios</title>
   <link rel="preconnect" href="https://jddepijzyaiufsaaazxn.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jddepijzyaiufsaaazxn.supabase.co">
-  <link rel="stylesheet" href="./style.css?v=20261231-121">
+  <link rel="preload" href="./assets/fonts/atkinson-next-latin-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css?v=20261231-122">
 </head>
 <body class="reader-view auth-pending">
   <script>document.body.classList.toggle('dark-theme', document.documentElement.dataset.theme === 'dark');</script>
@@ -360,6 +361,15 @@
             <option value="erasmian">Erasmiana</option>
             <option value="iotacist">Iotacista</option>
           </select>
+        </div>
+      </section>
+      <section class="cloud-profile-editor teleios-start-screen-settings" id="teleios-text-size-settings" aria-label="Tamanho do texto de apoio">
+        <div class="teleios-focus-settings-row">
+          <div>
+            <h3>Tamanho do texto de apoio</h3>
+            <p>Vale para os painéis ao lado da Bíblia, as perguntas do sermão e os campos de anotação de cadernos, livros e oração. Vale só para este aparelho. O texto da Bíblia e o esboço têm o próprio zoom.</p>
+          </div>
+          <span class="text-size-control" role="group" aria-label="Tamanho do texto de apoio"><button type="button" data-text-size-step="-10" aria-label="Diminuir o texto">A−</button><output data-text-size-value aria-live="polite">100%</output><button type="button" data-text-size-step="10" aria-label="Aumentar o texto">A+</button></span>
         </div>
       </section>
       <section class="cloud-profile-editor teleios-backup-settings" aria-label="Backup">
