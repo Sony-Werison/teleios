@@ -28,7 +28,7 @@ Na primeira vez em cada módulo (e no editor), uma janela curta diz para que ele
 
 ## Séries e aulas
 
-A biblioteca reúne **sermões** e **aulas**. Cada tipo tem sua aba. A aula tem Bíblia, Esboço e Apresentação; o diagrama e o fluxo exegético ficam só nos sermões. O menu de cada item converte um tipo no outro sem apagar conteúdo.
+A biblioteca reúne **sermões** e **aulas**. Cada tipo tem sua aba. A aula tem Bíblia, Diagrama, Esboço e Apresentação; o fluxo exegético fica só nos sermões. O menu de cada item converte um tipo no outro sem apagar conteúdo.
 
 Em **Séries**, cada série é uma pasta e pode ter subpastas. Arraste para mudar a ordem ou para guardar em outra pasta, ou use **Sequência**. O que você cria com uma pasta aberta nasce dentro dela. Excluir uma pasta não exclui o que está nela. Os dados ficam em `canvas-biblico-sermon-series-v1` (nome e `parentId`, a pasta de fora; a ordem da lista é a ordem das pastas) e nos campos `kind`, `seriesId` e `seriesOrder` de cada registro da biblioteca.
 

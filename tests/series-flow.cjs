@@ -36,7 +36,7 @@ const LIB='canvas-biblico-sermon-library-v1';
   const tabs=()=>page.locator('.sermon-step:visible').allTextContents();
 
   await page.locator('[data-home-target="sermons"]').click();await library.waitFor({state:'visible'});
-  // Um diagrama aberto não pode vazar para a aula.
+  // O diagrama aberto no sermão não pode aparecer na aula.
   await page.locator('[data-open-sermon="s3"]').click();await page.locator('[data-workspace-tab="diagram"]').click();
   await page.goBack();await library.waitFor({state:'visible'});
 
@@ -97,7 +97,7 @@ const LIB='canvas-biblico-sermon-library-v1';
   await page.locator('#create-sermon').click();await page.locator('#app-prompt-input').fill('Contexto das cartas');
   assert.equal(await page.locator('#app-prompt-dialog select').count(),0,'séries de sermões não aparecem para a aula');await page.keyboard.press('Enter');
   const outline=page.locator('.pulpit-reading');await outline.waitFor();
-  assert.deepEqual(await tabs(),['Bíblia','Esboço','Apresentação'],'a aula não tem diagrama, fluxo nem plano');
+  assert.deepEqual(await tabs(),['Bíblia','Diagrama','Esboço','Apresentação'],'a aula não tem fluxo nem plano');
   assert.equal(await page.locator('#production-workspace').isVisible(),false);
   await outline.fill('Situar as cartas');await outline.blur();
   let lesson=(await read())['Contexto das cartas'];
@@ -108,6 +108,15 @@ const LIB='canvas-biblico-sermon-library-v1';
   await page.locator('.sermon-step[data-stage=pulpito]').click();await page.locator('.viewer-heading-index').hover();await page.waitForTimeout(300);
   const lines=await page.locator('.viewer-heading-index .viewer-history-item').evaluateAll(list=>list.map(button=>{const range=document.createRange();range.selectNodeContents(button);const text=range.getBoundingClientRect(),box=button.getBoundingClientRect();return {left:Math.round(text.left),inside:text.right<=box.right+1&&text.bottom<=box.bottom+1}}));
   assert.equal(lines.length,2);assert.equal(lines[0].left,lines[1].left,'mesma margem esquerda');assert.ok(lines.every(line=>line.inside),'nada cortado');
+
+  // O diagrama da aula começa vazio, guarda o que é inserido e reabre na mesma aba.
+  await page.locator('[data-workspace-tab="diagram"]').click();await page.locator('#production-workspace').waitFor({state:'visible'});
+  await page.locator('#diagram-insert-menu').click();await page.locator('#diagram-insert button').first().click();
+  await page.locator('#board').click({position:{x:200,y:150}});
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).find(item=>item.title==='Contexto das cartas').data.diagram.items.length===1,LIB);
+  assert.equal((await read())['Avulso'].data.diagram?.items?.length||0,0,'o diagrama fica só na aula');
+  await page.goBack();await library.waitFor({state:'visible'});await page.locator('[data-library-view="table"]').click();await page.locator('[data-open-sermon]',{hasText:'Contexto das cartas'}).click();
+  await page.locator('#production-workspace').waitFor({state:'visible'});assert.equal(await page.locator('#board .diagram-object').count(),1);
 
   await page.goBack();await library.waitFor({state:'visible'});
   await page.locator('[data-library-view="table"]').click();

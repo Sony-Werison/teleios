@@ -20470,8 +20470,7 @@ body.shared-readonly :is(.pulpit-editor-toolbar, .diagram-command-group:not([ari
 /* ===========================
    Séries e aulas
    =========================== */
-body.lesson-mode :is([data-workspace-tab="diagram"], [data-workspace-tab="flow"]),
-body.lesson-mode [data-scripture-context-diagram] { display: none !important; }
+body.lesson-mode [data-workspace-tab="flow"] { display: none !important; }
 
 .library-kind-badge { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); font-size: 10px; font-weight: 600; line-height: 1.5; }
 body.dark-theme .library-kind-badge { color: var(--foreground); }
