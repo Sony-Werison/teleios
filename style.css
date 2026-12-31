@@ -20968,6 +20968,8 @@ body.dark-theme .bs-goal-dialog .bs-goal-choice button.is-active { background: r
 .bs-goal-whole { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .bs-goal-total { display: inline-flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 13px; }
 .bs-goal-total input { box-sizing: border-box; width: 76px; height: 38px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--foreground); font: inherit; font-size: 16px; font-weight: 600; text-align: center; }
+.bs-goal-total[data-goal-pages-row] { justify-content: space-between; }
+.bs-goal-total small { font-size: 12px; font-weight: 400; }
 body.dark-theme .bs-goal-total input { border-color: rgba(255, 255, 255, 0.13); background: #1a1a19; }
 body.dark-theme .bs-goal-dialog input[type="date"] { color-scheme: dark; }
 .bs-goal-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }

@@ -1,6 +1,6 @@
 import { HISTORY_ICON } from './share-history.js';
 import { rememberRecent } from './home-shortcuts.js';
-import { playChapterChime } from './chapter-chime.js';
+import { playChapterChime, wakeChimeOn } from './chapter-chime.js';
 
 export const READING_PLANS_STORAGE_KEY = 'canvas-biblico-reading-plans-v1';
 
@@ -372,7 +372,7 @@ export function createReadingPlansController({
 } = {}) {
   let screen = null;
   let activePlanId = null;
-  let listFilter = 'all'; // 'all' | 'active' | 'done'
+  let listFilter = 'active'; // 'active' | 'done' | 'all'
   let collapsedGroups = new Set();
   let hideCompleted = false;
   let bookFilterQuery = '';
@@ -490,6 +490,7 @@ export function createReadingPlansController({
     document.body.append(screen);
     attachHeader(screen, 'reading-plans-header-nav');
     screen.addEventListener('click', handleScreenClick);
+    wakeChimeOn(screen, '[data-rp-mark-next], [data-rp-goal-action="mark"], [data-rp-toggle-ch], [data-rp-bulk-book]');
     // Um toque em andamento adia a ocultação; redesenhar no meio dele perderia o clique.
     screen.addEventListener('pointerdown', scheduleHide);
     screen.addEventListener('input', handleScreenInput);
@@ -598,7 +599,8 @@ export function createReadingPlansController({
         if (!bookGoals.markChapter(bookId, chapter)) { showToast('Não foi possível salvar.'); return; }
         playChapterChime();
         renderPreservingScroll(`[data-rp-goal-action="mark"][data-book-id="${CSS.escape(bookId)}"]`);
-        showToast(`Marcado: ${chapterName(chapter)}`);
+        const finished = bookGoals.list().find(book => book.id === bookId && book.goal.state === 'done');
+        showToast(finished ? `Meta concluída: ${finished.title}` : `Marcado: ${chapterName(chapter)}`);
       } else {
         if (action === 'start') bookGoals.start(bookId);
         close();
@@ -947,7 +949,7 @@ export function createReadingPlansController({
           <span class="rp-progress-fill" style="width:${goal.percent}%"></span>
         </div>
         <div class="rp-plan-stats">
-          ${goal.progress && (!done || !goal.remaining) ? `<span>${escapeHtml(goal.progress)}</span>` : ''}
+          ${goal.progress && (!done || !goal.remaining) ? `<span>${escapeHtml([goal.progress, goal.pagesTotal].filter(Boolean).join(' · '))}</span>` : ''}
           <span class="${late ? 'is-warning' : ''}">${escapeHtml(pace[0].toUpperCase() + pace.slice(1))}</span>
         </div>
         <div class="rp-plan-meta-sub">
@@ -1000,9 +1002,9 @@ export function createReadingPlansController({
         <div class="rp-list-toolbar">
           <div class="rp-filter-tabs" role="tablist" aria-label="Filtrar planos">
             ${[
-              ['all', 'Todos', totalCount],
               ['active', 'Ativos', activeCount],
-              ['done', 'Concluídos', doneCount]
+              ['done', 'Concluídos', doneCount],
+              ['all', 'Todos', totalCount]
             ].map(([id, label, count]) => `
               <button type="button" role="tab" aria-selected="${listFilter === id ? 'true' : 'false'}" class="rp-filter-tab ${listFilter === id ? 'is-active' : ''}" data-rp-list-filter="${id}">
                 ${label} <span>${count}</span>

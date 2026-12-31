@@ -11,7 +11,7 @@ import { HISTORY_ICON } from './share-history.js';
 import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
 import { countSelection, createReadingRanges, describeReading } from './reading-ranges.js';
-import { playChapterChime } from './chapter-chime.js';
+import { playChapterChime, wakeChimeOn } from './chapter-chime.js';
 import { addReadChapter, describeGoal, goalBadgeMarkup, goalPanelMarkup, nextGoalChapter, openGoalDialog, readingGoalStatus } from './reading-goals.js';
 import { startSort } from './drag-sort.js';
 import { TAG_ICON, listTags, normalizeTags, openTagManager } from './book-tags.js';
@@ -1138,17 +1138,18 @@ export function createBookshelfController({
       readOnly: !canEdit(book),
       onChange: changed => {
         flushPendingTextSave();
-        const readBefore = getBooks().find(item => item.id === bookId)?.readChapters || '';
+        const before = getBooks().find(item => item.id === bookId) || {};
         const ok = flushBookSave(bookId, current => ({ ...current, ...changed }));
-        // O mesmo "plim" dos planos: só quando entra capítulo novo, não ao desmarcar.
-        const { readChapters = '' } = changed;
-        if (ok && countSelection(readChapters) > countSelection(readChapters, readBefore)) playChapterChime();
+        // O mesmo "plim" dos planos: só quando entra capítulo ou página, não ao desmarcar.
+        const added = name => countSelection(changed[name] || '') > countSelection(changed[name] || '', before[name] || '');
+        if (ok && (added('readChapters') || added('readPages'))) playChapterChime();
         scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
         const current = getBooks().find(item => item.id === bookId);
         if ('pages' in changed) updateHeroMeta(current);
         renderGoalPanel(current);
       }
     });
+    wakeChimeOn(readingPanel.element, '[data-reading-tile], [data-reading-name], [data-reading-add]');
     host.append(readingPanel.element);
   }
 
@@ -1314,6 +1315,7 @@ export function createBookshelfController({
       flushPendingTextSave();
       const nextStatus = statusSelect.value;
       const ok = flushBookSave(activeBookId, book => ({ ...book, status: nextStatus }));
+      if (ok && nextStatus === 'read') playChapterChime();
       scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
       if (ok) showToast(`Status alterado para ${STATUS_LABEL[nextStatus] || nextStatus}.`);
       showReadingPanel(nextStatus);
@@ -3286,6 +3288,7 @@ export function createBookshelfController({
           updatedAt: nowIso
         } : b);
         if (!saveBooks(updated)) return;
+        if (status === 'read' && existing.status !== 'read') playChapterChime();
         showToast('Dados do livro atualizados.');
       } else {
         const created = {

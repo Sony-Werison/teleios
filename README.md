@@ -78,7 +78,7 @@ O campo geral usa `typedNotes` e `handwriting` do livro, onde já estavam as ano
 
 ## Metas de livros nos planos
 
-Um livro com **Meta de leitura** aparece sozinho em **Planos**, junto dos planos da Bíblia, com andamento, prazo e ritmo. Nas metas por capítulo, o cartão marca o próximo; nas metas por página, abre o livro para registrar. A meta entra também na contagem da tela inicial e no atalho **Planos em andamento**. Nada é copiado: o cartão lê e grava o próprio livro (`getGoalPlans()` em `bookshelf.js`), então remover a meta tira o cartão. O widget de leitura do app Android mostra as metas junto dos planos.
+Um livro com **Meta de leitura** aparece sozinho em **Planos**, junto dos planos da Bíblia, com andamento, prazo e ritmo. A tela abre em **Ativos**. Nas metas por capítulo, o cartão marca o próximo, e o total de páginas (opcional, `pageTotal`) faz o ritmo sair em páginas, na proporção dos capítulos que faltam; nas metas por página, abre o livro para registrar. A meta entra também na contagem da tela inicial e no atalho **Planos em andamento**. Nada é copiado: o cartão lê e grava o próprio livro (`getGoalPlans()` em `bookshelf.js`), então remover a meta tira o cartão. O widget de leitura do app Android mostra as metas junto dos planos.
 
 ## Calendário
 
