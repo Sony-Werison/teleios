@@ -59,25 +59,31 @@ const data = {
       const bibleSize = () => page.locator('#passage-text .bible-paragraph').first().evaluate(node => node.getBoundingClientRect().height);
       await page.evaluate(() => document.querySelector('#chapter-annotation-button').click());
       const panel = page.locator('.chapter-annotation-sidebar'); await panel.waitFor({state: 'visible'}); await panel.locator('[data-tab="chapter"]').click();
-      const bible = await bibleSize(), header = await panel.locator('header').boundingBox();
+      const bible = await bibleSize(), bar = await panel.locator('.text-size-bar').boundingBox();
       const bigger = panel.locator('[data-text-size-step="10"]'), smaller = panel.locator('[data-text-size-step="-10"]');
       for (let step = 0; step < 4; step++) await bigger.click();
       assert.equal(await scale('.chapter-note-editor'), 1.4);
       assert.equal(await bibleSize(), bible, 'o texto da Bíblia não muda');
-      assert.deepEqual(await panel.locator('header').boundingBox(), header, 'os botões não saem do lugar');
-      assert.match(await bigger.getAttribute('title'), /140%/); assert.ok(await fits());
+      assert.deepEqual(await panel.locator('.text-size-bar').boundingBox(), bar, 'a barra não sai do lugar');
+      assert.equal(await panel.locator('[data-text-size-value]').textContent(), '140%'); assert.ok(await fits());
       // Os limites desligam o botão, e o texto continua dentro da tela.
       for (let step = 0; step < 6; step++) await bigger.click();
       assert.equal(await bigger.isDisabled(), true); assert.equal(await scale('.chapter-note-editor'), 2); assert.ok(await fits());
       const editor = await panel.locator('.chapter-note-editor').boundingBox(); assert.ok(editor.x >= 0 && editor.x + editor.width <= viewport.width);
-      for (let step = 0; step < 5; step++) await smaller.click();
+      // O valor volta a 100% com um toque; o controle deslizante só aparece no computador, como na Bíblia.
+      await panel.locator('[data-text-size-value]').click(); assert.equal(await scale('.chapter-note-editor'), 1);
+      await smaller.click(); assert.equal(await scale('.chapter-note-editor'), .9);
+      const slider = panel.locator('[data-text-size-range]'); assert.equal(await slider.isVisible(), !phone);
+      if (!phone) { await slider.fill('150'); await slider.press('ArrowRight'); assert.equal(await scale('.chapter-note-editor'), 1.55); await slider.press('ArrowLeft'); }
+      else for (let step = 0; step < 6; step++) await bigger.click();
+      assert.equal(await scale('.chapter-note-editor'), 1.5);
       await panel.locator('[data-note-close]').click();
 
-      // Os outros painéis já abrem no tamanho escolhido, com os mesmos botões.
+      // Os outros painéis já abrem no tamanho escolhido, com a mesma barra no rodapé.
       for (const [open, selector, close] of [['[data-reader-study-notebooks]', '.study-notebook-sidebar', '[data-study-notebook-close]'], ['[data-reader-bible-search]', '.bible-search-sidebar', '[data-bible-search-close]'], ['[data-open-highlight-presets]', '.shared-highlight-preset-sidebar', '[data-preset-close]']]) {
         await page.evaluate(open => document.querySelector('#stage-bible-pane ' + open).click(), open);
-        await page.locator(selector).waitFor({state: 'visible'}); assert.equal(await page.locator(`${selector} > header [data-text-size-step]`).count(), 2, selector);
-        assert.equal(await scale(`${selector} > :not(header)`), 1.5, selector); assert.ok(await fits(), selector);
+        await page.locator(selector).waitFor({state: 'visible'}); assert.equal(await page.locator(`${selector} > .text-size-bar:visible [data-text-size-step]`).count(), 2, selector);
+        assert.equal(await scale(`${selector} > :not(header,.text-size-bar)`), 1.5, selector); assert.ok(await fits(), selector);
         await page.locator(`${selector} ${close}`).click();
       }
 
@@ -85,7 +91,7 @@ const data = {
       await start(); await goTo('nascer de novo');
       const step = page.locator('.sermon-steps [data-stage="ouvintes-esboco"]'); await step.waitFor({state: 'visible'}); await step.click();
       await page.locator('.sermon-stage .form-question').first().waitFor({state: 'visible'});
-      assert.equal(await scale('.sermon-stage .form-question'), 1.5); assert.equal(await page.locator('.stage-heading').first().locator('[data-text-size-step]').count(), 2); assert.ok(await fits());
+      assert.equal(await scale('.sermon-stage .form-question'), 1.5); assert.equal(await page.locator('.sermon-stage > .text-size-bar').first().locator('[data-text-size-step]').count(), 2); assert.ok(await fits());
       assert.equal(rows.some(row => /text-size/.test(row.storage_key)), false);
 
       // No caderno, as linhas da folha acompanham a letra e a altura é refeita na hora.
@@ -93,7 +99,7 @@ const data = {
       await page.locator('[data-nb-open="Caderno principal"]').first().click(); await page.locator('[data-nb-act="new-note"]').first().click();
       const text = page.locator('[data-nb-note-text]'); await text.fill('Uma linha de anotação.\n'.repeat(30));
       const height = async () => (await text.boundingBox()).height, before = await height();
-      await page.locator('.nb-sheet [data-text-size-step="10"]').click();
+      await page.locator('.bookshelf-main > .text-size-bar [data-text-size-step="10"]').click();
       assert.equal(await scale('[data-nb-note-text]'), 1.6); assert.ok(await height() > before);
       assert.ok(await text.evaluate(node => node.scrollHeight <= node.clientHeight + 1), 'nada fica cortado na folha');
 

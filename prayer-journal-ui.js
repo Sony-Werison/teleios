@@ -4,7 +4,7 @@ import { createEmbeddedHandwritingPad, normalizeHandwritingData } from './handwr
 import { DOCK_ICONS, askPanelSide, oppositeSide } from './panel-side.js';
 import { mergeText, setFieldKeepingCaret } from './share-merge.js';
 import { dayKey } from './prayer.js';
-import { addTextSize, textSizeControl } from './text-size.js';
+import { addTextSize, textSizeBar } from './text-size.js';
 import { plainMarkdown } from './markdown-field.js';
 
 const svg = (body, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -218,7 +218,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
         <button type="button" class="pj-icon" data-pj="expand" aria-pressed="false" aria-label="Ampliar o diário" title="Ampliar">${ICONS.expand}</button>
         <button type="button" class="pj-icon" data-pj="close" aria-label="Fechar o diário" title="Fechar">${ICONS.close}</button></header>
       <div class="pj-panel-body"></div>`;
-    addTextSize(panel, '[data-pj="new"]');
+    addTextSize(panel);
     const editor = createEditor({ onGone: () => editor.open(todayEntry()) });
     panel.editor = editor;
     panel.querySelector('.pj-panel-body').append(editor.element);
@@ -281,12 +281,13 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
         <div class="pj-list" aria-live="polite"></div></div>
       <section class="pj-page" aria-label="Página do caderno">
         <div class="pj-page-nav"><button type="button" class="rp-secondary-btn pj-back" data-pj="back" aria-label="Voltar ao caderno">${ICONS.prev}<span>Caderno</span></button>
-          <button type="button" class="pj-icon" data-pj="older" aria-label="Oração anterior" title="Oração anterior">${ICONS.prev}</button><span class="pj-place"></span><button type="button" class="pj-icon" data-pj="newer" aria-label="Próxima oração" title="Próxima oração">${ICONS.next}</button>${textSizeControl()}
+          <button type="button" class="pj-icon" data-pj="older" aria-label="Oração anterior" title="Oração anterior">${ICONS.prev}</button><span class="pj-place"></span><button type="button" class="pj-icon" data-pj="newer" aria-label="Próxima oração" title="Próxima oração">${ICONS.next}</button>
           <button type="button" class="pj-icon" data-pj="delete" aria-label="Excluir esta oração" title="Excluir">${ICONS.trash}</button></div>
       </section>`;
     const editor = createEditor({ onSaved: () => paintBook(), onGone: () => openPage(journal.entries()[0]) });
     book.editor = editor;
     book.querySelector('.pj-page').append(editor.element);
+    book.querySelector('.pj-page').insertAdjacentHTML('beforeend', textSizeBar());
     book.querySelector('[data-pj-search]').addEventListener('input', event => { query = event.target.value; paintList(); });
     book.addEventListener('click', event => {
       const button = event.target.closest('[data-pj]');

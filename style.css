@@ -4894,18 +4894,35 @@ textarea.related-question-answer { min-height:0;field-sizing:content;overflow-y:
 .note-resize-handle { position:absolute;z-index:2;right:2px;bottom:2px;width:12px;height:12px;min-width:0;min-height:0!important;padding:0;border:0;border-right:2px solid currentColor;border-bottom:2px solid currentColor;border-radius:0;background:transparent;cursor:nwse-resize!important; }
 
 /* Tamanho do texto de apoio: painéis laterais e campos de escrita (text-size.js). A arte, o cabeçalho e o manuscrito não mudam. */
-[data-text-size]>:not(header,.pj-panel-body),.pj-entry :is(.pj-title,.pj-text,.md-surface),.nb-note-text,.bookshelf-screen .bs-flow-field :is(textarea,.md-surface),.sermon-stage .stage-fields { zoom:var(--text-size,1); }
+[data-text-size]>:not(header,.pj-panel-body,.text-size-bar),.pj-entry :is(.pj-title,.pj-text,.md-surface),.nb-note-text,.bookshelf-screen .bs-flow-field :is(textarea,.md-surface),.sermon-stage .stage-fields { zoom:var(--text-size,1); }
 .shared-highlight-preset-sidebar>footer,.chapter-annotation-tabs { flex-wrap:wrap; }
 @media print { .nb-note-text { zoom:1; } }
 [data-text-size]>.original-scroll { min-height:128px; }
 .original-panel[data-text-size] { overflow-y:auto; }
-[data-text-size]>header .text-size-control,.nb-sheet-tools .text-size-control,.bs-flow-field-head .text-size-control { margin-inline-start:auto; }
-.text-size-control { display:inline-flex;flex:none;align-items:center;gap:2px; }
-.text-size-control.text-size-control.text-size-control button { width:auto;min-width:34px;height:32px;min-height:32px;padding:0 5px;border:1px solid transparent;border-radius:7px;background:transparent;box-shadow:none;color:var(--muted-foreground);font:600 13px/1 var(--font-sans); }
-.text-size-control.text-size-control.text-size-control button:last-child { font-size:16px; }
-.text-size-control output { min-width:4ch;color:var(--foreground);font-size:13px;font-variant-numeric:tabular-nums;text-align:center; }
-@media (any-hover:hover) { .text-size-control button:hover:not(:disabled) { border-color:var(--border);background:var(--surface-muted);color:var(--foreground); } }
-@media (pointer:coarse) { .text-size-control button { min-width:40px;height:40px;min-height:40px; } }
+.text-size-zoom { display:inline-flex;gap:5px;color:var(--muted-foreground);font-size:11px; }
+.text-size-zoom.text-size-zoom.text-size-zoom button { display:inline-flex;flex:none;align-items:center;justify-content:center;width:24px;min-width:24px;height:24px;min-height:24px;padding:0;border:1px solid var(--border);border-radius:6px;background:transparent;box-shadow:none;color:var(--foreground); }
+.text-size-zoom button:disabled { opacity:.35; }
+.text-size-zoom svg { width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round; }
+.text-size-zoom output { min-width:4.5ch;text-align:center;font-variant-numeric:tabular-nums;cursor:pointer; }
+@media (any-hover:hover) { .text-size-zoom.text-size-zoom.text-size-zoom button:hover:not(:disabled) { border-color:var(--border-strong);background:var(--surface-muted); } }
+/* Fica no rodapé do painel ou preso ao fim da tela; o border-image leva o fundo até as bordas. */
+.text-size-bar { position:sticky;z-index:3;bottom:0;order:99;margin-top:auto;display:flex;flex:none;box-sizing:border-box;align-items:center;justify-content:flex-end;min-height:36px;padding:5px 16px;border-top:1px solid var(--border);background:var(--surface); }
+:is(.sermon-stage.sermon-stage.sermon-stage.sermon-stage.sermon-stage.sermon-stage,.xref-panel,.original-panel):has(>.text-size-bar) { padding-bottom:0!important; }
+:is(.sermon-stage,.xref-panel,.original-panel,.bookshelf-main) .text-size-bar { margin-top:16px;border-image:linear-gradient(var(--border) 1px,var(--surface) 0) fill 0/0/0 100vmax; }
+.bookshelf-main:has(>.text-size-bar,.bs-notes>.text-size-bar) { padding-bottom:0!important; }
+.bookshelf-main>.text-size-bar { margin-top:auto; }
+.bookshelf-main:has(.nb-pad)>.text-size-bar { display:none; }
+@media print { .text-size-bar { display:none!important; } }
+/* No celular a barra da Bíblia troca o controle deslizante por botões redondos. */
+@media (max-width:760px),(max-width:960px) and (max-height:500px) {
+  .text-size-bar { justify-content:center;min-height:52px;padding:6px 12px max(8px,env(safe-area-inset-bottom)); }
+  .text-size-zoom { gap:6px;margin:0; }
+  .text-size-zoom :is(.outline-zoom-label,input) { display:none; }
+  .text-size-zoom.text-size-zoom.text-size-zoom button { width:38px;min-width:38px;height:36px;min-height:36px;border-radius:999px;background:var(--surface-muted); }
+  .text-size-zoom svg { width:16px;height:16px; }
+  .text-size-zoom output { min-width:5.5ch;color:var(--foreground);font-size:13px;font-weight:600; }
+}
+@media (max-width:960px) and (max-height:500px) { .text-size-bar { min-height:0;padding-block:3px max(3px,env(safe-area-inset-bottom)); } .text-size-zoom.text-size-zoom.text-size-zoom button { height:32px;min-height:32px; } }
 
 /* Atkinson Hyperlegible Next: a letra do app. O size-adjust iguala a altura das minúsculas à da fonte anterior.
    O alcance inclui ō, ḗ e outras que a fonte monta com a letra e o acento; o que ela não tem sai da Noto Sans. */

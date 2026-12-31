@@ -2,7 +2,7 @@
 import { createEmbeddedHandwritingPad } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
 import { HISTORY_ICON } from './share-history.js';
-import { textSizeControl } from './text-size.js';
+import { textSizeBar } from './text-size.js';
 import { enableOutlineMarkdown } from './outline-markdown.js';
 import { outlineText } from './outline-versions.js';
 import { NOTE_WORDS, openOutlineVersions, versionLabel } from './outline-versions-ui.js';
@@ -491,14 +491,14 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
         <div class="nb-sheet-head">
           <input type="text" class="nb-note-title" data-nb-note-title id="study-notebook-library-title" maxlength="160" placeholder="Título (opcional)" aria-label="Título da nota" value="${esc(editor.known.title)}" ${readOnly ? 'readonly' : ''}>
           <div class="nb-sheet-tools"><span class="nb-sheet-date">${esc(dateText(note.createdAt))}</span>
-            <div class="nb-sheet-controls">${textSizeControl()}<button type="button" class="nb-paper-button nb-width-button" data-nb-width>${ICONS.width}</button>${readOnly ? '' : paperPicker(book)}
+            <div class="nb-sheet-controls"><button type="button" class="nb-paper-button nb-width-button" data-nb-width>${ICONS.width}</button>${readOnly ? '' : paperPicker(book)}
               <div class="bs-field-mode-switch" role="group" aria-label="Formato da nota">
                 <button type="button" data-nb-mode="text">Digitar</button><button type="button" data-nb-mode="handwriting">Manuscrito</button>
               </div></div></div>
         </div>
         <div class="nb-note-body" data-nb-note-body></div>
       </article>
-      <nav class="nb-turns" aria-label="Outras notas deste caderno">${step(-1, '← Mais recente')}${step(1, 'Mais antiga →')}</nav>`;
+      <nav class="nb-turns" aria-label="Outras notas deste caderno">${step(-1, '← Mais recente')}${step(1, 'Mais antiga →')}</nav>${textSizeBar()}`;
     syncWidth();
     renderNoteBody(editor.known.html);
   }
