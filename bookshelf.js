@@ -10,7 +10,7 @@ import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
 import { countSelection, createReadingRanges, describeReading } from './reading-ranges.js';
 import { playChapterChime } from './chapter-chime.js';
-import { describeGoal, goalBadgeMarkup, goalPanelMarkup, openGoalDialog, readingGoalStatus } from './reading-goals.js';
+import { addReadChapter, describeGoal, goalBadgeMarkup, goalPanelMarkup, nextGoalChapter, openGoalDialog, readingGoalStatus } from './reading-goals.js';
 import { startSort } from './drag-sort.js';
 import { applyNoteOrder, nextChapterTitle, normalizeNoteSections, noteHasContent, noteHeadline, noteStats, todayTitle } from './book-notes.js';
 import {
@@ -1185,7 +1185,7 @@ export function createBookshelfController({
     if (focused) host.querySelector('button')?.focus({ preventScroll: true });
   }
 
-  function editGoal(book) {
+  function editGoal(book, onSaved = () => {}) {
     openGoalDialog({
       book,
       escapeHtml,
@@ -1193,13 +1193,14 @@ export function createBookshelfController({
         flushPendingTextSave();
         if (!flushBookSave(book.id, current => ({ ...current, ...totals, readingGoal: readingGoal || undefined }))) return false;
         const saved = getBooks().find(item => item.id === book.id);
-        if (activeBookId) {
+        if (activeBookId === book.id) {
           renderGoalPanel(saved);
           readingPanel?.set(readingValues(saved));
           updateHeroMeta(saved);
           scheduleSaveStatus('Salvo');
         } else renderShelfGridOnly();
         showToast(readingGoal ? 'Meta de leitura salva.' : 'Meta de leitura removida.');
+        onSaved();
         return true;
       }
     });
@@ -3383,6 +3384,31 @@ export function createBookshelfController({
       }));
   }
 
+  /** Livros com meta de leitura, para a tela Planos. O plano é a própria meta: nada é gravado à parte. */
+  function getGoalPlans() {
+    return getBooks().flatMap(book => {
+      const goal = readingGoalStatus(book);
+      return goal ? [{
+        id: book.id,
+        title: book.title || 'Livro sem título',
+        author: book.author || '',
+        changedAt: String(book.updatedAt || book.createdAt || ''),
+        cover: renderCoverMarkup(book, escapeHtml, 'bs-cover rp-goal-cover'),
+        badge: badge(book),
+        canEdit: canEdit(book),
+        notStarted: book.status === 'want',
+        nextChapter: nextGoalChapter(book),
+        goal
+      }] : [];
+    });
+  }
+  const markChapterRead = (bookId, chapter) => flushBookSave(bookId, book => ({ ...book, readChapters: addReadChapter(book.readChapters, chapter) }));
+  const startReading = bookId => flushBookSave(bookId, book => ({ ...book, status: 'reading' }));
+  function openGoalEditor(bookId, onSaved) {
+    const book = getBooks().find(item => item.id === bookId);
+    if (book) editGoal(book, onSaved);
+  }
+
   function getSummaryStats() {
     const list = getBooks();
     if (!list.length) return { count: 0, meta: 'Adicione seus livros' };
@@ -3468,5 +3494,5 @@ export function createBookshelfController({
     return true;
   }
 
-  return { open, close, render, refresh, preloadCovers, getSummaryStats, openBookById, getActiveBookId: () => activeBookId || '', getBookSummaries };
+  return { open, close, render, refresh, preloadCovers, getSummaryStats, openBookById, getActiveBookId: () => activeBookId || '', getBookSummaries, getGoalPlans, markChapterRead, startReading, openGoalEditor };
 }

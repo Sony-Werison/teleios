@@ -48,6 +48,10 @@ Na ficha de cada livro, a aba **Anotações** tem um campo geral e seções cria
 
 O campo geral usa `typedNotes` e `handwriting` do livro, onde já estavam as anotações antigas; as seções ficam em `noteSections` (`book-notes.js`).
 
+## Metas de livros nos planos
+
+Um livro com **Meta de leitura** aparece sozinho em **Planos**, junto dos planos da Bíblia, com andamento, prazo e ritmo. Nas metas por capítulo, o cartão marca o próximo; nas metas por página, abre o livro para registrar. A meta entra também na contagem da tela inicial e no atalho **Planos em andamento**. Nada é copiado: o cartão lê e grava o próprio livro (`getGoalPlans()` em `bookshelf.js`), então remover a meta tira o cartão. O widget do app Android continua só com planos da Bíblia.
+
 ## Oração
 
 A tela **Oração** reúne pessoas e motivos por categoria. Em **Hoje**, o app escolhe quem lembrar no dia: motivos marcados como "todos os dias" entram sempre, depois os prazos mais próximos e um sorteio equilibrado entre as categorias. Quem já foi lembrado só volta ao sorteio quando você começa um novo ciclo. Uma pessoa sem motivo cadastrado conta como um motivo. Em **Orar agora**, um item por vez, o círculo marca o motivo como respondido; ele continua na sessão atual, para agradecer, e no fim um botão marca todos como orados. Motivos respondidos e o histórico ficam guardados.

@@ -1,6 +1,6 @@
 // Meta de leitura de um livro: o livro todo ou algumas partes, até uma data.
 // O andamento vem do que já está marcado em "O que já li".
-import { countSelection, createReadingRanges, parseReadRanges } from './reading-ranges.js';
+import { countSelection, createReadingRanges, formatReadRanges, parseReadRanges } from './reading-ranges.js';
 
 const UNITS = {
   pages: { label: 'Páginas', one: 'página', many: 'páginas', article: 'uma', read: 'readPages', total: 'pages', max: 20000 },
@@ -71,6 +71,20 @@ export function readingGoalStatus(book, today = todayIso()) {
     needsTotal: !complete && !total ? words.many : ''
   };
 }
+
+/** Próximo capítulo da meta, na ordem do livro; vazio nas metas por página, sem total ou já concluídas. */
+export function nextGoalChapter(book) {
+  const status = readingGoalStatus(book);
+  if (!status || status.state === 'done' || status.goal.unit !== 'chapters' || !status.total) return '';
+  const read = book.readChapters || '', isRead = item => countSelection(String(item), read) > 0;
+  const { before, ranges, after } = parseReadRanges(status.goal.scope === 'parts' ? status.goal.ranges : `1-${status.total}`);
+  for (const name of before) if (!isRead(name)) return name;
+  for (const [from, to] of ranges) for (let number = from; number <= to; number++) if (!isRead(number)) return String(number);
+  return after.find(name => !isRead(name)) || '';
+}
+
+/** Lista de lidos com mais um capítulo; "Introdução" vai para o começo. */
+export const addReadChapter = (read, chapter) => formatReadRanges((chapter === 'Introdução' ? [chapter, read] : [read, chapter]).filter(Boolean).join(', '));
 
 /** Uma linha para os cartões e balões da estante. Livro já lido não mostra meta. */
 export function describeGoal(book, today) {
