@@ -37,9 +37,9 @@ export function normalizeReminders(value) {
 
 /**
  * Mantém os widgets em dia, abre o que foi tocado fora do app e mostra os lembretes nas Configurações.
- * getSnapshot devolve o resumo do dia ou null sem conta; isReady diz se a biblioteca já está aberta.
+ * getSnapshot devolve o resumo do dia ou null sem conta; applyMarks grava o que foi marcado nos widgets; isReady diz se a biblioteca já está aberta.
  */
-export function connectAndroidApp({ getSnapshot, open, isReady, settingsAnchor }) {
+export function connectAndroidApp({ getSnapshot, applyMarks, open, isReady, settingsAnchor }) {
   if (!isAndroidApp) return;
   let last = '', ready = false, reminders = normalizeReminders(), section = null;
 
@@ -95,11 +95,16 @@ export function connectAndroidApp({ getSnapshot, open, isReady, settingsAnchor }
   }
 
   androidOn('state', message => { reminders = normalizeReminders(message.reminders); drawReminders(message.notifications); });
+  androidOn('marks', message => {
+    const done = applyMarks(message.marks);
+    if (!done) return;
+    sync();
+    // O mesmo cuidado de baixo: o app só esquece as marcas depois de a página seguir aberta.
+    setTimeout(() => androidSend('marks-done', { ids: done }), 1500);
+  });
   androidOn('open', message => {
-    try { open(message); } finally {
-      // A restauração dos dados pode recarregar a página logo depois; o app só esquece o pedido com esta confirmação.
-      setTimeout(() => androidSend('opened', { target: message.target }), 1500);
-    }
+    // A restauração dos dados pode recarregar a página logo depois; o app só esquece o pedido com esta confirmação.
+    void open(message).finally(() => setTimeout(() => androidSend('opened', { target: message.target }), 1500));
   });
   document.addEventListener('visibilitychange', () => { sync(); });
   window.addEventListener('pagehide', sync);

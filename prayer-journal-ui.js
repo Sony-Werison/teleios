@@ -363,6 +363,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
       if (!bookShown) { bookShown = true; openPage(todayEntry()); }
     } else if (bookShown) { bookShown = false; reading = false; book.classList.remove('is-reading'); book.editor.close(); }
   }
+  function writeToday() { if (!book || !bookShown) return; openPage(todayEntry(), { read: true }); book.editor.focus(); }
   function openEntry(id) { const entry = journal.get(id); if (book && bookShown && entry) openPage(entry, { read: true }); }
 
   const flush = () => { panel?.editor.flush(); book?.editor.flush(); };
@@ -382,7 +383,7 @@ export function createPrayerJournal({ escapeHtml, confirmDialog, showToast, isRe
   window.addEventListener('storage', event => { if (event.key === JOURNAL_KEY) refresh(); });
 
   return {
-    place, mountBook, leave, toggle, refresh, newDay, openEntry, setReading,
+    place, mountBook, leave, toggle, refresh, newDay, openEntry, writeToday, setReading,
     isOpen: () => panelOpen, count: () => journal.entries().length,
     // Só em telas estreitas a página do caderno é um lugar a que o Voltar retorna.
     isReading: () => bookShown && reading && getComputedStyle(book.querySelector('.pj-side')).display === 'none',

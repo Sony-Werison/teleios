@@ -81,12 +81,16 @@ class AppTest {
     @Test fun aberturaComSomEResumo() {
         Store(context).saveSnapshot(null)
         open()
-        waitFor("som da abertura sem toque") { js("localStorage.getItem('teleios-startup-sound-last')") == "\"played\"" }
+        var sound = ""
+        runCatching { waitFor("som", 25) { sound = js("localStorage.getItem('teleios-startup-sound-last')"); sound == "\"played\"" } }
+        assertEquals("som da abertura sem toque", "\"played\"", sound)
         waitFor("resumo do dia") { Store(context).snapshot != null }
-        val day = Day(Store(context).snapshot)
-        assertEquals("Mateus 13", day.reading.title)
-        assertEquals(4, day.prayerPending)
-        assertEquals("Amanhã", day.sermon.short)
+        val day = Store(context).day()
+        assertEquals("Mateus 13", day.readings.first().title)
+        assertEquals(4, day.prayers.count { !it.done })
+        assertEquals("Amanhã", day.sermons.first().countdown)
+        assertTrue("versículo do dia", day.verse!!.text.isNotEmpty())
+        assertTrue("atalhos", day.shortcuts.isNotEmpty())
         shot("inicio")
     }
 
@@ -160,10 +164,68 @@ class AppTest {
         shot("apagado")
     }
 
-    private fun sample(today: LocalDate, read: Int = 12, date: LocalDate = today) = JSONObject("""{"date":"$date","chaptersRead":$read,
-        "plan":{"id":"p1","title":"Evangelhos","next":"Mateus 13","read":12,"total":89,"pct":13},
-        "prayer":{"done":1,"total":5,"names":["Ana","Bruno","Clara","Davi"]},
-        "sermons":[{"id":"s1","title":"A graça que ensina","date":"${today.plusDays(1)}","lesson":false,"meta":"amanhã · Igreja Exemplo"}]}""")
+    /** Marca nos widgets com o app fechado; ao abrir, a página grava na conta e o app esquece as marcas. */
+    @Test fun marcasDoWidgetChegamNaPagina() {
+        val store = Store(context)
+        store.saveSnapshot(null)
+        open()
+        waitFor("resumo do dia") { store.snapshot != null }
+        val reading = store.day().readings.first()
+        val prayer = store.day().prayers.first { !it.done }
+        scenario!!.close()
+        MarkReceiver.read(context, reading).send()
+        MarkReceiver.pray(context, prayer).send()
+        waitFor("marcas guardadas", 10) { store.marks.size == 2 }
+        assertEquals("Mateus 14", store.day().readings.first().title)
+        assertTrue(store.day().prayers.first { it.ids == prayer.ids }.done)
+        open()
+        waitFor("a página confirma") { store.marks.isEmpty() }
+        assertEquals("true", js("JSON.parse(localStorage.getItem('canvas-biblico-reading-plans-v1'))[0].completed.includes('Mt:13')"))
+        assertEquals("true", js("JSON.parse(localStorage.getItem('canvas-biblico-prayer-items-v1')).some(item=>item.id==='${prayer.ids.first()}'&&item.cycleDone)"))
+        waitFor("resumo novo") { store.day().readings.first().title == "Mateus 14" }
+    }
+
+    private fun sample(today: LocalDate, read: Int = 12, date: LocalDate = today) = JSONObject("""{"version":2,"date":"$date","chaptersRead":$read,
+        "readings":[{"id":"p1","kind":"plan","title":"Evangelhos","read":12,"total":89,"pace":"2 caps./dia (39 dias)","canMark":true,"next":[{"key":"Mt:13","label":"Mateus 13"},{"key":"Mt:14","label":"Mateus 14"}]},
+            {"id":"b1","kind":"book","title":"O peregrino","read":4,"total":12,"pace":"um capítulo a cada 2 dias","canMark":true,"next":[{"key":"5","label":"Capítulo 5"}]}],
+        "prayer":{"streak":6,"last":"${date.minusDays(1)}","days":{"$date":[
+            {"ids":["i1"],"title":"Ana","detail":"Entrevista de emprego · Saúde da mãe","done":false},{"ids":["i2"],"title":"Bruno","detail":"","done":true},
+            {"ids":["i3"],"title":"Clara","detail":"Casamento em março","done":false},{"ids":["i4"],"title":"Davi","detail":"","done":false},{"ids":["r5"],"title":"Liderança","detail":"Igreja","done":false}]}},
+        "sermons":[{"id":"s1","title":"A graça que ensina","date":"${today.plusDays(1)}","lesson":false,"place":"Igreja Exemplo"},{"id":"s2","title":"Tiago: fé e obras","date":"${today.plusDays(4)}","lesson":true,"place":"Escola bíblica"}],
+        "shortcuts":[{"id":"auto:recent-passage","type":"passage","kicker":"Última passagem","title":"Romanos 8","meta":"NVI"},{"id":"auto:recent-sermon","type":"sermon","kicker":"Último sermão","title":"A graça que ensina","meta":""},
+            {"id":"auto:recent-notebook","type":"notebook","kicker":"Última anotação","title":"Efésios 2","meta":""},{"id":"auto:recent-book","type":"book","kicker":"Último livro","title":"O peregrino","meta":""}],
+        "calendar":{"on":true,"events":[{"id":"answered:r9","group":"prayer","kind":"Oração respondida","date":"${today.minusDays(3)}","title":"Viagem do Otávio","detail":"","done":false,"planned":false,"deadline":false},
+            {"id":"due:r8","group":"prayer","kind":"Prazo de oração","date":"${today.minusDays(2)}","title":"Prova da Clara","detail":"","done":false,"planned":true,"deadline":true},
+            {"id":"goal:b1","group":"books","kind":"Meta de leitura","date":"$today","title":"O peregrino","detail":"4 de 12 capítulos","done":false,"planned":true,"deadline":true},
+            {"id":"sermon:s1","group":"sermons","kind":"Pregação","date":"${today.plusDays(1)}","title":"A graça que ensina","detail":"Igreja Exemplo","done":false,"planned":true,"deadline":false},
+            {"id":"lesson:s2","group":"sermons","kind":"Aula","date":"${today.plusDays(4)}","title":"Tiago: fé e obras","detail":"Escola bíblica","done":false,"planned":true,"deadline":false},
+            {"id":"plan:p1","group":"plans","kind":"Prazo do plano","date":"${today.plusDays(9)}","title":"Evangelhos","detail":"12 de 89 capítulos","done":false,"planned":true,"deadline":true}]},
+        "verses":{"$today":{"text":"Lâmpada para os meus pés é a tua palavra e luz, para o meu caminho.","ref":"Salmos 119.105","version":""}}}""")
+
+    @Test fun marcasContamSemAbrirOApp() {
+        val today = LocalDate.now()
+        val store = Store(context)
+        store.saveSnapshot(null)
+        store.saveSnapshot(sample(today))
+        assertEquals(6, store.day().streak)
+        store.markRead("p1", false, "Mt:13")
+        store.markRead("p1", false, "Mt:13")
+        assertEquals("tocar duas vezes conta uma", 1, store.marks.size)
+        assertEquals(listOf("Mateus 14", 13, "Mateus 13"), store.day().readings.first().let { listOf(it.title, it.read, it.justRead!!.label) })
+        assertTrue(store.readToday())
+        store.markPrayer(listOf("i1"), true)
+        assertEquals(7, store.day().streak)
+        assertEquals(2, store.day().prayed)
+        store.markPrayer(listOf("i1"), false)
+        assertEquals(1, store.day().prayed)
+        store.markPrayer(listOf("i2"), false)
+        assertEquals("desmarca o que já estava orado", 0, store.day().prayed)
+        store.undoRead("p1", "Mt:13")
+        assertEquals("Mateus 13", store.day().readings.first().title)
+        assertEquals("a sequência acaba sem orar", 0, store.day(today.plusDays(2)).streak)
+        store.saveSnapshot(null)
+        assertTrue("sair da conta apaga as marcas", store.marks.isEmpty())
+    }
 
     @Test fun lembretesSoQuandoHaOQueAvisar() {
         val today = LocalDate.now()
@@ -171,9 +233,9 @@ class AppTest {
         store.saveSnapshot(null)
         assertNull(Reminders.message(store, "reading"))
         store.saveSnapshot(sample(today))
-        assertEquals("Leitura de hoje: Mateus 13", Reminders.message(store, "reading")!!.first)
-        assertEquals("Ana, Bruno e mais 2 (1 de 5 orados)", Reminders.message(store, "prayer")!!.second)
-        assertEquals("Pregação amanhã: A graça que ensina", Reminders.message(store, "sermon")!!.first)
+        assertEquals("Leitura de hoje: Mateus 13", Reminders.message(store, "reading")!!.title)
+        assertEquals("Ana, Clara e mais 2 (1 de 5 orados)", Reminders.message(store, "prayer")!!.text)
+        assertEquals("Pregação amanhã: A graça que ensina", Reminders.message(store, "sermon")!!.title)
         assertNull("nada marcado para depois de amanhã", Reminders.message(store, "sermon", today.plusDays(1)))
         assertNotNull("sem abrir o app no dia seguinte, a leitura continua valendo", Reminders.message(store, "reading", today.plusDays(1)))
         store.saveSnapshot(sample(today, read = 13))
@@ -201,27 +263,27 @@ class AppTest {
 
     @Test fun widgetsDesenham() {
         val density = context.resources.displayMetrics.density
-        fun draw(name: String, widget: TeleiosWidget, data: JSONObject?, width: Int, height: Int, night: Boolean) {
+        fun draw(name: String, widget: TeleiosWidget, day: Day, size: Size = widget.usual, night: Boolean = false) {
             val themed = context.createConfigurationContext(android.content.res.Configuration(context.resources.configuration).apply {
                 uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO
             })
             instrumentation.runOnMainSync {
-                val view: View = widget.build(themed, Day(data)).apply(themed, FrameLayout(themed))
-                val w = (width * density).toInt(); val h = (height * density).toInt()
+                val view: View = widget.build(themed, day, size).apply(themed, FrameLayout(themed))
+                val w = (size.width * density).toInt(); val h = (size.height * density).toInt()
                 view.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
                 view.layout(0, 0, w, h)
                 save(name, Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { view.draw(android.graphics.Canvas(it)) })
             }
         }
-        val data = sample(LocalDate.now())
-        for (night in listOf(false, true)) {
-            val suffix = if (night) "escuro" else "claro"
-            draw("widget-hoje-$suffix", TodayWidget(), data, 330, 190, night)
-            draw("widget-leitura-$suffix", ReadingWidget(), data, 240, 110, night)
-            draw("widget-oracao-$suffix", PrayerWidget(), data, 240, 110, night)
-            draw("widget-pregacao-$suffix", SermonWidget(), data, 240, 110, night)
+        val day = Day(sample(LocalDate.now()))
+        val names = listOf("hoje", "leitura", "oracao", "pregacoes", "atalhos", "acoes", "versiculo", "calendario")
+        TeleiosWidget.all.zip(names).forEach { (widget, name) ->
+            draw("widget-$name-claro", widget, day)
+            draw("widget-$name-escuro", widget, day, night = true)
+            draw("widget-$name-pequeno", widget, day, Size(160, 74))
+            draw("widget-$name-grande", widget, day, Size(400, 340))
+            draw("widget-$name-vazio", widget, Day(null))
         }
-        draw("widget-vazio", TodayWidget(), null, 330, 190, false)
     }
 
     @Test fun baixaArquivoGeradoPelaPagina() {

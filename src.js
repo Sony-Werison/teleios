@@ -75,10 +75,13 @@ import {createBookshelfController} from './bookshelf.js';
 import {createJournal,createJournalInk,JOURNAL_KEY} from './prayer-journal.js';
 import {bindTouchSelection} from './touch-selection.js';
 import {createPrayerController,PRAYER_ICON} from './prayer-screen.js';
+import {widgetReadings,widgetPrayer,widgetCalendar,applyWidgetMarks,addDays,READING_AHEAD,DAYS_AHEAD as WIDGET_DAYS} from './android-widgets.js';
 import {pane,connectPane,followOtherWindows,tabsWanted,setTabsWanted} from './tabs-pane.js';
+import {createCalendarController,CALENDAR_ICON} from './calendar-screen.js';
+import {collectCalendarEvents,enabledTypes} from './calendar-events.js';
 import {isAndroidApp,isNativeApp,connectAndroidApp,androidSend,androidOn} from './android-app.js';
 import {createPrayerStore,progressOf,prayables,PRAYER_KEYS} from './prayer.js';
-import {createHomeShortcuts,readShortcuts,readRecents,rememberRecent,sortByRecent,AUTO_SHORTCUTS,PIN_LABELS,HOME_SHORTCUTS_KEY,RECENTS_KEY,shortcutLimit} from './home-shortcuts.js';
+import {createHomeShortcuts,readShortcuts,readRecents,rememberRecent,sortByRecent,AUTO_SHORTCUTS,PIN_LABELS,HOME_SHORTCUTS_KEY,RECENTS_KEY,shortcutLimit,shortcutId} from './home-shortcuts.js';
 import {LESSON_KIND,LESSON_PROFILE_ID,lessonOutline,isLesson,kindWords,countLabel,normalizeSeries,seriesItems,addToSeries,removeFromSeries,moveInSeries,kindOf,seriesFitsKind,setSeriesSequence,sortByDate,seriesChildren,seriesPath,seriesTree,moveSeriesTo,setSeriesOrder} from './sermon-series.js';
 import {startSort} from './drag-sort.js';
 import {PREACHING_FIELDS,preachingsOf,currentPreaching,savePreaching,removePreaching,settlePreachings,archivePreaching,dateChangeKind,knownPlaces,sameSpelling,repeatWarning,preachingSummary} from './preachings.js';
@@ -4769,6 +4772,15 @@ const SECONDARY_NAV_ITEMS=[
     description:'Pessoas, motivos e respostas',
     ariaLabel:'Oração',
     icon:`<svg viewBox="0 0 24 24" aria-hidden="true">${PRAYER_ICON}</svg>`
+  },
+  {
+    id:'calendar',
+    label:'Calendário',
+    shortLabel:'Calendário',
+    arcLabel:'Datas',
+    description:'Todas as suas datas juntas',
+    ariaLabel:'Calendário',
+    icon:`<svg viewBox="0 0 24 24" aria-hidden="true">${CALENDAR_ICON}</svg>`
   }
 ];
 const ALL_NAV_ITEMS=[...UNIFIED_NAV_ITEMS,...SECONDARY_NAV_ITEMS];
@@ -4808,6 +4820,7 @@ function closeAllHeaderDrawers(){
 let readingPlansController=null;
 let bookshelfController=null;
 let prayerController=null;
+let calendarController=null;
 function allStudyNotebookNames(){
   try{
     const entries=typeof studyNotebookLibraryEntries==='function'?studyNotebookLibraryEntries():[];
@@ -4891,12 +4904,50 @@ function getPrayerController(){
   }
   return prayerController;
 }
+/** Tudo o que tem data, lido das telas que guardam cada coisa. */
+function calendarEvents(types){
+  const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))||fallback}catch{return fallback}},list=key=>{const value=read(key,[]);return Array.isArray(value)?value.filter(item=>item?.id):[]};
+  if(types.includes('study'))window._focusPomodoro?.flushStudyLog?.();
+  return collectCalendarEvents({
+    sermons:sermonLibrary.map(record=>({id:record.id,kind:record.kind,title:record.title,data:preachingData(record)})),
+    plans:getReadingPlansController().getPlanSummaries(),books:list(SHARE_LIST_KEYS.book),
+    prayerItems:list(PRAYER_KEYS.items),prayerHistory:read(PRAYER_KEYS.history,{}),journal:createJournal().entries(),
+    studyLog:read('canvas-biblico-focus-study-log-v1',{}),
+    notes:types.includes('note')?notebookNotes(loadNotebookPages()).map(note=>({id:note.id,title:noteTitle(note),notebook:note.notebook,createdAt:note.createdAt})):[]
+  },types);
+}
+function openCalendarEvent({type,ref}){
+  if(['sermon','lesson','study'].includes(type)){const record=sermonLibrary.find(item=>item.id===ref);if(record){closeLibraryOverlays();openSermon(record)}}
+  else if(type==='plan'){navigateToAppScreen('plans');getReadingPlansController().openPlanById(ref)}
+  else if(type==='goal'||type==='finished'){navigateToAppScreen('books');getBookshelfController().openBookById(ref)}
+  else if(type==='note'){calendarController?.close();openStudyNotebookLibrary(ref.notebook,ref.id)}
+  else{
+    navigateToAppScreen('prayer');
+    const prayer=getPrayerController();
+    if(type==='journal')prayer.openJournalEntry(ref);else if(type==='prayed')prayer.openHistory(ref);else prayer.openItem(ref);
+  }
+}
+function getCalendarController(){
+  if(!calendarController){
+    calendarController=createCalendarController({
+      escapeHtml,
+      attachHeader:attachUnifiedHeaderToOverlay,
+      showToast:showAppToast,
+      syncNav:syncUnifiedHeaderActiveNav,
+      getEvents:calendarEvents,
+      openEvent:openCalendarEvent,
+      isReadOnly:isAppOfflineReadOnly
+    });
+  }
+  return calendarController;
+}
 function closeLibraryOverlays(){
   closeStudyNotebookLibrary();
   closeBibleSearchLibrary();
   readingPlansController?.close();
   bookshelfController?.close();
   prayerController?.close();
+  calendarController?.close();
 }
 const HOME_NAV_ITEM={
   id:'home',
@@ -4915,6 +4966,7 @@ const START_SCREEN_OPTIONS=[
   {id:'plans',label:'Planos de leitura'},
   {id:'books',label:'Estante de livros'},
   {id:'prayer',label:'Oração'},
+  {id:'calendar',label:'Calendário'},
 ];
 const HOME_EPIGRAPHS=[
   // Reflexão pessoal (15)
@@ -5070,7 +5122,7 @@ const LAST_OPENED_SERMON_KEY='teleios-last-opened-sermon-v1';
 function homeSermonItem(record,preaching=preachingNow(record)){
   const iso=preaching.date,countdown=preachingCountdownLabel(iso);
   const date=iso?new Intl.DateTimeFormat('pt-BR',countdown?{weekday:'short',day:'numeric',month:'short'}:{dateStyle:'medium'}).format(new Date(`${iso}T12:00:00`)):'';
-  return {id:record.id,lesson:isLesson(record),iso,countdown,title:record.title||kindWords(record).untitled,meta:[date,preaching.place].filter(Boolean).join(' · '),place:{screen:'editor',sermonId:record.id},open(){hideHomeScreen();openSermon(record)}};
+  return {id:record.id,lesson:isLesson(record),iso,countdown,preachingPlace:preaching.place,title:record.title||kindWords(record).untitled,meta:[date,preaching.place].filter(Boolean).join(' · '),place:{screen:'editor',sermonId:record.id},open(){hideHomeScreen();openSermon(record)}};
 }
 function homeSermonsByEdit(){
   let lastOpenedId='';
@@ -5151,8 +5203,7 @@ function homePinnedItem({type,ref,title}){
   if(type==='prayer'){const entry=getPrayerController().searchEntries().find(item=>item.id===ref);return entry?{title:entry.title,meta:entry.detail||'Motivo de oração',open(){navigateToAppScreen('prayer');getPrayerController().openItem(ref)}}:null}
   return HOME_ACTIONS[ref]||null;
 }
-function getHomeShortcutCards(){
-  const shortcuts=readShortcuts();
+function getHomeShortcutCards(shortcuts=readShortcuts()){
   return shortcuts.map(shortcut=>{
     if(shortcut.kind==='pin'){const item=homePinnedItem(shortcut);return {type:shortcut.type,kicker:item?.lesson?'Aula':PIN_LABELS[shortcut.type],items:item?[item]:[]}}
     const {type,label}=AUTO_SHORTCUTS.find(item=>item.id===shortcut.auto),items=homeAutoItems(shortcut,shortcuts);
@@ -5556,6 +5607,10 @@ function renderHomeScreen(){
       subtitle:'Pessoas, motivos e respostas',
       meta:prayerStats.meta,
     },
+    calendar:{
+      subtitle:'Todas as suas datas juntas',
+      meta:getCalendarController().getSummary().meta,
+    },
   };
 
   const esc=escapeHtml;
@@ -5595,7 +5650,7 @@ function showHomeScreen(){
   saveSermon();
   const libScreen=document.querySelector('#sermon-library-screen');
   if(libScreen)libScreen.hidden=true;
-  document.body.classList.remove('sermon-library-open','standalone-bible-mode','notebook-library-open','bible-search-library-open','reading-plans-open','bookshelf-open','prayer-open');
+  document.body.classList.remove('sermon-library-open','standalone-bible-mode','notebook-library-open','bible-search-library-open','reading-plans-open','bookshelf-open','prayer-open','calendar-open');
   const screen=ensureHomeScreen();
   renderHomeScreen();
   applyHomeRandomArtwork(screen);
@@ -5772,6 +5827,7 @@ function getActiveAppScreen(){
   if(document.body.classList.contains('reading-plans-open'))return 'plans';
   if(document.body.classList.contains('bookshelf-open'))return 'books';
   if(document.body.classList.contains('prayer-open'))return 'prayer';
+  if(document.body.classList.contains('calendar-open'))return 'calendar';
   if(document.body.classList.contains('notebook-library-open'))return 'notebooks';
   if(document.body.classList.contains('bible-search-library-open'))return 'search';
   if(document.body.classList.contains('sermon-library-open'))return 'sermons';
@@ -5787,6 +5843,7 @@ function syncUnifiedHeaderActiveNav(activeOverride){
     &&!document.body.classList.contains('reading-plans-open')
     &&!document.body.classList.contains('bookshelf-open')
     &&!document.body.classList.contains('prayer-open')
+    &&!document.body.classList.contains('calendar-open')
     &&!document.body.classList.contains('standalone-bible-mode')
     &&!document.body.classList.contains('reader-view');
   document.body.classList.toggle('sermon-editor-mode',inSermonEditor);
@@ -5823,6 +5880,7 @@ function navigateToAppScreen(target){
   }
   hideHomeScreen();
   if(target!=='prayer')prayerController?.close();
+  if(target!=='calendar')calendarController?.close();
   if(target==='sermons'){
     closeLibraryOverlays();
     showSermonLibrary();
@@ -5867,6 +5925,14 @@ function navigateToAppScreen(target){
     readingPlansController?.close();
     bookshelfController?.close();
     getPrayerController().open();
+    return;
+  }
+  if(target==='calendar'){
+    closeStudyNotebookLibrary();
+    closeBibleSearchLibrary();
+    readingPlansController?.close();
+    bookshelfController?.close();
+    getCalendarController().open();
   }
 }
 function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
@@ -5931,7 +5997,8 @@ function createBrandNavSwitcher({menuId,itemIds={},variant='corner-arc'}={}){
     defs.append(path);
     arcLabels.append(track,defs);
     // Os nomes das pontas ficam afastados das bordas da tela para não serem cortados.
-    const labelOffsets=['11.32%','24.21%','37.11%','50.0%','62.89%','75.79%','88.68%'];
+    // Entre elas, o espaço livre é o mesmo de um nome ao outro, porque os nomes têm tamanhos diferentes.
+    const labelOffsets=['11.32%','22.44%','34.44%','45.75%','56.96%','67.78%','78.86%','88.68%'];
     ALL_NAV_ITEMS.forEach((item,index)=>{
       const text=document.createElementNS(svgNS,'text');
       text.setAttribute('class','brand-nav-arc-label');
@@ -11031,7 +11098,7 @@ function navigateMainBibleChapter(direction){
   return true;
 }
 function handleBibleShortcut(event){
-  if(!event.altKey||event.ctrlKey||event.metaKey||event.repeat||document.querySelector('dialog[open]')||document.body.classList.contains('home-screen-open')||document.body.classList.contains('sermon-library-open')||document.body.classList.contains('notebook-library-open')||document.body.classList.contains('bible-search-library-open')||document.body.classList.contains('reading-plans-open')||document.body.classList.contains('bookshelf-open')||document.body.classList.contains('prayer-open'))return;
+  if(!event.altKey||event.ctrlKey||event.metaKey||event.repeat||document.querySelector('dialog[open]')||document.body.classList.contains('home-screen-open')||document.body.classList.contains('sermon-library-open')||document.body.classList.contains('notebook-library-open')||document.body.classList.contains('bible-search-library-open')||document.body.classList.contains('reading-plans-open')||document.body.classList.contains('bookshelf-open')||document.body.classList.contains('prayer-open')||document.body.classList.contains('calendar-open'))return;
   if(event.target instanceof HTMLElement&&(event.target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)))return;
   const key=event.key.toLowerCase(),code=event.code||'';
   const isPicker=key==='b'||code==='KeyB';
@@ -12075,7 +12142,8 @@ let footnoteTargets=[];$('add-footnote').onclick=()=>{footnoteTargets=selectedVe
 const downloadRepoButton=$('download-repository-bibles');if(downloadRepoButton)downloadRepoButton.onclick=()=>showBibleRepositoryPicker();
 // Opening IndexedDB can be delayed or blocked by another tab. Keep that
 // optional local-library read from blocking the rest of app initialization.
-void (async()=>{offlineBibles=await readOfflineBibles();renderOfflineBibleList();await refreshBibleVersionOptions(true);await loadBooks();if(document.body.classList.contains('home-screen-open')&&document.querySelector('#home-screen:not([hidden])'))renderHomeScreen();preloadXref()})();
+const biblesLoaded=(async()=>{offlineBibles=await readOfflineBibles();renderOfflineBibleList();await refreshBibleVersionOptions(true);await loadBooks()})();
+void biblesLoaded.then(()=>{if(document.body.classList.contains('home-screen-open')&&document.querySelector('#home-screen:not([hidden])'))renderHomeScreen();preloadXref()});
 
  $('diagram-zoom-in').onclick=()=>zoomBy(1.15);$('diagram-zoom-out').onclick=()=>zoomBy(1/1.15);$('diagram-export-pptx').onclick=exportDiagramToPptx;new ResizeObserver(syncDiagramViewport).observe(diagramViewport);
 const themeToggle=$('theme-toggle');
@@ -12870,11 +12938,12 @@ refreshSharedScreens=()=>{
     if(classes.contains('reading-plans-open'))getReadingPlansController().refresh();
     if(classes.contains('bookshelf-open'))getBookshelfController().refresh();
     if(classes.contains('prayer-open'))getPrayerController().refresh();
+    if(classes.contains('calendar-open'))getCalendarController().refresh();
     notebookDesk?.refresh();
   },60);
 };
 // Outra janela do app neste aparelho marcou um capítulo.
-window.addEventListener('storage',event=>{if([SHARE_LIST_KEYS.plan,NOTEBOOK_PAGES_KEY,NOTEBOOK_FOLDERS_KEY].includes(event.key))refreshSharedScreens()});
+window.addEventListener('storage',event=>{if([SHARE_LIST_KEYS.plan,NOTEBOOK_PAGES_KEY,NOTEBOOK_FOLDERS_KEY].includes(event.key)||document.body.classList.contains('calendar-open')&&String(event.key).startsWith('canvas-biblico-'))refreshSharedScreens()});
 function applyIncomingNotebooks(updatedKey){
   if(updatedKey===SCRIPTURE_NOTES_KEY){
     let saved=null;try{saved=JSON.parse(localStorage.getItem(SCRIPTURE_NOTES_KEY)||'{}')}catch{return}
@@ -12907,6 +12976,7 @@ window.addEventListener('teleios:cloud-update',event=>{
   if(!elsewhere&&updatedKey===SHARED_SERIES_STATE)sharing.seriesChanged();
   if(updatedKey===SCRIPTURE_NOTES_KEY||String(updatedKey).startsWith(READER_STATE_PREFIX))applyIncomingNotebooks(updatedKey);
   if([SCRIPTURE_NOTES_KEY,NOTEBOOK_PAGES_KEY,NOTEBOOK_FOLDERS_KEY,notebookCatalogKey,SHARE_LIST_KEYS.plan,SHARE_LIST_KEYS.book,PRAYER_ITEMS_KEY,PRAYER_CATEGORIES_KEY,PRAYER_KEYS.session].includes(updatedKey))refreshSharedScreens();
+  if([SCRIPTURE_NOTES_KEY,NOTEBOOK_PAGES_KEY,notebookCatalogKey,SHARE_LIST_KEYS.plan,SHARE_LIST_KEYS.book,PRAYER_ITEMS_KEY,PRAYER_CATEGORIES_KEY,PRAYER_KEYS.session].includes(updatedKey)||document.body.classList.contains('calendar-open'))refreshSharedScreens();
   if(updatedKey===JOURNAL_KEY){void prayerInk.sync();prayerController?.refreshJournal()}
   if(updatedKey===sermonLibraryKey){
     const incoming=readSermonStorage(sermonLibraryKey);
@@ -13243,7 +13313,7 @@ function changeNotebook(action,selected,name=''){
      if (cls.contains('auth-required') || cls.contains('auth-pending')) return false;
      const libScreen = document.querySelector('#sermon-library-screen');
      if (libScreen && !libScreen.hidden) return false;
-     if (cls.contains('home-screen-open') || cls.contains('sermon-library-open') || cls.contains('notebook-library-open') || cls.contains('bible-search-library-open') || cls.contains('reading-plans-open') || cls.contains('bookshelf-open') || cls.contains('prayer-open')) return false;
+     if (cls.contains('home-screen-open') || cls.contains('sermon-library-open') || cls.contains('notebook-library-open') || cls.contains('bible-search-library-open') || cls.contains('reading-plans-open') || cls.contains('bookshelf-open') || cls.contains('prayer-open') || cls.contains('calendar-open')) return false;
      if (cls.contains('standalone-bible-mode') || cls.contains('reader-view')) return true;
      if (cls.contains('sermon-editor-mode') && Boolean(activeSermonId)) return true;
      return Boolean(document.querySelector('#workflow-layout .stage-bible-pane, .independent-reader-pane'));
@@ -13356,32 +13426,87 @@ function changeNotebook(action,selected,name=''){
 watchMarkdownFields();
 
 // App Android: resumo do dia para os widgets e lembretes, e o que abrir quando a pessoa toca neles.
+const widgetVerses=new Map();
+/** Versículos dos próximos dias. Na versão preferida, o texto chega depois e o resumo é enviado de novo. */
+function widgetVerseDays(){
+  const preferred=getPreferredBibleVersion(),days={};
+  for(let offset=0;offset<WIDGET_DAYS;offset++){
+    const date=addDays(new Date(),offset),verse=HOME_EPIGRAPHS[getDefaultHomeEpigraphIndex(date)],key=`${verse.ref}|${preferred}`,resolved=widgetVerses.get(key);
+    if(resolved===undefined&&preferred&&!isOriginalVersion(preferred)){
+      widgetVerses.set(key,null);
+      resolveHomeEpigraphText(verse).then(value=>{if(value){widgetVerses.set(key,value);androidApp?.sync()}}).catch(()=>{});
+    }
+    days[getHomeEpigraphDateKey(date)]={text:resolved?.text||verse.text,ref:verse.ref,version:resolved?.versionCode||''};
+  }
+  return days;
+}
+// Sem atalhos na tela inicial, o widget leva ao que foi aberto por último.
+const WIDGET_SHORTCUTS=['recent-passage','recent-sermon','recent-notebook','recent-book'].map(auto=>({kind:'auto',auto}));
+const widgetShortcuts=()=>{const own=readShortcuts();return own.length?own:WIDGET_SHORTCUTS};
+const WIDGET_KICKERS={'recent-passage':'Última passagem','recent-sermon':'Último sermão','recent-notebook':'Última anotação','recent-book':'Último livro','active-plans':'Plano','reading-books':'Lendo','prayer-today':'Oração'};
+const widgetShortcutCards=()=>{const own=widgetShortcuts();return getHomeShortcutCards(own).map((card,index)=>({id:shortcutId(own[index]),type:card.type,kicker:WIDGET_KICKERS[own[index].auto]||card.kicker,item:card.items[0]})).filter(card=>card.item)};
+const WIDGET_ACTIONS={
+  search:()=>{navigateToAppScreen('home');quickSearch.open()},
+  journal:()=>{navigateToAppScreen('prayer');getPrayerController().writeJournal()},
+  'pray-now':()=>{navigateToAppScreen('prayer');getPrayerController().openGuided()},
+  prayer:()=>{navigateToAppScreen('prayer');getPrayerController().openToday()},
+  'new-lesson':()=>{hideHomeScreen();createSermon('',{kind:LESSON_KIND})}
+};
 const androidApp=isAndroidApp?connectAndroidApp({
   settingsAnchor:document.querySelector('.teleios-startup-sound-settings'),
   isReady:()=>!!cloudSession&&!isAuthGateOpen(),
   getSnapshot(){
-    const groups=createPrayerStore().today({peek:true}),prayer=progressOf(groups);
-    const plans=getReadingPlansController().getPlanSummaries(),active=sortByRecent(plans.filter(plan=>!plan.done),readRecents('plan'))[0],next=active?.nextChapter;
+    const plans=getReadingPlansController(),shelf=getBookshelfController(),queue=plans.getReadingQueue(READING_AHEAD),prayer=widgetPrayer();
+    const goals=shelf.getGoalPlans().map(book=>({...book,next:book.notStarted?[]:shelf.getGoalChapters(book.id,READING_AHEAD)}));
+    // `plan`, `prayer.done`, `prayer.total` e `prayer.names` servem à versão 1.0 do app.
+    const summaries=plans.getPlanSummaries(),active=sortByRecent(summaries.filter(plan=>!plan.done),readRecents('plan'))[0],next=active?.nextChapter;
+    const groups=createPrayerStore().today({peek:true}),progress=progressOf(groups);
     return {
+      version:2,
       date:getHomeEpigraphDateKey(),
-      chaptersRead:plans.reduce((sum,plan)=>sum+plan.completed,0),
+      chaptersRead:summaries.reduce((sum,plan)=>sum+plan.completed,0),
       plan:active?{id:active.id,title:active.title,next:next?`${next.bookName} ${next.chapter}`:'',read:active.completed,total:active.total,pct:active.pct}:null,
-      prayer:{done:prayer.done,total:prayer.total,names:groups.filter(group=>prayables(group).some(item=>!item.cycleDone)).map(group=>group.title).slice(0,8)},
-      sermons:homeUpcomingSermons().slice(0,10).map(({id,title,iso,lesson,meta})=>({id,title,date:iso,lesson,meta}))
+      readings:widgetReadings(queue,goals,[...readRecents('plan'),...summaries.map(plan=>plan.id),...readRecents('book')]),
+      prayer:{...prayer,done:progress.done,total:progress.total,names:groups.filter(group=>prayables(group).some(item=>!item.cycleDone)).map(group=>group.title).slice(0,8)},
+      sermons:homeUpcomingSermons().slice(0,10).map(({id,title,iso,lesson,meta,preachingPlace})=>({id,title,date:iso,lesson,meta,place:preachingPlace||''})),
+      shortcuts:widgetShortcutCards().map(({item,...card})=>({...card,title:item.title,meta:item.meta||''})),
+      calendar:widgetCalendar(calendarEvents(enabledTypes()),enabledTypes()),
+      verses:widgetVerseDays()
     };
   },
-  open({target,id}){
+  applyMarks(marks){
+    // Só leitura agora: as marcas continuam no aparelho para a próxima vez.
+    if(document.body.classList.contains('offline-readonly'))return null;
+    const done=applyWidgetMarks(marks,{markPlan:getReadingPlansController().markChapterRead,markBook(id,chapter){const shelf=getBookshelfController();if(shelf.getGoalChapters(id,300).includes(chapter))shelf.markChapterRead(id,chapter)}});
+    refreshSharedScreens();
+    return done;
+  },
+  async open({target,id}){
+    // O app pode ter sido aberto por este toque: o leitor só acha a passagem depois de carregar as Bíblias.
+    if(['read','verse','shortcut'].includes(target))await biblesLoaded.catch(()=>{});
     // O toque pode chegar com qualquer tela ou janela aberta.
     closeOpenDialogs();
     closeLibraryOverlays();
     if(target==='read'||target==='plan'){
-      const plan=getReadingPlansController().getPlanSummaries().find(item=>item.id===id),item=plan&&homePlanItem(plan);
-      if(target==='read'&&item?.action)item.action.run();else if(item)item.open();else navigateToAppScreen('plans');
+      const plan=getReadingPlansController().getPlanSummaries().find(item=>item.id===id),next=plan?.nextChapter;
+      if(target==='read'&&next){rememberRecent('plan',id);void openChapterFromReadingPlan(next.bookId,next.chapter,plan.notebookMissing?'':plan.notebook)}
+      else if(plan)homePlanItem(plan).open();else navigateToAppScreen('plans');
+    }else if(target==='book'){
+      if(getBookshelfController().getBookSummaries().some(book=>book.id===id)){hideHomeScreen();getBookshelfController().openBookById(id)}else navigateToAppScreen('books');
     }else if(target==='sermon'){
       const record=sermonLibrary.find(item=>item.id===id);
       if(record)homeSermonItem(record).open();else navigateToAppScreen('sermons');
-    }else if(Object.hasOwn(HOME_ACTIONS,target)){hideHomeScreen();HOME_ACTIONS[target].open()}
-    else if(target==='prayer'){navigateToAppScreen('prayer');getPrayerController().openToday()}
-    else if(['home','plans','sermons','bible'].includes(target))navigateToAppScreen(target);
+    }else if(target==='shortcut'){
+      const card=widgetShortcutCards().find(item=>item.id===id);
+      if(card)card.item.open();else navigateToAppScreen('home');
+    }else if(target==='verse'){void openReferenceFromQuickSearch(id)}
+    else if(target==='calendar'){navigateToAppScreen('calendar');if(id)getCalendarController().goTo(id)}
+    else if(target==='event'){
+      const event=calendarEvents(enabledTypes()).find(item=>item.id===id);
+      if(event){hideHomeScreen();openCalendarEvent(event)}else navigateToAppScreen('calendar');
+    }
+    else if(Object.hasOwn(HOME_ACTIONS,target)){hideHomeScreen();HOME_ACTIONS[target].open()}
+    else if(Object.hasOwn(WIDGET_ACTIONS,target))WIDGET_ACTIONS[target]();
+    else if(target==='home'||ALL_NAV_ITEMS.some(item=>item.id===target))navigateToAppScreen(target);
   }
 }):null;

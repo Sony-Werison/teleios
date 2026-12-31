@@ -49,12 +49,12 @@ const data={
   assert.ok(await button(-1).isDisabled()&&await button(1).isDisabled(),'sem histórico, os dois ficam desligados');
   await installBible(page);
   // Todas as telas têm os botões, uma vez só.
-  for(const screen of ['sermons','bible','notebooks','search','plans','books','prayer']){
+  for(const screen of ['sermons','bible','notebooks','search','plans','books','prayer','calendar']){
    await go(screen);if(screen==='bible'){await page.locator('#passage-picker-dialog').waitFor({state:'visible'});await page.keyboard.press('Escape')}assert.equal(await button(-1).count(),1,screen);assert.equal(await button(1).count(),1,screen);
    assert.ok(await button(-1).isEnabled()&&await button(1).isDisabled(),screen);await shot('tela-'+screen);
   }
-  assert.equal(await button(-1).getAttribute('title'),'Página anterior: Estante de livros');
-  for(const screen of ['books','plans','search','notebooks','bible','sermons','home'])await back(screen);
+  assert.equal(await button(-1).getAttribute('title'),'Página anterior: Oração');
+  for(const screen of ['prayer','books','plans','search','notebooks','bible','sermons','home'])await back(screen);
   await page.locator('#home-screen').waitFor({state:'visible'});assert.ok(await button(-1).isDisabled());await shot('tela-home');
   for(const screen of ['sermons','bible','notebooks','search','plans','books'])await forward(screen);
 

@@ -44,6 +44,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 
 class MainActivity : ComponentActivity() {
     private val base: Uri = Uri.parse(BuildConfig.BASE_URL)
@@ -105,6 +106,7 @@ class MainActivity : ComponentActivity() {
                 else -> moveTaskToBack(true)
             }
         }
+        live = WeakReference(this)
         readIntent(intent)
         web.loadUrl(BuildConfig.BASE_URL)
         createShortcuts()
@@ -115,6 +117,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         readIntent(intent)
+        // As marcas vão antes, para o widget abrir já no capítulo certo.
+        sendMarks()
         flush()
     }
 
@@ -122,10 +126,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         web.onResume()
         // A pessoa pode ter voltado das configurações de notificação.
-        if (pageReady) sendState()
+        if (pageReady) { sendState(); sendMarks() }
     }
 
     override fun onDestroy() {
+        if (live.get() === this) live.clear()
+        pageReady = false
         root.removeAllViews()
         web.destroy()
         super.onDestroy()
@@ -186,7 +192,12 @@ class MainActivity : ComponentActivity() {
         when (message.text("type")) {
             "auth-ready" -> { authReady = true; flush() }
             "auth" -> openAuth(message.text("url"))
-            "ready" -> { pageReady = true; sendState(); flush() }
+            "ready" -> { pageReady = true; sendState(); sendMarks(); flush() }
+            "marks-done" -> {
+                val ids = message.optJSONArray("ids")
+                store.forgetMarks((0 until (ids?.length() ?: 0)).map { ids!!.optString(it) }.toSet())
+                TeleiosWidget.updateAll(this)
+            }
             "opened" -> if (pendingOpen?.text("target") == message.text("target")) pendingOpen = null
             "snapshot" -> { store.saveSnapshot(message.optJSONObject("snapshot")); TeleiosWidget.updateAll(this) }
             "reminders" -> {
@@ -213,6 +224,19 @@ class MainActivity : ComponentActivity() {
         if (authReady) pendingAuth?.let { send("auth", JSONObject().put("search", it)); pendingAuth = null }
         // O pedido só é esquecido quando a página confirma ("opened"), porque ela pode recarregar no meio.
         if (pageReady) pendingOpen?.let { send("open", JSONObject(it.toString())) }
+    }
+
+    /** O que foi marcado nos widgets; a página confirma com "marks-done". */
+    fun sendMarks() {
+        if (pageReady && store.marks.isNotEmpty()) send("marks", JSONObject().put("marks", JSONArray(store.marks)))
+    }
+
+    private val marksLater = Runnable { sendMarks() }
+
+    /** Espera um pouco: até lá, dá para desfazer no próprio widget. */
+    fun sendMarksSoon() {
+        root.removeCallbacks(marksLater)
+        root.postDelayed(marksLater, 20_000)
     }
 
     private fun sendState() = send("state", JSONObject().put("reminders", store.reminders).put("notifications", Reminders.allowed(this)).put("version", BuildConfig.VERSION_NAME))
@@ -281,7 +305,7 @@ class MainActivity : ComponentActivity() {
 
     private fun createShortcuts() {
         val icon = IconCompat.createWithResource(this, R.mipmap.ic_launcher)
-        val list = listOf(Triple("read", "Continuar a leitura", "plans"), Triple("prayer", "Orar agora", "prayer"), Triple("new-sermon", "Novo sermão", "new-sermon"))
+        val list = listOf(Triple("read", "Continuar a leitura", "plans"), Triple("prayer", "Orar agora", "pray-now"), Triple("new-sermon", "Novo sermão", "new-sermon"))
         runCatching {
             ShortcutManagerCompat.setDynamicShortcuts(this, list.map { (id, label, target) ->
                 ShortcutInfoCompat.Builder(this, id).setShortLabel(label).setIcon(icon)
@@ -369,6 +393,9 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** O app aberto em segundo plano grava na hora o que for marcado nos widgets. */
+        var live = WeakReference<MainActivity>(null)
+            private set
         const val EXTRA_TARGET = "target"
         const val EXTRA_ID = "id"
         private val HOVER = setOf(MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_HOVER_EXIT)
