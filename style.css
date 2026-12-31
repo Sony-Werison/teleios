@@ -4011,8 +4011,6 @@ body.dark-theme .inline-footnote-ref { border-color:#202020;background:#ffd54f;c
 .shared-preset-apply>span:last-child { display:grid;min-width:0;gap:2px; }
 .shared-preset-apply strong { font-size:12px; }
 .shared-preset-apply small { overflow:hidden;color:var(--muted-foreground);font-size:10px;font-weight:400;text-overflow:ellipsis;white-space:nowrap; }
-.shared-preset-swatch { display:grid;width:27px;height:27px;flex:none;place-items:center;border:2px solid;border-radius:6px;color:var(--foreground);font-size:10px;font-weight:700; }
-.shared-preset-swatch::after { content:'Aa'; }
 .shared-preset-actions { display:flex;align-items:center;gap:2px; }
 .shared-preset-actions button { min-height:28px;padding:4px 6px;font-size:10px; }
 .shared-preset-actions .preset-remove { color:var(--destructive); }
@@ -4112,6 +4110,9 @@ body.dark-theme .inline-footnote-ref { border-color:#202020;background:#ffd54f;c
 .shared-preset-card:not(:has(.preset-automatic)) { grid-template-columns:minmax(0,1fr) 42px 24px; }
 .shared-preset-apply { min-height:30px;gap:8px;padding:3px 4px;line-height:1.2; }
 .shared-preset-apply>strong { overflow:hidden;font-size:11px;text-overflow:ellipsis;white-space:nowrap; }
+/* O nome do realce é a própria prévia: usa a aparência que o texto terá na leitura. */
+.shared-preset-apply>.shared-preset-name { display:block;min-width:0;font-size:13px;font-weight:450;line-height:1.55;overflow-wrap:anywhere; }
+.shared-preset-name>span { padding:1px 4px;-webkit-box-decoration-break:clone;box-decoration-break:clone;text-underline-offset:3px; }
 .shared-preset-actions { display:contents; }
 .shared-preset-actions .preset-automatic { grid-column:2; }
 .shared-preset-actions .preset-edit { grid-column:3; }
@@ -4120,8 +4121,6 @@ body.dark-theme .inline-footnote-ref { border-color:#202020;background:#ffd54f;c
 
 .shared-preset-card:not(:has(.preset-automatic)) .shared-preset-actions .preset-edit { grid-column:2; }
 .shared-preset-card:not(:has(.preset-automatic)) .shared-preset-actions .preset-remove { grid-column:3; }
-.shared-preset-swatch { width:22px;height:22px;align-self:center;margin:0;line-height:1;vertical-align:middle; }
-.shared-preset-swatch::after { display:block;line-height:1;transform:translateY(-.5px); }
 .shared-preset-actions button { min-width:0;min-height:24px;padding:3px 4px; }
 .shared-highlight-preset-sidebar>footer,.chapter-annotation-sidebar>footer { gap:6px; }
 .shared-highlight-preset-sidebar>footer button,.chapter-annotation-sidebar>footer button { min-height:30px;padding:5px 8px;font-size:11px; }
@@ -4131,9 +4130,6 @@ body.dark-theme .inline-footnote-ref { border-color:#202020;background:#ffd54f;c
 .dock-pane-body:has(> .shared-highlight-preset-sidebar:not([hidden])) > :not(.shared-highlight-preset-sidebar),.dock-pane-body:has(> .chapter-annotation-sidebar:not([hidden])) > :not(.shared-highlight-preset-sidebar):not(.chapter-annotation-sidebar) { flex:1 1 0;min-width:0;width:1px; }
 .shared-highlight-preset-sidebar,.chapter-annotation-sidebar { position:relative;inset:auto;z-index:4;flex:0 0 min(360px,38%);width:min(360px,38%);min-width:250px;height:100%;min-height:0;box-shadow:none; }
 .shared-preset-apply { width:100%;justify-content:flex-start;text-align:left; }
-.shared-preset-swatch { display:grid;flex:0 0 26px;width:26px;height:24px;align-self:center;margin:0;place-items:center;overflow:hidden;border-color:transparent;border-radius:4px;font-size:10px;line-height:1; }
-.shared-preset-swatch>span { display:block;line-height:1;white-space:nowrap; }
-.shared-preset-swatch::after { content:none; }
 .preset-editor-save-actions { display:flex;align-items:center;gap:7px;margin-left:auto; }
 .preset-editor-body textarea[data-auto-grow] { min-height:34px;overflow:hidden;resize:none;line-height:20px; }
 .category-name-dialog { width:min(480px,calc(100vw - 28px));max-height:min(90dvh,680px);overflow:auto;padding:0;border:1px solid var(--border-strong);border-radius:12px;background:var(--surface);color:var(--foreground);box-shadow:0 20px 70px #0005; }
@@ -4185,8 +4181,6 @@ body.dark-theme .pulpit-bible-reference { color:#a8d4b4; }
 @media(max-width:720px) { .dock-pane-body:has(> .pulpit-bible-reference-sidebar:not([hidden])) { flex-direction:column; }.dock-pane-body:has(> .pulpit-bible-reference-sidebar:not([hidden])) > :not(.pulpit-bible-reference-sidebar) { flex:1 1 0;min-height:40%;width:100%; }.pulpit-bible-reference-sidebar { flex:0 1 60%;width:100%;min-width:0;height:60%;border-inline-start:0;border-top:1px solid var(--border); } }
 
 /* Refinements requested for Bible study and reference insertion. */
-.shared-preset-swatch { flex:0 0 30px;width:30px;height:30px;border-radius:5px;font-size:12px;font-weight:700; }
-.shared-preset-swatch>span { font-size:12px;line-height:1.1;text-rendering:geometricPrecision;-webkit-font-smoothing:antialiased; }
 .library-header { min-height:58px;padding-block:8px; }
 .library-header .library-brand,.library-header-actions { align-items:center; }
 .library-header .library-brand { display:inline-flex; }
