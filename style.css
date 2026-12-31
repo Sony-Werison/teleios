@@ -14092,26 +14092,6 @@ body.dark-theme .home-start-pref-btn.is-active {
 .home-art-view::backdrop {
   background: transparent;
 }
-.home-art-view img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  object-fit: cover;
-}
-.home-art-view-fill {
-  display: none;
-  filter: blur(28px) brightness(0.55);
-  transform: scale(1.12);
-}
-.home-art-view.is-whole .home-art-view-fill {
-  display: block;
-}
-.home-art-view.is-whole .home-art-view-image {
-  object-fit: contain;
-  object-position: 50% 50% !important;
-}
 .home-art-view-bar {
   position: absolute;
   right: max(16px, env(safe-area-inset-right));

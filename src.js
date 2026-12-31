@@ -5233,20 +5233,15 @@ function renderHomeArtCredit(credit,art){
 }
 // Só a imagem de fundo na tela. Por ser um dialog, Esc e o Voltar do celular fecham como nos outros painéis.
 function openHomeArtView(art){
-  const dialog=document.createElement('dialog'),passageRef=formatHomeArtPassageRef(art),url=escapeHtml(art.url);
+  const dialog=document.createElement('dialog'),passageRef=formatHomeArtPassageRef(art);
   dialog.className='home-art-view';
   dialog.setAttribute('aria-label',passageRef?`Imagem de ${passageRef}`:'Imagem de fundo');
-  dialog.innerHTML=`<img class="home-art-view-fill" src="${url}" alt="" aria-hidden="true" referrerpolicy="no-referrer"><img class="home-art-view-image" src="${url}" alt="${escapeHtml(passageRef?`Ilustração de ${passageRef}`:'Imagem de fundo')}" referrerpolicy="no-referrer"><div class="home-art-view-bar"><span class="home-art-credit-text">${homeArtCreditMarkup(art)}</span><button type="button" class="home-art-view-close" data-home-art-close autofocus>Voltar</button></div>`;
-  const image=dialog.querySelector('.home-art-view-image');
-  image.style.objectPosition=art.objectPosition||'50% 34%';
-  // Preenche a tela quando o corte é pequeno; senão mostra a imagem inteira.
-  const fit=()=>{
-    const ratio=(image.naturalWidth/image.naturalHeight)/(innerWidth/innerHeight);
-    dialog.classList.toggle('is-whole',Math.min(ratio,1/ratio)<.85);
-  };
-  image.addEventListener('load',fit);
-  window.addEventListener('resize',fit);
-  dialog.addEventListener('close',()=>{window.removeEventListener('resize',fit);dialog.remove()});
+  dialog.innerHTML=`<div class="home-backdrop"></div><div class="home-art-view-bar"><span class="home-art-credit-text">${homeArtCreditMarkup(art)}</span><button type="button" class="home-art-view-close" data-home-art-close autofocus>Voltar</button></div>`;
+  // Cópia da própria camada de fundo da tela inicial: a imagem fica no mesmo tamanho e posição, só sem o véu e os elementos.
+  const layer=document.querySelector('#home-screen .home-backdrop-layer.is-visible').cloneNode();
+  layer.setAttribute('role','img');layer.setAttribute('aria-label',passageRef?`Ilustração de ${passageRef}`:'Imagem de fundo');
+  dialog.querySelector('.home-backdrop').append(layer);
+  dialog.addEventListener('close',()=>dialog.remove());
   dialog.addEventListener('click',event=>{if(!event.target.closest('.home-art-view-bar')||event.target.closest('[data-home-art-close]'))dialog.close()});
   bindHomeArtPassage(dialog,art,()=>dialog.close());
   document.body.append(dialog);
