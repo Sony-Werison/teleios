@@ -118,6 +118,19 @@ const LIB='canvas-biblico-sermon-library-v1';
   await page.goBack();await library.waitFor({state:'visible'});await page.locator('[data-library-view="table"]').click();await page.locator('[data-open-sermon]',{hasText:'Contexto das cartas'}).click();
   await page.locator('#production-workspace').waitFor({state:'visible'});assert.equal(await page.locator('#board .diagram-object').count(),1);
 
+  // Um trecho selecionado na Bíblia da aula vai para o diagrama dela, e só para o dela.
+  await page.waitForTimeout(1500);await page.goBack();await library.waitFor({state:'visible'});await page.reload();await home.waitFor({state:'visible'});
+  await page.locator('[data-home-target="sermons"]').click();await library.waitFor({state:'visible'});await kind('Aulas');await page.locator('[data-library-view="table"]').click();await page.locator('[data-open-sermon]',{hasText:'Contexto das cartas'}).click();
+  await page.locator('[data-workspace-tab="bible"]').click();const picker=page.locator('#passage-picker-dialog');await picker.waitFor();
+  await picker.locator('select').first().selectOption('offline:acf');await page.locator('#passage-picker-search').fill('Jo 3');await page.locator('#picker-search-submit').click();
+  const passage=page.locator('.passage-text:visible',{hasText:'Texto de exemplo'}).first();await passage.waitFor();
+  const spot=await passage.evaluate(text=>{const walker=document.createTreeWalker(text,NodeFilter.SHOW_TEXT);let node;while((node=walker.nextNode())&&!node.data.includes('Texto de exemplo'));const from=node.data.indexOf('Texto de exemplo'),range=document.createRange();range.setStart(node,from);range.setEnd(node,from+16);const box=range.getBoundingClientRect();return {left:box.left,right:box.right,y:box.top+box.height/2}});
+  await page.mouse.move(spot.left+1,spot.y);await page.mouse.down();await page.mouse.move(spot.right,spot.y,{steps:6});await page.mouse.up();await page.mouse.click(spot.left+20,spot.y,{button:'right'});
+  await page.locator('.scripture-context-menu:visible [data-scripture-context-diagram]').click();
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).find(item=>item.title==='Contexto das cartas').data.diagram.items.length>1,LIB);
+  assert.match((await read())['Contexto das cartas'].data.diagram.items.map(item=>item.text).join(' '),/João 3:1 .*Texto de exemplo/);assert.equal((await read())['Avulso'].data.diagram?.items?.length||0,0);
+  await page.locator('[data-workspace-tab="diagram"]').click();await page.locator('#production-workspace').waitFor({state:'visible'});await page.locator('#board',{hasText:'Texto'}).waitFor();
+
   await page.goBack();await library.waitFor({state:'visible'});
   await page.locator('[data-library-view="table"]').click();
   await rowMenu('Contexto das cartas','Alterar propriedades');await page.locator('#sermon-properties-dialog [name=location]').fill('Escola bíblica');
