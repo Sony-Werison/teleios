@@ -20696,7 +20696,12 @@ body.splash-active #home-screen :is(*, *::before, *::after) { animation-play-sta
 @media (min-width: 641px) and (max-width: 1000px) {
   .bs-hero-field.is-tags { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 12px; }
   .bs-hero-field.is-tags .bs-hero-tags { flex: 1 1 0; width: auto; }
+  .bs-hero-field.is-tags:has(+ .is-goal:not([hidden])) { flex-basis: 300px; }
+  .bs-hero-field.is-goal { flex-direction: row; align-items: center; gap: 12px; }
 }
+.bs-hero-field.is-goal { flex: none; }
+.bs-hero-field.is-goal[hidden] { display: none; }
+.bs-hero-field.is-goal button { min-height: 34px; }
 .bs-hero-finished .bs-field-label-row { width: 100%; height: 16px; }
 .bs-hero .bs-hero-finished .bs-date-mode-switch { padding: 1px; }
 .bs-hero .bs-hero-finished .bs-date-mode-switch button { min-height: 17px; padding: 0 7px; }
@@ -20796,6 +20801,7 @@ body.dark-theme .bs-drag-ghost.bs-section-row { background: #2a2a28; }
   .bs-hero-field.bs-inline-select > span { display: block; }
   .bs-hero-field.bs-inline-select select { width: 100%; height: 36px; min-height: 36px; font-size: 14px; }
   .bs-hero-field.is-tags { grid-column: 1 / -1; align-items: stretch; }
+  .bs-hero-field.is-tags:has(+ .is-goal:not([hidden])) { grid-column: 1; }
   .bs-hero-tag-editor { width: 170px; height: 34px; }
   .bookshelf-screen input.bs-hero-tag-input, body.dark-theme .bookshelf-screen input.bs-hero-tag-input { font-size: 16px; }
   .bs-hero-finished { grid-column: 1 / -1; width: 100%; }
@@ -20876,7 +20882,6 @@ body.dark-theme .library-kind-tabs button::before { background: #77a889; }
 .bs-goal-head > .bs-goal-target ~ button { margin-left: auto; }
 .bs-goal-target { min-width: 0; color: var(--foreground); font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
 .bs-goal-target > span { color: var(--muted-foreground); font-weight: 500; }
-.bs-goal-note { color: var(--muted-foreground); font-size: 12.5px; }
 .bs-goal-state { padding: 3px 9px; border-radius: 7px; font-size: 12px; font-weight: 650; }
 .bs-goal-state.is-done { background: color-mix(in srgb, #457d57 18%, transparent); color: #2f6340; }
 .bs-goal-state.is-late { background: color-mix(in srgb, #b4532f 16%, transparent); color: #9a4122; }

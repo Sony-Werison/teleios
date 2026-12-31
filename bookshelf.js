@@ -1182,6 +1182,11 @@ export function createBookshelfController({
     if (!host || !book) return;
     const focused = host.contains(document.activeElement);
     host.innerHTML = goalPanelMarkup(book, { escapeHtml, canEdit: canEdit(book) });
+    // Sem meta, só o botão, ao lado das tags; com meta, o andamento ocupa uma linha própria.
+    const hasGoal = Boolean(readingGoalStatus(book));
+    host.className = hasGoal ? 'bs-hero-goal' : 'bs-hero-field is-goal';
+    if (hasGoal) screen.querySelector('.bs-hero-fields').after(host);
+    else screen.querySelector('.bs-hero-fields').append(host);
     host.hidden = !host.innerHTML;
     if (focused) host.querySelector('button')?.focus({ preventScroll: true });
   }

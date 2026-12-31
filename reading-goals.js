@@ -107,7 +107,7 @@ const capitalize = text => text && text[0].toUpperCase() + text.slice(1);
 export function goalPanelMarkup(book, { escapeHtml, canEdit }) {
   const status = readingGoalStatus(book);
   if (!status) {
-    return canEdit && book.status !== 'read' ? `<div class="bs-goal-head"><span class="bs-field-title">Meta de leitura</span><button type="button" class="rp-secondary-btn rp-btn-sm" data-bs-goal="${escapeHtml(book.id)}">Definir meta</button><span class="bs-goal-note">Um prazo para ler o livro todo ou algumas partes.</span></div>` : '';
+    return canEdit && book.status !== 'read' ? `<span class="bs-field-title">Meta de leitura</span><button type="button" class="rp-secondary-btn rp-btn-sm" data-bs-goal="${escapeHtml(book.id)}" title="Um prazo para ler o livro todo ou algumas partes">Definir meta</button>` : '';
   }
   const details = status.state === 'done'
     ? [status.progress]
