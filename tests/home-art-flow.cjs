@@ -39,13 +39,15 @@ const art=process.env.ART_FILE?require('node:fs').readFileSync(process.env.ART_F
   const page=await open({viewport:{width:1280,height:800}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
   const home=page.locator('#home-screen'),passage=home.locator('[data-home-art-passage]'),view=page.locator('.home-art-view'),eye=home.locator('[data-home-art-view]');
   const shot=async name=>{if(shots){await page.waitForTimeout(1200);await page.screenshot({path:path.join(shots,name+'.png')})}};
-  await passage.waitFor();assert.equal(await passage.textContent(),'Apocalipse 5:1–14');
-  const sizes=[['computador',1280,800,false],['tablet',820,1180,true],['celular',390,844,true],['celular-pequeno',360,640,true]];
-  for(const [name,width,height,whole] of sizes){
+  await passage.waitFor();await page.waitForTimeout(1700);assert.equal(await passage.textContent(),'Apocalipse 5:1–14');
+  const sizes=[['computador',1280,800],['tablet',820,1180],['celular',390,844],['celular-pequeno',360,640]];
+  for(const [name,width,height] of sizes){
    await page.setViewportSize({width,height});await page.waitForTimeout(200);
    assert.ok(await home.evaluate(node=>node.scrollWidth<=node.clientWidth),name+': sem rolagem lateral');
    await passage.click({trial:true});await shot(name+'-inicio');await eye.click();await view.waitFor();
-   await page.waitForFunction(whole=>document.querySelector('.home-art-view').classList.contains('is-whole')===whole,whole);
+   // A imagem fica exatamente onde já estava na tela inicial.
+   const place=selector=>page.locator(selector).evaluate(node=>{const {x,y,width,height}=node.getBoundingClientRect(),css=getComputedStyle(node);return [x,y,width,height,css.backgroundImage,css.backgroundSize,css.backgroundPosition,css.transform]});
+   assert.deepEqual(await place('.home-art-view .home-backdrop-layer'),await place('#home-screen .home-backdrop-layer.is-visible'),name+': imagem no mesmo lugar');
    const bar=await view.locator('.home-art-view-bar').boundingBox();
    assert.ok(bar.x>=0&&bar.x+bar.width<=width&&bar.y+bar.height<=height,name+': barra dentro da tela');
    await shot(name+'-imagem');await view.locator('[data-home-art-close]').click();await view.waitFor({state:'detached'});
