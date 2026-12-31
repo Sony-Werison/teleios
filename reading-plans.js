@@ -361,11 +361,14 @@ export function createReadingPlansController({
   attachHeader = () => {},
   openChapterInReader = () => {},
   getNotebooks = () => [],
+  isBibleNotebook = () => true,
   openNotebook = () => {},
   confirmDialog = ({ onConfirm }) => onConfirm?.(),
   showToast = () => {},
   syncNav = () => {},
-  share = null
+  share = null,
+  // Metas de livros da Estante: lidas e gravadas no próprio livro, nunca copiadas para a lista de planos.
+  bookGoals = { list: () => [], markChapter: () => false, start: () => false, edit: () => {}, openBook: () => {} }
 } = {}) {
   let screen = null;
   let activePlanId = null;
@@ -584,6 +587,23 @@ export function createReadingPlansController({
     if (closeLink) {
       event.preventDefault();
       close();
+      return;
+    }
+
+    const goalBtn = event.target.closest('[data-rp-goal-action]');
+    if (goalBtn) {
+      const { rpGoalAction: action, bookId, chapter } = goalBtn.dataset;
+      if (action === 'edit') bookGoals.edit(bookId, () => renderPreservingScroll());
+      else if (action === 'mark') {
+        if (!bookGoals.markChapter(bookId, chapter)) { showToast('Não foi possível salvar.'); return; }
+        playChapterChime();
+        renderPreservingScroll(`[data-rp-goal-action="mark"][data-book-id="${CSS.escape(bookId)}"]`);
+        showToast(`Marcado: ${chapterName(chapter)}`);
+      } else {
+        if (action === 'start') bookGoals.start(bookId);
+        close();
+        bookGoals.openBook(bookId);
+      }
       return;
     }
 
@@ -898,10 +918,64 @@ export function createReadingPlansController({
     container.innerHTML = buildChaptersMarkup(plan, metrics);
   }
 
+  const chapterName = chapter => /^\d+$/.test(chapter) ? `capítulo ${chapter}` : chapter;
+
+  /** Cartão da meta de um livro; tocar no título abre a ficha na Estante. */
+  function buildGoalCard(book) {
+    const { goal } = book, late = goal.state === 'late', done = goal.state === 'done', id = escapeHtml(book.id);
+    const statusText = done ? 'Concluída' : late ? 'Atrasada' : 'Em andamento';
+    const pace = done ? 'Concluída' : goal.needsTotal ? `Informe o total de ${goal.needsTotal}` : !late && goal.pace || goal.time;
+    const action = (name, label, kind = 'secondary', extra = '') => `<button type="button" class="rp-${kind}-btn rp-btn-sm" data-rp-goal-action="${name}" data-book-id="${id}" ${extra}>${escapeHtml(label)}</button>`;
+    const next = book.nextChapter && (/^\d+$/.test(book.nextChapter) ? `Marcar cap. ${book.nextChapter}` : `Marcar ${book.nextChapter}`);
+    const main = done || !book.canEdit ? ''
+      : goal.needsTotal ? action('edit', 'Informar total', 'primary')
+        : book.notStarted ? action('start', 'Começar a ler', 'primary')
+          : next ? action('mark', next, 'primary', `data-chapter="${escapeHtml(book.nextChapter)}"`)
+            : action('open', 'Registrar páginas', 'primary');
+    return `
+      <article class="rp-plan-card is-book-goal ${done ? 'is-complete' : ''} ${late ? 'is-overdue' : ''}" data-rp-goal="${id}">
+        <div class="rp-plan-card-top">
+          ${book.cover}
+          <button type="button" class="rp-plan-card-title" data-rp-goal-action="open" data-book-id="${id}">
+            <span class="rp-plan-status-text ${done ? 'is-done' : late ? 'is-overdue' : 'is-active'}">Livro · ${statusText}</span>
+            <h2>${escapeHtml(book.title)}</h2>
+            <span class="rp-plan-range">${escapeHtml(goal.scope)}</span>
+          </button>
+          <span class="rp-plan-pct">${goal.percent}%</span>
+        </div>
+        <div class="rp-progress-track" role="progressbar" aria-valuenow="${goal.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="Progresso de ${escapeHtml(book.title)}">
+          <span class="rp-progress-fill" style="width:${goal.percent}%"></span>
+        </div>
+        <div class="rp-plan-stats">
+          ${goal.progress && (!done || !goal.remaining) ? `<span>${escapeHtml(goal.progress)}</span>` : ''}
+          <span class="${late ? 'is-warning' : ''}">${escapeHtml(pace[0].toUpperCase() + pace.slice(1))}</span>
+        </div>
+        <div class="rp-plan-meta-sub">
+          ${book.badge}
+          <span>Prazo: ${escapeHtml(goal.deadline)}</span>
+          ${book.author ? `<span>${escapeHtml(book.author)}</span>` : ''}
+        </div>
+        <div class="rp-plan-card-actions">
+          <div class="rp-plan-actions-main">
+            ${main.includes('"open"') ? '' : action('open', 'Abrir livro')}
+            ${main}
+          </div>
+          ${book.canEdit ? `<div class="rp-plan-actions-icons">
+            <button type="button" class="rp-icon-btn rp-card-menu-btn" data-rp-goal-action="edit" data-book-id="${id}" aria-label="Editar meta de ${escapeHtml(book.title)}" title="Editar meta">${ICONS.edit}</button>
+          </div>` : ''}
+        </div>
+      </article>
+    `;
+  }
+
   function renderList(main) {
-    const rawPlans = getPlans().sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    const rawPlans = getPlans();
     const availableNotebooks = listAvailableNotebooks();
-    const entries = rawPlans.map(plan => ({ plan, metrics: computePlanMetrics(plan, books) }));
+    const goals = bookGoals.list();
+    const entries = [
+      ...rawPlans.map(plan => ({ plan, metrics: computePlanMetrics(plan, books), changedAt: String(plan.updatedAt || plan.createdAt || '') })),
+      ...goals.map(book => ({ book, metrics: { done: book.goal.state === 'done', read: 0 }, changedAt: book.changedAt }))
+    ].sort((a, b) => b.changedAt.localeCompare(a.changedAt));
     const totalCount = entries.length;
     const doneCount = entries.filter(e => e.metrics.done).length;
     const activeCount = totalCount - doneCount;
@@ -936,13 +1010,14 @@ export function createReadingPlansController({
             `).join('')}
           </div>
           <div class="rp-overview-line">
-            <span><strong>${totalChaptersRead}</strong> ${totalChaptersRead === 1 ? 'capítulo lido' : 'capítulos lidos'} no total</span>
+            ${rawPlans.length ? `<span><strong>${totalChaptersRead}</strong> ${totalChaptersRead === 1 ? 'capítulo da Bíblia lido' : 'capítulos da Bíblia lidos'}</span>` : ''}
           </div>
         </div>
 
         ${visibleEntries.length ? `
           <div class="rp-plan-grid">
-            ${visibleEntries.map(({ plan, metrics: m }) => {
+            ${visibleEntries.map(({ plan, book, metrics: m }) => {
+              if (book) return buildGoalCard(book);
               const deadlineText = m.deadline ? formatDatePtBr(m.deadline) : 'Sem prazo';
               const statusText = m.done ? 'Concluído' : m.overdue ? 'Atrasado' : 'Em andamento';
               const statusClass = m.done ? 'is-done' : m.overdue ? 'is-overdue' : 'is-active';
@@ -1032,7 +1107,7 @@ export function createReadingPlansController({
         <div class="rp-empty-state">
           <div class="rp-empty-icon" aria-hidden="true">${ICONS.emptyBook}</div>
           <h2>Nenhum plano de leitura ainda</h2>
-          <p>Crie um plano com um intervalo livre (como <strong>Gn 1-Êx 40</strong> ou <strong>Sl 1-50, Pv 1-31</strong>) ou escolha um dos modelos prontos.</p>
+          <p>Crie um plano com um intervalo livre (como <strong>Gn 1-Êx 40</strong> ou <strong>Sl 1-50, Pv 1-31</strong>) ou escolha um dos modelos prontos. As metas de leitura dos livros da Estante também aparecem aqui.</p>
           <button type="button" class="rp-primary-btn" data-rp-new>Criar primeiro plano</button>
         </div>
       `}
@@ -1174,7 +1249,7 @@ export function createReadingPlansController({
       ...(existingNb.linked && !existingNb.exists
         ? [`<option value="${escapeHtml(existingNb.name)}" selected>${escapeHtml(existingNb.name)} (não encontrado)</option>`]
         : []),
-      ...availableNotebooks.map(nbName => {
+      ...availableNotebooks.filter(nbName => isBibleNotebook(nbName) || normalizeKey(existingNb.name) === normalizeKey(nbName)).map(nbName => {
         const selected = existingNb.exists && normalizeKey(existingNb.name) === normalizeKey(nbName);
         return `<option value="${escapeHtml(nbName)}"${selected ? ' selected' : ''}>${escapeHtml(nbName)}</option>`;
       })
@@ -1436,9 +1511,9 @@ export function createReadingPlansController({
   }
 
   function getSummaryStats() {
-    const plans = getPlans();
+    const plans = [...getPlans().map(plan => computePlanMetrics(plan, books).done), ...bookGoals.list().map(book => book.goal.state === 'done')];
     if (!plans.length) return { count: 0, meta: 'Crie seu primeiro plano' };
-    const inProgress = plans.filter(p => !computePlanMetrics(p, books).done).length;
+    const inProgress = plans.filter(done => !done).length;
     return {
       count: plans.length,
       meta: plans.length === 1

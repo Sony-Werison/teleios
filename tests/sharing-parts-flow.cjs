@@ -52,7 +52,7 @@ const seed = {
     const acceptAll = async () => {
       await beto.evaluate(() => document.querySelector('[data-share-center]').click());
       await beto.locator('[data-share-action=accept]').first().waitFor();
-      while (await beto.locator('[data-share-action=accept]').count()) { const before = await beto.locator('[data-share-action=accept]').count(); await beto.locator('[data-share-action=accept]').first().click(); await beto.waitForFunction(total => document.querySelectorAll('[data-share-action=accept]').length < total, before); }
+      while (await beto.locator('[data-share-action=accept]').count()) { const before = await beto.locator('[data-share-action=accept]').count(); await beto.waitForFunction(() => !document.querySelector('.share-dialog[aria-busy]')); await beto.locator('[data-share-action=accept]').first().click(); await beto.waitForFunction(total => document.querySelectorAll('[data-share-action=accept]').length < total, before); }
       await beto.locator('.share-dialog [data-share-action=close]').click();
     };
 

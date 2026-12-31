@@ -5,11 +5,13 @@ import {
   countHandwritingStrokes
 } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
+import { markdownFieldOf } from './markdown-field.js';
 import { HISTORY_ICON } from './share-history.js';
 import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
-import { createReadingRanges, describeReading } from './reading-ranges.js';
-import { describeGoal, goalBadgeMarkup, goalPanelMarkup, openGoalDialog, readingGoalStatus } from './reading-goals.js';
+import { countSelection, createReadingRanges, describeReading } from './reading-ranges.js';
+import { playChapterChime } from './chapter-chime.js';
+import { addReadChapter, describeGoal, goalBadgeMarkup, goalPanelMarkup, nextGoalChapter, openGoalDialog, readingGoalStatus } from './reading-goals.js';
 import { startSort } from './drag-sort.js';
 import { applyNoteOrder, nextChapterTitle, normalizeNoteSections, noteHasContent, noteHeadline, noteStats, todayTitle } from './book-notes.js';
 import {
@@ -1161,7 +1163,11 @@ export function createBookshelfController({
       readOnly: !canEdit(book),
       onChange: changed => {
         flushPendingTextSave();
+        const readBefore = getBooks().find(item => item.id === bookId)?.readChapters || '';
         const ok = flushBookSave(bookId, current => ({ ...current, ...changed }));
+        // O mesmo "plim" dos planos: só quando entra capítulo novo, não ao desmarcar.
+        const { readChapters = '' } = changed;
+        if (ok && countSelection(readChapters) > countSelection(readChapters, readBefore)) playChapterChime();
         scheduleSaveStatus(ok ? 'Salvo' : 'Erro ao salvar');
         const current = getBooks().find(item => item.id === bookId);
         if ('pages' in changed) updateHeroMeta(current);
@@ -1180,7 +1186,7 @@ export function createBookshelfController({
     if (focused) host.querySelector('button')?.focus({ preventScroll: true });
   }
 
-  function editGoal(book) {
+  function editGoal(book, onSaved = () => {}) {
     openGoalDialog({
       book,
       escapeHtml,
@@ -1188,13 +1194,14 @@ export function createBookshelfController({
         flushPendingTextSave();
         if (!flushBookSave(book.id, current => ({ ...current, ...totals, readingGoal: readingGoal || undefined }))) return false;
         const saved = getBooks().find(item => item.id === book.id);
-        if (activeBookId) {
+        if (activeBookId === book.id) {
           renderGoalPanel(saved);
           readingPanel?.set(readingValues(saved));
           updateHeroMeta(saved);
           scheduleSaveStatus('Salvo');
         } else renderShelfGridOnly();
         showToast(readingGoal ? 'Meta de leitura salva.' : 'Meta de leitura removida.');
+        onSaved();
         return true;
       }
     });
@@ -2467,7 +2474,7 @@ export function createBookshelfController({
     if (mode === 'handwriting') {
       return `<div class="bs-inline-hw-host" data-bs-inline-hw="${escapeHtml(desc.fieldKey)}" aria-label="${escapeHtml(desc.title)} (manuscrito)"></div>`;
     }
-    return `<textarea rows="${desc.rows}" ${desc.inputAttr} aria-label="${escapeHtml(desc.title)}" placeholder="${escapeHtml(desc.placeholder)}">${escapeHtml(desc.text)}</textarea>`;
+    return `<textarea data-markdown rows="${desc.rows}" ${desc.inputAttr} aria-label="${escapeHtml(desc.title)}" placeholder="${escapeHtml(desc.placeholder)}">${escapeHtml(desc.text)}</textarea>`;
   }
 
   // Traços que outra pessoa fez enquanto o quadro estava aberto entram junto com os daqui.
@@ -3378,6 +3385,31 @@ export function createBookshelfController({
       }));
   }
 
+  /** Livros com meta de leitura, para a tela Planos. O plano é a própria meta: nada é gravado à parte. */
+  function getGoalPlans() {
+    return getBooks().flatMap(book => {
+      const goal = readingGoalStatus(book);
+      return goal ? [{
+        id: book.id,
+        title: book.title || 'Livro sem título',
+        author: book.author || '',
+        changedAt: String(book.updatedAt || book.createdAt || ''),
+        cover: renderCoverMarkup(book, escapeHtml, 'bs-cover rp-goal-cover'),
+        badge: badge(book),
+        canEdit: canEdit(book),
+        notStarted: book.status === 'want',
+        nextChapter: nextGoalChapter(book),
+        goal
+      }] : [];
+    });
+  }
+  const markChapterRead = (bookId, chapter) => flushBookSave(bookId, book => ({ ...book, readChapters: addReadChapter(book.readChapters, chapter) }));
+  const startReading = bookId => flushBookSave(bookId, book => ({ ...book, status: 'reading' }));
+  function openGoalEditor(bookId, onSaved) {
+    const book = getBooks().find(item => item.id === bookId);
+    if (book) editGoal(book, onSaved);
+  }
+
   function getSummaryStats() {
     const list = getBooks();
     if (!list.length) return { count: 0, meta: 'Adicione seus livros' };
@@ -3396,7 +3428,7 @@ export function createBookshelfController({
     if (drawing || sorting) { setTimeout(refresh, 500); return; }
     const book = activeBookId && getBooks().find(item => item.id === activeBookId);
     if (book && refreshFields(book)) return;
-    const top = screen.scrollTop, active = document.activeElement, search = screen.contains(active) && active.matches('input[type="search"]') && [active.value, active.selectionStart];
+    const top = screen.scrollTop, active = markdownFieldOf(document.activeElement), search = screen.contains(active) && active.matches('input[type="search"]') && [active.value, active.selectionStart];
     if (screen.contains(active) && active.matches('[data-bs-hero-tag-input]')) return;
     const place = screen.contains(active) && active.matches('input, textarea') && fieldValue(active, book) !== undefined ? selectorOf(active) : '', caret = active?.selectionStart;
     render();
@@ -3463,5 +3495,5 @@ export function createBookshelfController({
     return true;
   }
 
-  return { open, close, render, refresh, preloadCovers, getSummaryStats, openBookById, getActiveBookId: () => activeBookId || '', getBookSummaries };
+  return { open, close, render, refresh, preloadCovers, getSummaryStats, openBookById, getActiveBookId: () => activeBookId || '', getBookSummaries, getGoalPlans, markChapterRead, startReading, openGoalEditor };
 }

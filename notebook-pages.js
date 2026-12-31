@@ -36,6 +36,24 @@ export const COVER_SYMBOLS = [
   { id: 'monte', label: 'Monte', path: '<path d="m2.5 19 6.5-11 4 6.5 2.5-4L21.5 19Z"/><circle cx="17" cy="6" r="1.8"/>' },
   { id: 'coroa', label: 'Coroa', path: '<path d="m4 17.5-1-10 5.5 4L12 5l3.5 6.5 5.5-4-1 10Zm0 3h16"/>' }
 ];
+/** Cores das folhas. A cor escolhida é a que aparece, no tema claro e no escuro; sem cor, a folha segue o tema. */
+export const PAPER_COLORS = [
+  { id: '#ffffff', label: 'Branco' }, { id: '#fbf1dc', label: 'Creme' }, { id: '#fff2b3', label: 'Amarelo' }, { id: '#fde0cf', label: 'Pêssego' },
+  { id: '#fbdde4', label: 'Rosa' }, { id: '#e6dff5', label: 'Lavanda' }, { id: '#d9e8f7', label: 'Azul' }, { id: '#dbeedb', label: 'Verde' },
+  { id: '#d9c19a', label: 'Kraft' }, { id: '#2b3a4a', label: 'Azul-noite' }, { id: '#23392f', label: 'Verde-lousa' }, { id: '#1b1b1d', label: 'Preto' }
+];
+export const cleanPaper = value => /^#[\da-f]{6}$/i.test(value || '') ? value.toLowerCase() : '';
+const luminance = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16) / 255).map(part => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4).reduce((sum, part, at) => sum + part * [0.2126, 0.7152, 0.0722][at], 0);
+/** Tinta, linhas e links que dão para ler sobre a cor da folha. Sem cor, `null`: valem as do tema. */
+export function paperLook(value) {
+  const paper = cleanPaper(value);
+  if (!paper) return null;
+  const dark = luminance(paper) < 0.2, ink = dark ? '#f1ede2' : '#25231e';
+  return { tone: dark ? 'dark' : 'light', vars: {
+    '--paper': paper, '--paper-ink': ink, '--paper-soft': `color-mix(in srgb, ${ink} 74%, ${paper})`, '--paper-line': `color-mix(in srgb, ${ink} 14%, transparent)`,
+    '--paper-link': dark ? '#a8d4b4' : '#1c5138', '--margin-line': dark ? 'rgb(235 140 122 / 0.36)' : 'rgb(190 72 62 / 0.36)'
+  } };
+}
 const STYLE_IDS = COVER_STYLES.map(item => item.id), COLOR_IDS = COVER_COLORS.map(item => item.id), SYMBOL_IDS = COVER_SYMBOLS.map(item => item.id);
 // A imagem pode vir de outra pessoa: só entra se for mesmo uma imagem embutida.
 const SAFE_IMAGE = /^data:image\/(?:webp|jpeg|png);base64,[a-z0-9+/=]+$/i;
@@ -50,7 +68,7 @@ function hash(text) {
 export const notebookSeed = name => hash(notebookKey(name));
 export function defaultCover(name) {
   const seed = notebookSeed(name);
-  return { style: STYLE_IDS[seed % STYLE_IDS.length], color: COLOR_IDS[(seed >>> 8) % COLOR_IDS.length], symbol: '', image: '' };
+  return { style: STYLE_IDS[seed % STYLE_IDS.length], color: COLOR_IDS[(seed >>> 8) % COLOR_IDS.length], symbol: '', image: '', paperColor: '' };
 }
 export function normalizeCover(raw, name) {
   const base = defaultCover(name);
@@ -58,7 +76,8 @@ export function normalizeCover(raw, name) {
     style: STYLE_IDS.includes(raw?.style) ? raw.style : base.style,
     color: COLOR_IDS.includes(raw?.color) ? raw.color : base.color,
     symbol: SYMBOL_IDS.includes(raw?.symbol) ? raw.symbol : '',
-    image: typeof raw?.image === 'string' && SAFE_IMAGE.test(raw.image) ? raw.image : ''
+    image: typeof raw?.image === 'string' && SAFE_IMAGE.test(raw.image) ? raw.image : '',
+    paperColor: cleanPaper(raw?.paperColor)
   };
 }
 
@@ -70,6 +89,8 @@ export const savePages = (pages, storage = localStorage) => storage.setItem(PAGE
 const isCover = item => item.kind === 'cover';
 const inNotebook = name => { const key = notebookKey(name); return item => notebookKey(item.notebook) === key; };
 export const coverOf = (pages, name) => normalizeCover(pages.find(item => isCover(item) && inNotebook(name)(item)), name);
+/** A cor da folha de uma nota: a dela ou, sem uma própria, a do caderno. */
+export const paperOf = (note, cover) => cleanPaper(note?.paperColor) || cleanPaper(cover?.paperColor);
 export const strokesOf = note => countHandwritingStrokes(note?.handwriting);
 export const cleanHandwriting = raw => raw ? cloneHandwritingData(normalizeHandwritingData(raw)) : undefined;
 export const hasNoteContent = note => Boolean(String(note?.title || '').trim() || String(note?.text || '').trim() || strokesOf(note));

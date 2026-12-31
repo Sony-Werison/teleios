@@ -118,6 +118,17 @@ const SHORTCUTS = [
     [['Alt', '→'], 'Próxima página (na Bíblia, próximo capítulo)'],
     [['Esc'], 'Fechar janela, painel ou seleção']
   ]],
+  ['Ao escrever', [
+    [['#', 'espaço'], 'Título (## e ### para os menores)'],
+    [['-', 'espaço'], 'Lista; 1. para lista numerada e Tab para recuar'],
+    [['>', 'espaço'], 'Citação'],
+    [['**texto**'], 'Negrito'],
+    [['*texto*'], 'Itálico'],
+    [['~~texto~~'], 'Tachado'],
+    [['==texto=='], 'Realce'],
+    [['---', 'Enter'], 'Linha divisória'],
+    [['Ctrl', 'Z'], 'Desfazer a formatação e manter o que foi digitado']
+  ]],
   ['Leitor bíblico', [
     [['Alt', '←'], 'Capítulo anterior'],
     [['Alt', '→'], 'Próximo capítulo'],
@@ -136,7 +147,17 @@ const SHORTCUTS = [
   ]]
 ];
 
-export function createQuickSearch({ getItems, getDynamicItems = () => [], escapeHtml }) {
+// Ctrl+T, Ctrl+W e Ctrl+Tab também valem no aplicativo instalado; no navegador, são do próprio navegador.
+const TAB_SHORTCUTS = ['Abas', [
+  [['Alt', 'T'], 'Nova aba'],
+  [['Alt', 'W'], 'Fechar a aba'],
+  [['Alt', 'Shift', 'T'], 'Reabrir a aba fechada'],
+  [['Alt', '1 a 9'], 'Ir para uma aba'],
+  [['Ctrl', 'clique'], 'Abrir em nova aba'],
+  [['Botão direito'], 'Abrir ao lado ou em outra janela']
+]];
+
+export function createQuickSearch({ getItems, getDynamicItems = () => [], escapeHtml, openInTab = null }) {
   let dialog = null;
   let shortcutsDialog = null;
   let items = [];
@@ -159,7 +180,7 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
       </div>
       <div id="quick-search-list" class="quick-search-list" role="listbox" aria-label="Resultados"></div>
       <p class="quick-search-status" role="status" aria-live="polite"></p>
-      <footer class="quick-search-hints" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> navegar</span><span><kbd>Enter</kbd> abrir</span><span><kbd>?</kbd> atalhos</span></footer>`;
+      <footer class="quick-search-hints" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> navegar</span><span><kbd>Enter</kbd> abrir</span>${openInTab ? '<span><kbd>Ctrl</kbd><kbd>Enter</kbd> em nova aba</span>' : ''}<span><kbd>?</kbd> atalhos</span></footer>`;
     document.body.append(dialog);
     const input = dialog.querySelector('input');
     input.addEventListener('input', () => { active = 0; expanded.clear(); render(); });
@@ -172,14 +193,14 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
         syncActive();
       } else if (event.key === 'Enter') {
         event.preventDefault();
-        run(visible[active]);
+        run(visible[active], event.ctrlKey || event.metaKey);
       }
     });
     dialog.querySelector('.quick-search-close').onclick = () => dialog.close();
     dialog.addEventListener('click', event => {
       if (event.target === dialog) { dialog.close(); return; }
       const option = event.target.closest('[data-quick-index]');
-      if (option) run(visible[Number(option.dataset.quickIndex)]);
+      if (option) run(visible[Number(option.dataset.quickIndex)], event.ctrlKey || event.metaKey);
     });
     dialog.addEventListener('pointermove', event => {
       const option = event.target.closest('[data-quick-index]');
@@ -190,7 +211,7 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
     return dialog;
   }
 
-  function run(item) {
+  function run(item, apart = false) {
     if (!item) return;
     if (item.expands) {
       expanded.add(item.expands);
@@ -200,7 +221,8 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
     }
     const note = matchingNote(item, searchTokens(dialog.querySelector('input').value))?.note;
     dialog.close();
-    item.run(note);
+    if (apart && openInTab && item.place) openInTab(item.place);
+    else item.run(note);
   }
 
   function syncActive(scroll = true) {
@@ -265,7 +287,7 @@ export function createQuickSearch({ getItems, getDynamicItems = () => [], escape
       shortcutsDialog.className = 'shortcuts-dialog';
       shortcutsDialog.setAttribute('aria-labelledby', 'shortcuts-title');
       shortcutsDialog.innerHTML = `<header><h2 id="shortcuts-title">Atalhos do teclado</h2><button type="button" class="icon-button" aria-label="Fechar guia de atalhos">×</button></header>
-        <div class="shortcuts-body">${SHORTCUTS.map(([title, rows]) => `<section><h3>${title}</h3><dl>${rows.map(([keys, text]) => `<div><dt>${keys.map(key => `<kbd>${key}</kbd>`).join('')}</dt><dd>${text}</dd></div>`).join('')}</dl></section>`).join('')}</div>`;
+        <div class="shortcuts-body">${(openInTab ? [SHORTCUTS[0], TAB_SHORTCUTS, ...SHORTCUTS.slice(1)] : SHORTCUTS).map(([title, rows]) => `<section><h3>${title}</h3><dl>${rows.map(([keys, text]) => `<div><dt>${keys.map(key => `<kbd>${key}</kbd>`).join('')}</dt><dd>${text}</dd></div>`).join('')}</dl></section>`).join('')}</div>`;
       document.body.append(shortcutsDialog);
       shortcutsDialog.querySelector('button').onclick = () => shortcutsDialog.close();
       shortcutsDialog.addEventListener('click', event => { if (event.target === shortcutsDialog) shortcutsDialog.close(); });

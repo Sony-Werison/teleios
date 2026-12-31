@@ -2,6 +2,34 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
+  <script>
+    // Abas: em telas grandes, com a conta aberta, esta página vira a moldura (tabs.js) e cada aba carrega o app em um iframe.
+    // Na moldura, o <plaintext> impede o navegador de montar o resto do app, que só existe dentro das abas.
+    (() => {
+      let host = null;
+      try { host = self !== top && parent.teleiosTabs; } catch {}
+      if (host) { host.adopt(window); return; }
+      const query = new URLSearchParams(location.search);
+      // Aqui a <meta viewport> ainda não vale, e um celular se diz com 980 de largura; o tamanho da tela não mente.
+      const fits = window.teleiosTabsFit = () => self === top && !window.TeleiosAndroid && (query.has('janela') || (Math.min(innerWidth, screen.width) >= 700 && Math.min(innerHeight, screen.height) >= 500));
+      const wanted = () => fits() && localStorage.getItem('teleios-abas') !== 'off' && Object.keys(localStorage).some(key => /^sb-.+-auth-token$/.test(key));
+      try {
+        // Depois de entrar na conta, as abas voltam. Se a sessão cair de novo em seguida, a janela fica como está.
+        window.teleiosTabsReturn = () => {
+          const tries = Number(sessionStorage.getItem('teleios-abas-voltas')) || 0;
+          if (tries >= 3 || !wanted()) return false;
+          sessionStorage.setItem('teleios-abas-voltas', tries + 1);
+          sessionStorage.removeItem('teleios-sem-abas');
+          return true;
+        };
+        const entering = ['code', 'error', 'error_description', 'relay', 'type', 'token_hash'].some(name => query.has(name)) || /(access_token|refresh_token|error|type)=/.test(location.hash);
+        if (entering || !wanted() || sessionStorage.getItem('teleios-sem-abas') || sessionStorage.getItem('teleios-password-recovery-pending-v1')) return;
+      } catch { return; }
+      const saved = localStorage.getItem('canvas-biblico-theme') || localStorage.getItem('teleios-theme-v1');
+      document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
+      document.write('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="' + (saved === 'dark' ? '#191919' : '#ffffff') + '"><title>T\u00e9leios</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="./assets/teleios-taskbar-32.png?v=20261228-2"><link rel="icon" type="image/png" sizes="192x192" href="./assets/teleios-taskbar-192.png?v=20261228-2"><link rel="stylesheet" href="./tabs.css?v=20261231-131"></head><body><script type="module" src="./tabs.js?v=20261231-131"><\/script><plaintext hidden>');
+    })();
+  </script>
   <meta name="theme-color" content="#191919">
   <script>
     // Login do Google iniciado no app Android ou Windows: o navegador só devolve o código para o app, onde está o verificador.
@@ -325,6 +353,18 @@
             <option value="search">Pesquisar</option>
             <option value="prayer">Oração</option>
           </select>
+        </div>
+      </section>
+      <section class="cloud-profile-editor teleios-focus-settings" id="teleios-tabs-settings" aria-label="Abas" hidden>
+        <div class="teleios-focus-settings-row">
+          <div>
+            <h3>Abas</h3>
+            <p>Abre várias telas na mesma janela, em abas, lado a lado ou em outra janela. Vale só para este aparelho.</p>
+          </div>
+          <label class="teleios-switch" aria-label="Usar abas">
+            <input id="setting-tabs" type="checkbox" checked>
+            <span class="teleios-switch-track" aria-hidden="true"></span>
+          </label>
         </div>
       </section>
       <section class="cloud-profile-editor teleios-focus-settings teleios-startup-sound-settings" aria-label="Som de abertura">

@@ -7,6 +7,8 @@ const APP_SHELL = [
   './index.html',
   './style.css',
   './app.bundle.js',
+  './tabs.js',
+  './tabs.css',
   './manifest.webmanifest',
   './assets/fonts/libre-baskerville-latin-400-italic.woff2',
   './assets/fonts/libre-baskerville-latin-400-normal.woff2',
@@ -35,7 +37,7 @@ const APP_SHELL = [
   './assets/teleios-pwa.svg'
 ];
 const SHELL_PATHNAMES = new Set(APP_SHELL.map(path => new URL(path, self.location.href).pathname));
-const NETWORK_FIRST_PATHS = ['/app.bundle.js', '/style.css', '/manifest.webmanifest'];
+const NETWORK_FIRST_PATHS = ['/app.bundle.js', '/style.css', '/tabs.js', '/tabs.css', '/manifest.webmanifest'];
 
 async function trimBibleArtCache(cache) {
   try {
