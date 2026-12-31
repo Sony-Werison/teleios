@@ -48,11 +48,12 @@ Em **Hoje**, quem já foi orado se recolhe em **Já orados**. **Respondidas** é
 
 ## Compartilhamento
 
-Sermões, cadernos, planos, livros e orações podem ser compartilhados com outra conta, um item por vez (menu **⋯ > Compartilhar**) ou por inteiro (botão de compartilhar no cabeçalho do módulo ou **Compartilhar tudo**, que inclui o que for criado depois). Em Oração, também dá para compartilhar uma categoria ou uma pessoa com os motivos dela.
+O botão **Compartilhar**, no cabeçalho de cada módulo, envia **Tudo** (com o que for criado depois) ou **Só uma parte**: categorias, pessoas ou motivos de oração, planos, cadernos, livros, sermões ou séries inteiras. Um item só também pode ir pelo menu **⋯ > Compartilhar**, e **Conta > Compartilhamentos** convida para vários módulos de uma vez. **Alterar**, ao lado de cada pessoa, muda depois o que ela recebe. Marcar uma série compartilha os sermões que estão nela naquele momento.
 
 - **Pode ver** só permite ler; **Pode editar** permite alterar, e as mudanças aparecem em tempo real para todos. A permissão pode mudar a qualquer momento.
 - O convite vale para o e-mail informado e aparece na tela inicial da pessoa. O app não envia e-mails: use **Enviar link do convite**.
 - Edições simultâneas são juntadas por trecho. Se as duas pessoas mudarem a mesma palavra, vale a última que chegou.
+- O conteúdo sai do aparelho de quem compartilha. Em listas grandes o app mostra o andamento; se for fechado antes do fim, o envio continua na próxima abertura. Um item recusado pelo servidor não segura os outros e aparece em **Compartilhamentos**.
 - Só o dono exclui. Quem recebeu pode sair do compartilhamento ou, em sermões, planos e livros, fazer uma cópia própria. Orações marcadas e destaques são de cada um.
 - Compartilhados comigo, compartilhados por mim e convites ficam em **Conta > Compartilhamentos**.
 

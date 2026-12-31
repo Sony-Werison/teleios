@@ -20037,7 +20037,7 @@ body.dark-theme .share-badge { background: rgba(255, 255, 255, .1); color: #cfe3
 .library-row-title-text + .share-badge { align-self: flex-start; margin-top: 3px; }
 .pr-person-name .share-badge { font-weight: 550; }
 
-.share-module { position: relative; width: 40px; min-width: 40px !important; padding: 0 !important; }
+.share-module { position: relative; gap: 7px; }
 .share-module:not([data-count=""])::after, .account-context-menu [data-share-center][data-count]:not([data-count=""])::after { content: attr(data-count); display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); font-size: 10.5px; font-weight: 700; line-height: 1; }
 .share-module:not([data-count=""])::after { position: absolute; top: -6px; right: -6px; }
 .account-context-menu [data-share-center][data-count]:not([data-count=""])::after { margin-left: auto; }
@@ -20062,16 +20062,50 @@ body.dark-theme .share-status[data-error="true"] { background: rgba(235, 110, 10
 .share-card select { padding-right: 6px; }
 .share-card :is(input, select, button):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 body.dark-theme .share-card :is(input[type="email"], select) { border-color: rgba(255, 255, 255, .16); background: #1b1b1a; }
-.share-kinds { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
-.share-kinds legend { padding: 0 0 6px; font-size: 12.5px; font-weight: 600; }
-.share-kinds label { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 999px; font-size: 13px; cursor: pointer; }
-.share-kinds label:has(:checked) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); }
-body.dark-theme .share-kinds label { border-color: rgba(255, 255, 255, .16); }
-.share-kinds input { width: 15px; height: 15px; margin: 0; accent-color: var(--primary); }
+.share-kind-tabs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.share-kind-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--foreground); font-size: 13px; cursor: pointer; }
+.share-kind-tabs button[aria-pressed="true"] { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 11%, transparent); font-weight: 600; }
+body.dark-theme .share-kind-tabs button { border-color: rgba(255, 255, 255, .16); }
+body.dark-theme .share-kind-tabs button[aria-pressed="true"] { border-color: #8fc3a4; background: rgba(143, 195, 164, .16); }
+.share-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
+body.dark-theme .share-dot { background: #8fc3a4; }
+.share-scopes { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.share-scopes legend { padding: 0 0 6px; font-size: 12.5px; font-weight: 600; }
+.share-scope { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid var(--border-strong); border-radius: 11px; cursor: pointer; }
+.share-scope:has(:checked) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); }
+body.dark-theme .share-scope { border-color: rgba(255, 255, 255, .16); }
+body.dark-theme .share-scope:has(:checked) { border-color: #8fc3a4; background: rgba(143, 195, 164, .12); }
+.share-scope > span, .share-node label > span { display: grid; gap: 2px; min-width: 0; }
+.share-scope strong, .share-node strong { color: var(--foreground); }
+.share-scope strong { font-size: 14px; font-weight: 600; }
+.share-scope small, .share-node small { color: var(--muted-foreground); font-size: 12.5px; line-height: 1.4; }
+.share-card :is(input[type="radio"], input[type="checkbox"]) { flex: none; width: 17px; height: 17px; margin: 1px 0 0; accent-color: var(--primary); }
+.share-wide, .share-picker { grid-column: 1 / -1; }
+.share-picker { min-width: 0; border: 1px solid var(--border-strong); border-radius: 11px; overflow: hidden; }
+body.dark-theme .share-picker { border-color: rgba(255, 255, 255, .16); }
+.share-picker-head { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 12.5px; }
+.share-picker-head input { flex: 1; min-width: 0; min-height: 34px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--foreground); font-size: 14px; }
+body.dark-theme .share-picker-head input { border-color: rgba(255, 255, 255, .16); background: #1b1b1a; }
+.share-picker-head span { white-space: nowrap; }
+.share-tree, .share-tree ul { margin: 0; padding: 0; list-style: none; }
+.share-tree { max-height: min(300px, 38dvh); padding: 4px 6px; overflow-y: auto; overscroll-behavior: contain; }
+.share-tree ul { padding-left: 24px; }
+.share-node[hidden], .share-tree ul[hidden] { display: none; }
+.share-node-row { display: flex; align-items: center; border-radius: 8px; }
+.share-node label { display: flex; flex: 1; align-items: flex-start; gap: 10px; min-width: 0; padding: 8px 6px; cursor: pointer; }
+.share-node label > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 8px; }
+.share-node strong { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.share-node label:has(:disabled) { opacity: .6; cursor: default; }
+@media (any-hover: hover) { .share-node-row:hover { background: color-mix(in srgb, var(--foreground) 5%, transparent); } }
+.share-node-toggle svg { transition: transform 150ms ease; }
+.share-node-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.share-sending { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 2050; display: grid; gap: 7px; width: max-content; max-width: calc(100vw - 32px); padding: 10px 14px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 12px; background: rgba(24, 30, 26, .95); color: #f4f6f3; box-shadow: 0 12px 32px rgba(0, 0, 0, .28); font-size: 13px; line-height: 1.35; pointer-events: none; transform: translateX(-50%); }
+.share-sending progress { width: 100%; height: 5px; accent-color: #8fc3a4; }
+.app-toast.is-visible ~ .share-sending, body:has(.app-toast.is-visible) .share-sending { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 .share-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .share-row { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 0; border-top: 1px solid var(--border); }
 .share-row:first-child { border-top: 0; }
-.share-card .share-row select { flex: none; width: auto; min-height: 36px; font-size: 13px; }
+.share-card .share-row > select { flex: none; width: auto; min-height: 36px; font-size: 13px; }
 .share-row > button:not(.share-open) { flex: none; }
 .share-who { display: grid; flex: 1 1 0; gap: 2px; min-width: 0; text-align: left; }
 .share-who strong { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -20092,9 +20126,14 @@ body.shared-readonly :is(.pulpit-editor-toolbar, .diagram-command-group:not([ari
   .share-invite { grid-template-columns: minmax(0, 1fr) auto; }
   .share-email { grid-column: 1 / -1; }
   .share-row:has(select) { flex-wrap: wrap; }
-  .share-row:has(select) .share-who { flex-basis: calc(100% - 180px); }
-  .notebook-library-screen .share-module { display: none; }
-  .rp-head-row .share-module { flex: none; width: 34px; min-width: 34px !important; }
+  .share-row:has(select) .share-who { flex-basis: 100%; }
+  .share-row:has(select) > select { margin-right: auto; }
+}
+
+@media (max-width: 640px) {
+  .share-module-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rp-head-row .rp-head-actions .share-module { flex: none; width: 34px; min-width: 34px !important; padding: 0 !important; }
+  .share-module:not([data-count=""])::after { top: -3px; right: -5px; }
 }
 
 /* ===========================

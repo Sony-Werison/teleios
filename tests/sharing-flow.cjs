@@ -131,8 +131,8 @@ const seed = {
 
     // 4. Estante inteira, para colaborar: inclui o que já existe e o que for criado depois
     await go(ana, 'books'); await ana.locator('#bookshelf-screen [data-share-module], .bookshelf-main [data-share-module]').first().click();
-    assert.deepEqual(await ana.locator('.share-kinds :checked').evaluateAll(list => list.map(input => input.value)), ['book']);
-    await shot(ana, '06-compartilhar-tudo'); await invite(ana, BETO.email, 'edit');
+    assert.equal(await ana.locator('[name=scope]:checked').inputValue(), 'all');
+    await shot(ana, '06-compartilhar-modulo'); await invite(ana, BETO.email, 'edit');
     await acceptAll(beto); await until(beto, K.book, list => list.length === 2);
     const openBook = async page => { await go(page, 'books'); await page.locator('.bookshelf-main', {hasText: 'O peregrino'}).waitFor(); await page.locator('[data-bs-open-book="b1"], [data-bs-open-book$="~b1"]').first().click(); await page.locator('[data-bs-flow-thesis]').waitFor(); };
     await openBook(ana); await openBook(beto);
