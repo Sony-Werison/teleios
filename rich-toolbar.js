@@ -1,33 +1,37 @@
 // Barra de formatação do esboço dos sermões, usada também nas notas dos cadernos.
 import { shiftCaret } from './share-merge.js';
 
-/** `ids`: só o esboço, que existe uma vez na página, usa os identificadores antigos. */
-export function richToolbarMarkup(label, { ids = false } = {}) {
+const HIGHLIGHT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg>';
+
+/** `ids`: só o esboço, que existe uma vez na página, usa os identificadores antigos. `plain`: só o que o markdown consegue guardar. */
+export function richToolbarMarkup(label, { ids = false, plain = false } = {}) {
   const id = name => ids ? ` id="${name}"` : '';
-  return `<div class="pulpit-editor-toolbar" role="toolbar" aria-label="${label}">
+  const rich = markup => plain ? '' : markup, pressed = plain ? ' aria-pressed="false"' : '';
+  return `<div class="pulpit-editor-toolbar${plain ? ' is-plain' : ''}" role="toolbar" aria-label="${label}">
     <div class="toolbar-group" role="group" aria-label="Formatação em linha"><button type="button" data-command="bold" title="Negrito" aria-label="Negrito" aria-pressed="false"><b>B</b></button>
       <button type="button" data-command="italic" title="Itálico" aria-label="Itálico" aria-pressed="false"><i>I</i></button>
-      <button type="button" data-command="underline" title="Sublinhar" aria-label="Sublinhar" aria-pressed="false"><u>U</u></button>
-      <button type="button" data-command="strikeThrough" title="Tachado" aria-label="Tachado" aria-pressed="false"><s>S</s></button></div>
+      ${rich('<button type="button" data-command="underline" title="Sublinhar" aria-label="Sublinhar" aria-pressed="false"><u>U</u></button>')}
+      <button type="button" data-command="strikeThrough" title="Tachado" aria-label="Tachado" aria-pressed="false"><s>S</s></button>${plain ? `
+      <button type="button" data-command="highlight" title="Realçar" aria-label="Realçar" aria-pressed="false">${HIGHLIGHT_ICON}</button>` : ''}</div>
     <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
-    <div class="toolbar-group pulpit-block-tools" role="group" aria-label="Blocos e listas"><button type="button" data-command="formatBlock" data-value="h1" title="Aplicar título" aria-label="Aplicar título"><strong>H</strong></button>
-      <button type="button" data-command="formatBlock" data-value="blockquote" title="Formatar como citação" aria-label="Formatar como citação"><span aria-hidden="true">❝</span></button>
-      <button type="button" data-command="insertUnorderedList" title="Lista com marcadores" aria-label="Lista com marcadores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
-      <button type="button" data-command="insertOrderedList" title="Lista numerada" aria-label="Lista numerada"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 5h1v3M4 11c0-1 2-1 2 0 0 .7-2 1-2 2h2M4 17c0-1 2-1 2 0 0 .5-.4.8-1 .9.6.1 1 .4 1 1 0 1-2 1-2 0"/></svg></button>
+    <div class="toolbar-group pulpit-block-tools" role="group" aria-label="Blocos e listas"><button type="button" data-command="formatBlock" data-value="h1" title="Aplicar título" aria-label="Aplicar título"${pressed}><strong>H</strong></button>
+      <button type="button" data-command="formatBlock" data-value="blockquote" title="Formatar como citação" aria-label="Formatar como citação"${pressed}><span aria-hidden="true">❝</span></button>
+      <button type="button" data-command="insertUnorderedList" title="Lista com marcadores" aria-label="Lista com marcadores"${pressed}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+      <button type="button" data-command="insertOrderedList" title="Lista numerada" aria-label="Lista numerada"${pressed}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 5h1v3M4 11c0-1 2-1 2 0 0 .7-2 1-2 2h2M4 17c0-1 2-1 2 0 0 .5-.4.8-1 .9.6.1 1 .4 1 1 0 1-2 1-2 0"/></svg></button>
       <button type="button" data-command="indent" title="Aumentar recuo" aria-label="Aumentar recuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h9M11 9h9M11 15h9M11 19h9M4 8l4 4-4 4"/></svg></button>
       <button type="button" data-command="outdent" title="Diminuir recuo" aria-label="Diminuir recuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h9M11 9h9M11 15h9M11 19h9M8 8l-4 4 4 4"/></svg></button>
       <button type="button" data-command="insertHorizontalRule" title="Inserir linha divisória" aria-label="Inserir linha divisória"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M7 7h10M7 17h10"/></svg></button></div>
     <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
-    <div class="toolbar-group" role="group" aria-label="Cores do texto"><label class="outline-color-control" title="Cor do texto" aria-label="Cor do texto"><span>A</span><input type="color" data-rich="color"${id('outline-text-color')} value="#26332a" aria-label="Cor do texto"></label><label class="outline-highlight-control" title="Cor do realce" aria-label="Cor do realce"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 9-9 4 4-9 9H4zM12 8l3-3 4 4-3 3M4 21h16"/></svg><input type="color" data-rich="highlight"${id('outline-highlight-color')} value="#ffe793" aria-label="Cor do realce"></label></div>
+    ${rich(`<div class="toolbar-group" role="group" aria-label="Cores do texto"><label class="outline-color-control" title="Cor do texto" aria-label="Cor do texto"><span>A</span><input type="color" data-rich="color"${id('outline-text-color')} value="#26332a" aria-label="Cor do texto"></label><label class="outline-highlight-control" title="Cor do realce" aria-label="Cor do realce">${HIGHLIGHT_ICON}<input type="color" data-rich="highlight"${id('outline-highlight-color')} value="#ffe793" aria-label="Cor do realce"></label></div>
     <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
     <div class="toolbar-group" role="group" aria-label="Alinhamento"><button type="button" data-command="justifyLeft" title="Alinhar à esquerda" aria-label="Alinhar à esquerda" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h11M4 14h16M4 18h11"/></svg></button>
       <button type="button" data-command="justifyCenter" title="Centralizar" aria-label="Centralizar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button>
       <button type="button" data-command="justifyRight" title="Alinhar à direita" aria-label="Alinhar à direita" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 10h11M4 14h16M9 18h11"/></svg></button></div>
-    <span class="pulpit-toolbar-divider" aria-hidden="true"></span>
+    <span class="pulpit-toolbar-divider" aria-hidden="true"></span>`)}
     <div class="toolbar-group" role="group" aria-label="Histórico e limpeza"><button type="button" data-command="undo" title="Desfazer" aria-label="Desfazer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 7 7v2"/></svg></button>
       <button type="button" data-command="redo" title="Refazer" aria-label="Refazer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a7 7 0 0 0-7 7v2"/></svg></button>
-      <button type="button" data-outline-versions title="Versões anteriores" aria-label="Versões anteriores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 3.8v4.6h4.6M12 7.5V12l3 2"/></svg></button>
-      <button type="button" data-rich="clear"${id('outline-clear-format')} title="Limpar formatação" aria-label="Limpar formatação"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 7-7 8 8-4 4H8zM9 10l7 8m1-11 3 3M4 21h16"/></svg></button></div></div>`;
+      ${rich(`<button type="button" data-outline-versions title="Versões anteriores" aria-label="Versões anteriores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 3.8v4.6h4.6M12 7.5V12l3 2"/></svg></button>`)}
+      <button type="button" ${plain ? 'data-command="clear"' : `data-rich="clear"${id('outline-clear-format')}`} title="Limpar formatação" aria-label="Limpar formatação"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 7-7 8 8-4 4H8zM9 10l7 8m1-11 3 3M4 21h16"/></svg></button></div></div>`;
 }
 
 /** `reading` devolve o texto em edição; `changed` avisa que ele mudou; `versions` abre as versões anteriores. */

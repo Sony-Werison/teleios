@@ -24,6 +24,12 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Destaque ao abrir um texto:** quem chega à Bíblia por uma busca, pela imagem da tela inicial, por uma referência ou por uma nota vê o trecho no meio da tela com um realce leve, que some em 4,5 segundos (`revealVerses` em `src.js`). Nada fica selecionado nem é gravado.
 
+## Letras e tamanho do texto
+
+A letra do app é a **Atkinson Hyperlegible Next**, em `--font-sans` e `--font-reading` (`style.css`). O texto grego usa Gentium Plus (`--font-greek`), o hebraico usa Noto Serif Hebrew (`--font-hebrew`), e a Noto Sans cobre o grego no meio de uma frase e as letras de transliteração que faltam na Atkinson, como ḥ e ʾ. A Lora fica nos títulos. O diagrama continua em Arial e o mapa mental em Poppins, porque as medidas salvas e o PowerPoint dependem delas. Todas ficam em `assets/fonts` e funcionam sem internet.
+
+**A−** e **A+** mudam o tamanho do texto nos painéis laterais, nas perguntas do sermão e nos campos de anotação de cadernos, livros e oração. O valor é um só, também aparece em Configurações e vale por aparelho (`teleios-text-size`). Em um painel novo, chame `addTextSize(painel, seletorDoBotãoFechar)` de `text-size.js`: o que não for `<header>` acompanha o tamanho. Folhas manuscritas ficam de fora, porque o traço depende da escala.
+
 ## Abas
 
 No computador e no tablet, a janela tem abas (`tabs.js` e `tabs.css`); no celular o app continua com uma tela só. **Configurações > Abas** desliga.
@@ -35,6 +41,10 @@ No computador e no tablet, a janela tem abas (`tabs.js` e `tabs.css`); no celula
 - **Atalhos:** `Alt+T` nova, `Alt+W` fechar, `Alt+Shift+T` reabrir, `Ctrl+Tab` próxima, `Alt+1` a `Alt+9`, `Alt+\` dividir. No aplicativo do Windows, `Ctrl` também vale.
 
 Cada aba é o app inteiro em um iframe da mesma origem, com histórico e sessão próprios. O script do início de `index.html` escolhe entre a moldura e o app; `tabs-pane.js` é o lado do app. O que uma aba grava chega às outras pelo evento `storage`, e `cloud-storage.js` deixa uma aba por vez falar com a conta.
+
+## Celular deitado
+
+O celular deitado usa o mesmo desenho do celular em pé: uma barra no alto e, na Bíblia, outra embaixo. Por isso, toda regra de celular no `style.css` com `max-width` de 640 a 900px leva também a condição do aparelho deitado (menos a tela de login, que tem desenho próprio): `@media (max-width: 640px), (max-width: 960px) and (max-height: 500px)`. O que muda só deitado (linhas únicas de busca e filtros, espaço do recorte da câmera) fica no bloco **Celular deitado**, no fim do arquivo. O teste é `tests/landscape-phone-flow.cjs`.
 
 ## Primeira visita a cada módulo
 
@@ -68,7 +78,16 @@ O campo geral usa `typedNotes` e `handwriting` do livro, onde já estavam as ano
 
 ## Metas de livros nos planos
 
-Um livro com **Meta de leitura** aparece sozinho em **Planos**, junto dos planos da Bíblia, com andamento, prazo e ritmo. Nas metas por capítulo, o cartão marca o próximo; nas metas por página, abre o livro para registrar. A meta entra também na contagem da tela inicial e no atalho **Planos em andamento**. Nada é copiado: o cartão lê e grava o próprio livro (`getGoalPlans()` em `bookshelf.js`), então remover a meta tira o cartão. O widget do app Android continua só com planos da Bíblia.
+Um livro com **Meta de leitura** aparece sozinho em **Planos**, junto dos planos da Bíblia, com andamento, prazo e ritmo. Nas metas por capítulo, o cartão marca o próximo; nas metas por página, abre o livro para registrar. A meta entra também na contagem da tela inicial e no atalho **Planos em andamento**. Nada é copiado: o cartão lê e grava o próprio livro (`getGoalPlans()` em `bookshelf.js`), então remover a meta tira o cartão. O widget de leitura do app Android mostra as metas junto dos planos.
+
+## Calendário
+
+A tela **Calendário** reúne o que tem data no app: pregações, aulas, prazos de planos, metas e encerramento de livros, prazos, respostas e diário de oração. Tempo de estudo, novidades dos motivos, dias de oração e notas dos cadernos começam desligados. Cada item abre na tela dele; livros terminados só com o mês aparecem em "sem dia certo".
+
+- **Filtros** valem na hora e somam tipos; não ficam guardados.
+- **O que aparece** define os tipos que entram no calendário. A escolha acompanha a conta em `canvas-biblico-calendar-v1` (`types` guarda só o que mudou do padrão; `view` é Mês ou Lista).
+
+O calendário não guarda cópia de nada: `collectCalendarEvents()`, em `calendar-events.js`, monta a lista a partir dos dados de cada tela. Um tipo novo entra em `CALENDAR_TYPES` e nessa função.
 
 ## Oração
 

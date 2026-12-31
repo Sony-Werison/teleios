@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="22dp" android:importantForAccessibility="noHideDescendants" android:orientation="horizontal" android:paddingHorizontal="4dp">
+    <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="@string/weekday_1" android:textColor="@color/muted" android:textSize="11dp" />
+    <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="@string/weekday_2" android:textColor="@color/muted" android:textSize="11dp" />
+    <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="@string/weekday_3" android:textColor="@color/muted" android:textSize="11dp" />
+    <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="@string/weekday_4" android:textColor="@color/muted" android:textSize="11dp" />
+    <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="@string/weekday_5" android:textColor="@color/muted" android:textSize="11dp" />
+    <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="@string/weekday_6" android:textColor="@color/muted" android:textSize="11dp" />
+    <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="@string/weekday_7" android:textColor="@color/muted" android:textSize="11dp" />
+</LinearLayout>

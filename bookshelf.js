@@ -6,6 +6,7 @@ import {
 } from './handwriting-notes.js';
 import { merge3, mergeText, same, setFieldKeepingCaret } from './share-merge.js';
 import { markdownFieldOf } from './markdown-field.js';
+import { createMarkdownToolbar } from './markdown-toolbar.js';
 import { HISTORY_ICON } from './share-history.js';
 import { rememberRecent } from './home-shortcuts.js';
 import { searchBookMetadata } from './book-catalog.mjs';
@@ -14,6 +15,7 @@ import { playChapterChime } from './chapter-chime.js';
 import { addReadChapter, describeGoal, goalBadgeMarkup, goalPanelMarkup, nextGoalChapter, openGoalDialog, readingGoalStatus } from './reading-goals.js';
 import { startSort } from './drag-sort.js';
 import { TAG_ICON, listTags, normalizeTags, openTagManager } from './book-tags.js';
+import { textSizeControl } from './text-size.js';
 import { applyNoteOrder, nextChapterTitle, normalizeNoteSections, noteHasContent, noteHeadline, noteStats, todayTitle } from './book-notes.js';
 import {
   drawSpineArt,
@@ -697,6 +699,7 @@ export function createBookshelfController({
   confirmDialog = ({ onConfirm }) => onConfirm?.(),
   showToast = () => {},
   syncNav = () => {},
+  initMobileToolbar = () => {},
   share = null
 } = {}) {
   let screen = null;
@@ -1154,6 +1157,11 @@ export function createBookshelfController({
     if (!host || !book) return;
     const focused = host.contains(document.activeElement);
     host.innerHTML = goalPanelMarkup(book, { escapeHtml, canEdit: canEdit(book) });
+    // Sem meta, só o botão, ao lado das tags; com meta, o andamento ocupa uma linha própria.
+    const hasGoal = Boolean(readingGoalStatus(book));
+    host.className = hasGoal ? 'bs-hero-goal' : 'bs-hero-field is-goal';
+    if (hasGoal) screen.querySelector('.bs-hero-fields').after(host);
+    else screen.querySelector('.bs-hero-fields').append(host);
     host.hidden = !host.innerHTML;
     if (focused) host.querySelector('button')?.focus({ preventScroll: true });
   }
@@ -2543,9 +2551,28 @@ export function createBookshelfController({
     if (nextMode === 'handwriting') {
       mountInlineFieldPad(book, fieldKey);
     } else {
+      mountNoteToolbars(book);
       bodyEl.querySelector('textarea')?.focus();
     }
   }
+
+  // A barra de cada anotação é criada uma vez e volta ao lugar quando a tela é redesenhada.
+  const noteToolbars = new Map();
+  function mountNoteToolbars(book) {
+    if (!canEdit(book)) return;
+    for (const field of screen.querySelectorAll('[data-bs-notes] textarea[data-markdown]')) {
+      const key = field.closest('[data-bs-field-box]').dataset.bsFieldBox, id = `${book.id}:${key}`;
+      if (!noteToolbars.has(id)) {
+        const toolbar = createMarkdownToolbar('Ferramentas de edição da anotação', () => toolbar.element.parentElement?.querySelector('textarea[data-markdown]'));
+        initMobileToolbar(toolbar.element);
+        noteToolbars.set(id, toolbar);
+      }
+      field.before(noteToolbars.get(id).element);
+    }
+  }
+  document.addEventListener('selectionchange', () => {
+    if (screen?.hidden === false) for (const { element, sync } of noteToolbars.values()) if (element.isConnected) sync();
+  });
 
   function buildNotesMarkup(book) {
     const sections = book.noteSections, editable = canEdit(book);
@@ -2561,6 +2588,7 @@ export function createBookshelfController({
           <div class="bs-flow-field" data-bs-field-box="general">
             <div class="bs-flow-field-head is-compact">
               <span class="bs-flow-label">Anotações gerais</span>
+              ${textSizeControl()}
               ${general.toggle}
             </div>
             ${general.body}
@@ -2603,6 +2631,7 @@ export function createBookshelfController({
 
   function mountNotes(book) {
     for (const host of screen.querySelectorAll('[data-bs-notes] [data-bs-inline-hw]')) mountInlineFieldPad(book, host.dataset.bsInlineHw);
+    mountNoteToolbars(book);
   }
 
   // Abrir, criar ou mover uma seção redesenha só as anotações: a ficha acima não pisca nem perde o lugar.
@@ -3405,6 +3434,13 @@ export function createBookshelfController({
     });
   }
   const markChapterRead = (bookId, chapter) => flushBookSave(bookId, book => ({ ...book, readChapters: addReadChapter(book.readChapters, chapter) }));
+  /** Os próximos capítulos da meta, na ordem do livro. */
+  function getGoalChapters(bookId, limit) {
+    let book = getBooks().find(item => item.id === bookId);
+    const chapters = [];
+    for (let next; book && chapters.length < limit && (next = nextGoalChapter(book)); book = { ...book, readChapters: addReadChapter(book.readChapters, next) }) chapters.push(next);
+    return chapters;
+  }
   const startReading = bookId => flushBookSave(bookId, book => ({ ...book, status: 'reading' }));
   function openGoalEditor(bookId, onSaved) {
     const book = getBooks().find(item => item.id === bookId);
@@ -3496,5 +3532,5 @@ export function createBookshelfController({
     return true;
   }
 
-  return { open, close, render, refresh, preloadCovers, getSummaryStats, openBookById, getActiveBookId: () => activeBookId || '', getBookSummaries, getGoalPlans, markChapterRead, startReading, openGoalEditor };
+  return { open, close, render, refresh, preloadCovers, getSummaryStats, openBookById, getActiveBookId: () => activeBookId || '', getBookSummaries, getGoalPlans, getGoalChapters, markChapterRead, startReading, openGoalEditor };
 }

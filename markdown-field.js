@@ -1,6 +1,6 @@
 // Campos de texto que se formatam na hora. O que fica guardado continua sendo texto simples, com as marcas de markdown,
 // então a junção de edições, a busca, o backup e as versões antigas do app seguem funcionando.
-import { enableOutlineMarkdown, fence, heading, inlineMarkdown, inlinePattern, isRule, listItem, markdownOutlineHtml, quoteLine } from './outline-markdown.js';
+import { HIGHLIGHT, editableMarks, enableOutlineMarkdown, fence, heading, inlineMarkdown, inlinePattern, isRule, listItem, markdownOutlineHtml, quoteLine } from './outline-markdown.js';
 import { shiftCaret } from './share-merge.js';
 
 const escapeText = text => text.replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[char]));
@@ -97,6 +97,7 @@ function serialize(root, caret = null) {
     if (!BLOCK.test(tag)) {
       const mark = TAG_MARKS[tag], next = new Set(marks);
       if (mark) next.add(mark);
+      if (node.style?.backgroundColor === HIGHLIGHT) next.add('mark');
       if (tag !== 'FONT' && /^(?:bold|[6-9]00)$/.test(node.style?.fontWeight)) next.add('strong');
       if (node.style?.fontStyle === 'italic') next.add('em');
       children(node, next, place, depth);
@@ -140,7 +141,7 @@ export function markdownCaret(root, side = 'focus') {
 const hasBlocks = 'li,hr,h1,h2,h3,h4,h5,h6,blockquote,pre';
 const markBlank = root => root.classList.toggle('is-empty', !root.textContent.replace(/\u200b/g, '') && !root.querySelector(hasBlocks) && root.querySelectorAll('div,p,br').length <= 2);
 export function renderMarkdown(root, text) {
-  root.innerHTML = text ? markdownHtml(text) : '';
+  root.innerHTML = text ? editableMarks(markdownHtml(text)) : '';
   markBlank(root);
 }
 /** O elemento e o ponto da tela que correspondem à posição `at` de `text`, que acabou de ser mostrado em `root`. */
