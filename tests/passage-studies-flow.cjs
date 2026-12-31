@@ -45,6 +45,8 @@ const data = {
       await context.route('**/*', route => {
         const request = route.request(), url = request.url(); if (url.startsWith(base)) return route.continue();
         if (url.includes('/rest/v1/user_app_state')) { if (request.method() === 'GET') return route.fulfill({json: rows}); for (const row of [].concat(request.postDataJSON() || [])) rows = [...rows.filter(item => item.storage_key !== row.storage_key), row]; return route.fulfill({json: []}); }
+        if (url.endsWith('/bible-art/catalog.json')) return route.fulfill({json: {source: 'Teste', chapters: {jo: {3: [['cena.svg', 1, 36, 'Nicodemos']]}}}, headers: {'access-control-allow-origin': '*'}});
+        if (url.endsWith('/bible-art/images/cena.svg')) return route.fulfill({contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><linearGradient id="g"><stop stop-color="#345"/><stop offset="1" stop-color="#a63"/></linearGradient><rect width="1600" height="900" fill="url(#g)"/></svg>'});
         if (url.includes('/rest/v1/')) return route.fulfill({json: []});
         if (url.includes('/auth/v1/user')) return route.fulfill({json: {id: 'test-user', email: 'test@example.invalid'}});
         return route.abort();
@@ -77,9 +79,9 @@ const data = {
 
       // Ao abrir a passagem, o botão mostra o que já existe além do caderno aberto.
       await goTo('Jo 3'); await shows('2 sermões, 1 aula, 2 anotações e 1 livro'); assert.equal((await chip.textContent()).trim(), '6');
-      const gap = await inHeading();
       // Com a arte de fundo, cabeçalho e texto continuam emendados.
-      if (!phone) { await page.evaluate(() => { const reader = document.querySelector('#passage-reader'); reader.classList.add('has-bible-art'); reader.style.background = 'linear-gradient(90deg,#345,#a63)'; }); assert.ok(await inHeading() < 1, `sem faixa vazia (${gap})`); await shot('com-arte'); await page.evaluate(() => { const reader = document.querySelector('#passage-reader'); reader.classList.remove('has-bible-art'); reader.style.background = ''; }); }
+      const art = (reader, on) => page.waitForFunction(([reader, on]) => { const pane = document.querySelector(reader), toggle = pane.querySelector('[data-bible-art-toggle]'); return pane.querySelector('.passage-reader').classList.contains('has-bible-art') === on && toggle.disabled !== on && toggle.getAttribute('aria-pressed') === String(on); }, [reader, on]);
+      if (!phone) { await art('#stage-bible-pane', true); assert.ok(await inHeading() < 1, 'sem faixa vazia'); await shot('com-arte'); } else await inHeading();
       await shot('aviso');
       await chip.click(); await panel.waitFor({state: 'visible'});
       assert.deepEqual(await titles('Sermões'), ['O amor que entrega', 'Paz com Deus']);
@@ -131,7 +133,18 @@ const data = {
         const pane = await second.boundingBox(), place = await button.boundingBox(); assert.ok(place.x + place.width <= pane.x + pane.width, 'o botão aparece também no painel estreito');
         await second.locator('[data-passage-studies]').click();
         await page.waitForFunction(() => document.querySelectorAll('.passage-studies-sidebar:not([hidden]) section').length >= 3);
+        // Com duas Bíblias abertas a arte se desliga nas duas, sem mudar a preferência.
+        await art('#stage-bible-pane', false); await art('.independent-reader-pane', false);
+        assert.match(await second.locator('[data-bible-art-toggle]').getAttribute('title'), /uma só Bíblia/);
+        assert.notEqual(await page.evaluate(() => localStorage.getItem('canvas-biblico-bible-art-v1')), '0');
         await shot('dividida');
+        const close = async pane => { await pane.locator('.passage-panel-close').click(); await page.locator('#dock-close-confirm-dialog button[value="confirm"]').click(); };
+        // Fechar qualquer uma delas traz a arte de volta para a que ficou.
+        await close(second); await art('#stage-bible-pane', true); await shot('de-volta');
+        await page.locator('#passage-tabs .passage-tab-split').first().click(); await second.waitFor(); await art('#stage-bible-pane', false);
+        await close(page.locator('#stage-bible-pane')); await art('.independent-reader-pane', true);
+        // Uma Bíblia ao lado do esboço continua com a arte.
+        await page.evaluate(() => { window.openWorkspacePane('esboco', false); }); await art('.independent-reader-pane', true);
       } else await panel.locator('[data-studies-close]').click();
       assert.deepEqual(errors, []);
       await context.close(); console.log('ok', device);
