@@ -14,6 +14,7 @@ export const CATEGORIES = 'canvas-biblico-prayer-categories-v1';
 export const PERSONAL = 'canvas-biblico-shared-prayer-state-v1';
 export const SERIES_STATE = 'canvas-biblico-shared-series-v1';
 export const NOTES = 'canvas-biblico-scripture-notes-v1';
+export const PAGES = 'canvas-biblico-notebook-pages-v1'; // notas avulsas e capas dos cadernos
 export const READER = 'canvas-biblico-independent-reader-v1:';
 const DEFAULT_NOTEBOOK = 'Caderno principal';
 const isPlain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -25,7 +26,7 @@ export function parseLocalId(id) {
   return at < 0 ? null : { owner: id.slice(2, at), recordId: id.slice(at + 1) };
 }
 export const notebookKey = name => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 200);
-export const kindOfKey = key => key === NOTES || key.startsWith(READER) ? 'notebook' : key === ITEMS || key === CATEGORIES || key === PERSONAL ? 'prayer' : Object.keys(LIST_KEYS).find(kind => LIST_KEYS[kind] === key) || '';
+export const kindOfKey = key => key === NOTES || key === PAGES || key.startsWith(READER) ? 'notebook' : key === ITEMS || key === CATEGORIES || key === PERSONAL ? 'prayer' : Object.keys(LIST_KEYS).find(kind => LIST_KEYS[kind] === key) || '';
 export const covers = (share, kind, recordId, parents = []) => share.kind === kind && (share.item_id === '' || share.item_id === recordId || parents.includes(share.item_id));
 export const recordKey = (owner, kind, recordId) => `${owner}|${kind}|${recordId}`;
 
@@ -87,10 +88,11 @@ function collectNotebooks(storage, shared) {
     if (existing && String(existing.value.content.updatedAt || '') >= String(profile.content.updatedAt || '')) continue;
     found.set(id, { owner: remote?.owner || '', recordId, parents: [remote ? recordId.slice(0, recordId.lastIndexOf('|')) : parent], value: { passageId, name: profile.name, content: profile.content } });
   }
-  return [...found.values()];
+  return [...found.values(), ...collectPages(storage, shared)];
 }
-function applyNotebooks(storage, changes, nameFor) {
-  const touched = [];
+function applyNotebooks(storage, all, nameFor) {
+  const touched = applyPages(storage, all.filter(isPageChange), nameFor), changes = all.filter(change => !isPageChange(change));
+  if (!changes.length) return touched;
   for (const entry of chapterCaches(storage)) {
     let dirty = false;
     for (const { owner, recordId, value, passageId } of changes) {
@@ -114,6 +116,30 @@ function applyNotebooks(storage, changes, nameFor) {
     if (dirty && write(storage, entry.key, entry.state ? { ...entry.state, cache: entry.cache } : entry.cache)) touched.push(entry.key);
   }
   return touched;
+}
+
+/* Notas avulsas e capa: registros do mesmo caderno, com finais "nota:<id>" e "capa" no lugar da passagem. */
+const lastPart = recordId => recordId.slice(recordId.lastIndexOf('|') + 1), notebookPart = recordId => recordId.slice(0, recordId.lastIndexOf('|'));
+const isPageChange = ({ recordId }) => /^(capa$|nota:)/.test(lastPart(recordId));
+export const isPageRecord = recordId => isPageChange({ recordId });
+function collectPages(storage, shared) {
+  return list(storage, PAGES).filter(item => isSharedId(item.id) === shared).map(item => {
+    const remote = parseLocalId(item.id), parent = remote ? notebookPart(remote.recordId) : notebookKey(item.notebook);
+    const recordId = remote?.recordId || `${parent}|${item.kind === 'cover' ? 'capa' : `nota:${item.id}`}`;
+    return { owner: remote?.owner || '', recordId, parents: [parent], value: { ...omit(item, ['id', 'notebook']), name: String(item.notebook || '') } };
+  });
+}
+function applyPages(storage, changes, nameFor) {
+  if (!changes.length) return [];
+  const items = list(storage, PAGES);
+  for (const { owner, recordId, value } of changes) {
+    const part = lastPart(recordId), id = owner ? localId(owner, recordId) : part === 'capa' ? `capa:${notebookPart(recordId)}` : part.slice(5);
+    const at = items.findIndex(item => item.id === id);
+    if (!value) { if (at >= 0) items.splice(at, 1); continue; }
+    const entry = { ...omit(value, ['name']), id, notebook: owner ? nameFor(owner, value.name) : value.name };
+    if (at < 0) items.push(entry); else items[at] = entry;
+  }
+  return write(storage, PAGES, items) ? [PAGES] : [];
 }
 
 /* Oração: categorias e itens são registros do mesmo tipo, com prefixos c: e i:. */
@@ -246,7 +272,7 @@ export function protect(key, previousRaw, nextRaw, isLocked) {
   let previous, next;
   try { previous = JSON.parse(previousRaw); next = JSON.parse(nextRaw); } catch { return { raw: nextRaw, blocked: false }; }
   let blocked = false, changed = false;
-  if (kind === 'notebook') {
+  if (kind === 'notebook' && key !== PAGES) {
     const before = key === NOTES ? previous : previous?.cache, after = key === NOTES ? next : next?.cache;
     if (!isPlain(before) || !isPlain(after)) return { raw: nextRaw, blocked: false };
     for (const [passageId, data] of Object.entries(before)) for (const profile of data?.studyNotebooks || []) {

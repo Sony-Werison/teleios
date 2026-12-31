@@ -14,7 +14,7 @@ Use Ctrl+Z para desfazer alterações do quadro e Ctrl+Shift+Z ou Ctrl+Y para re
 
 **Atalhos da tela inicial:** começam vazios; cada pessoa adiciona até 8 cartões e os organiza em **Personalizar**. Os automáticos seguem uma condição (próxima pregação, última passagem aberta, planos em andamento) e agrupam de 1 a 10 itens, à escolha da pessoa (as próximas pregações aparecem todas); os manuais abrem um item específico. O de oração mostra se a pessoa já orou hoje e há quantos dias seguidos.
 
-**Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). Também procura no que você digitou nos cadernos e nos livros da Estante, mostra o trecho e abre na anotação. Texto manuscrito não entra na busca. A tecla `?` mostra os atalhos.
+**Busca rápida:** Ctrl+K abre a busca por sermões, cadernos, planos, livros, telas e referências (ex.: `Jo 3:16`). Também procura no que você digitou nos cadernos, nas notas livres e nos livros da Estante, mostra o trecho e abre na anotação. Texto manuscrito não entra na busca. A tecla `?` mostra os atalhos.
 
 **Backup:** em Configurações, **Salvar backup** baixa um arquivo com sermões, cadernos, planos e livros. **Restaurar** só acrescenta ou atualiza itens, nunca apaga. As versões da Bíblia não entram no arquivo.
 
@@ -46,6 +46,14 @@ Quando o prazo de um motivo passa, a aba **Hoje** pergunta se Deus respondeu, se
 
 Em **Hoje**, quem já foi orado se recolhe em **Já orados**. **Respondidas** é uma linha do tempo com o tempo entre o pedido e a resposta; uma resposta com mais de 30 dias reaparece em **Hoje** no aniversário dela e em cerca de um a cada três dias.
 
+## Cadernos
+
+A **Biblioteca de cadernos** abre como uma **Mesa**, com cada caderno representado pela capa. **Lista** mostra os mesmos cadernos em cartões e **Tabela** mostra uma linha por capítulo anotado ou nota livre. A escolha vale para os outros aparelhos da conta. A capa tem estilo, cor, símbolo e foto opcional; o caderno que ainda não foi personalizado recebe uma capa estável, calculada pelo nome.
+
+Dentro do caderno ficam as **Notas**, livres de qualquer passagem, digitadas ou manuscritas, e os **Capítulos da Bíblia** anotados nele. Notas salvam sozinhas, e uma nota deixada em branco não fica guardada.
+
+Notas livres e capas ficam em `canvas-biblico-notebook-pages-v1`, uma lista com um item por nota e um por capa (`kind`), ligados ao caderno pelo nome. Cada item é um registro próprio na conta, então as notas criadas em dois aparelhos sem internet se somam. As anotações de capítulo continuam em `canvas-biblico-scripture-notes-v1`.
+
 ## Compartilhamento
 
 Sermões, cadernos, planos, livros e orações podem ser compartilhados com outra conta, um item por vez (menu **⋯ > Compartilhar**) ou por inteiro (botão de compartilhar no cabeçalho do módulo ou **Compartilhar tudo**, que inclui o que for criado depois). Em Oração, também dá para compartilhar uma categoria ou uma pessoa com os motivos dela.
@@ -54,6 +62,7 @@ Sermões, cadernos, planos, livros e orações podem ser compartilhados com outr
 - O convite vale para o e-mail informado e aparece na tela inicial da pessoa. O app não envia e-mails: use **Enviar link do convite**.
 - Edições simultâneas são juntadas por trecho. Se as duas pessoas mudarem a mesma palavra, vale a última que chegou.
 - Só o dono exclui. Quem recebeu pode sair do compartilhamento ou, em sermões, planos e livros, fazer uma cópia própria. Orações marcadas e destaques são de cada um.
+- Um caderno compartilhado leva os capítulos, as notas livres e a capa.
 - Compartilhados comigo, compartilhados por mim e convites ficam em **Conta > Compartilhamentos**.
 
 ## Sem internet

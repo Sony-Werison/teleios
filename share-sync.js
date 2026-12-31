@@ -2,7 +2,7 @@
 // o dono publica o que compartilhou; quem recebe vê os registros nas próprias telas.
 import { isSharedId, mayHoldShared } from './cloud-codec.js';
 import { same, merge3, cleanRecord } from './share-merge.js';
-import { KINDS, NOTES, ITEMS, LIST_KEYS, collect, apply, applyPersonal, applySeries, settlePrayer, settleSeries, protect, covers, localId, parseLocalId, notebookKey, recordKey, kindOfKey } from './share-model.js';
+import { KINDS, NOTES, PAGES, isPageRecord, ITEMS, LIST_KEYS, collect, apply, applyPersonal, applySeries, settlePrayer, settleSeries, protect, covers, localId, parseLocalId, notebookKey, recordKey, kindOfKey } from './share-model.js';
 
 const SHARES_KEY = 'teleios-shares-v1';
 const DB_NAME = 'teleios-sharing-v1';
@@ -198,7 +198,7 @@ export function createSharing({ storage = localStorage, store = createStore(), o
     pulled = true;
   }
 
-  const hasSharedLocally = () => [NOTES, ITEMS, ...Object.values(LIST_KEYS)].some(key => String(storage.getItem(key) || '').includes('"s~'));
+  const hasSharedLocally = () => [NOTES, PAGES, ITEMS, ...Object.values(LIST_KEYS)].some(key => String(storage.getItem(key) || '').includes('"s~'));
 
   // Repõe o que sumiu deste navegador e retira o que deixou de ser compartilhado.
   function restoreAndSweep() {
@@ -235,7 +235,7 @@ export function createSharing({ storage = localStorage, store = createStore(), o
       const loaded = kind === 'notebook' ? NOTES : kind === 'prayer' ? ITEMS : LIST_KEYS[kind];
       if (storage.getItem(loaded) === null) continue;
       for (const base of [...remote.values()]) {
-        if (base.kind === kind && base.owner === user.id && !base.deleted && !local.has(base.key)) await save(base.key, kind, { owner: user.id, recordId: base.recordId, parents: base.parents, value: null });
+        if (base.kind === kind && base.owner === user.id && !base.deleted && !local.has(base.key) && !(kind === 'notebook' && isPageRecord(base.recordId) && storage.getItem(PAGES) === null)) await save(base.key, kind, { owner: user.id, recordId: base.recordId, parents: base.parents, value: null });
       }
     }
   }

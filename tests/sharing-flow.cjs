@@ -172,15 +172,20 @@ const seed = {
 
     // 7. Um caderno
     await go(ana, 'notebooks');
-    await ana.locator('[data-notebook-library-select]').selectOption({label: 'Estudo de João'}).catch(async () => { const value = await ana.locator('[data-notebook-library-select] option', {hasText: 'Estudo de João'}).first().getAttribute('value'); await ana.locator('[data-notebook-library-select]').selectOption(value); });
-    await ana.locator('[data-notebook-manage-menu] summary').click(); await ana.locator('[data-notebook-manage="share"]').click(); await invite(ana, BETO.email, 'edit');
+    await ana.locator('[data-nb-open="Estudo de João"]').first().click(); await ana.locator('.nb-hero-actions [data-nb-act="new-note"]').click(); await ana.locator('[data-nb-note-title]').fill('Nota livre'); await ana.locator('[data-nb-note-text]').fill('Escrita pela Ana'); await ana.locator('[data-nb-back]').click();
+    await ana.locator('[data-nb-act="share"]').first().click(); await invite(ana, BETO.email, 'edit');
     await acceptAll(beto);
     await until(beto, K.notes, value => value['offline:acf:jo:3'].studyNotebooks.some(item => item.content.chapterNote === 'Nascer de novo'));
     assert.ok(!JSON.stringify(await stored(beto, K.notes)).includes('Anotação reservada'), 'o outro caderno não vai junto');
-    await go(beto, 'notebooks'); await beto.locator('.study-notebook-library-list').getByText('João 3').first().waitFor(); await shot(beto, '11-cadernos');
+    // As notas livres vão junto, e os dois escrevem nelas
+    const PAGES = 'canvas-biblico-notebook-pages-v1';
+    await until(beto, PAGES, list => list.some(item => item.text === 'Escrita pela Ana'));
+    await go(beto, 'notebooks'); await beto.locator('[data-nb-open*="Estudo de João"]').first().click(); await beto.locator('[data-nb-note]').first().click(); await beto.locator('[data-nb-note-text]').click(); await beto.keyboard.press('Control+End'); await beto.keyboard.type(' e pelo Beto');
+    await until(ana, PAGES, list => list.some(item => item.text === 'Escrita pela Ana e pelo Beto')); await beto.locator('[data-nb-back]').click(); await beto.locator('[data-nb-back]').click();
+    await beto.locator('[data-nb-view="table"]').click(); await beto.locator('.study-notebook-library-list').getByText('João 3').first().waitFor(); await shot(beto, '11-cadernos');
 
     // Os dois na mesma nota do capítulo, ao mesmo tempo
-    const openNote = async page => { await go(page, 'notebooks'); await page.locator('.study-notebook-library-list button', {hasText: 'João 3'}).first().click(); await page.locator('[data-reader-chapter-note]').first().click(); await page.locator('.chapter-annotation-tab[data-tab="chapter"]').first().click(); const editor = page.locator('[data-chapter-note-editor]').first(); await editor.click(); await page.keyboard.press('Control+End'); return editor; };
+    const openNote = async page => { await go(page, 'notebooks'); await page.evaluate(() => { while (document.querySelector('.notebook-library-screen [data-nb-back]')) document.querySelector('.notebook-library-screen [data-nb-back]').click(); }); await page.locator('[data-nb-view="table"]').click(); await page.locator('.study-notebook-library-list tbody tr', {hasText: 'Estudo de João'}).locator('button', {hasText: 'João 3'}).first().click(); await page.locator('[data-reader-chapter-note]').first().click(); await page.locator('.chapter-annotation-tab[data-tab="chapter"]').first().click(); const editor = page.locator('[data-chapter-note-editor]').first(); await editor.click(); await page.keyboard.press('Control+End'); return editor; };
     await openNote(ana); await openNote(beto); await beto.keyboard.press('Enter');
     await Promise.all([ana.keyboard.type(' pela água e pelo Espírito', {delay: 45}), beto.keyboard.type('Comparar com Ezequiel', {delay: 45})]);
     const note = () => document.querySelector('[data-chapter-note-editor]').innerText.trim() === 'Nascer de novo pela água e pelo Espírito\nComparar com Ezequiel';
