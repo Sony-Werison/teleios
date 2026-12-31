@@ -15752,6 +15752,23 @@ body.dark-theme .rp-plan-status-text.is-overdue {
 body.dark-theme .rp-plan-pct {
   color: #eeeeeb;
 }
+.rp-plan-card .rp-goal-cover {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 56px;
+  border-radius: 5px;
+}
+.bs-cover.rp-goal-cover .bs-cover-fallback {
+  font-size: 13px;
+}
+.is-book-goal .rp-plan-card-title {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  white-space: normal;
+}
+.is-book-goal .rp-plan-card-title h2 {
+  overflow-wrap: anywhere;
+}
 .rp-plan-card.is-complete .rp-plan-pct {
   color: var(--primary);
 }
@@ -20137,7 +20154,9 @@ body:not(.canvas-mode) .app-header .header-util-divider { display: none; }
   .rp-plan-stats, .rp-plan-meta-sub { grid-column: 1; align-content: center; justify-content: flex-start; gap: 0 8px; font-size: 12px; }
   .rp-plan-meta-sub { display: none; }
   .rp-plan-card-actions { grid-column: 2; grid-row: 3; margin: 0; padding: 0; border: 0; gap: 4px; }
-  .rp-plan-actions-main > [data-rp-open-plan] { display: none; }
+  .rp-plan-actions-main > :is([data-rp-open-plan], .rp-secondary-btn[data-rp-goal-action="open"]) { display: none; }
+  .rp-plan-card .rp-goal-cover { flex-basis: 26px; width: 26px; height: 38px; border-radius: 4px; }
+  .bs-cover.rp-goal-cover .bs-cover-fallback { font-size: 10px; }
 
   /* Detalhe do plano */
   .rp-detail-nav-actions .rp-btn-sm { min-height: 32px; }

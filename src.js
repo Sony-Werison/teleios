@@ -4808,7 +4808,14 @@ function getReadingPlansController(){
       confirmDialog:openAppConfirmDialog,
       showToast:showAppToast,
       syncNav:syncUnifiedHeaderActiveNav,
-      share:shareUI
+      share:shareUI,
+      bookGoals:{
+        list:()=>getBookshelfController().getGoalPlans(),
+        markChapter:(id,chapter)=>getBookshelfController().markChapterRead(id,chapter),
+        start:id=>getBookshelfController().startReading(id),
+        edit:(id,onSaved)=>getBookshelfController().openGoalEditor(id,onSaved),
+        openBook:id=>getBookshelfController().openBookById(id)
+      }
     });
   }
   return readingPlansController;
@@ -5052,6 +5059,7 @@ function homePlanItem(plan){
   return {id:plan.id,done:plan.done,title:plan.title,meta:[`${plan.completed}/${plan.total} capítulos`,`${plan.pct}%`,notebook].filter(Boolean).join(' · '),
     open(){hideHomeScreen();getReadingPlansController().openPlanById(plan.id)}};
 }
+function homeGoalItem({id,title,goal}){return {id,title,meta:[goal.progress,goal.total&&`${goal.percent}%`,`até ${goal.deadline}`].filter(Boolean).join(' · '),open(){hideHomeScreen();getBookshelfController().openBookById(id)}}}
 function homeBookItem(book){return {id:book.id,status:book.status,title:book.title,meta:[book.author,book.statusLabel].filter(Boolean).join(' · '),open(){hideHomeScreen();getBookshelfController().openBookById(book.id)}}}
 const homeChapterRef=entry=>JSON.stringify([entry.name,entry.bookId,entry.chapter]);
 function homeChapterItem(entry){return {title:`${entry.book} ${entry.chapter}`,meta:entry.name,open(){hideHomeScreen();openNotebookChapter(findBookOptionValue(bookSelect,entry.bookId,entry.book)||entry.bookId,entry.chapter,entry.version,entry.name)}}}
@@ -5076,7 +5084,10 @@ function homeAutoItems(shortcut,shortcuts){
     const next=shortcuts.some(item=>item.auto==='next-sermon')?homeUpcomingSermons()[0]?.id:'';
     return sortByRecent(homeSermonsByEdit(),readRecents('sermon')).filter(item=>item.id!==next).slice(0,limit).map(record=>homeSermonItem(record));
   }
-  if(id==='active-plans')return sortByRecent(getReadingPlansController().getPlanSummaries().filter(plan=>!plan.done),readRecents('plan')).slice(0,limit).map(homePlanItem);
+  if(id==='active-plans')return [
+    ...sortByRecent(getReadingPlansController().getPlanSummaries().filter(plan=>!plan.done),readRecents('plan')).map(homePlanItem),
+    ...sortByRecent(getBookshelfController().getGoalPlans().filter(book=>book.goal.state!=='done'),readRecents('book')).map(homeGoalItem)
+  ].slice(0,limit);
   if(id==='recent-book')return sortByRecent(getBookshelfController().getBookSummaries(),readRecents('book')).slice(0,limit).map(homeBookItem);
   if(id==='reading-books')return sortByRecent(getBookshelfController().getBookSummaries().filter(book=>book.status==='reading'),readRecents('book')).slice(0,limit).map(homeBookItem);
   if(id==='recent-notebook')return studyNotebookLibraryEntries().sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0)).slice(0,limit).map(homeChapterItem);
