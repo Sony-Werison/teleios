@@ -12,6 +12,8 @@ import {
 } from './notebook-pages.js';
 
 const VIEW_KEY = 'canvas-biblico-notebook-view-v1', WOOD_KEY = 'canvas-biblico-notebook-desk-wood-v1';
+const WIDTH_KEY = 'teleios-note-width-v1'; // só deste aparelho: depende do tamanho da tela
+const WIDTHS = [{ id: 'standard' }, { id: 'full' }];
 const VIEWS = [
   { id: 'desk', label: 'Mesa', title: 'Cadernos sobre a mesa' },
   { id: 'cards', label: 'Lista', title: 'Um cartão por caderno' },
@@ -34,6 +36,7 @@ const ICONS = {
   share: icon('<circle cx="9" cy="8" r="3.2"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M18 8v6m-3-3h6"/>', 14),
   trash: icon('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/>', 14),
   pen: '<svg class="nb-pen-badge" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Inclui escrita à mão"><title>Inclui escrita à mão</title><path d="m12 19 7-7 3 3-7 7-3-3Z"/><path d="m18 13-1.5-7.500L2 2l3.5 14.500L13 18l5-5Z"/></svg>',
+  width: icon('<path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/>', 15),
   dots: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>'
 };
 /* O que fica em volta dos cadernos, visto de cima. */
@@ -72,7 +75,7 @@ async function coverPhoto(file) {
  * `versions` guarda as versões anteriores das notas; `sanitize` limpa o texto formatado.
  */
 export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, getCatalog, openEntry, newChapter, matchesChapter, chapterOrder, versionsText, mutate, receivedInfo, confirmDialog, showToast, share, syncNav, notifyReadOnly = () => {}, references, versions, sanitize, initMobileToolbar }) {
-  let screen = null, view = readPref(VIEW_KEY, VIEWS, 'desk'), wood = readPref(WOOD_KEY, WOODS, 'walnut');
+  let screen = null, view = readPref(VIEW_KEY, VIEWS, 'desk'), wood = readPref(WOOD_KEY, WOODS, 'walnut'), noteWidth = readPref(WIDTH_KEY, WIDTHS, 'standard');
   let query = '', sort = 'recent', table = { sort: 'chapter', dir: 'asc', page: 0, notebook: '' };
   let active = '', innerQuery = '', expanded = new Set(), menu = null, menuFor = null;
   let editor = null, lastMode = 'text', drawing = false, composing = false, toolbar = null, toolbarState = null;
@@ -371,7 +374,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
         <div class="nb-sheet-head">
           <input type="text" class="nb-note-title" data-nb-note-title id="study-notebook-library-title" maxlength="160" placeholder="Título (opcional)" aria-label="Título da nota" value="${esc(editor.known.title)}" ${readOnly ? 'readonly' : ''}>
           <div class="nb-sheet-tools"><span class="nb-sheet-date">${esc(dateText(note.createdAt))}</span>
-            <div class="nb-sheet-controls">${readOnly ? '' : paperPicker(book)}
+            <div class="nb-sheet-controls"><button type="button" class="nb-paper-button nb-width-button" data-nb-width>${ICONS.width}</button>${readOnly ? '' : paperPicker(book)}
               <div class="bs-field-mode-switch" role="group" aria-label="Formato da nota">
                 <button type="button" data-nb-mode="text">Digitar</button><button type="button" data-nb-mode="handwriting">Manuscrito</button>
               </div></div></div>
@@ -379,7 +382,15 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
         <div class="nb-note-body" data-nb-note-body></div>
       </article>
       <nav class="nb-turns" aria-label="Outras notas deste caderno">${step(-1, '← Mais recente')}${step(1, 'Mais antiga →')}</nav>`;
+    syncWidth();
     renderNoteBody(editor.known.html);
+  }
+  /** Largura padrão ou a da tela, para todas as notas. */
+  function syncWidth() {
+    const full = noteWidth === 'full', button = screen.querySelector('[data-nb-width]'), label = full ? 'Voltar à largura padrão' : 'Ocupar a largura da tela';
+    screen.classList.toggle('has-wide-notes', full);
+    button.setAttribute('aria-label', label);
+    button.title = label;
   }
   function syncModes() {
     for (const button of screen.querySelectorAll('[data-nb-mode]')) {
@@ -820,6 +831,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     const on = selector => event.target.closest(selector);
     let node;
     if (editor && (node = on('.nb-note-text .pulpit-bible-reference'))) { event.preventDefault(); return openReference(node); }
+    if (on('[data-nb-width]')) { noteWidth = noteWidth === 'full' ? 'standard' : 'full'; writePref(WIDTH_KEY, noteWidth); syncWidth(); editor.pad?.resize(); return; }
     if (on('[data-nb-paper-toggle]')) return togglePaper(screen.querySelector('.nb-paper-panel').hidden);
     if (on('[data-nb-paper-all]')) return paperForAll();
     if (node = on('[data-nb-act]')) return act(node.dataset.nbAct, node.dataset.nbName || active);

@@ -21455,6 +21455,13 @@ body.dark-theme :is(.nb-spread, .nb-sheet, .nb-opening) { --paper: #25241f; --pa
 body.is-phone-viewport .nb-note-body .pulpit-editor-toolbar { position: sticky !important; width: calc(100% + 28px) !important; max-width: none !important; margin: 4px -8px 12px -20px !important; }
 body:not(.is-phone-viewport) .nb-note-body .pulpit-editor-toolbar { gap: 1px; padding-inline: 5px; }
 .nb-note-body .pulpit-editor-toolbar > .outline-print-button, body.dark-theme .nb-note-body .pulpit-editor-toolbar > .outline-print-button { color: var(--foreground) !important; }
+/* Sem espaço, a barra de edição (esboço e notas) rola para o lado em vez de quebrar em linhas. */
+.pulpit-editor-toolbar:not(.scripture-quick-tools) { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.pulpit-editor-toolbar:not(.scripture-quick-tools) > * { flex-shrink: 0; }
+/* Largura da nota: a padrão ou a da tela. Em telas estreitas as duas são iguais. */
+.notebook-library-screen.has-wide-notes .bookshelf-main:has(.nb-sheet) { box-sizing: border-box; width: 100%; max-width: none; }
+.has-wide-notes :is(.nb-sheet, .nb-turns) { max-width: none; }
+@media (max-width: 940px) { .notebook-library-screen button.nb-width-button { display: none !important; } }
 /* Cor da folha */
 .nb-sheet-controls { display: flex; align-items: center; gap: 8px; }
 .nb-paper { position: relative; }

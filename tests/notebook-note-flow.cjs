@@ -61,9 +61,24 @@ async function run(browser, base, device, viewport, theme, reducedMotion) {
   await fits('nota com barra'); await shot('1-barra');
 
   // A referência abre o texto bíblico, que pode ser inserido
-  await text.locator('a').click(); const panel = page.locator('.notebook-library-screen > .pulpit-bible-reference-sidebar'); await panel.locator('.pulpit-reference-preview', {hasText: 'versículo 16'}).waitFor(); await shot('2-referencia');
+  await text.locator('a').click(); const panel = page.locator('.notebook-library-screen > .pulpit-bible-reference-sidebar'); await panel.locator('.pulpit-reference-preview', {hasText: 'versículo 16'}).waitFor(); 
+  if (!phone) {
+    const line = await bar.evaluate(node => { const tops = [...node.querySelectorAll('button')].filter(item => item.offsetWidth).map(item => Math.round(item.getBoundingClientRect().top)); node.scrollLeft = 9999; const end = node.querySelector('.outline-print-button').getBoundingClientRect().right <= node.getBoundingClientRect().right + 1; const scrolls = node.scrollWidth > node.clientWidth; node.scrollLeft = 0; return {spread: Math.max(...tops) - Math.min(...tops), end, scrolls}; });
+    assert.ok(line.spread < 6 && line.end && line.scrolls, 'sem espaço, a barra rola em uma linha só: ' + JSON.stringify(line));
+  }
+  await shot('2-referencia');
   await panel.locator('button', {hasText: 'Inserir na nota'}).click(); await until('Graça', "item.text.includes('Texto do versículo 16')"); assert.equal(await panel.isVisible(), false);
   await text.locator('a').first().click(); await panel.locator('.pulpit-reference-preview', {hasText: 'versículo 16'}).waitFor(); await page.mouse.move(2, 400); await page.waitForTimeout(500); await page.keyboard.press('Escape'); assert.equal(await panel.isVisible(), false); assert.equal(await text.count(), 1, 'Esc fecha só o painel');
+
+  // Largura padrão ou a da tela, lembrada neste aparelho
+  const wide = page.locator('[data-nb-width]'), width = () => page.locator('.nb-sheet').evaluate(node => Math.round(node.getBoundingClientRect().width));
+  if (phone) assert.equal(await wide.isVisible(), false);
+  else {
+    assert.equal(await width(), 860); await wide.click(); assert.ok(await width() >= 1190, 'ocupa a tela: ' + await width()); await fits('nota larga'); await shot('8-larga');
+    await text.locator('a').first().click(); await panel.locator('.pulpit-reference-preview', {hasText: 'versículo 16'}).waitFor(); await shot('9-larga-com-referencia');
+    const box = await page.locator('.nb-sheet').boundingBox(), side = await panel.boundingBox(); assert.ok(box.x + box.width <= side.x, 'o texto bíblico não cobre a nota'); await panel.locator('[data-bible-reference-close]').click();
+    await page.locator('[data-nb-back]').click(); await page.locator('.nb-line', {hasText: 'Graça'}).click(); assert.ok(await width() >= 1190); await wide.click(); assert.equal(await width(), 860);
+  }
 
   // Cor da folha: a da nota, a do caderno e a automática
   const auto = await paper(), toggle = page.locator('[data-nb-paper-toggle]'), pick = async label => { if (!await page.locator('.nb-paper-panel').isVisible()) await toggle.click(); await page.locator(`.nb-paper-panel [aria-label="${label}"]`).check({force: true}); };
