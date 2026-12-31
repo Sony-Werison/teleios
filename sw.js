@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teleios-shell-v365';
+const CACHE_NAME = 'teleios-shell-v368';
 const BIBLE_ART_CACHE = 'teleios-bible-art-v2';
 const BIBLE_ART_MAX_ENTRIES = 150;
 const BIBLE_ART_PUBLIC_PREFIX = '/storage/v1/object/public/bible-art/';
@@ -63,7 +63,13 @@ async function trimBibleArtCache(cache) {
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache =>
-      Promise.allSettled(APP_SHELL.map(asset => cache.add(asset)))
+      Promise.allSettled(APP_SHELL.map(asset => {
+        const isMutable = asset === './' || asset === './index.html' || NETWORK_FIRST_PATHS.some(suffix => asset.endsWith(suffix));
+        if (!isMutable) return cache.add(asset);
+        return fetch(new Request(asset, { cache: 'no-cache' })).then(response => {
+          if (response.ok) return cache.put(asset, response);
+        });
+      }))
     )
   );
   self.skipWaiting();
@@ -132,7 +138,7 @@ self.addEventListener('fetch', event => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then(response => {
           if (response.ok) {
             caches.open(CACHE_NAME).then(cache => cache.put('./index.html', response.clone())).catch(() => {});
@@ -149,7 +155,7 @@ self.addEventListener('fetch', event => {
 
   if (NETWORK_FIRST_PATHS.some(suffix => url.pathname.endsWith(suffix))) {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then(response => {
           if (response.ok) {
             caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone())).catch(() => {});

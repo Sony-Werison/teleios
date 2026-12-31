@@ -9296,7 +9296,7 @@ function applyVerseNoteReferenceSelection(ranges){
   saveNotes?.();data.render?.();if(!data.render&&edit.root!==passageRoot)edit.root?._renderVerses?.();renderVerseAnnotationsTab(edit.sidebar,linkedId||undefined);
 }
 const HOVER_POPOVER_DELAY_MS=1400;
-let noteVersePreviewEl=null,noteVersePreviewAnchor=null,noteVersePreviewPendingLink=null,noteVersePreviewTimer=0,noteVersePreviewRequest=0,suppressPreviewFocusTarget=null;
+let noteVersePreviewEl=null,noteVersePreviewAnchor=null,noteVersePreviewPendingLink=null,noteVersePreviewTimer=0,noteVersePreviewHideTimer=0,noteVersePreviewRequest=0,suppressPreviewFocusTarget=null;
 function annotationReferenceVersionLabel(code){
   const match=[...translationSelect.options].find(option=>option.value===code)?.textContent;
   if(match)return match;
@@ -9337,6 +9337,12 @@ function ensureNoteVersePreview(){
   el.setAttribute('role','tooltip');
   el.hidden=true;
   el.innerHTML='<div class="note-verse-preview-header"><strong class="note-verse-preview-title"></strong><span class="note-verse-preview-version"></span></div><div class="note-verse-preview-body"></div>';
+  el.addEventListener('pointerenter',cancelNoteVersePreviewHide);
+  el.addEventListener('pointerleave',()=>{
+    if(noteVersePreviewAnchor&&!noteVersePreviewAnchor.matches(':hover'))scheduleHideNoteVersePreview(180);
+  });
+  el.addEventListener('wheel',event=>event.stopPropagation(),{passive:true});
+  el.addEventListener('touchmove',event=>event.stopPropagation(),{passive:true});
   host.append(el);
   noteVersePreviewEl=el;
   return el;
@@ -9358,9 +9364,23 @@ function positionNoteVersePreview(anchor){
   pop.style.left=`${Math.round(left)}px`;
   pop.style.top=`${Math.round(top)}px`;
 }
+function cancelNoteVersePreviewHide(){
+  clearTimeout(noteVersePreviewHideTimer);
+  noteVersePreviewHideTimer=0;
+}
+function scheduleHideNoteVersePreview(delay=220){
+  cancelNoteVersePreviewHide();
+  noteVersePreviewHideTimer=setTimeout(()=>{
+    noteVersePreviewHideTimer=0;
+    if(noteVersePreviewEl&&!noteVersePreviewEl.hidden&&noteVersePreviewEl.matches(':hover'))return;
+    if(noteVersePreviewAnchor&&noteVersePreviewAnchor.matches(':hover'))return;
+    hideNoteVersePreview();
+  },delay);
+}
 function hideNoteVersePreview(){
   clearTimeout(noteVersePreviewTimer);
   noteVersePreviewTimer=0;
+  cancelNoteVersePreviewHide();
   noteVersePreviewPendingLink=null;
   noteVersePreviewRequest++;
   noteVersePreviewAnchor=null;
@@ -9374,6 +9394,8 @@ function isBibleReferencePreviewBlocked(link){
 }
 function scheduleBibleReferencePreview(link){
   if(isBibleReferencePreviewBlocked(link))return;
+  cancelNoteVersePreviewHide();
+  if(noteVersePreviewAnchor===link&&noteVersePreviewEl&&!noteVersePreviewEl.hidden)return;
   clearTimeout(noteVersePreviewTimer);
   noteVersePreviewTimer=0;
   if(noteVersePreviewAnchor&&noteVersePreviewAnchor!==link){
@@ -9586,15 +9608,23 @@ document.addEventListener('focusin',event=>{
 document.addEventListener('pointerout',event=>{
   const link=event.target instanceof Element?event.target.closest('.pulpit-bible-reference'):null;
   if(!link)return;
-  if(event.relatedTarget instanceof Node&&link.contains(event.relatedTarget))return;
-  if(link===noteVersePreviewAnchor||link===noteVersePreviewPendingLink)hideNoteVersePreview();
+  if(event.relatedTarget instanceof Node&&(link.contains(event.relatedTarget)||noteVersePreviewEl?.contains(event.relatedTarget)))return;
+  if(link===noteVersePreviewPendingLink){hideNoteVersePreview();return}
+  if(link===noteVersePreviewAnchor)scheduleHideNoteVersePreview(220);
 },true);
 document.addEventListener('focusout',event=>{
   const link=event.target instanceof Element?event.target.closest('.pulpit-bible-reference'):null;
-  if(link&&(link===noteVersePreviewAnchor||link===noteVersePreviewPendingLink))hideNoteVersePreview();
+  if(!link)return;
+  if(event.relatedTarget instanceof Node&&noteVersePreviewEl?.contains(event.relatedTarget))return;
+  if(link===noteVersePreviewPendingLink){hideNoteVersePreview();return}
+  if(link===noteVersePreviewAnchor)scheduleHideNoteVersePreview(120);
 },true);
-document.addEventListener('scroll',()=>{if(noteVersePreviewAnchor||noteVersePreviewPendingLink)hideNoteVersePreview()},true);
+document.addEventListener('scroll',event=>{
+  if(event.target instanceof Node&&noteVersePreviewEl?.contains(event.target))return;
+  if(noteVersePreviewAnchor||noteVersePreviewPendingLink)hideNoteVersePreview();
+},true);
 document.addEventListener('mousedown',event=>{
+  if(event.target instanceof Node&&noteVersePreviewEl?.contains(event.target))return;
   if(event.target instanceof Element&&event.target.closest('.pulpit-bible-reference'))hideNoteVersePreview();
 },true);
 document.addEventListener('click',event=>{
@@ -12232,7 +12262,7 @@ document.addEventListener('click',async event=>{
   if(offered){const prompt=offered;deferredInstallPrompt=null;if(pane)pane.host.installPrompt=null;await prompt.prompt();await prompt.userChoice;return}
   installGuide.showModal();
 });
-if('serviceWorker'in navigator&&window.isSecureContext){let embedded=false;try{embedded=!pane&&window.self!==window.top}catch{embedded=true}if(embedded)navigator.serviceWorker.getRegistrations().then(regs=>regs.forEach(reg=>reg.unregister())).catch(()=>{});else navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{})}
+if('serviceWorker'in navigator&&window.isSecureContext){let embedded=false;try{embedded=!pane&&window.self!==window.top}catch{embedded=true}if(embedded)navigator.serviceWorker.getRegistrations().then(regs=>regs.forEach(reg=>reg.unregister())).catch(()=>{});else navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(()=>{})}
 function setPasswordReveal(shown){
   const button=$('auth-password-reveal'),label=shown?'Ocultar senha':'Mostrar senha';
   $('auth-password').type=shown?'text':'password';button.setAttribute('aria-pressed',String(shown));button.setAttribute('aria-label',label);button.title=label;

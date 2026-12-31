@@ -212,12 +212,74 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     screen.addEventListener('change', onChange);
     screen.addEventListener('pointerdown', dragToFolder);
     screen.addEventListener('pointerdown', dragNote);
-    screen.addEventListener('touchstart', event => { const touch = event.touches.length === 1 && event.target.closest('[data-nb-spread]') && !event.target.closest('.nb-grip') ? event.touches[0] : null; swipe = touch && { x: touch.clientX, y: touch.clientY }; }, { passive: true });
+    let suppressSwipeClickUntil = 0;
+    const resetSwipe = (spread, snap = false) => {
+      if (!spread) return;
+      if (snap && !calm()) {
+        spread.style.transition = 'transform 180ms ease-out';
+        spread.style.transform = '';
+        setTimeout(() => { if (spread.style.transition) spread.style.transition = ''; }, 190);
+      } else {
+        spread.style.transition = '';
+        spread.style.transform = '';
+      }
+    };
+    screen.addEventListener('touchstart', event => {
+      if (!active || editor || menu || leaf.openings < 2 || event.touches.length !== 1) { swipe = null; return; }
+      if (event.target.closest('.nb-grip, .nb-write-corner, .nb-side-leaf, select, input, textarea, [contenteditable]')) { swipe = null; return; }
+      const stage = event.target.closest('[data-nb-spread-stage]');
+      if (!stage) { swipe = null; return; }
+      const touch = event.touches[0];
+      const spread = stage.querySelector('[data-nb-spread]');
+      swipe = { x: touch.clientX, y: touch.clientY, dx: 0, dy: 0, t: performance.now(), axis: '', spread };
+    }, { passive: true });
+    screen.addEventListener('touchmove', event => {
+      if (!swipe || event.touches.length !== 1) return;
+      if (document.documentElement.classList.contains('is-drag-sorting')) { resetSwipe(swipe.spread); swipe = null; return; }
+      const touch = event.touches[0];
+      const dx = touch.clientX - swipe.x;
+      const dy = touch.clientY - swipe.y;
+      swipe.dx = dx;
+      swipe.dy = dy;
+      if (!swipe.axis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+        swipe.axis = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y';
+      }
+      if (swipe.axis === 'x') {
+        if (event.cancelable) event.preventDefault();
+        if (swipe.spread && !calm()) {
+          const atEdge = (dx > 0 && leaf.opening === 0) || (dx < 0 && leaf.opening >= leaf.openings - 1);
+          const offset = atEdge ? dx * 0.18 : Math.max(-96, Math.min(96, dx * 0.45));
+          swipe.spread.style.transition = 'none';
+          swipe.spread.style.transform = `translateX(${offset.toFixed(1)}px)`;
+        }
+      }
+    }, { passive: false });
+    screen.addEventListener('touchcancel', () => {
+      if (swipe) resetSwipe(swipe.spread, true);
+      swipe = null;
+    }, { passive: true });
     screen.addEventListener('touchend', event => {
       const from = swipe, to = event.changedTouches[0];
       swipe = null;
-      if (from && Math.abs(to.clientX - from.x) > 55 && Math.abs(to.clientX - from.x) > 2 * Math.abs(to.clientY - from.y)) turnLeaf(to.clientX < from.x ? 1 : -1);
-    });
+      if (!from || !to) return;
+      const dx = to.clientX - from.x;
+      const dy = to.clientY - from.y;
+      const elapsed = Math.max(1, performance.now() - from.t);
+      const velocity = Math.abs(dx) / elapsed;
+      const isHorizontal = from.axis === 'x' || (from.axis !== 'y' && Math.abs(dx) > Math.abs(dy) * 1.2);
+      const passed = isHorizontal && ((Math.abs(dx) >= 42) || (velocity > 0.35 && Math.abs(dx) >= 24));
+      resetSwipe(from.spread, !passed);
+      if (passed) {
+        suppressSwipeClickUntil = performance.now() + 350;
+        turnLeaf(dx < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+    screen.addEventListener('click', event => {
+      if (performance.now() < suppressSwipeClickUntil && event.target.closest('[data-nb-spread-stage]')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
     let resizing = 0;
     window.addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (!screen.hidden && active && !editor) renderSpread(find(active)); }, 120); });
     // Uma fonte que chega depois muda a altura das linhas e do cabeçalho.
@@ -465,7 +527,12 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
         ${book.size >= SEARCH_FROM || innerQuery ? `<input type="search" class="rp-search-input nb-inner-search" data-nb-inner-search placeholder="Buscar neste caderno…" aria-label="Buscar neste caderno" value="${esc(innerQuery)}">` : ''}
       </section>
       <div class="nb-bulk-bar" data-nb-bulk-bar role="toolbar" aria-label="Ações para notas selecionadas" hidden></div>
-      <section class="nb-spread" data-nb-spread ${paperAttributes(book.cover.paperColor)}></section>
+      <div class="nb-spread-stage" data-nb-spread-stage>
+        <button type="button" class="nb-side-leaf is-prev" data-nb-leaf="-1" aria-label="Página anterior" title="Página anterior (seta para a esquerda)" hidden>${ICONS.prev}</button>
+        <section class="nb-spread" data-nb-spread ${paperAttributes(book.cover.paperColor)}></section>
+        <button type="button" class="nb-side-leaf is-next" data-nb-leaf="1" aria-label="Próxima página" title="Próxima página (seta para a direita)" hidden>${ICONS.next}</button>
+        <button type="button" class="nb-write-corner" data-nb-act="new-note" hidden>+ Escrever uma nota</button>
+      </div>
       <nav class="nb-leafs" data-nb-leafs aria-label="Páginas do caderno" hidden></nav>`;
     renderSpread(book);
   }
@@ -487,16 +554,21 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     const selectBtn = book.canEdit && notes.length ? `<button type="button" class="nb-select-toggle${selectMode ? ' is-active' : ''}" data-nb-note-act="select-toggle" aria-pressed="${selectMode}">${selectMode ? 'Concluir' : 'Selecionar'}</button>` : '';
     const sortSelect = book.notes.length > 1 && !selectMode ? `<label class="nb-note-sort"><span class="sr-only">Ordenar notas</span><select data-nb-note-sort title="Ordenar notas">${options(NOTE_SORTS, book.noteOrder.sort)}</select></label>` : '';
     const tools = selectBtn || sortSelect ? `<div class="nb-page-tools">${selectBtn}${sortSelect}</div>` : '';
+    const showWrite = book.canEdit && !text && !selectMode;
+    const stage = screen.querySelector('[data-nb-spread-stage]');
+    const writeBtn = stage?.querySelector('.nb-write-corner');
+    if (stage) stage.classList.toggle('has-write-btn', showWrite);
+    if (writeBtn) writeBtn.hidden = !showWrite;
     const sections = [
-      { id: 'notes', title: 'Notas', list: notes, line: renderNoteRow, tools, empty: text ? 'Nenhuma nota com esse trecho.' : book.canEdit ? 'Escreva livremente, digitando ou à mão. Cada nota pode ter um título.' : 'Este caderno ainda não tem notas.', button: book.canEdit && !text && !selectMode ? '<button type="button" class="nb-write" data-nb-act="new-note">+ Escrever uma nota</button>' : '' },
+      { id: 'notes', title: 'Notas', list: notes, line: renderNoteRow, tools, empty: text ? 'Nenhuma nota com esse trecho.' : book.canEdit ? 'Escreva livremente, digitando ou à mão. Cada nota pode ter um título.' : 'Este caderno ainda não tem notas.' },
       // Um caderno só de notas usa as duas páginas para elas.
-      ...(book.bible || book.entries.length ? [{ id: 'entries', title: 'Capítulos da Bíblia', list: entries, line: chapterLine, name: entry => `${entry.book} ${entry.chapter}`, empty: text ? 'Nenhum capítulo encontrado.' : 'Os capítulos que você anotar neste caderno aparecem aqui.', button: '' }] : [])
+      ...(book.bible || book.entries.length ? [{ id: 'entries', title: 'Capítulos da Bíblia', list: entries, line: chapterLine, name: entry => `${entry.book} ${entry.chapter}`, empty: text ? 'Nenhum capítulo encontrado.' : 'Os capítulos que você anotar neste caderno aparecem aqui.' }] : [])
     ];
     renderBulkBar(book, notes);
     const partMarkup = part => {
       const section = sections.find(item => item.id === part.id);
       const head = `<h2 class="${part.first ? '' : 'is-next'}">${section.title} <span>${section.list.length || ''}</span></h2>`;
-      return `${part.first && section.tools ? `<div class="nb-page-head">${head}${section.tools}</div>` : head}${section.list.length ? `<div class="nb-lines">${part.lines.map(index => section.line(section.list[index])).join('')}</div>` : `<p class="nb-page-empty">${section.empty}</p>`}${part.first ? section.button : ''}`;
+      return `${part.first && section.tools ? `<div class="nb-page-head">${head}${section.tools}</div>` : head}${section.list.length ? `<div class="nb-lines">${part.lines.map(index => section.line(section.list[index])).join('')}</div>` : `<p class="nb-page-empty">${section.empty}</p>`}`;
     };
     const before = turn && [...spread.querySelectorAll('.nb-page')].map(node => node.outerHTML), oldLeaf = leaf;
     const columns = matchMedia('(max-width: 760px), (max-width: 960px) and (max-height: 500px)').matches ? 1 : 2, { room, height, measured } = measure(spread, sections, columns, partMarkup);
@@ -510,7 +582,11 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     spread.style.minHeight = openings > 1 ? '0' : `min(420px, ${height}px)`;
     spread.classList.toggle('is-paged', openings > 1);
     spread.innerHTML = shown.map((page, index) => `<div class="nb-page is-${index ? 'right' : 'left'}">${page.map(partMarkup).join('')}</div>`).join('');
-    const nav = screen.querySelector('[data-nb-leafs]'), focused = nav.contains(document.activeElement) && document.activeElement.dataset.nbLeaf;
+    const prevBtn = stage?.querySelector('.nb-side-leaf.is-prev'), nextBtn = stage?.querySelector('.nb-side-leaf.is-next');
+    const focused = stage?.contains(document.activeElement) && document.activeElement.dataset.nbLeaf;
+    if (prevBtn) { prevBtn.hidden = openings < 2; prevBtn.disabled = opening === 0; }
+    if (nextBtn) { nextBtn.hidden = openings < 2; nextBtn.disabled = opening >= openings - 1; }
+    const nav = screen.querySelector('[data-nb-leafs]');
     nav.hidden = openings < 2;
     const label = index => {
       const parts = pages.slice(index * columns, index * columns + columns).flat().filter(part => part.id === 'entries' && part.lines.length);
@@ -518,8 +594,8 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       const first = entries[parts[0].lines[0]], last = entries[parts.at(-1).lines.at(-1)], from = `${first.book} ${first.chapter}`;
       return `${index + 1} de ${openings} · ${first === last ? from : `${from} a ${first.book === last.book ? '' : `${last.book} `}${last.chapter}`}`;
     };
-    nav.innerHTML = openings < 2 ? '' : `<button type="button" data-nb-leaf="-1" ${opening ? '' : 'disabled'} aria-label="Página anterior" title="Página anterior (seta para a esquerda)">${ICONS.prev}</button><select data-nb-leaf-select aria-label="Ir para a página">${Array.from({ length: openings }, (_, index) => `<option value="${index}" ${index === opening ? 'selected' : ''}>${esc(label(index))}</option>`).join('')}</select><button type="button" data-nb-leaf="1" ${opening < openings - 1 ? '' : 'disabled'} aria-label="Próxima página" title="Próxima página (seta para a direita)">${ICONS.next}</button>`;
-    if (focused) (nav.querySelector(`[data-nb-leaf="${focused}"]:not(:disabled)`) || nav.querySelector('[data-nb-leaf]:not(:disabled)'))?.focus({ preventScroll: true });
+    nav.innerHTML = openings < 2 ? '' : `<select data-nb-leaf-select aria-label="Ir para a página">${Array.from({ length: openings }, (_, index) => `<option value="${index}" ${index === opening ? 'selected' : ''}>${esc(label(index))}</option>`).join('')}</select>`;
+    if (focused && stage) (stage.querySelector(`[data-nb-leaf="${focused}"]:not(:disabled)`) || stage.querySelector('[data-nb-leaf]:not(:disabled)'))?.focus({ preventScroll: true });
     if (turn && oldLeaf.columns === columns) animateLeaf(spread, before, turn, columns);
   }
   /** Mede as linhas de verdade, com a fonte e a largura da página. */
