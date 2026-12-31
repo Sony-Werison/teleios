@@ -58,6 +58,41 @@ const data={[PLANS]:[{id:'p1',name:'Lectio Divina',range:'Sl 1-150',completed:ke
   assert.equal(await page.evaluate(()=>window.tones),tones,'desmarcar é silencioso');
   await page.locator('[data-rp-mark-next]').first().click();assert.equal(await read(5),'true');
   await page.waitForFunction(before=>window.tones>before,tones);
+
+  // Nenhum ponto do quadrado de um capítulo abre a passagem enquanto o toque é para marcar.
+  assert.equal(await page.locator('[data-rp-groups] [data-rp-read-chapter]').count(),0);
+  const box=await chapter(6).boundingBox();
+  await page.mouse.click(box.x+box.width-4,box.y+4);
+  assert.equal(await read(6),'true','o canto do quadrado também marca');
+  assert.ok(await page.locator('#reading-plans-screen').isVisible());
+
+  // "Ocultar concluídos" esconde capítulos; o recém-marcado espera a pausa e ainda pode ser desfeito.
+  const hide=page.locator('[data-rp-hide-done]');
+  await hide.check();
+  assert.equal(await chapter(6).count(),0,'capítulos lidos somem');assert.equal(await chapter(7).count(),1);
+  const before=await chapter(9).boundingBox();
+  await chapter(7).click();await chapter(8).click();
+  assert.deepEqual(await chapter(9).boundingBox(),before,'a grade não anda entre toques seguidos');
+  await chapter(8).click();assert.equal(await read(8),'false','dá tempo de desfazer');
+  await chapter(7).waitFor({state:'detached'});assert.equal(await chapter(8).count(),1);
+  if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/plano-ocultar.png'});
+  await page.locator('[data-rp-bulk-book="Sl"]').click();
+  await page.getByText('Todos os capítulos deste plano já foram lidos.').waitFor();
+  await page.getByRole('button',{name:'Mostrar concluídos'}).click();
+  assert.equal(await hide.isChecked(),false);assert.equal(await read(150),'true');
+  await page.locator('[data-rp-bulk-book="Sl"]').click();
+  for(const number of [1,2,3,4,5,6])await chapter(number).click();
+
+  // "Abrir na Bíblia" vale até sair do plano; na volta, tocar marca de novo.
+  await page.locator('[data-rp-tap-mode="read"]').click();
+  assert.equal(await page.locator('[data-rp-toggle-ch]').count(),0);
+  if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/plano-abrir.png'});
+  await page.locator('[data-rp-groups] [data-chapter="7"]').click();
+  await page.locator('#reading-plans-screen').waitFor({state:'hidden'});
+  assert.equal(JSON.parse(await page.evaluate(key=>localStorage.getItem(key),PLANS))[0].completed.length,6,'abrir não marca');
+  await page.keyboard.press('Control+k');await page.keyboard.type('Lectio Divina');await page.keyboard.press('Enter');
+  await chapter(7).waitFor();assert.equal(await page.locator('[data-rp-tap-mode="mark"]').getAttribute('aria-pressed'),'true');
+
   // No celular, voltar e as ações do plano cabem em uma linha, sem cobrir a conta.
   if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/plano-computador.png'});
   for(const width of [390,360]){await page.setViewportSize({width,height:844});await page.waitForTimeout(300);const right=await page.locator('.rp-detail-nav button').evaluateAll(items=>Math.max(...items.map(item=>item.getBoundingClientRect().right)));assert.ok(right<=width-44,`ações até ${right} de ${width}`);}
