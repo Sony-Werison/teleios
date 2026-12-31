@@ -16657,6 +16657,24 @@ body.dark-theme .bs-sort-select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23b2b2ad' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   border-color: rgba(255, 255, 255, 0.12);
 }
+.bs-manage-tags { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.bs-tag-manager { max-width: 460px; }
+.bs-tag-manager-list { margin: 0; padding: 0; list-style: none; }
+.bs-tag-manager-row { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 0; }
+.bs-tag-manager-row + .bs-tag-manager-row { border-top: 1px solid var(--border); }
+.bs-tag-manager-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.bs-tag-manager-count { max-width: 45%; margin-right: 4px; color: var(--muted-foreground); font-size: 12.5px; text-align: right; }
+.bs-tag-manager-form { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.bs-tag-manager-form input { flex: 1 1 0; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--foreground); font: inherit; font-size: 14px; }
+body.dark-theme .bs-tag-manager-form input { background: #1a1a19; border-color: rgba(255, 255, 255, 0.13); }
+.bs-tag-manager-form .rp-btn-sm { min-height: 36px; }
+.bs-tag-manager-form .rp-field-hint { flex: 1 0 100%; margin: 0; font-size: 12.5px; }
+.bs-tag-manager-form .rp-field-hint:empty { display: none; }
+.bs-tag-manager-empty { margin: 0; color: var(--muted-foreground); font-size: 13.5px; line-height: 1.5; }
+@media (pointer: coarse) {
+  .bs-tag-manager .rp-icon-btn { width: 40px; height: 40px; }
+  .bs-tag-manager-form input { font-size: 16px; }
+}
 .bs-filter-tabs {
   display: inline-flex;
   align-items: center;
@@ -18801,6 +18819,9 @@ body.dark-theme .bs-book-popover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
+  .bs-toolbar-selects:has(.bs-manage-tags) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto; }
+  .bs-manage-tags { align-self: end; width: 36px; padding: 0; }
+  .bs-manage-tags span { display: none; }
   .bs-toolbar-select-wrap {
     flex-direction: column;
     align-items: stretch;
