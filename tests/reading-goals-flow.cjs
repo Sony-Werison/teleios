@@ -16,7 +16,7 @@ const KEY = 'canvas-biblico-bookshelf-v1', at = '2026-01-02T00:00:00.000Z';
 const TODAY = '2026-03-10';
 const cover = 'https://capas.exemplo.test/capa.svg';
 const books = [
-  {id: 'b1', title: 'O peregrino', author: 'John Bunyan', pages: 400, status: 'reading', readChapters: '1–4', chapterTotal: 16, coverUrl: cover, summary: {theme: '', thesis: '', chapters: []}, createdAt: at, updatedAt: at},
+  {id: 'b1', title: 'O peregrino', tags: ['Clássicos', 'Alegoria', 'Vida cristã'], author: 'John Bunyan', pages: 400, status: 'reading', readChapters: '1–4', chapterTotal: 16, coverUrl: cover, summary: {theme: '', thesis: '', chapters: []}, createdAt: at, updatedAt: at},
   {id: 'b2', title: 'Confissões', author: 'Agostinho', status: 'read', createdAt: at, updatedAt: at},
   {id: 'b3', title: 'As institutas', author: 'João Calvino', status: 'want', createdAt: at, updatedAt: at},
   {id: 'b4', title: 'Cristianismo puro e simples', author: 'C. S. Lewis', pages: 300, status: 'partial', readPages: '1–90', readingGoal: {scope: 'parts', unit: 'pages', ranges: '1–150', deadline: '2026-03-07'}, createdAt: at, updatedAt: at}
@@ -78,6 +78,9 @@ const books = [
 
       // Livro todo: prazo pelos atalhos, prévia do ritmo e andamento pelo que já foi lido.
       await page.locator('[data-bs-open-book="b1"]').first().click();
+      const tagsBox = await page.locator('.bs-hero-field.is-tags').boundingBox(), goalBox = await goal.boundingBox();
+      assert.ok(goalBox.x >= tagsBox.x + tagsBox.width && goalBox.y < tagsBox.y + tagsBox.height && goalBox.x + goalBox.width <= viewport.width, 'sem meta, o botão fica à direita das tags');
+      await page.mouse.move(2, 2); await shot('ficha-sem-meta');
       await goal.getByRole('button', {name: 'Definir meta'}).click();
       assert.equal(await dialog.locator('[data-goal-total]').inputValue(), '16');
       await dialog.locator('[type="submit"]').click(); assert.match(await error.textContent(), /prazo/);
