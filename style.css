@@ -11358,10 +11358,19 @@ body.dark-theme .focus-alert-notice {
   color: var(--muted-foreground);
   cursor: pointer;
 }
-@media (any-hover: hover) { .focus-control-btn:hover {
+@media (any-hover: hover) { .focus-control-btn:hover:not(:disabled) {
   background: var(--surface-muted);
   color: var(--foreground);
+}
+.focus-control-btn.focus-control-stop:hover:not(:disabled) {
+  border-color: color-mix(in srgb, #c0392b 45%, var(--border));
+  background: color-mix(in srgb, #c0392b 10%, transparent);
+  color: #c0392b;
 } }
+.focus-control-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 button.focus-control-primary {
   display: inline-flex;
   align-items: center;

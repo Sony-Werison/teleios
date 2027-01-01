@@ -460,6 +460,7 @@ const ICONS = {
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7Z" fill="currentColor" stroke="none"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/></svg>',
   reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>',
   skip: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l9-7Z" fill="currentColor" stroke="none"/><path d="M18 5v14"/></svg>',
   volume: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
   muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4Z"/><path d="m16 9 5 6M21 9l-5 6"/></svg>',
@@ -505,6 +506,8 @@ export function initFocusPomodoro({
   let ytLoading = false;
   let ytPendingPlay = false;
   let ytCancelledLoad = false;
+  let timerPaused = false;
+  let ytPausedByTimer = false;
   let panelHideTimer = 0;
 
   // Active session tracker (strictly while timer/stopwatch is running)
@@ -747,6 +750,8 @@ export function initFocusPomodoro({
         toggleBtn.setAttribute('aria-label', running ? 'Pausar cronômetro' : 'Iniciar cronômetro');
       }
     }
+    const stopBtn = body.querySelector('[data-fp-stop]');
+    if (stopBtn) stopBtn.disabled = isAtSessionStart();
     const studyStrip = body.querySelector('[data-fp-study-strip]');
     const studyLabel = body.querySelector('[data-fp-current-study-label]');
     const studyEl = body.querySelector('[data-fp-current-study]');
@@ -1050,9 +1055,11 @@ export function initFocusPomodoro({
                 return;
               }
               ytPlaying = true;
+              ytPendingPlay = false;
               ytStatusText = '';
             } else if (event.data === window.YT.PlayerState.PAUSED) {
               ytPlaying = false;
+              ytPendingPlay = false;
             } else if (event.data === window.YT.PlayerState.ENDED) {
               const cur = activeTrack();
               if (cur && cur.kind === 'video') {
@@ -1114,9 +1121,22 @@ export function initFocusPomodoro({
     if (isOpen && activeTab === 'timer') updateMiniPlayerDom();
   }
 
+  function isYouTubeActive() {
+    if (ytPlaying || ytPendingPlay) return true;
+    try {
+      const state = ytPlayer?.getPlayerState?.();
+      const ps = window.YT?.PlayerState;
+      return Boolean(ps && typeof state === 'number' && (state === ps.PLAYING || state === ps.BUFFERING));
+    } catch {
+      return false;
+    }
+  }
+
   // "Continuar música mesmo quando pausado" vale só para a pausa; ao encerrar, a música sempre para.
-  function pauseYouTubeIfNeeded() {
+  function pauseYouTubeIfNeeded({ fromPause = false } = {}) {
     if (currentPreset().keepMusicWhenPaused) return;
+    const wasActive = isYouTubeActive();
+    if (fromPause && wasActive) ytPausedByTimer = true;
     stopYouTube();
   }
 
@@ -1135,6 +1155,7 @@ export function initFocusPomodoro({
       renderPanel();
       return;
     }
+    ytPausedByTimer = false;
     if (ytPlaying || ytPendingPlay) {
       stopYouTube();
     } else {
@@ -1168,6 +1189,8 @@ export function initFocusPomodoro({
 
   function switchPhase(nextPhase, { fromCompletion = false, autoStart = null, ended = false } = {}) {
     const timerEnded = ended || running;
+    timerPaused = false;
+    ytPausedByTimer = false;
     flushStudyLog();
     if (!fromCompletion) clearAlertNotice();
     if (isStopwatch()) {
@@ -1320,10 +1343,15 @@ export function initFocusPomodoro({
     if (running) {
       tick({ allowComplete: false });
       running = false;
+      timerPaused = true;
       stopInterval();
       flushStudyLog();
-      pauseYouTubeIfNeeded();
+      pauseYouTubeIfNeeded({ fromPause: true });
     } else {
+      const resuming = timerPaused;
+      timerPaused = false;
+      const shouldResumeMusic = ytPausedByTimer;
+      ytPausedByTimer = false;
       if (!isStopwatch() && remainingSec <= 0) {
         remainingSec = phaseDurationSec(phase);
         phaseTotalSec = remainingSec;
@@ -1332,9 +1360,17 @@ export function initFocusPomodoro({
       running = true;
       lastTickMs = Date.now();
       ensureInterval();
-      startYouTubeIfConfigured();
+      if (!resuming || shouldResumeMusic) {
+        startYouTubeIfConfigured();
+      }
     }
     updateLiveTimerDom();
+  }
+
+  function isAtSessionStart() {
+    if (running) return false;
+    if (isStopwatch()) return elapsedStopwatchSec <= 0;
+    return phase === 'focus' && completedFocusCycles === 0 && remainingSec >= phaseTotalSec;
   }
 
   function resetTimer() {
@@ -1342,6 +1378,8 @@ export function initFocusPomodoro({
     clearAlertNotice();
     activeSessionId = '';
     running = false;
+    timerPaused = false;
+    ytPausedByTimer = false;
     stopInterval();
     if (isStopwatch()) {
       elapsedStopwatchSec = 0;
@@ -1354,6 +1392,26 @@ export function initFocusPomodoro({
     preAlertFired = false;
     stopYouTube();
     updateLiveTimerDom();
+  }
+
+  function stopTimer() {
+    flushStudyLog();
+    clearAlertNotice();
+    activeSessionId = '';
+    running = false;
+    timerPaused = false;
+    ytPausedByTimer = false;
+    completedFocusCycles = 0;
+    elapsedStopwatchSec = 0;
+    elapsedManualBreakSec = 0;
+    phase = 'focus';
+    phaseTotalSec = phaseDurationSec('focus');
+    remainingSec = phaseTotalSec;
+    preAlertFired = false;
+    stopInterval();
+    stopYouTube();
+    updateFab();
+    if (isOpen) renderPanel();
   }
 
   function renderTimerTab() {
@@ -1407,10 +1465,11 @@ export function initFocusPomodoro({
       </div>
       <p class="focus-alert-notice" data-fp-notice role="status" ${alertNoticeText ? '' : 'hidden'}>${escapeHtml(alertNoticeText)}</p>
       <div class="focus-controls">
-        <button type="button" class="focus-control-btn" data-fp-reset title="Reiniciar" aria-label="Reiniciar">${ICONS.reset}</button>
+        <button type="button" class="focus-control-btn" data-fp-reset title="${sw ? 'Zerar cronômetro' : 'Reiniciar ciclo atual'}" aria-label="${sw ? 'Zerar cronômetro' : 'Reiniciar ciclo atual'}">${ICONS.reset}</button>
         <button type="button" class="focus-control-primary" data-fp-toggle data-fp-running="${running ? '1' : '0'}" aria-label="${manual ? 'Retomar foco' : (running ? 'Pausar cronômetro' : 'Iniciar cronômetro')}">
           ${manual ? `${ICONS.play}<span>Retomar foco</span>` : `${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>`}
         </button>
+        ${sw ? '' : `<button type="button" class="focus-control-btn focus-control-stop" data-fp-stop title="Encerrar e zerar sessão" aria-label="Encerrar e zerar sessão"${isAtSessionStart() ? ' disabled' : ''}>${ICONS.stop}</button>`}
         ${!hasBreaks ? '' : `<button type="button" class="focus-control-btn" data-fp-skip title="Avançar para próxima fase" aria-label="Avançar">${ICONS.skip}</button>`}
       </div>
       <div class="focus-preset-row">
@@ -1443,6 +1502,7 @@ export function initFocusPomodoro({
     });
     body.querySelector('[data-fp-toggle]')?.addEventListener('click', toggleTimer);
     body.querySelector('[data-fp-reset]')?.addEventListener('click', resetTimer);
+    body.querySelector('[data-fp-stop]')?.addEventListener('click', stopTimer);
     body.querySelector('[data-fp-skip]')?.addEventListener('click', () => {
       const p = currentPreset();
       if (phase === 'focus') {
@@ -1753,6 +1813,7 @@ export function initFocusPomodoro({
           if (ytCurrentTrackId === id) {
             try { ytPlayer?.stopVideo(); } catch {}
             ytPlaying = false;
+            ytPausedByTimer = false;
             ytCurrentTrackId = '';
           }
         }

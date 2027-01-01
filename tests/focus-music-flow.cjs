@@ -88,6 +88,26 @@ const rows = [{storage_key: 'canvas-biblico-sermon-library-v1', value: JSON.stri
       assert.equal(await t.playing(), false, 'a música não começa depois de encerrar'); assert.equal(await t.icon(), '0');
       await t.toggle(); await t.page.evaluate(() => window.__music.start()); await t.settle(); assert.equal(await t.playing(), true); await t.context.close();
     }
+    { // Música pausada manualmente antes de pausar o timer continua pausada ao retomar.
+      const t = await open('normal'); await t.toggle(); assert.equal(await t.playing(), true);
+      await t.page.locator('[data-fp-yt-toggle]').click(); await t.settle(); assert.equal(await t.playing(), false);
+      await t.toggle(); assert.equal(await t.playing(), false, 'pausar com música já pausada mantém pausada');
+      await t.toggle(); assert.equal(await t.playing(), false, 'retomar timer não força música que estava pausada');
+      await t.context.close();
+    }
+    { // Encerrar e zerar volta para Foco no ciclo 1 e desabilita o botão no início.
+      const t = await open('pausas');
+      assert.equal(await t.page.locator('[data-fp-stop]').isDisabled(), true);
+      await t.toggle(); await t.page.clock.runFor(61000);
+      assert.match(await t.page.locator('[data-fp-phase-label]').innerText(), /Pausa curta/i);
+      assert.equal(await t.page.locator('[data-fp-stop]').isDisabled(), false);
+      await t.page.locator('[data-fp-stop]').click(); await t.settle();
+      assert.equal(await t.playing(), false, 'encerrar sessão para a música');
+      assert.match(await t.page.locator('[data-fp-phase-label]').innerText(), /Foco/i);
+      assert.match(await t.page.locator('[data-fp-cycle-count]').innerText(), /1\s*\/\s*4/);
+      assert.equal(await t.page.locator('[data-fp-stop]').isDisabled(), true);
+      await t.context.close();
+    }
     assert.deepEqual(errors, []);
     console.log('focus music flow ok');
   } finally { await browser.close(); server.close(); }
