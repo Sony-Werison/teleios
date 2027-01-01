@@ -35,8 +35,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci
+      - name: Instalar dependências
+        shell: pwsh
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+        run: |
+          $installed = $false
+          if (Test-Path package-lock.json) {
+            npm ci --no-audit --no-fund
+            if ($LASTEXITCODE -eq 0) {
+              $installed = $true
+              Write-Host "Dependências instaladas com npm ci."
+            }
+          }
+          if (-not $installed) {
+            $global:LASTEXITCODE = 0
+            npm install --no-audit --no-fund --no-package-lock
+          }
       - uses: actions/download-artifact@v4
         with: { name: teleios-windows, path: instalador }
       - name: Instalar

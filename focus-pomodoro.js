@@ -1007,8 +1007,8 @@ export function initFocusPomodoro({
         let attachedIframe = false;
         if (hostEl && hostEl.tagName !== 'IFRAME') {
           const embedBase = track.kind === 'playlist'
-            ? 'https://www.youtube.com/embed/videoseries'
-            : `https://www.youtube.com/embed/${encodeURIComponent(track.videoId)}`;
+            ? 'https://www.youtube-nocookie.com/embed/videoseries'
+            : `https://www.youtube-nocookie.com/embed/${encodeURIComponent(track.videoId)}`;
           const params = new URLSearchParams();
           for (const [key, value] of Object.entries(playerVars)) {
             if (value !== undefined && value !== null && value !== '') params.set(key, String(value));

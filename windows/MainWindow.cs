@@ -151,6 +151,15 @@ namespace Teleios
                 || uri.Host.Equals("youtube-nocookie.com", StringComparison.OrdinalIgnoreCase))
             && uri.AbsolutePath.StartsWith("/embed/", StringComparison.Ordinal);
 
+        static bool IsBlockedSubframe(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && (uri.Host.Equals("googlesyndication.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.EndsWith(".googlesyndication.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("doubleclick.net", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.EndsWith(".doubleclick.net", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("googleadservices.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.EndsWith(".googleadservices.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("adservice.google.com", StringComparison.OrdinalIgnoreCase));
+
         void OnNavigationStarting(CoreWebView2NavigationStartingEventArgs args, bool isFrame)
         {
             if (leaving) return;
@@ -159,6 +168,8 @@ namespace Teleios
             // Endereços blob: e data: são arquivos que a própria página gerou para baixar.
             if (args.Uri.StartsWith("about:", StringComparison.Ordinal) || args.Uri.StartsWith("blob:", StringComparison.Ordinal) || args.Uri.StartsWith("data:", StringComparison.Ordinal)) return;
             args.Cancel = true;
+            // Subquadros automáticos (como verificações de anúncio do YouTube) nunca devem abrir o navegador externo.
+            if (isFrame && (!args.IsUserInitiated || IsBlockedSubframe(args.Uri))) return;
             OpenExternal(args.Uri);
         }
 
