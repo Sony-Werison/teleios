@@ -484,7 +484,3 @@ export function appendHighlightedVerse(container,text,highlights=[]){
   }
   if(cursor<str.length)container.append(document.createTextNode(str.slice(cursor)));
 }
-
-export function regexEscapeHelper(str){
-  return escapeRegExp(str);
-}

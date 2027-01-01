@@ -26,8 +26,6 @@ export function getBibleArtBaseUrl() {
   return DEFAULT_BIBLE_ART_BASE_URL;
 }
 
-export const BIBLE_ART_COLLECTION = [];
-
 let catalogData = null;
 let catalogPromise = null;
 let catalogFailed = false;
@@ -217,26 +215,6 @@ export function findChapterBibleArtworks(book, chapter) {
     const bStart = Array.isArray(b.verseRange) ? Number(b.verseRange[0]) : Number.MAX_SAFE_INTEGER;
     return aStart - bStart;
   });
-}
-
-export function findBibleArtwork(book, chapter, range = null) {
-  const chapterNumber = Number(chapter);
-  const chapterMatches = findChapterBibleArtworks(book, chapter);
-  if (!chapterMatches.length) return null;
-
-  if (range && Number(range.chapter) === chapterNumber && Number.isFinite(Number(range.start))) {
-    const startVerse = Number(range.start);
-    const endVerse = Number.isFinite(Number(range.end)) ? Number(range.end) : startVerse;
-    const ranged = chapterMatches.find(
-      item =>
-        Array.isArray(item.verseRange) &&
-        startVerse <= item.verseRange[1] &&
-        endVerse >= item.verseRange[0]
-    );
-    if (ranged) return ranged;
-  }
-
-  return chapterMatches.find(item => item.isChapterDefault) || chapterMatches[0];
 }
 
 function getToggleIconSvg() {

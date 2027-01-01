@@ -286,13 +286,6 @@ function applyLevelScales(typo){
  };
 }
 
-export function mindMapTypography(count,layout='center',children=false){
- const n=Math.max(1,count);
- const base=n<=2?1.32:n<=3?1.2:n<=4?1.1:n<=6?0.94:n<=8?0.84:n<=10?0.74:0.66;
- const adjusted=base*(layout==='left'&&children?0.96:layout==='top'?0.96:1);
- return scaleToTypo(adjusted);
-}
-
 function fitScale(fits,maxScale=1.38,minScale=0.58,step=0.04,fontPref='auto'){
  const cap=fontPref==='large'?maxScale+0.12:fontPref==='compact'?Math.max(minScale,maxScale*0.88):maxScale;
  for(let s=cap;s>=minScale-1e-6;s-=step){

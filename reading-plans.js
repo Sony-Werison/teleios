@@ -140,10 +140,6 @@ export function verseKey(bookId, chapter, verse) {
   return `${bookId}:${chapter}:${verse}`;
 }
 
-export function pericopeKey(bookId, chapter, start, end) {
-  return `${bookId}:${chapter}:p:${start}-${end}`;
-}
-
 export function normalizePlanGranularity(value) {
   return value === 'verses' ? 'verses' : 'chapters';
 }
@@ -229,52 +225,6 @@ export function estimateCompletionFromFrequency(remaining, frequency) {
     estimatedEndDate,
     durationLabel: formatEstimatedDuration(estimatedDays)
   };
-}
-
-export function normalizeChapterPericopes(list, maxVerse = 0) {
-  if (!Array.isArray(list)) return [];
-  const cleaned = [];
-  for (const item of list) {
-    if (!item || typeof item !== 'object') continue;
-    const rawStart = Math.round(Number(item.start) || 0);
-    const rawEnd = Math.round(Number(item.end) || rawStart);
-    if (rawStart < 1) continue;
-    let start = Math.min(rawStart, rawEnd);
-    let end = Math.max(rawStart, rawEnd);
-    if (maxVerse > 0) {
-      if (start > maxVerse) continue;
-      end = Math.min(end, maxVerse);
-    }
-    const title = String(item.title || '').trim().slice(0, 80);
-    cleaned.push({ start, end, ...(title ? { title } : {}) });
-  }
-  return cleaned.sort((a, b) => a.start - b.start || a.end - b.end);
-}
-
-export function formatPericopeRangeText(start, end) {
-  return start === end ? `v. ${start}` : `v. ${start}–${end}`;
-}
-
-export function parsePericopeDraftText(text, maxVerse = 0) {
-  const lines = String(text || '').split(/\n+/).map(line => line.trim()).filter(Boolean);
-  if (!lines.length) return { ok: true, pericopes: [] };
-  const result = [];
-  for (const line of lines) {
-    const match = line.match(/^(?:v\.?\s*)?(\d+)(?:\s*[–—-]\s*(\d+))?(?:\s*[:;·—–-]?\s*(.*))?$/i);
-    if (!match) return { ok: false, error: `Não entendi a linha “${line}”. Use o formato “1-5 Título opcional”.`, pericopes: [] };
-    const a = Number(match[1]);
-    const b = match[2] ? Number(match[2]) : a;
-    if (a < 1 || b < 1) return { ok: false, error: `Versículos inválidos em “${line}”.`, pericopes: [] };
-    const start = Math.min(a, b);
-    const end = Math.max(a, b);
-    if (maxVerse > 0 && end > maxVerse) {
-      return { ok: false, error: `Este capítulo tem apenas ${maxVerse} versículos (“${line}”).`, pericopes: [] };
-    }
-    const title = String(match[3] || '').trim().slice(0, 80);
-    result.push({ start, end, ...(title ? { title } : {}) });
-  }
-  result.sort((a, b) => a.start - b.start || a.end - b.end);
-  return { ok: true, pericopes: result };
 }
 
 export function buildPlanItems(plan, parsed, getVerseNumbers = null) {
@@ -1815,8 +1765,7 @@ export function createReadingPlansController({
       }
       const draftPlan = {
         range: val,
-        granularity,
-        pericopes: existing?.pericopes || {}
+        granularity
       };
       const built = buildPlanItems(draftPlan, parsed, getChapterVerseNumbers);
       const count = built.items.length;
@@ -1911,7 +1860,7 @@ export function createReadingPlansController({
       const plans = getPlans();
       const nowIso = new Date().toISOString();
       if (existing) {
-        const nextDraft = { ...existing, range, granularity, pericopes: existing.pericopes || {} };
+        const nextDraft = { ...existing, range, granularity };
         const built = buildPlanItems(nextDraft, parsed, getChapterVerseNumbers);
         const validKeys = new Set([
           ...parsed.chapters.map(c => c.key),

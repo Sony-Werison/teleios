@@ -48,7 +48,6 @@ const server=http.createServer(async(req,res)=>{
   const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));page.on('dialog',async dialog=>{if(dialog.type()==='prompt'&&dialog.message()==='Nome do novo sermão')return dialog.accept('Novo sermão de teste');dialogs.push(dialog.message());await dialog.dismiss()});
   await page.goto(base,{waitUntil:'domcontentloaded'});
   await page.locator('.library-row-open').filter({hasText:'Estudo de teste'}).waitFor();
-  if(await page.locator('[data-tutorial-close]').isVisible())await page.locator('[data-tutorial-close]').click();
   await page.getByRole('button',{name:'Cadernos',exact:true}).click();
   const library=page.locator('#study-notebook-library-dialog');await library.waitFor({state:'visible'});
   assert.equal(await library.evaluate(el=>el.tagName),'SECTION');

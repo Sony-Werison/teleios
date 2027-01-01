@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teleios-shell-v372';
+const CACHE_NAME = 'teleios-shell-v373';
 const BIBLE_ART_CACHE = 'teleios-bible-art-v2';
 const BIBLE_ART_MAX_ENTRIES = 150;
 const BIBLE_ART_PUBLIC_PREFIX = '/storage/v1/object/public/bible-art/';
@@ -40,12 +40,7 @@ const APP_SHELL = [
   './assets/teleios-taskbar-192.png',
   './assets/teleios-taskbar-256.png',
   './assets/teleios-taskbar-512.png',
-  './assets/teleios-taskbar-maskable-512.png',
-  './assets/teleios-app-180.png',
-  './assets/teleios-app-192.png',
-  './assets/teleios-app-512.png',
-  './assets/teleios-maskable-512.png',
-  './assets/teleios-pwa.svg'
+  './assets/teleios-taskbar-maskable-512.png'
 ];
 const SHELL_PATHNAMES = new Set(APP_SHELL.map(path => new URL(path, self.location.href).pathname));
 const NETWORK_FIRST_PATHS = ['/app.bundle.js', '/style.css', '/tabs.js', '/tabs.css', '/manifest.webmanifest'];

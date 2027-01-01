@@ -46,7 +46,6 @@ const server=http.createServer(async(req,res)=>{
   const page=await context.newPage();page.setDefaultTimeout(10000);
   await page.goto(base,{waitUntil:'domcontentloaded'});
   await page.locator('.library-row-open').filter({hasText:'Teste de gênero'}).waitFor();
-  if(await page.locator('[data-tutorial-close]').isVisible())await page.locator('[data-tutorial-close]').click();
   await page.locator('.library-row-open').filter({hasText:'Teste de gênero'}).click();
   await page.locator('.sermon-steps [data-stage="passagem"]').click();
   const selector=page.locator('[data-form-section="generoPassagem"] [data-sermon-genre-selector]');

@@ -27,10 +27,15 @@ jobs:
           fi
           npm run build
           rm -rf node_modules
+      - name: Preparar arquivos do site
+        run: |
+          rm -rf _site && mkdir -p _site
+          cp index.html auth-callback.html app.bundle.js style.css tabs.js tabs.css manifest.webmanifest sw.js diagram-paper.jpg _site/
+          cp -r assets _site/assets
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: '.'
+          path: '_site'
   deploy:
     needs: build
     environment:
