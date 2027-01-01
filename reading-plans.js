@@ -136,6 +136,254 @@ export function chapterKey(bookId, chapter) {
   return `${bookId}:${chapter}`;
 }
 
+export function verseKey(bookId, chapter, verse) {
+  return `${bookId}:${chapter}:${verse}`;
+}
+
+export function pericopeKey(bookId, chapter, start, end) {
+  return `${bookId}:${chapter}:p:${start}-${end}`;
+}
+
+export function normalizePlanGranularity(value) {
+  return value === 'verses' || value === 'pericopes' ? value : 'chapters';
+}
+
+export function unitLabel(granularity, count = 2) {
+  const g = normalizePlanGranularity(granularity);
+  const single = count === 1;
+  if (g === 'verses') return single ? 'versículo' : 'versículos';
+  if (g === 'pericopes') return single ? 'perícope' : 'perícopes';
+  return single ? 'capítulo' : 'capítulos';
+}
+
+export function unitShortLabel(granularity, count = 2) {
+  const g = normalizePlanGranularity(granularity);
+  const single = count === 1;
+  if (g === 'verses') return single ? 'vers.' : 'vers.';
+  if (g === 'pericopes') return single ? 'períc.' : 'períc.';
+  return single ? 'cap.' : 'caps.';
+}
+
+export function normalizePlanFrequency(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const mode = String(raw.mode || '').trim();
+  if (!['daily', 'weekdays', 'weekly', 'interval'].includes(mode)) return null;
+  const perSession = Math.max(1, Math.min(200, Math.round(Number(raw.perSession) || 1)));
+  if (mode === 'daily') return { mode: 'daily', count: 1, perSession };
+  if (mode === 'weekdays') return { mode: 'weekdays', count: 5, perSession };
+  if (mode === 'weekly') {
+    const count = Math.max(1, Math.min(7, Math.round(Number(raw.count) || 1)));
+    return { mode: 'weekly', count, perSession };
+  }
+  const count = Math.max(1, Math.min(90, Math.round(Number(raw.count) || 2)));
+  return { mode: 'interval', count, perSession };
+}
+
+export function formatFrequencyLabel(freq, granularity = 'chapters') {
+  const norm = normalizePlanFrequency(freq);
+  if (!norm) return '';
+  const unit = unitShortLabel(granularity, norm.perSession);
+  const amount = norm.perSession > 1 ? ` · ${norm.perSession} ${unit}/vez` : '';
+  if (norm.mode === 'daily') return `Todo dia${amount}`;
+  if (norm.mode === 'weekdays') return `Dias úteis${amount}`;
+  if (norm.mode === 'weekly') return `${norm.count}x por semana${amount}`;
+  return norm.count === 1 ? `Todo dia${amount}` : `A cada ${norm.count} dias${amount}`;
+}
+
+export function formatEstimatedDuration(days) {
+  const total = Math.max(0, Math.round(Number(days) || 0));
+  if (total <= 0) return 'Hoje';
+  if (total === 1) return '~1 dia';
+  if (total < 14) return `~${total} dias`;
+  if (total < 60) {
+    const weeks = Math.round(total / 7);
+    return `~${weeks} ${weeks === 1 ? 'semana' : 'semanas'}`;
+  }
+  if (total < 365) {
+    const months = Math.round(total / 30);
+    return `~${months} ${months === 1 ? 'mês' : 'meses'}`;
+  }
+  const years = Math.floor(total / 365);
+  const remMonths = Math.round((total % 365) / 30);
+  if (remMonths >= 12) return `~${years + 1} ${years + 1 === 1 ? 'ano' : 'anos'}`;
+  if (remMonths > 0) return `~${years} ${years === 1 ? 'ano' : 'anos'} e ${remMonths} ${remMonths === 1 ? 'mês' : 'meses'}`;
+  return `~${years} ${years === 1 ? 'ano' : 'anos'}`;
+}
+
+export function estimateCompletionFromFrequency(remaining, frequency) {
+  const norm = normalizePlanFrequency(frequency);
+  const rem = Math.max(0, Math.round(Number(remaining) || 0));
+  if (!norm || rem <= 0) return null;
+  const sessionsPerWeek = norm.mode === 'daily'
+    ? 7
+    : norm.mode === 'weekdays'
+      ? 5
+      : norm.mode === 'weekly'
+        ? norm.count
+        : 7 / norm.count;
+  const remainingSessions = Math.ceil(rem / norm.perSession);
+  const estimatedDays = Math.max(1, Math.ceil((remainingSessions * 7) / sessionsPerWeek));
+  const estimatedEndDate = addDaysToTodayIso(estimatedDays);
+  return {
+    frequency: norm,
+    sessionsPerWeek,
+    remainingSessions,
+    estimatedDays,
+    estimatedEndDate,
+    durationLabel: formatEstimatedDuration(estimatedDays)
+  };
+}
+
+export function normalizeChapterPericopes(list, maxVerse = 0) {
+  if (!Array.isArray(list)) return [];
+  const cleaned = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const rawStart = Math.round(Number(item.start) || 0);
+    const rawEnd = Math.round(Number(item.end) || rawStart);
+    if (rawStart < 1) continue;
+    let start = Math.min(rawStart, rawEnd);
+    let end = Math.max(rawStart, rawEnd);
+    if (maxVerse > 0) {
+      if (start > maxVerse) continue;
+      end = Math.min(end, maxVerse);
+    }
+    const title = String(item.title || '').trim().slice(0, 80);
+    cleaned.push({ start, end, ...(title ? { title } : {}) });
+  }
+  return cleaned.sort((a, b) => a.start - b.start || a.end - b.end);
+}
+
+export function formatPericopeRangeText(start, end) {
+  return start === end ? `v. ${start}` : `v. ${start}–${end}`;
+}
+
+export function parsePericopeDraftText(text, maxVerse = 0) {
+  const lines = String(text || '').split(/\n+/).map(line => line.trim()).filter(Boolean);
+  if (!lines.length) return { ok: true, pericopes: [] };
+  const result = [];
+  for (const line of lines) {
+    const match = line.match(/^(?:v\.?\s*)?(\d+)(?:\s*[–—-]\s*(\d+))?(?:\s*[:;·—–-]?\s*(.*))?$/i);
+    if (!match) return { ok: false, error: `Não entendi a linha “${line}”. Use o formato “1-5 Título opcional”.`, pericopes: [] };
+    const a = Number(match[1]);
+    const b = match[2] ? Number(match[2]) : a;
+    if (a < 1 || b < 1) return { ok: false, error: `Versículos inválidos em “${line}”.`, pericopes: [] };
+    const start = Math.min(a, b);
+    const end = Math.max(a, b);
+    if (maxVerse > 0 && end > maxVerse) {
+      return { ok: false, error: `Este capítulo tem apenas ${maxVerse} versículos (“${line}”).`, pericopes: [] };
+    }
+    const title = String(match[3] || '').trim().slice(0, 80);
+    result.push({ start, end, ...(title ? { title } : {}) });
+  }
+  result.sort((a, b) => a.start - b.start || a.end - b.end);
+  return { ok: true, pericopes: result };
+}
+
+export function buildPlanItems(plan, parsed, getVerseNumbers = null) {
+  const granularity = normalizePlanGranularity(plan?.granularity);
+  const groups = [];
+  const items = [];
+  let missingVerseData = 0;
+  const pericopesMap = plan?.pericopes && typeof plan.pericopes === 'object' ? plan.pericopes : {};
+
+  if (!parsed?.ok) {
+    return { granularity, items, groups, missingVerseData };
+  }
+
+  for (const group of parsed.groups) {
+    const groupChapters = [];
+    const groupItems = [];
+    for (const ch of group.chapters) {
+      const chItems = [];
+      if (granularity === 'verses') {
+        const verseNums = typeof getVerseNumbers === 'function' ? getVerseNumbers(ch.bookId, ch.chapter) : null;
+        if (Array.isArray(verseNums) && verseNums.length > 0) {
+          for (const vNum of verseNums) {
+            const item = {
+              key: verseKey(ch.bookId, ch.chapter, vNum),
+              kind: 'verse',
+              bookId: ch.bookId,
+              bookName: ch.bookName,
+              chapter: ch.chapter,
+              verse: vNum,
+              start: vNum,
+              end: vNum,
+              label: `${ch.bookName} ${ch.chapter}:${vNum}`,
+              shortLabel: `${ch.bookId} ${ch.chapter}:${vNum}`
+            };
+            chItems.push(item);
+            groupItems.push(item);
+            items.push(item);
+          }
+        } else {
+          missingVerseData += 1;
+          const fallback = {
+            ...ch,
+            kind: 'chapter',
+            missingVerses: true,
+            label: `${ch.bookName} ${ch.chapter}`,
+            shortLabel: `${ch.bookId} ${ch.chapter}`
+          };
+          chItems.push(fallback);
+          groupItems.push(fallback);
+          items.push(fallback);
+        }
+      } else if (granularity === 'pericopes') {
+        const verseNums = typeof getVerseNumbers === 'function' ? getVerseNumbers(ch.bookId, ch.chapter) : null;
+        const maxVerse = Array.isArray(verseNums) && verseNums.length ? Math.max(...verseNums) : 0;
+        const defs = normalizeChapterPericopes(pericopesMap[ch.key], maxVerse);
+        if (defs.length > 0) {
+          for (const def of defs) {
+            const rangeStr = formatPericopeRangeText(def.start, def.end);
+            const item = {
+              key: pericopeKey(ch.bookId, ch.chapter, def.start, def.end),
+              kind: 'pericope',
+              bookId: ch.bookId,
+              bookName: ch.bookName,
+              chapter: ch.chapter,
+              start: def.start,
+              end: def.end,
+              title: def.title || '',
+              rangeText: rangeStr,
+              label: def.title ? `${ch.bookName} ${ch.chapter}:${def.start}${def.end !== def.start ? `-${def.end}` : ''} · ${def.title}` : `${ch.bookName} ${ch.chapter}:${def.start}${def.end !== def.start ? `-${def.end}` : ''}`,
+              shortLabel: `${ch.bookId} ${ch.chapter}:${def.start}${def.end !== def.start ? `-${def.end}` : ''}`
+            };
+            chItems.push(item);
+            groupItems.push(item);
+            items.push(item);
+          }
+        } else {
+          const fallback = {
+            ...ch,
+            kind: 'chapter',
+            needsPericopes: true,
+            label: `${ch.bookName} ${ch.chapter}`,
+            shortLabel: `${ch.bookId} ${ch.chapter}`
+          };
+          chItems.push(fallback);
+          groupItems.push(fallback);
+          items.push(fallback);
+        }
+      } else {
+        const item = {
+          ...ch,
+          kind: 'chapter',
+          label: `${ch.bookName} ${ch.chapter}`,
+          shortLabel: `${ch.bookId} ${ch.chapter}`
+        };
+        chItems.push(item);
+        groupItems.push(item);
+        items.push(item);
+      }
+      groupChapters.push({ ...ch, items: chItems });
+    }
+    groups.push({ bookId: group.bookId, bookName: group.bookName, chapters: groupChapters, items: groupItems });
+  }
+
+  return { granularity, items, groups, missingVerseData };
+}
+
 export function parseReadingPlanRange(rangeText, books) {
   const raw = String(rangeText || '').trim();
   if (!raw) {
@@ -238,16 +486,19 @@ export function parseReadingPlanRange(rangeText, books) {
   return { ok: true, error: '', chapters, groups };
 }
 
-export function computePlanMetrics(plan, books) {
+export function computePlanMetrics(plan, books, options = {}) {
   const parsed = parseReadingPlanRange(plan?.range || '', books);
   const completedSet = new Set(Array.isArray(plan?.completed) ? plan.completed : []);
-  const chapters = parsed.ok ? parsed.chapters : [];
-  const total = chapters.length;
+  const granularity = normalizePlanGranularity(plan?.granularity);
+  const getVerseNumbers = typeof options?.getVerseNumbers === 'function' ? options.getVerseNumbers : null;
+  const built = buildPlanItems(plan, parsed, getVerseNumbers);
+  const items = built.items;
+  const total = items.length;
   let read = 0;
   let nextChapter = null;
-  for (const ch of chapters) {
-    if (completedSet.has(ch.key)) read += 1;
-    else if (!nextChapter) nextChapter = ch;
+  for (const item of items) {
+    if (completedSet.has(item.key)) read += 1;
+    else if (!nextChapter) nextChapter = item;
   }
   const remaining = Math.max(0, total - read);
   const percent = total > 0 ? Math.round((read / total) * 100) : 0;
@@ -255,6 +506,12 @@ export function computePlanMetrics(plan, books) {
 
   const today = localTodayIso();
   const deadline = plan?.deadline && parseIsoLocal(plan.deadline) ? plan.deadline : '';
+  const frequency = normalizePlanFrequency(plan?.frequency);
+  const frequencyLabel = formatFrequencyLabel(frequency, granularity);
+  const estimate = !done && frequency ? estimateCompletionFromFrequency(remaining, frequency) : null;
+  const behindDeadline = Boolean(estimate && deadline && estimate.estimatedEndDate > deadline);
+  const shortUnit = unitShortLabel(granularity, 2);
+
   let daysLeft = null;
   let overdue = false;
   let chaptersPerDay = null;
@@ -269,19 +526,23 @@ export function computePlanMetrics(plan, books) {
         paceLabel = `Vencido há ${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'dia' : 'dias'}`;
       } else if (diff === 0) {
         chaptersPerDay = remaining;
-        paceLabel = remaining === 1 ? 'Último dia · 1 cap. hoje' : `Último dia · ${remaining} caps. hoje`;
+        paceLabel = remaining === 1 ? `Último dia · 1 ${unitShortLabel(granularity, 1)} hoje` : `Último dia · ${remaining} ${shortUnit} hoje`;
       } else {
         const inclusiveDays = diff + 1;
         chaptersPerDay = Math.ceil(remaining / inclusiveDays);
-        paceLabel = `${chaptersPerDay} ${chaptersPerDay === 1 ? 'cap./dia' : 'caps./dia'} (${diff} ${diff === 1 ? 'dia' : 'dias'})`;
+        paceLabel = `${chaptersPerDay} ${unitShortLabel(granularity, chaptersPerDay)}/dia (${diff} ${diff === 1 ? 'dia' : 'dias'})`;
       }
     }
   } else if (done) {
     paceLabel = 'Concluído';
+  } else if (estimate) {
+    paceLabel = `${estimate.durationLabel} · prev. ${formatDatePtBr(estimate.estimatedEndDate)}`;
   }
 
   return {
     parsed,
+    built,
+    granularity,
     completedSet,
     total,
     read,
@@ -293,7 +554,12 @@ export function computePlanMetrics(plan, books) {
     daysLeft,
     overdue,
     chaptersPerDay,
-    paceLabel
+    paceLabel,
+    frequency,
+    frequencyLabel,
+    estimate,
+    behindDeadline,
+    missingVerseData: built.missingVerseData
   };
 }
 
@@ -360,6 +626,7 @@ export function createReadingPlansController({
   escapeHtml = defaultEscapeHtml,
   attachHeader = () => {},
   openChapterInReader = () => {},
+  getChapterVerseNumbers = null,
   getNotebooks = () => [],
   isBibleNotebook = () => true,
   openNotebook = () => {},
@@ -374,9 +641,11 @@ export function createReadingPlansController({
   let activePlanId = null;
   let listFilter = 'active'; // 'active' | 'done' | 'all'
   let collapsedGroups = new Set();
+  let collapsedChapters = new Set();
   let hideCompleted = false;
   let bookFilterQuery = '';
   let openCardMenuId = null;
+  const planMetrics = plan => computePlanMetrics(plan, books, { getVerseNumbers: getChapterVerseNumbers });
   // O que o toque em um capítulo faz: 'mark' ou 'read'. Volta a 'mark' ao abrir um plano, para ninguém sair da tela sem querer.
   let tapMode = 'mark';
   // Com "Ocultar concluídos", o que acabou de ser marcado espera uma pausa nos toques para sumir:
@@ -419,6 +688,7 @@ export function createReadingPlansController({
   function resetDetailView() {
     bookFilterQuery = '';
     collapsedGroups = new Set();
+    collapsedChapters = new Set();
     tapMode = 'mark';
     clearLingering();
   }
@@ -517,7 +787,7 @@ export function createReadingPlansController({
       card.classList.add('has-menu-open');
       panel.querySelector('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
     });
-    wakeChimeOn(screen, '[data-rp-mark-next], [data-rp-goal-action="mark"], [data-rp-toggle-ch], [data-rp-bulk-book]');
+    wakeChimeOn(screen, '[data-rp-mark-next], [data-rp-goal-action="mark"], [data-rp-toggle-ch], [data-rp-bulk-book], [data-rp-bulk-chapter]');
     // Um toque em andamento adia a ocultação; redesenhar no meio dele perderia o clique.
     screen.addEventListener('pointerdown', scheduleHide);
     screen.addEventListener('input', handleScreenInput);
@@ -763,10 +1033,10 @@ export function createReadingPlansController({
       const id = readNextBtn.dataset.rpMarkNext;
       const plan = getPlans().find(p => p.id === id);
       if (!plan) return;
-      const metrics = computePlanMetrics(plan, books);
+      const metrics = planMetrics(plan);
       if (!metrics.nextChapter) return;
       toggleChapter(plan.id, metrics.nextChapter.key, true);
-      showToast(`Marcado: ${metrics.nextChapter.bookName} ${metrics.nextChapter.chapter}`);
+      showToast(`Marcado: ${metrics.nextChapter.label || `${metrics.nextChapter.bookName} ${metrics.nextChapter.chapter}`}`);
       return;
     }
 
@@ -781,16 +1051,44 @@ export function createReadingPlansController({
       return;
     }
 
+    const editPericopesBtn = event.target.closest('[data-rp-edit-pericopes]');
+    if (editPericopesBtn && activePlanId) {
+      const chKey = editPericopesBtn.dataset.rpEditPericopes;
+      const plan = getPlans().find(p => p.id === activePlanId);
+      if (plan && chKey) openPericopeDialog(plan, chKey);
+      return;
+    }
+
+    const toggleChapterSubBtn = event.target.closest('[data-rp-toggle-ch-group]');
+    if (toggleChapterSubBtn) {
+      const chKey = toggleChapterSubBtn.dataset.rpToggleChGroup;
+      if (collapsedChapters.has(chKey)) collapsedChapters.delete(chKey);
+      else collapsedChapters.add(chKey);
+      renderDetailChaptersOnly();
+      return;
+    }
+
+    const bulkChapterBtn = event.target.closest('[data-rp-bulk-chapter]');
+    if (bulkChapterBtn && activePlanId) {
+      const chKey = bulkChapterBtn.dataset.rpBulkChapter;
+      const markRead = bulkChapterBtn.dataset.mark === '1';
+      toggleWholeChapter(activePlanId, chKey, markRead);
+      return;
+    }
+
     const openChapterBtn = event.target.closest('[data-rp-read-chapter]');
     if (openChapterBtn) {
       event.stopPropagation();
       const bookId = openChapterBtn.dataset.bookId;
       const ch = Number(openChapterBtn.dataset.chapter);
+      const startV = Number(openChapterBtn.dataset.verseStart) || 0;
+      const endV = Number(openChapterBtn.dataset.verseEnd) || startV;
       if (bookId && ch > 0) {
         const plan = activePlanId ? getPlans().find(p => p.id === activePlanId) : null;
         const linkedNb = String(openChapterBtn.dataset.notebook || plan?.notebook || '').trim();
+        const range = startV > 0 ? { start: startV, end: Math.max(startV, endV) } : null;
         close();
-        openChapterInReader(bookId, ch, linkedNb);
+        openChapterInReader(bookId, ch, linkedNb, range);
       }
       return;
     }
@@ -849,75 +1147,90 @@ export function createReadingPlansController({
     renderPreservingScroll(focusSelector);
   }
 
+  function toggleWholeChapter(planId, chKey, markRead) {
+    const plans = getPlans();
+    const idx = plans.findIndex(p => p.id === planId);
+    if (idx < 0) return;
+    const plan = plans[idx];
+    const metrics = planMetrics(plan);
+    let chapterObj = null;
+    for (const g of metrics.built.groups) {
+      const found = g.chapters.find(c => c.key === chKey);
+      if (found) { chapterObj = found; break; }
+    }
+    if (!chapterObj) return;
+    const set = new Set(Array.isArray(plan.completed) ? plan.completed : []);
+    if (markRead) linger(chapterObj.items.filter(item => !set.has(item.key)).map(item => item.key));
+    for (const item of chapterObj.items) {
+      if (markRead) set.add(item.key);
+      else set.delete(item.key);
+    }
+    plans[idx] = { ...plan, completed: [...set], updatedAt: new Date().toISOString() };
+    savePlans(plans);
+    if (markRead && chapterObj.items.every(item => getPlans().find(p => p.id === planId)?.completed?.includes(item.key))) playChapterChime();
+    renderPreservingScroll();
+  }
+
   function toggleWholeBook(planId, bookId, markRead) {
     const plans = getPlans();
     const idx = plans.findIndex(p => p.id === planId);
     if (idx < 0) return;
     const plan = plans[idx];
-    const parsed = parseReadingPlanRange(plan.range || '', books);
-    if (!parsed.ok) return;
-    const group = parsed.groups.find(g => g.bookId === bookId);
+    const metrics = planMetrics(plan);
+    if (!metrics.parsed.ok) return;
+    const group = metrics.built.groups.find(g => g.bookId === bookId);
     if (!group) return;
     const set = new Set(Array.isArray(plan.completed) ? plan.completed : []);
-    if (markRead) linger(group.chapters.filter(ch => !set.has(ch.key)).map(ch => ch.key));
-    for (const ch of group.chapters) {
-      if (markRead) set.add(ch.key);
-      else set.delete(ch.key);
+    if (markRead) linger(group.items.filter(item => !set.has(item.key)).map(item => item.key));
+    for (const item of group.items) {
+      if (markRead) set.add(item.key);
+      else set.delete(item.key);
     }
     plans[idx] = { ...plan, completed: [...set], updatedAt: new Date().toISOString() };
     savePlans(plans);
-    if (markRead && group.chapters.every(ch => getPlans().find(p => p.id === planId)?.completed?.includes(ch.key))) playChapterChime();
+    if (markRead && group.items.every(item => getPlans().find(p => p.id === planId)?.completed?.includes(item.key))) playChapterChime();
     renderPreservingScroll();
     showToast(markRead ? `${group.bookName} marcado como lido.` : `${group.bookName} desmarcado.`);
   }
 
   function buildChaptersMarkup(plan, metrics) {
     const normFilter = normalizeKey(bookFilterQuery);
-    const groups = metrics.parsed.ok ? metrics.parsed.groups : [];
+    const granularity = metrics.granularity;
+    const groups = metrics.parsed.ok ? metrics.built.groups : [];
     const nextKey = metrics.nextChapter?.key || '';
     const opensReader = tapMode === 'read' || !canEdit(plan);
-    const isShown = ch => !hideCompleted || !metrics.completedSet.has(ch.key) || lingering.has(ch.key);
+    const isShown = item => !hideCompleted || !metrics.completedSet.has(item.key) || lingering.has(item.key);
     const filtered = groups.filter(group => {
-      if (!group.chapters.some(isShown)) return false;
+      if (!group.items.some(isShown)) return false;
       if (normFilter && !normalizeKey(group.bookName).includes(normFilter) && !normalizeKey(group.bookId).includes(normFilter)) return false;
       return true;
     });
 
     if (!filtered.length) {
+      const doneWord = granularity === 'verses' ? 'Todos os versículos' : granularity === 'pericopes' ? 'Todas as perícopes' : 'Todos os capítulos';
       return `
         <div class="rp-empty-inline">
-          <p>${hideCompleted && !normFilter ? 'Todos os capítulos deste plano já foram lidos.' : hideCompleted ? 'Nenhum capítulo por ler neste filtro.' : 'Nenhum livro encontrado para este filtro.'}</p>
+          <p>${hideCompleted && !normFilter ? `${doneWord} deste plano já foram ${granularity === 'pericopes' ? 'concluídas' : 'lidos'}.` : hideCompleted ? 'Nenhum trecho por ler neste filtro.' : 'Nenhum livro encontrado para este filtro.'}</p>
           <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-clear-book-filter>${hideCompleted && !normFilter ? 'Mostrar concluídos' : 'Limpar filtros'}</button>
         </div>
       `;
     }
 
+    const renderChapterRangeAttrs = item => item.start ? `data-verse-start="${item.start}" data-verse-end="${item.end || item.start}"` : '';
+
     return filtered.map(group => {
-      const doneCount = group.chapters.filter(ch => metrics.completedSet.has(ch.key)).length;
-      const totalCount = group.chapters.length;
+      const doneCount = group.items.filter(item => metrics.completedSet.has(item.key)).length;
+      const totalCount = group.items.length;
       const allDone = doneCount === totalCount;
       const collapsed = collapsedGroups.has(group.bookId);
       const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
 
-      return `
-        <section class="rp-book-group ${allDone ? 'is-complete' : ''} ${collapsed ? 'is-collapsed' : ''}">
-          <div class="rp-book-group-head">
-            <button type="button" class="rp-book-group-toggle" data-rp-toggle-group="${escapeHtml(group.bookId)}" aria-expanded="${collapsed ? 'false' : 'true'}">
-              <span class="rp-chevron ${collapsed ? 'is-collapsed' : ''}" aria-hidden="true">${ICONS.chevron}</span>
-              <strong>${escapeHtml(group.bookName)}</strong>
-              <span class="rp-book-count">${doneCount}/${totalCount}</span>
-              ${allDone ? '<span class="rp-book-done-label">Concluído</span>' : ''}
-            </button>
-            <div class="rp-book-group-actions">
-              <span class="rp-book-mini-bar" aria-hidden="true"><span style="width:${pct}%"></span></span>
-              <button type="button" class="rp-link-btn" data-rp-bulk-book="${escapeHtml(group.bookId)}" data-mark="${allDone ? '0' : '1'}">
-                ${allDone ? 'Desmarcar' : 'Marcar livro'}
-              </button>
-            </div>
-          </div>
-          ${collapsed ? '' : `
+      let bodyHtml = '';
+      if (!collapsed) {
+        if (granularity === 'chapters') {
+          bodyHtml = `
             <div class="rp-chapter-grid">
-              ${group.chapters.filter(isShown).map(ch => {
+              ${group.items.filter(isShown).map(ch => {
                 const isRead = metrics.completedSet.has(ch.key);
                 const isNext = !isRead && ch.key === nextKey;
                 const name = `${escapeHtml(ch.bookName)} ${ch.chapter}`;
@@ -937,7 +1250,124 @@ export function createReadingPlansController({
                 `;
               }).join('')}
             </div>
-          `}
+          `;
+        } else if (granularity === 'verses') {
+          bodyHtml = `
+            <div class="rp-subchapters">
+              ${group.chapters.filter(ch => ch.items.some(isShown)).map(ch => {
+                const chDone = ch.items.filter(item => metrics.completedSet.has(item.key)).length;
+                const chTotal = ch.items.length;
+                const chAllDone = chDone === chTotal;
+                const chCollapsed = collapsedChapters.has(ch.key);
+                const isFallback = ch.items.length === 1 && ch.items[0].missingVerses;
+                return `
+                  <div class="rp-subchapter ${chAllDone ? 'is-complete' : ''} ${chCollapsed ? 'is-collapsed' : ''}">
+                    <div class="rp-subchapter-head">
+                      <button type="button" class="rp-subchapter-toggle" data-rp-toggle-ch-group="${escapeHtml(ch.key)}" aria-expanded="${chCollapsed ? 'false' : 'true'}">
+                        <span class="rp-chevron ${chCollapsed ? 'is-collapsed' : ''}" aria-hidden="true">${ICONS.chevron}</span>
+                        <strong>Cap. ${ch.chapter}</strong>
+                        <span class="rp-book-count">${isFallback ? 'cap. inteiro' : `${chDone}/${chTotal}`}</span>
+                      </button>
+                      ${canEdit(plan) ? `<button type="button" class="rp-link-btn" data-rp-bulk-chapter="${escapeHtml(ch.key)}" data-mark="${chAllDone ? '0' : '1'}">${chAllDone ? 'Desmarcar' : 'Marcar cap.'}</button>` : ''}
+                    </div>
+                    ${chCollapsed ? '' : isFallback ? `
+                      <div class="rp-fallback-row">
+                        <button type="button" class="rp-pericope-btn ${metrics.completedSet.has(ch.items[0].key) ? 'is-read' : ''}" ${opensReader ? `data-rp-read-chapter data-book-id="${escapeHtml(ch.bookId)}" data-chapter="${ch.chapter}"` : `data-rp-toggle-ch="${escapeHtml(ch.items[0].key)}" aria-pressed="${metrics.completedSet.has(ch.items[0].key)}"`}>
+                          <span>${escapeHtml(ch.bookName)} ${ch.chapter} (capítulo inteiro — baixe uma tradução para expandir versículos)</span>
+                          ${metrics.completedSet.has(ch.items[0].key) ? ICONS.check : ''}
+                        </button>
+                      </div>
+                    ` : `
+                      <div class="rp-chapter-grid rp-verse-grid">
+                        ${ch.items.filter(isShown).map(item => {
+                          const isRead = metrics.completedSet.has(item.key);
+                          const isNext = !isRead && item.key === nextKey;
+                          const name = escapeHtml(item.label);
+                          const state = isRead ? ' (lido)' : isNext ? ' (próximo versículo)' : '';
+                          const action = opensReader
+                            ? `data-rp-read-chapter data-book-id="${escapeHtml(item.bookId)}" data-chapter="${item.chapter}" ${renderChapterRangeAttrs(item)} aria-label="Abrir ${name} na Bíblia${state}" title="Abrir na Bíblia"`
+                            : `data-rp-toggle-ch="${escapeHtml(item.key)}" aria-pressed="${isRead}" aria-label="${name}${state}" title="${isRead ? 'Desmarcar versículo' : 'Marcar como lido'}"`;
+                          return `
+                            <div class="rp-chapter-cell ${isRead ? 'is-read' : ''} ${isNext ? 'is-next' : ''} ${opensReader ? 'opens-reader' : ''}">
+                              <button type="button" class="rp-chapter-btn rp-verse-btn" ${action}>
+                                <span class="rp-chapter-num">${item.verse}</span>
+                                ${isRead ? `<span class="rp-chapter-check" aria-hidden="true">${ICONS.check}</span>` : ''}
+                                ${isNext ? '<span class="rp-chapter-next-dot" aria-hidden="true"></span>' : ''}
+                                ${opensReader ? `<span class="rp-chapter-open" aria-hidden="true">${ICONS.openReader}</span>` : ''}
+                              </button>
+                            </div>
+                          `;
+                        }).join('')}
+                      </div>
+                    `}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        } else {
+          bodyHtml = `
+            <div class="rp-subchapters">
+              ${group.chapters.filter(ch => ch.items.some(isShown)).map(ch => {
+                const hasCustom = !(ch.items.length === 1 && ch.items[0].needsPericopes);
+                const chDone = ch.items.filter(item => metrics.completedSet.has(item.key)).length;
+                const chTotal = ch.items.length;
+                const chAllDone = chDone === chTotal;
+                return `
+                  <div class="rp-subchapter ${chAllDone ? 'is-complete' : ''}">
+                    <div class="rp-subchapter-head">
+                      <span class="rp-subchapter-label">
+                        <strong>Cap. ${ch.chapter}</strong>
+                        <span class="rp-book-count">${hasCustom ? `${chDone}/${chTotal} ${chTotal === 1 ? 'perícope' : 'perícopes'}` : 'cap. inteiro'}</span>
+                      </span>
+                      <div class="rp-subchapter-actions">
+                        ${canEdit(plan) ? `<button type="button" class="rp-link-btn" data-rp-edit-pericopes="${escapeHtml(ch.key)}">${hasCustom ? 'Editar perícopes' : 'Definir perícopes'}</button>` : ''}
+                        ${hasCustom && canEdit(plan) ? `<button type="button" class="rp-link-btn" data-rp-bulk-chapter="${escapeHtml(ch.key)}" data-mark="${chAllDone ? '0' : '1'}">${chAllDone ? 'Desmarcar' : 'Marcar cap.'}</button>` : ''}
+                      </div>
+                    </div>
+                    <div class="rp-pericope-list">
+                      ${ch.items.filter(isShown).map(item => {
+                        const isRead = metrics.completedSet.has(item.key);
+                        const isNext = !isRead && item.key === nextKey;
+                        const label = item.kind === 'pericope'
+                          ? `<span class="rp-pericope-range">${escapeHtml(item.rangeText)}</span>${item.title ? `<span class="rp-pericope-title">${escapeHtml(item.title)}</span>` : ''}`
+                          : `<span class="rp-pericope-range">Cap. ${item.chapter}</span><span class="rp-pericope-title">Capítulo inteiro</span>`;
+                        const action = opensReader
+                          ? `data-rp-read-chapter data-book-id="${escapeHtml(item.bookId)}" data-chapter="${item.chapter}" ${renderChapterRangeAttrs(item)} aria-label="Abrir ${escapeHtml(item.label)} na Bíblia" title="Abrir na Bíblia"`
+                          : `data-rp-toggle-ch="${escapeHtml(item.key)}" aria-pressed="${isRead}" aria-label="${escapeHtml(item.label)}${isRead ? ' (lido)' : isNext ? ' (próximo)' : ''}"`;
+                        return `
+                          <button type="button" class="rp-pericope-btn ${isRead ? 'is-read' : ''} ${isNext ? 'is-next' : ''} ${opensReader ? 'opens-reader' : ''}" ${action}>
+                            <span class="rp-pericope-copy">${label}</span>
+                            <span class="rp-pericope-state" aria-hidden="true">${isRead ? ICONS.check : opensReader ? ICONS.openReader : ''}</span>
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        }
+      }
+
+      return `
+        <section class="rp-book-group ${allDone ? 'is-complete' : ''} ${collapsed ? 'is-collapsed' : ''}">
+          <div class="rp-book-group-head">
+            <button type="button" class="rp-book-group-toggle" data-rp-toggle-group="${escapeHtml(group.bookId)}" aria-expanded="${collapsed ? 'false' : 'true'}">
+              <span class="rp-chevron ${collapsed ? 'is-collapsed' : ''}" aria-hidden="true">${ICONS.chevron}</span>
+              <strong>${escapeHtml(group.bookName)}</strong>
+              <span class="rp-book-count">${doneCount}/${totalCount}</span>
+              ${allDone ? '<span class="rp-book-done-label">Concluído</span>' : ''}
+            </button>
+            <div class="rp-book-group-actions">
+              <span class="rp-book-mini-bar" aria-hidden="true"><span style="width:${pct}%"></span></span>
+              <button type="button" class="rp-link-btn" data-rp-bulk-book="${escapeHtml(group.bookId)}" data-mark="${allDone ? '0' : '1'}">
+                ${allDone ? 'Desmarcar' : 'Marcar livro'}
+              </button>
+            </div>
+          </div>
+          ${bodyHtml}
         </section>
       `;
     }).join('');
@@ -949,7 +1379,7 @@ export function createReadingPlansController({
     if (!container) return;
     const plan = getPlans().find(p => p.id === activePlanId);
     if (!plan) return;
-    const metrics = computePlanMetrics(plan, books);
+    const metrics = planMetrics(plan);
     container.innerHTML = buildChaptersMarkup(plan, metrics);
   }
 
@@ -1008,13 +1438,13 @@ export function createReadingPlansController({
     const availableNotebooks = listAvailableNotebooks();
     const goals = bookGoals.list();
     const entries = [
-      ...rawPlans.map(plan => ({ plan, metrics: computePlanMetrics(plan, books), changedAt: String(plan.updatedAt || plan.createdAt || '') })),
+      ...rawPlans.map(plan => ({ plan, metrics: planMetrics(plan), changedAt: String(plan.updatedAt || plan.createdAt || '') })),
       ...goals.map(book => ({ book, metrics: { done: book.goal.state === 'done', read: 0 }, changedAt: book.changedAt }))
     ].sort((a, b) => b.changedAt.localeCompare(a.changedAt));
     const totalCount = entries.length;
     const doneCount = entries.filter(e => e.metrics.done).length;
     const activeCount = totalCount - doneCount;
-    const totalChaptersRead = entries.reduce((sum, e) => sum + e.metrics.read, 0);
+    const totalChaptersRead = entries.reduce((sum, e) => sum + (e.plan && e.metrics.granularity === 'chapters' ? e.metrics.read : e.plan ? 0 : e.metrics.read), 0);
 
     const visibleEntries = entries.filter(e => {
       if (listFilter === 'active') return !e.metrics.done;
@@ -1074,20 +1504,21 @@ export function createReadingPlansController({
                   </div>
 
                   <div class="rp-plan-stats">
-                    <span><strong>${m.read}</strong>/${m.total} capítulos${!m.done ? ` · faltam ${m.remaining}` : ''}</span>
-                    <span class="${m.overdue ? 'is-warning' : ''}">${escapeHtml(m.paceLabel || deadlineText)}</span>
+                    <span><strong>${m.read}</strong>/${m.total} ${unitLabel(m.granularity, m.total)}${!m.done ? ` · faltam ${m.remaining}` : ''}</span>
+                    <span class="${m.overdue || m.behindDeadline ? 'is-warning' : ''}">${escapeHtml(m.paceLabel || deadlineText)}</span>
                   </div>
 
                   <div class="rp-plan-meta-sub">
                     ${badge(plan)}
-                    ${m.deadline ? `<span>Prazo: ${escapeHtml(deadlineText)}</span>` : '<span>Ritmo livre</span>'}
-                    ${m.nextChapter ? `<span>Próximo: <strong>${escapeHtml(m.nextChapter.bookName)} ${m.nextChapter.chapter}</strong></span>` : ''}
+                    ${m.frequencyLabel ? `<span>${escapeHtml(m.frequencyLabel)}</span>` : ''}
+                    ${m.deadline ? `<span>Prazo: ${escapeHtml(deadlineText)}</span>` : m.estimate ? `<span class="${m.behindDeadline ? 'is-warning' : ''}">Previsão: ${escapeHtml(formatDatePtBr(m.estimate.estimatedEndDate))}</span>` : '<span>Ritmo livre</span>'}
+                    ${m.nextChapter ? `<span>Próximo: <strong>${escapeHtml(m.nextChapter.label || `${m.nextChapter.bookName} ${m.nextChapter.chapter}`)}</strong></span>` : ''}
                   </div>
 
                   <div class="rp-plan-card-actions">
                     <div class="rp-plan-actions-main">
                       <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-open-plan="${escapeHtml(plan.id)}">Abrir plano</button>
-                      ${m.nextChapter && canEdit(plan) ? `<button type="button" class="rp-primary-btn rp-btn-sm" data-rp-mark-next="${escapeHtml(plan.id)}">Marcar ${escapeHtml(m.nextChapter.bookId)} ${m.nextChapter.chapter}</button>` : ''}
+                      ${m.nextChapter && canEdit(plan) ? `<button type="button" class="rp-primary-btn rp-btn-sm" data-rp-mark-next="${escapeHtml(plan.id)}">Marcar ${escapeHtml(m.nextChapter.shortLabel || `${m.nextChapter.bookId} ${m.nextChapter.chapter}`)}</button>` : ''}
                     </div>
                     <div class="rp-plan-actions-icons">
                       <button
@@ -1150,16 +1581,23 @@ export function createReadingPlansController({
   }
 
   function renderDetail(main, plan) {
-    const m = computePlanMetrics(plan, books);
+    const m = planMetrics(plan);
     const groups = m.parsed.ok ? m.parsed.groups : [];
     const deadlineText = m.deadline ? formatDatePtBr(m.deadline) : 'Sem prazo';
+    const uWord = m.granularity === 'verses' ? 'Versículos lidos' : m.granularity === 'pericopes' ? 'Perícopes lidas' : 'Capítulos lidos';
+    const nextHeading = m.granularity === 'verses' ? 'Próximo versículo' : m.granularity === 'pericopes' ? 'Próxima perícope' : 'Próximo capítulo';
+    const doneMessage = m.granularity === 'verses'
+      ? 'Todos os versículos deste plano foram concluídos.'
+      : m.granularity === 'pericopes'
+        ? 'Todas as perícopes deste plano foram concluídas.'
+        : 'Todos os capítulos deste plano foram concluídos.';
     const paceValue = m.done
       ? 'Concluído'
       : m.overdue
         ? 'Atrasado'
         : m.chaptersPerDay !== null
           ? `${m.chaptersPerDay} / dia`
-          : 'Livre';
+          : m.frequencyLabel || 'Livre';
     const daysValue = !m.deadline
       ? '—'
       : m.done
@@ -1169,6 +1607,7 @@ export function createReadingPlansController({
           : `${m.daysLeft} ${m.daysLeft === 1 ? 'dia' : 'dias'}`;
     const allCollapsed = groups.length > 0 && groups.every(g => collapsedGroups.has(g.bookId));
     const nb = findNotebookStatus(plan.notebook);
+    const nextRangeAttrs = m.nextChapter?.start ? `data-verse-start="${m.nextChapter.start}" data-verse-end="${m.nextChapter.end || m.nextChapter.start}"` : '';
 
     main.innerHTML = `
       <div class="rp-detail-nav">
@@ -1185,31 +1624,33 @@ export function createReadingPlansController({
         <div>
           <h1 id="reading-plans-title">${escapeHtml(plan.name)}</h1>
           <div class="rp-detail-meta-row">
-            ${badge(plan)}<p class="rp-detail-range">${escapeHtml(plan.range)} · ${groups.length} ${groups.length === 1 ? 'livro' : 'livros'}</p>
+            ${badge(plan)}<p class="rp-detail-range">${escapeHtml(plan.range)} · ${groups.length} ${groups.length === 1 ? 'livro' : 'livros'}${m.granularity !== 'chapters' ? ` · por ${unitLabel(m.granularity, 2)}` : ''}</p>
             ${nb.linked ? (
               nb.exists
                 ? `<button type="button" class="rp-detail-notebook-btn" data-rp-open-notebook="${escapeHtml(nb.name)}" title="Abrir caderno ${escapeHtml(nb.name)}">${ICONS.notebook}<span>Caderno: <strong>${escapeHtml(nb.name)}</strong></span></button>`
                 : `<span class="rp-detail-notebook-btn is-missing" title="Edite o plano para escolher outro caderno ou desvincular">${ICONS.notebook}<span>Caderno: ${escapeHtml(nb.name)} (não encontrado)</span></span>`
             ) : ''}
           </div>
+          ${m.granularity === 'pericopes' ? '<p class="rp-field-hint rp-detail-hint">A tradução baixada não inclui títulos de seção; use “Definir perícopes” em cada capítulo para dividir em trechos ou marque o capítulo inteiro.</p>' : ''}
+          ${m.granularity === 'verses' && m.missingVerseData > 0 ? `<p class="rp-field-hint rp-detail-hint">${m.missingVerseData} ${m.missingVerseData === 1 ? 'capítulo aguarda' : 'capítulos aguardam'} uma Bíblia baixada neste aparelho para expandir os versículos.</p>` : ''}
         </div>
         ${m.nextChapter ? `
           <div class="rp-next-box">
             <div class="rp-next-copy">
-              <span>Próximo capítulo</span>
-              <strong>${escapeHtml(m.nextChapter.bookName)} ${m.nextChapter.chapter}</strong>
+              <span>${nextHeading}</span>
+              <strong>${escapeHtml(m.nextChapter.label || `${m.nextChapter.bookName} ${m.nextChapter.chapter}`)}</strong>
             </div>
             <div class="rp-next-btns">
-              <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-read-chapter data-book-id="${escapeHtml(m.nextChapter.bookId)}" data-chapter="${m.nextChapter.chapter}">Ler</button>
+              <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-read-chapter data-book-id="${escapeHtml(m.nextChapter.bookId)}" data-chapter="${m.nextChapter.chapter}" ${nextRangeAttrs}>Ler</button>
               <button type="button" class="rp-primary-btn rp-btn-sm" data-rp-mark-next="${escapeHtml(plan.id)}">Marcar lido</button>
             </div>
           </div>
-        ` : `<div class="rp-done-banner">${ICONS.check}<span>Todos os capítulos deste plano foram concluídos.</span></div>`}
+        ` : `<div class="rp-done-banner">${ICONS.check}<span>${doneMessage}</span></div>`}
       </div>
 
       <div class="rp-metrics-strip">
         <div class="rp-metric">
-          <span>Capítulos lidos</span>
+          <span>${uWord}</span>
           <strong>${m.read} / ${m.total}</strong>
           <small>${m.done ? 'Meta atingida' : `Faltam ${m.remaining}`}</small>
         </div>
@@ -1217,16 +1658,25 @@ export function createReadingPlansController({
           <span>Progresso</span>
           <strong>${m.percent}%</strong>
         </div>
+        ${m.estimate ? `
+          <div class="rp-metric ${m.behindDeadline ? 'is-warning' : ''}">
+            <span>Conclusão estimada</span>
+            <strong>${escapeHtml(formatDatePtBr(m.estimate.estimatedEndDate))}</strong>
+            <small>${escapeHtml(m.estimate.durationLabel)}${m.behindDeadline ? ' · após o prazo' : ''}</small>
+          </div>
+        ` : ''}
         <div class="rp-metric ${m.overdue ? 'is-warning' : ''}">
           <span>Prazo</span>
           <strong>${escapeHtml(deadlineText)}</strong>
         </div>
+        ${m.deadline ? `
+          <div class="rp-metric ${m.overdue ? 'is-warning' : ''}">
+            <span>Tempo restante</span>
+            <strong>${escapeHtml(daysValue)}</strong>
+          </div>
+        ` : ''}
         <div class="rp-metric ${m.overdue ? 'is-warning' : ''}">
-          <span>Tempo restante</span>
-          <strong>${escapeHtml(daysValue)}</strong>
-        </div>
-        <div class="rp-metric ${m.overdue ? 'is-warning' : ''}">
-          <span>Ritmo necessário</span>
+          <span>${m.deadline ? 'Ritmo necessário' : 'Frequência'}</span>
           <strong>${escapeHtml(paceValue)}</strong>
         </div>
       </div>
@@ -1277,9 +1727,75 @@ export function createReadingPlansController({
     renderList(main);
   }
 
+  function openPericopeDialog(plan, chKey) {
+    const parsed = parseReadingPlanRange(plan.range || '', books);
+    const ch = parsed.ok ? parsed.chapters.find(c => c.key === chKey) : null;
+    if (!ch) return;
+    const verseNums = typeof getChapterVerseNumbers === 'function' ? getChapterVerseNumbers(ch.bookId, ch.chapter) : null;
+    const maxVerse = Array.isArray(verseNums) && verseNums.length ? Math.max(...verseNums) : 0;
+    const existingList = normalizeChapterPericopes(plan.pericopes?.[chKey], maxVerse);
+    const initialText = existingList.map(p => `${p.start}${p.end !== p.start ? `-${p.end}` : ''}${p.title ? ` ${p.title}` : ''}`).join('\n');
+
+    const dialog = document.createElement('dialog');
+    dialog.className = 'app-modal-dialog rp-modal-dialog';
+    dialog.innerHTML = `
+      <form class="app-modal-card rp-modal-card" novalidate>
+        <div class="rp-modal-head">
+          <h2>Perícopes de ${escapeHtml(ch.bookName)} ${ch.chapter}</h2>
+          <button type="button" class="rp-icon-btn" data-rp-modal-cancel aria-label="Fechar">${ICONS.close}</button>
+        </div>
+        <label class="rp-field">
+          <span>Um trecho por linha${maxVerse ? ` (até v. ${maxVerse})` : ''}</span>
+          <textarea name="pericopes" rows="7" placeholder="Ex.:&#10;1-5 A criação da luz&#10;6-8 O firmamento&#10;9-13 A terra seca e as plantas">${escapeHtml(initialText)}</textarea>
+          <small class="rp-field-hint">Use o formato <strong>início-fim Título opcional</strong>. Deixe em branco para usar o capítulo inteiro.</small>
+        </label>
+        <div class="rp-modal-error" data-rp-error hidden></div>
+        <div class="app-modal-actions">
+          <button type="button" class="rp-secondary-btn" data-rp-modal-cancel>Cancelar</button>
+          <button type="submit" class="rp-primary-btn">Salvar perícopes</button>
+        </div>
+      </form>
+    `;
+    document.body.append(dialog);
+    const form = dialog.querySelector('form');
+    const textarea = form.elements.pericopes;
+    const errorEl = dialog.querySelector('[data-rp-error]');
+    const closeModal = () => { dialog.close(); dialog.remove(); };
+    dialog.querySelectorAll('[data-rp-modal-cancel]').forEach(btn => btn.addEventListener('click', closeModal));
+    dialog.addEventListener('cancel', () => dialog.remove());
+    dialog.addEventListener('click', event => { if (event.target === dialog) closeModal(); });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      errorEl.hidden = true;
+      const parsedDefs = parsePericopeDraftText(textarea.value, maxVerse);
+      if (!parsedDefs.ok) {
+        errorEl.textContent = parsedDefs.error;
+        errorEl.hidden = false;
+        textarea.focus();
+        return;
+      }
+      const plans = getPlans();
+      const idx = plans.findIndex(p => p.id === plan.id);
+      if (idx < 0) return closeModal();
+      const current = plans[idx];
+      const nextPericopes = { ...(current.pericopes && typeof current.pericopes === 'object' ? current.pericopes : {}) };
+      if (parsedDefs.pericopes.length) nextPericopes[chKey] = parsedDefs.pericopes;
+      else delete nextPericopes[chKey];
+      plans[idx] = { ...current, pericopes: nextPericopes, updatedAt: new Date().toISOString() };
+      savePlans(plans);
+      closeModal();
+      renderPreservingScroll();
+      showToast(parsedDefs.pericopes.length ? `Perícopes de ${ch.bookName} ${ch.chapter} salvas.` : `${ch.bookName} ${ch.chapter} voltou a capítulo inteiro.`);
+    });
+    dialog.showModal();
+    textarea.focus();
+  }
+
   function openPlanDialog(existing = null) {
     const availableNotebooks = listAvailableNotebooks();
     const existingNb = findNotebookStatus(existing?.notebook, availableNotebooks);
+    const existingFreq = normalizePlanFrequency(existing?.frequency);
+    const existingGranularity = normalizePlanGranularity(existing?.granularity);
     const notebookOptionsMarkup = [
       ...(existingNb.linked && !existingNb.exists
         ? [`<option value="${escapeHtml(existingNb.name)}" selected>${escapeHtml(existingNb.name)} (não encontrado)</option>`]
@@ -1317,7 +1833,39 @@ export function createReadingPlansController({
           <small class="rp-field-hint">Use livros inteiros (Jo), intervalos (Rm 1-8, Gn 1-Êx 40) ou vários separados por vírgula.</small>
         </label>
 
+        <div class="rp-field">
+          <label for="rp-granularity-select">Granularidade para marcar concluído</label>
+          <select id="rp-granularity-select" name="granularity">
+            <option value="chapters"${existingGranularity === 'chapters' ? ' selected' : ''}>Capítulos</option>
+            <option value="verses"${existingGranularity === 'verses' ? ' selected' : ''}>Versículos</option>
+            <option value="pericopes"${existingGranularity === 'pericopes' ? ' selected' : ''}>Perícopes (trechos)</option>
+          </select>
+          <small class="rp-field-hint" data-rp-granularity-hint></small>
+        </div>
+
         <div class="rp-range-preview" data-rp-preview></div>
+
+        <div class="rp-field">
+          <label for="rp-freq-mode-select">Frequência de leitura (opcional)</label>
+          <div class="rp-freq-grid">
+            <select id="rp-freq-mode-select" name="freqMode">
+              <option value=""${!existingFreq ? ' selected' : ''}>Sem frequência definida</option>
+              <option value="daily"${existingFreq?.mode === 'daily' ? ' selected' : ''}>Todo dia</option>
+              <option value="weekdays"${existingFreq?.mode === 'weekdays' ? ' selected' : ''}>Dias úteis (seg–sex)</option>
+              <option value="weekly"${existingFreq?.mode === 'weekly' ? ' selected' : ''}>Vezes por semana</option>
+              <option value="interval"${existingFreq?.mode === 'interval' ? ' selected' : ''}>A cada X dias</option>
+            </select>
+            <label class="rp-freq-sub" data-rp-freq-count-wrap hidden>
+              <span data-rp-freq-count-label>Vezes/sem.</span>
+              <input type="number" name="freqCount" min="1" max="90" value="${existingFreq?.count || 1}">
+            </label>
+            <label class="rp-freq-sub" data-rp-freq-per-wrap hidden>
+              <span data-rp-freq-per-label>Por vez</span>
+              <input type="number" name="freqPerSession" min="1" max="200" value="${existingFreq?.perSession || 1}">
+            </label>
+          </div>
+          <small class="rp-field-hint" data-rp-freq-estimate></small>
+        </div>
 
         <div class="rp-field">
           <label for="rp-deadline-input">Prazo (opcional)</label>
@@ -1355,10 +1903,30 @@ export function createReadingPlansController({
     const form = dialog.querySelector('form');
     const nameInput = form.elements.name;
     const rangeInput = form.elements.range;
+    const granularitySelect = form.elements.granularity;
+    const granularityHint = dialog.querySelector('[data-rp-granularity-hint]');
+    const freqModeSelect = form.elements.freqMode;
+    const freqCountWrap = dialog.querySelector('[data-rp-freq-count-wrap]');
+    const freqCountLabel = dialog.querySelector('[data-rp-freq-count-label]');
+    const freqCountInput = form.elements.freqCount;
+    const freqPerWrap = dialog.querySelector('[data-rp-freq-per-wrap]');
+    const freqPerLabel = dialog.querySelector('[data-rp-freq-per-label]');
+    const freqPerInput = form.elements.freqPerSession;
+    const freqEstimateEl = dialog.querySelector('[data-rp-freq-estimate]');
     const deadlineInput = form.elements.deadline;
     const notebookSelect = form.elements.notebook;
     const previewEl = dialog.querySelector('[data-rp-preview]');
     const errorEl = dialog.querySelector('[data-rp-error]');
+
+    const readFrequencyFromForm = () => {
+      const mode = freqModeSelect.value;
+      if (!mode) return null;
+      return normalizePlanFrequency({
+        mode,
+        count: Number(freqCountInput.value) || 1,
+        perSession: Number(freqPerInput.value) || 1
+      });
+    };
 
     const syncPresetActiveState = () => {
       const normRange = normalizeKey(rangeInput.value);
@@ -1372,19 +1940,49 @@ export function createReadingPlansController({
 
     const updatePreview = () => {
       syncPresetActiveState();
+      const granularity = normalizePlanGranularity(granularitySelect.value);
+      granularityHint.textContent = granularity === 'verses'
+        ? 'Usa os versículos reais da Bíblia baixada neste aparelho.'
+        : granularity === 'pericopes'
+          ? 'Permite dividir cada capítulo em trechos personalizados (ou marcar o capítulo inteiro).'
+          : 'Marca um capítulo por vez.';
+
+      const mode = freqModeSelect.value;
+      freqCountWrap.hidden = mode !== 'weekly' && mode !== 'interval';
+      freqPerWrap.hidden = !mode;
+      if (mode === 'weekly') {
+        freqCountLabel.textContent = 'Vezes/sem.';
+        freqCountInput.max = '7';
+        if (Number(freqCountInput.value) > 7) freqCountInput.value = '7';
+      } else if (mode === 'interval') {
+        freqCountLabel.textContent = 'A cada (dias)';
+        freqCountInput.max = '90';
+      }
+      freqPerLabel.textContent = `${unitShortLabel(granularity, 2)[0].toUpperCase()}${unitShortLabel(granularity, 2).slice(1)}/vez`;
+
       const val = rangeInput.value.trim();
       if (!val) {
         previewEl.textContent = '';
         previewEl.className = 'rp-range-preview';
+        freqEstimateEl.textContent = '';
         return;
       }
       const parsed = parseReadingPlanRange(val, books);
       if (!parsed.ok) {
         previewEl.textContent = parsed.error;
         previewEl.className = 'rp-range-preview is-error';
+        freqEstimateEl.textContent = '';
         return;
       }
+      const draftPlan = {
+        range: val,
+        granularity,
+        pericopes: existing?.pericopes || {}
+      };
+      const built = buildPlanItems(draftPlan, parsed, getChapterVerseNumbers);
+      const count = built.items.length;
       const deadline = deadlineInput.value;
+      const freq = readFrequencyFromForm();
       let extra = '';
       let isWarning = false;
       if (deadline) {
@@ -1394,16 +1992,32 @@ export function createReadingPlansController({
             isWarning = true;
             extra = ' · prazo já vencido';
           } else {
-            const perDay = Math.ceil(parsed.chapters.length / (diff + 1));
-            extra = ` · cerca de ${perDay} ${perDay === 1 ? 'cap./dia' : 'caps./dia'}`;
+            const perDay = Math.ceil(count / (diff + 1));
+            extra = ` · cerca de ${perDay} ${unitShortLabel(granularity, perDay)}/dia`;
           }
         }
       }
-      previewEl.textContent = `${parsed.chapters.length} ${parsed.chapters.length === 1 ? 'capítulo' : 'capítulos'} em ${parsed.groups.length} ${parsed.groups.length === 1 ? 'livro' : 'livros'}${extra}`;
+      const est = freq ? estimateCompletionFromFrequency(count, freq) : null;
+      if (est) {
+        const behind = Boolean(deadline && est.estimatedEndDate > deadline);
+        freqEstimateEl.textContent = `Tempo estimado para concluir: ${est.durationLabel} (previsão em ${formatDatePtBr(est.estimatedEndDate)})${behind ? ' — após o prazo definido.' : '.'}`;
+        freqEstimateEl.className = `rp-field-hint${behind ? ' is-warning' : ''}`;
+      } else {
+        freqEstimateEl.textContent = 'Opcional: calcule uma previsão automática de conclusão.';
+        freqEstimateEl.className = 'rp-field-hint';
+      }
+      const missingNote = granularity === 'verses' && built.missingVerseData > 0
+        ? ` · ${built.missingVerseData} ${built.missingVerseData === 1 ? 'cap. sem versículos baixados' : 'caps. sem versículos baixados'}`
+        : '';
+      previewEl.textContent = `${count} ${unitLabel(granularity, count)} em ${parsed.groups.length} ${parsed.groups.length === 1 ? 'livro' : 'livros'}${extra}${missingNote}`;
       previewEl.className = `rp-range-preview ${isWarning ? 'is-warning' : 'is-ok'}`;
     };
 
     rangeInput.addEventListener('input', updatePreview);
+    granularitySelect.addEventListener('change', updatePreview);
+    freqModeSelect.addEventListener('change', updatePreview);
+    freqCountInput.addEventListener('input', updatePreview);
+    freqPerInput.addEventListener('input', updatePreview);
     deadlineInput.addEventListener('change', updatePreview);
     dialog.querySelectorAll('[data-rp-preset]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1439,6 +2053,8 @@ export function createReadingPlansController({
       const range = rangeInput.value.trim();
       const deadline = deadlineInput.value.trim();
       const notebook = String(notebookSelect?.value || '').trim();
+      const granularity = normalizePlanGranularity(granularitySelect.value);
+      const frequency = readFrequencyFromForm();
       if (!name) {
         errorEl.textContent = 'Informe um nome para o plano.';
         errorEl.hidden = false;
@@ -1456,7 +2072,12 @@ export function createReadingPlansController({
       const plans = getPlans();
       const nowIso = new Date().toISOString();
       if (existing) {
-        const validKeys = new Set(parsed.chapters.map(c => c.key));
+        const nextDraft = { ...existing, range, granularity, pericopes: existing.pericopes || {} };
+        const built = buildPlanItems(nextDraft, parsed, getChapterVerseNumbers);
+        const validKeys = new Set([
+          ...parsed.chapters.map(c => c.key),
+          ...built.items.map(item => item.key)
+        ]);
         const keptCompleted = (existing.completed || []).filter(k => validKeys.has(k));
         const updated = plans.map(p => p.id === existing.id ? {
           ...p,
@@ -1464,6 +2085,8 @@ export function createReadingPlansController({
           range,
           deadline,
           notebook,
+          granularity,
+          ...(frequency ? { frequency } : { frequency: null }),
           completed: keptCompleted,
           updatedAt: nowIso
         } : p);
@@ -1476,6 +2099,8 @@ export function createReadingPlansController({
           range,
           deadline,
           notebook,
+          granularity,
+          ...(frequency ? { frequency } : {}),
           completed: [],
           createdAt: nowIso,
           updatedAt: nowIso
@@ -1523,13 +2148,16 @@ export function createReadingPlansController({
   }
 
   function summarize(plan) {
-    const metrics = computePlanMetrics(plan, books);
+    const metrics = planMetrics(plan);
     const nb = findNotebookStatus(plan.notebook);
     return {
       id: plan.id,
       title: plan.name || plan.title || 'Plano de leitura',
       range: plan.range || '',
       deadline: metrics.deadline,
+      frequency: metrics.frequency,
+      granularity: metrics.granularity,
+      estimatedEndDate: metrics.estimate?.estimatedEndDate || '',
       notebook: nb.linked ? nb.name : '',
       notebookMissing: nb.linked && !nb.exists,
       completed: metrics.read,
@@ -1549,11 +2177,11 @@ export function createReadingPlansController({
   /** Planos com os próximos capítulos a ler, para os widgets do Android. */
   function getReadingQueue(limit) {
     return getPlans().map(plan => {
-      const metrics = computePlanMetrics(plan, books);
+      const metrics = planMetrics(plan);
       return {
         id: plan.id, title: plan.name || plan.title || 'Plano de leitura', read: metrics.read, total: metrics.total, done: metrics.done,
         pace: metrics.done ? '' : metrics.paceLabel, canEdit: canEdit(plan),
-        next: metrics.parsed.ok ? metrics.parsed.chapters.filter(ch => !metrics.completedSet.has(ch.key)).slice(0, limit) : []
+        next: metrics.parsed.ok ? metrics.built.items.filter(item => !metrics.completedSet.has(item.key)).slice(0, limit) : []
       };
     });
   }
