@@ -145,23 +145,20 @@ export function pericopeKey(bookId, chapter, start, end) {
 }
 
 export function normalizePlanGranularity(value) {
-  return value === 'verses' || value === 'pericopes' ? value : 'chapters';
+  return value === 'verses' ? 'verses' : 'chapters';
 }
 
 export function unitLabel(granularity, count = 2) {
   const g = normalizePlanGranularity(granularity);
   const single = count === 1;
   if (g === 'verses') return single ? 'versículo' : 'versículos';
-  if (g === 'pericopes') return single ? 'perícope' : 'perícopes';
   return single ? 'capítulo' : 'capítulos';
 }
 
 export function unitShortLabel(granularity, count = 2) {
   const g = normalizePlanGranularity(granularity);
-  const single = count === 1;
-  if (g === 'verses') return single ? 'vers.' : 'vers.';
-  if (g === 'pericopes') return single ? 'períc.' : 'períc.';
-  return single ? 'cap.' : 'caps.';
+  if (g === 'verses') return 'vers.';
+  return count === 1 ? 'cap.' : 'caps.';
 }
 
 export function normalizePlanFrequency(raw) {
@@ -285,7 +282,6 @@ export function buildPlanItems(plan, parsed, getVerseNumbers = null) {
   const groups = [];
   const items = [];
   let missingVerseData = 0;
-  const pericopesMap = plan?.pericopes && typeof plan.pericopes === 'object' ? plan.pericopes : {};
 
   if (!parsed?.ok) {
     return { granularity, items, groups, missingVerseData };
@@ -322,42 +318,6 @@ export function buildPlanItems(plan, parsed, getVerseNumbers = null) {
             ...ch,
             kind: 'chapter',
             missingVerses: true,
-            label: `${ch.bookName} ${ch.chapter}`,
-            shortLabel: `${ch.bookId} ${ch.chapter}`
-          };
-          chItems.push(fallback);
-          groupItems.push(fallback);
-          items.push(fallback);
-        }
-      } else if (granularity === 'pericopes') {
-        const verseNums = typeof getVerseNumbers === 'function' ? getVerseNumbers(ch.bookId, ch.chapter) : null;
-        const maxVerse = Array.isArray(verseNums) && verseNums.length ? Math.max(...verseNums) : 0;
-        const defs = normalizeChapterPericopes(pericopesMap[ch.key], maxVerse);
-        if (defs.length > 0) {
-          for (const def of defs) {
-            const rangeStr = formatPericopeRangeText(def.start, def.end);
-            const item = {
-              key: pericopeKey(ch.bookId, ch.chapter, def.start, def.end),
-              kind: 'pericope',
-              bookId: ch.bookId,
-              bookName: ch.bookName,
-              chapter: ch.chapter,
-              start: def.start,
-              end: def.end,
-              title: def.title || '',
-              rangeText: rangeStr,
-              label: def.title ? `${ch.bookName} ${ch.chapter}:${def.start}${def.end !== def.start ? `-${def.end}` : ''} · ${def.title}` : `${ch.bookName} ${ch.chapter}:${def.start}${def.end !== def.start ? `-${def.end}` : ''}`,
-              shortLabel: `${ch.bookId} ${ch.chapter}:${def.start}${def.end !== def.start ? `-${def.end}` : ''}`
-            };
-            chItems.push(item);
-            groupItems.push(item);
-            items.push(item);
-          }
-        } else {
-          const fallback = {
-            ...ch,
-            kind: 'chapter',
-            needsPericopes: true,
             label: `${ch.bookName} ${ch.chapter}`,
             shortLabel: `${ch.bookId} ${ch.chapter}`
           };
@@ -1051,14 +1011,6 @@ export function createReadingPlansController({
       return;
     }
 
-    const editPericopesBtn = event.target.closest('[data-rp-edit-pericopes]');
-    if (editPericopesBtn && activePlanId) {
-      const chKey = editPericopesBtn.dataset.rpEditPericopes;
-      const plan = getPlans().find(p => p.id === activePlanId);
-      if (plan && chKey) openPericopeDialog(plan, chKey);
-      return;
-    }
-
     const toggleChapterSubBtn = event.target.closest('[data-rp-toggle-ch-group]');
     if (toggleChapterSubBtn) {
       const chKey = toggleChapterSubBtn.dataset.rpToggleChGroup;
@@ -1207,10 +1159,10 @@ export function createReadingPlansController({
     });
 
     if (!filtered.length) {
-      const doneWord = granularity === 'verses' ? 'Todos os versículos' : granularity === 'pericopes' ? 'Todas as perícopes' : 'Todos os capítulos';
+      const doneWord = granularity === 'verses' ? 'Todos os versículos' : 'Todos os capítulos';
       return `
         <div class="rp-empty-inline">
-          <p>${hideCompleted && !normFilter ? `${doneWord} deste plano já foram ${granularity === 'pericopes' ? 'concluídas' : 'lidos'}.` : hideCompleted ? 'Nenhum trecho por ler neste filtro.' : 'Nenhum livro encontrado para este filtro.'}</p>
+          <p>${hideCompleted && !normFilter ? `${doneWord} deste plano já foram lidos.` : hideCompleted ? 'Nenhum trecho por ler neste filtro.' : 'Nenhum livro encontrado para este filtro.'}</p>
           <button type="button" class="rp-secondary-btn rp-btn-sm" data-rp-clear-book-filter>${hideCompleted && !normFilter ? 'Mostrar concluídos' : 'Limpar filtros'}</button>
         </div>
       `;
@@ -1251,7 +1203,7 @@ export function createReadingPlansController({
               }).join('')}
             </div>
           `;
-        } else if (granularity === 'verses') {
+        } else {
           bodyHtml = `
             <div class="rp-subchapters">
               ${group.chapters.filter(ch => ch.items.some(isShown)).map(ch => {
@@ -1300,49 +1252,6 @@ export function createReadingPlansController({
                         }).join('')}
                       </div>
                     `}
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          `;
-        } else {
-          bodyHtml = `
-            <div class="rp-subchapters">
-              ${group.chapters.filter(ch => ch.items.some(isShown)).map(ch => {
-                const hasCustom = !(ch.items.length === 1 && ch.items[0].needsPericopes);
-                const chDone = ch.items.filter(item => metrics.completedSet.has(item.key)).length;
-                const chTotal = ch.items.length;
-                const chAllDone = chDone === chTotal;
-                return `
-                  <div class="rp-subchapter ${chAllDone ? 'is-complete' : ''}">
-                    <div class="rp-subchapter-head">
-                      <span class="rp-subchapter-label">
-                        <strong>Cap. ${ch.chapter}</strong>
-                        <span class="rp-book-count">${hasCustom ? `${chDone}/${chTotal} ${chTotal === 1 ? 'perícope' : 'perícopes'}` : 'cap. inteiro'}</span>
-                      </span>
-                      <div class="rp-subchapter-actions">
-                        ${canEdit(plan) ? `<button type="button" class="rp-link-btn" data-rp-edit-pericopes="${escapeHtml(ch.key)}">${hasCustom ? 'Editar perícopes' : 'Definir perícopes'}</button>` : ''}
-                        ${hasCustom && canEdit(plan) ? `<button type="button" class="rp-link-btn" data-rp-bulk-chapter="${escapeHtml(ch.key)}" data-mark="${chAllDone ? '0' : '1'}">${chAllDone ? 'Desmarcar' : 'Marcar cap.'}</button>` : ''}
-                      </div>
-                    </div>
-                    <div class="rp-pericope-list">
-                      ${ch.items.filter(isShown).map(item => {
-                        const isRead = metrics.completedSet.has(item.key);
-                        const isNext = !isRead && item.key === nextKey;
-                        const label = item.kind === 'pericope'
-                          ? `<span class="rp-pericope-range">${escapeHtml(item.rangeText)}</span>${item.title ? `<span class="rp-pericope-title">${escapeHtml(item.title)}</span>` : ''}`
-                          : `<span class="rp-pericope-range">Cap. ${item.chapter}</span><span class="rp-pericope-title">Capítulo inteiro</span>`;
-                        const action = opensReader
-                          ? `data-rp-read-chapter data-book-id="${escapeHtml(item.bookId)}" data-chapter="${item.chapter}" ${renderChapterRangeAttrs(item)} aria-label="Abrir ${escapeHtml(item.label)} na Bíblia" title="Abrir na Bíblia"`
-                          : `data-rp-toggle-ch="${escapeHtml(item.key)}" aria-pressed="${isRead}" aria-label="${escapeHtml(item.label)}${isRead ? ' (lido)' : isNext ? ' (próximo)' : ''}"`;
-                        return `
-                          <button type="button" class="rp-pericope-btn ${isRead ? 'is-read' : ''} ${isNext ? 'is-next' : ''} ${opensReader ? 'opens-reader' : ''}" ${action}>
-                            <span class="rp-pericope-copy">${label}</span>
-                            <span class="rp-pericope-state" aria-hidden="true">${isRead ? ICONS.check : opensReader ? ICONS.openReader : ''}</span>
-                          </button>
-                        `;
-                      }).join('')}
-                    </div>
                   </div>
                 `;
               }).join('')}
@@ -1584,13 +1493,11 @@ export function createReadingPlansController({
     const m = planMetrics(plan);
     const groups = m.parsed.ok ? m.parsed.groups : [];
     const deadlineText = m.deadline ? formatDatePtBr(m.deadline) : 'Sem prazo';
-    const uWord = m.granularity === 'verses' ? 'Versículos lidos' : m.granularity === 'pericopes' ? 'Perícopes lidas' : 'Capítulos lidos';
-    const nextHeading = m.granularity === 'verses' ? 'Próximo versículo' : m.granularity === 'pericopes' ? 'Próxima perícope' : 'Próximo capítulo';
+    const uWord = m.granularity === 'verses' ? 'Versículos lidos' : 'Capítulos lidos';
+    const nextHeading = m.granularity === 'verses' ? 'Próximo versículo' : 'Próximo capítulo';
     const doneMessage = m.granularity === 'verses'
       ? 'Todos os versículos deste plano foram concluídos.'
-      : m.granularity === 'pericopes'
-        ? 'Todas as perícopes deste plano foram concluídas.'
-        : 'Todos os capítulos deste plano foram concluídos.';
+      : 'Todos os capítulos deste plano foram concluídos.';
     const paceValue = m.done
       ? 'Concluído'
       : m.overdue
@@ -1631,7 +1538,6 @@ export function createReadingPlansController({
                 : `<span class="rp-detail-notebook-btn is-missing" title="Edite o plano para escolher outro caderno ou desvincular">${ICONS.notebook}<span>Caderno: ${escapeHtml(nb.name)} (não encontrado)</span></span>`
             ) : ''}
           </div>
-          ${m.granularity === 'pericopes' ? '<p class="rp-field-hint rp-detail-hint">A tradução baixada não inclui títulos de seção; use “Definir perícopes” em cada capítulo para dividir em trechos ou marque o capítulo inteiro.</p>' : ''}
           ${m.granularity === 'verses' && m.missingVerseData > 0 ? `<p class="rp-field-hint rp-detail-hint">${m.missingVerseData} ${m.missingVerseData === 1 ? 'capítulo aguarda' : 'capítulos aguardam'} uma Bíblia baixada neste aparelho para expandir os versículos.</p>` : ''}
         </div>
         ${m.nextChapter ? `
@@ -1727,70 +1633,6 @@ export function createReadingPlansController({
     renderList(main);
   }
 
-  function openPericopeDialog(plan, chKey) {
-    const parsed = parseReadingPlanRange(plan.range || '', books);
-    const ch = parsed.ok ? parsed.chapters.find(c => c.key === chKey) : null;
-    if (!ch) return;
-    const verseNums = typeof getChapterVerseNumbers === 'function' ? getChapterVerseNumbers(ch.bookId, ch.chapter) : null;
-    const maxVerse = Array.isArray(verseNums) && verseNums.length ? Math.max(...verseNums) : 0;
-    const existingList = normalizeChapterPericopes(plan.pericopes?.[chKey], maxVerse);
-    const initialText = existingList.map(p => `${p.start}${p.end !== p.start ? `-${p.end}` : ''}${p.title ? ` ${p.title}` : ''}`).join('\n');
-
-    const dialog = document.createElement('dialog');
-    dialog.className = 'app-modal-dialog rp-modal-dialog';
-    dialog.innerHTML = `
-      <form class="app-modal-card rp-modal-card" novalidate>
-        <div class="rp-modal-head">
-          <h2>Perícopes de ${escapeHtml(ch.bookName)} ${ch.chapter}</h2>
-          <button type="button" class="rp-icon-btn" data-rp-modal-cancel aria-label="Fechar">${ICONS.close}</button>
-        </div>
-        <label class="rp-field">
-          <span>Um trecho por linha${maxVerse ? ` (até v. ${maxVerse})` : ''}</span>
-          <textarea name="pericopes" rows="7" placeholder="Ex.:&#10;1-5 A criação da luz&#10;6-8 O firmamento&#10;9-13 A terra seca e as plantas">${escapeHtml(initialText)}</textarea>
-          <small class="rp-field-hint">Use o formato <strong>início-fim Título opcional</strong>. Deixe em branco para usar o capítulo inteiro.</small>
-        </label>
-        <div class="rp-modal-error" data-rp-error hidden></div>
-        <div class="app-modal-actions">
-          <button type="button" class="rp-secondary-btn" data-rp-modal-cancel>Cancelar</button>
-          <button type="submit" class="rp-primary-btn">Salvar perícopes</button>
-        </div>
-      </form>
-    `;
-    document.body.append(dialog);
-    const form = dialog.querySelector('form');
-    const textarea = form.elements.pericopes;
-    const errorEl = dialog.querySelector('[data-rp-error]');
-    const closeModal = () => { dialog.close(); dialog.remove(); };
-    dialog.querySelectorAll('[data-rp-modal-cancel]').forEach(btn => btn.addEventListener('click', closeModal));
-    dialog.addEventListener('cancel', () => dialog.remove());
-    dialog.addEventListener('click', event => { if (event.target === dialog) closeModal(); });
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      errorEl.hidden = true;
-      const parsedDefs = parsePericopeDraftText(textarea.value, maxVerse);
-      if (!parsedDefs.ok) {
-        errorEl.textContent = parsedDefs.error;
-        errorEl.hidden = false;
-        textarea.focus();
-        return;
-      }
-      const plans = getPlans();
-      const idx = plans.findIndex(p => p.id === plan.id);
-      if (idx < 0) return closeModal();
-      const current = plans[idx];
-      const nextPericopes = { ...(current.pericopes && typeof current.pericopes === 'object' ? current.pericopes : {}) };
-      if (parsedDefs.pericopes.length) nextPericopes[chKey] = parsedDefs.pericopes;
-      else delete nextPericopes[chKey];
-      plans[idx] = { ...current, pericopes: nextPericopes, updatedAt: new Date().toISOString() };
-      savePlans(plans);
-      closeModal();
-      renderPreservingScroll();
-      showToast(parsedDefs.pericopes.length ? `Perícopes de ${ch.bookName} ${ch.chapter} salvas.` : `${ch.bookName} ${ch.chapter} voltou a capítulo inteiro.`);
-    });
-    dialog.showModal();
-    textarea.focus();
-  }
-
   function openPlanDialog(existing = null) {
     const availableNotebooks = listAvailableNotebooks();
     const existingNb = findNotebookStatus(existing?.notebook, availableNotebooks);
@@ -1838,7 +1680,6 @@ export function createReadingPlansController({
           <select id="rp-granularity-select" name="granularity">
             <option value="chapters"${existingGranularity === 'chapters' ? ' selected' : ''}>Capítulos</option>
             <option value="verses"${existingGranularity === 'verses' ? ' selected' : ''}>Versículos</option>
-            <option value="pericopes"${existingGranularity === 'pericopes' ? ' selected' : ''}>Perícopes (trechos)</option>
           </select>
           <small class="rp-field-hint" data-rp-granularity-hint></small>
         </div>
@@ -1943,9 +1784,7 @@ export function createReadingPlansController({
       const granularity = normalizePlanGranularity(granularitySelect.value);
       granularityHint.textContent = granularity === 'verses'
         ? 'Usa os versículos reais da Bíblia baixada neste aparelho.'
-        : granularity === 'pericopes'
-          ? 'Permite dividir cada capítulo em trechos personalizados (ou marcar o capítulo inteiro).'
-          : 'Marca um capítulo por vez.';
+        : 'Marca um capítulo por vez.';
 
       const mode = freqModeSelect.value;
       freqCountWrap.hidden = mode !== 'weekly' && mode !== 'interval';

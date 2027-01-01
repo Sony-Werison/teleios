@@ -16656,23 +16656,38 @@ body.dark-theme .rp-chapter-cell.is-read .rp-chapter-btn {
 }
 .rp-chapter-open svg { width: 9px; height: 9px; }
 .rp-chapter-cell.is-read .rp-chapter-open { color: inherit; }
-/* Frequência opcional, granularidade por versículos e perícopes */
+/* Frequência opcional e granularidade por versículos */
 .rp-freq-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: nowrap;
   gap: 8px;
-  align-items: end;
+  align-items: flex-end;
+}
+.rp-freq-grid > select {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .rp-freq-sub {
   display: flex;
+  flex: 0 0 88px;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
-.rp-freq-sub label {
+.rp-freq-sub[hidden] {
+  display: none !important;
+}
+.rp-freq-sub label,
+.rp-freq-sub > span {
   font-size: 11.5px;
   color: var(--muted-foreground);
   font-weight: 500;
+  white-space: nowrap;
+}
+.rp-freq-sub input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .rp-freq-estimate {
   margin-top: 6px;
@@ -16866,7 +16881,10 @@ body.dark-theme .rp-pericope-btn.is-read {
 }
 @media (max-width: 600px) {
   .rp-freq-grid {
-    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .rp-freq-sub {
+    flex: 0 0 74px;
   }
   .rp-subchapter-head {
     flex-direction: column;
