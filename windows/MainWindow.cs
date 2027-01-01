@@ -105,8 +105,8 @@ namespace Teleios
                 web.ZoomFactor = Math.Min(3, Math.Max(0.5, settings.Zoom));
                 await core.AddScriptToExecuteOnDocumentCreatedAsync($"if (location.origin === {Json.Serialize(Origin(Program.Base))}) {{ {ReadShim()} }}");
                 core.WebMessageReceived += (s, args) => Receive(args);
-                core.NavigationStarting += OnNavigationStarting;
-                core.FrameNavigationStarting += OnNavigationStarting; // Cada aba é um quadro da página.
+                core.NavigationStarting += (s, args) => OnNavigationStarting(args, false);
+                core.FrameNavigationStarting += (s, args) => OnNavigationStarting(args, true); // Cada aba é um quadro da página.
                 core.NavigationCompleted += OnNavigationCompleted;
                 core.NewWindowRequested += (s, args) =>
                 {
@@ -143,10 +143,19 @@ namespace Teleios
         static bool IsApp(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri)
             && Origin(uri) == Origin(Program.Base) && uri.AbsolutePath.StartsWith(Program.Base.AbsolutePath, StringComparison.Ordinal);
 
-        void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs args)
+        static bool IsYouTubeEmbed(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && uri.Scheme == Uri.UriSchemeHttps
+            && (uri.Host.Equals("www.youtube.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("youtube.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("www.youtube-nocookie.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("youtube-nocookie.com", StringComparison.OrdinalIgnoreCase))
+            && uri.AbsolutePath.StartsWith("/embed/", StringComparison.Ordinal);
+
+        void OnNavigationStarting(CoreWebView2NavigationStartingEventArgs args, bool isFrame)
         {
             if (leaving) return;
-            if (IsApp(args.Uri)) { if (!args.Uri.Contains("?aba=")) authReady = false; return; }
+            if (IsApp(args.Uri)) { if (!isFrame && !args.Uri.Contains("?aba=")) authReady = false; return; }
+            if (isFrame && IsYouTubeEmbed(args.Uri)) return;
             // Endereços blob: e data: são arquivos que a própria página gerou para baixar.
             if (args.Uri.StartsWith("about:", StringComparison.Ordinal) || args.Uri.StartsWith("blob:", StringComparison.Ordinal) || args.Uri.StartsWith("data:", StringComparison.Ordinal)) return;
             args.Cancel = true;
