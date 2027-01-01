@@ -982,69 +982,115 @@ export function initFocusPomodoro({
     loadYouTubeApi()
       .then(YT => {
         ytLoading = false;
+        const pageOrigin = /^https?:$/i.test(window.location.protocol) ? window.location.origin : '';
         const playerVars = {
           autoplay: ytPendingPlay ? 1 : 0,
           controls: 0,
           disablekb: 1,
+          enablejsapi: 1,
           fs: 0,
-          modestbranding: 1,
           playsinline: 1,
           rel: 0,
         };
+        if (pageOrigin) playerVars.origin = pageOrigin;
         if (track.kind === 'playlist') {
           playerVars.listType = 'playlist';
           playerVars.list = track.listId;
         }
-        ytPlayer = new YT.Player('focus-yt-player-host', {
+        const hostEl = document.getElementById('focus-yt-player-host');
+        let attachedIframe = false;
+        if (hostEl && hostEl.tagName !== 'IFRAME') {
+          const embedBase = track.kind === 'playlist'
+            ? 'https://www.youtube.com/embed/videoseries'
+            : `https://www.youtube.com/embed/${encodeURIComponent(track.videoId)}`;
+          const params = new URLSearchParams();
+          for (const [key, value] of Object.entries(playerVars)) {
+            if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+          }
+          const iframe = document.createElement('iframe');
+          iframe.id = 'focus-yt-player-host';
+          iframe.width = '1';
+          iframe.height = '1';
+          iframe.title = 'Áudio do YouTube';
+          iframe.setAttribute('frameborder', '0');
+          iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+          iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+          iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+          iframe.src = `${embedBase}?${params.toString()}`;
+          hostEl.replaceWith(iframe);
+          attachedIframe = true;
+        } else if (hostEl?.tagName === 'IFRAME') {
+          hostEl.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+          hostEl.referrerPolicy = 'strict-origin-when-cross-origin';
+          attachedIframe = true;
+        }
+        const events = {
+          onReady: () => {
+            ytPlayerReady = true;
+            ytCurrentTrackId = track.id;
+            syncYouTubeVolume();
+            if (ytPendingPlay) {
+              try { ytPlayer.playVideo(); } catch {}
+            } else {
+              ytStatusText = '';
+            }
+            if (isOpen) {
+              if (activeTab === 'timer') updateMiniPlayerDom();
+              else renderPanel();
+            }
+          },
+          onStateChange: event => {
+            if (!window.YT?.PlayerState) return;
+            if (event.data === window.YT.PlayerState.PLAYING) {
+              // Parado enquanto ainda carregava: o YouTube pode começar a tocar depois do pedido de pausa.
+              if (ytCancelledLoad) {
+                ytCancelledLoad = false;
+                try { ytPlayer.pauseVideo(); } catch {}
+                return;
+              }
+              ytPlaying = true;
+              ytStatusText = '';
+            } else if (event.data === window.YT.PlayerState.PAUSED) {
+              ytPlaying = false;
+            } else if (event.data === window.YT.PlayerState.ENDED) {
+              const cur = activeTrack();
+              if (cur && cur.kind === 'video') {
+                try { ytPlayer.seekTo(0); ytPlayer.playVideo(); } catch {}
+              } else {
+                ytPlaying = false;
+              }
+            }
+            if (isOpen) updateMiniPlayerDom();
+          },
+          onError: event => {
+            ytPlaying = false;
+            const code = Number(event?.data);
+            if (code === 153) {
+              ytStatusText = 'O YouTube recusou a incorporação (Erro 153). Recarregue o app e tente novamente.';
+            } else if (code === 101 || code === 150) {
+              ytStatusText = 'O proprietário deste vídeo não permite reprodução incorporada.';
+            } else if (code === 100) {
+              ytStatusText = 'Vídeo não encontrado ou privado no YouTube.';
+            } else {
+              ytStatusText = 'Vídeo indisponível para reprodução incorporada.';
+            }
+            if (isOpen) renderPanel();
+          },
+        };
+        ytPlayer = new YT.Player('focus-yt-player-host', attachedIframe ? { events } : {
           height: '1',
           width: '1',
           videoId: track.kind === 'video' ? track.videoId : undefined,
           playerVars,
-          events: {
-            onReady: () => {
-              ytPlayerReady = true;
-              ytCurrentTrackId = track.id;
-              syncYouTubeVolume();
-              if (ytPendingPlay) {
-                try { ytPlayer.playVideo(); } catch {}
-              } else {
-                ytStatusText = '';
-              }
-              if (isOpen) {
-                if (activeTab === 'timer') updateMiniPlayerDom();
-                else renderPanel();
-              }
-            },
-            onStateChange: event => {
-              if (!window.YT?.PlayerState) return;
-              if (event.data === window.YT.PlayerState.PLAYING) {
-                // Parado enquanto ainda carregava: o YouTube pode começar a tocar depois do pedido de pausa.
-                if (ytCancelledLoad) {
-                  ytCancelledLoad = false;
-                  try { ytPlayer.pauseVideo(); } catch {}
-                  return;
-                }
-                ytPlaying = true;
-                ytStatusText = '';
-              } else if (event.data === window.YT.PlayerState.PAUSED) {
-                ytPlaying = false;
-              } else if (event.data === window.YT.PlayerState.ENDED) {
-                const cur = activeTrack();
-                if (cur && cur.kind === 'video') {
-                  try { ytPlayer.seekTo(0); ytPlayer.playVideo(); } catch {}
-                } else {
-                  ytPlaying = false;
-                }
-              }
-              if (isOpen) updateMiniPlayerDom();
-            },
-            onError: () => {
-              ytPlaying = false;
-              ytStatusText = 'Vídeo indisponível para reprodução incorporada.';
-              if (isOpen) renderPanel();
-            },
-          },
+          events,
         });
+        try {
+          const frame = ytPlayer?.getIframe?.();
+          if (frame) {
+            frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+            frame.referrerPolicy = 'strict-origin-when-cross-origin';
+          }
+        } catch {}
       })
       .catch(err => {
         ytLoading = false;

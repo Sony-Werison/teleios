@@ -154,6 +154,9 @@ const server = http.createServer(async (req, res) => {
       'Content-Length': String(stat.size)
     };
     const base = path.basename(target);
+    if (ext === '.html') {
+      headers['Referrer-Policy'] = 'strict-origin-when-cross-origin';
+    }
     if (ext === '.html' || base === 'app.bundle.js' || base === 'sw.js') {
       headers['Cache-Control'] = 'no-store';
     }

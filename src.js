@@ -65,7 +65,7 @@ import {verseToGlobalIndex,globalIndexToRef,getVerseXrefs,preloadXref} from './b
 import {enableOutlineMarkdown,markdownOutlineHtml} from './outline-markdown.js';
 import {richToolbarMarkup,bindRichToolbar,printButton,replaceKeepingCaret} from './rich-toolbar.js';
 import {attachToolbarOverflow} from './toolbar-overflow.js';
-import {markdownCaret,placeMarkdownCaret,plainMarkdown,readMarkdown,renderMarkdown,watchMarkdownFields} from './markdown-field.js';
+import {markdownCaret,markMarkdownBlank,placeMarkdownCaret,plainMarkdown,readMarkdown,renderMarkdown,watchMarkdownFields} from './markdown-field.js';
 import {diagramObjectDefaults,diagramObjectSvg,diagramShapeGroups,diagramShapes,isDiagramObject} from './diagram-objects.js';
 import {createMindMap,normalizeMindMap,mindMapThemes,mindMapTemplates,mindMapSvg,mindMapEditableRegions} from './mind-map.js';
 import {ensureBibleArtToggle,updateBibleArtBackdrop,clearBibleArtBackdrop,refreshBibleArtPericope,getCachedRandomBibleArtwork,pickRandomBibleArtwork} from './bible-art.js';
@@ -9278,6 +9278,7 @@ function placeChapterNoteCaret(sidebar,editor,text,caret){
 }
 /** Salva a nota do capítulo juntando o que outra pessoa escreveu enquanto isso. */
 function saveChapterNote(sidebar,editor){
+  if(editor&&!('value' in editor))markMarkdownBlank(editor);
   const context=sidebar._chapterNoteContext;if(!context)return;
   const typed=chapterNotePlainText(editor),base=sidebar._noteBase??context.value??'',stored=context.read?context.read():context.value||'';
   const value=stored===base?typed:mergeText(base,typed,stored);
@@ -9887,17 +9888,20 @@ function openChapterAnnotationSidebar(reader,context){
       enableOutlineMarkdown(noteEditor,{lines:true,tabInLists:true});
       const persistEditor=()=>saveChapterNote(sidebar,noteEditor);
       noteEditor.addEventListener('compositionstart',()=>{sidebar._noteComposing=true});
-      noteEditor.addEventListener('compositionend',()=>{sidebar._noteComposing=false;persistEditor()});
+      noteEditor.addEventListener('compositionend',()=>{sidebar._noteComposing=false;markMarkdownBlank(noteEditor);persistEditor()});
       noteEditor.addEventListener('input',event=>{
+        markMarkdownBlank(noteEditor);
         persistEditor();
         if(!event.isComposing){
           const ctx=getChapterNoteRefContext(sidebar);
           linkifyOutlineAtCaret(noteEditor,ctx);
+          markMarkdownBlank(noteEditor);
         }
       });
       noteEditor.addEventListener('blur',()=>{
         const ctx=getChapterNoteRefContext(sidebar);
         linkifyBibleReferences(noteEditor,ctx);
+        markMarkdownBlank(noteEditor);
         persistEditor();
       });
     }

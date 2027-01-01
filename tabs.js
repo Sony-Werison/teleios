@@ -164,6 +164,7 @@ function mount(tab) {
   if (tab.frame) return;
   const frame = make('tabs-frame', 'iframe');
   frame.allow = 'fullscreen; autoplay; clipboard-read; clipboard-write; screen-wake-lock; web-share; microphone';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
   frame.name = `aba-${tab.id}`; // o app encontra a aba dele por aqui, ainda no <head>
   frame.title = tab.title;
   tab.frame = frame;

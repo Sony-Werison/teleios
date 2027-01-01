@@ -150,7 +150,8 @@ export function markdownCaret(root, side = 'focus') {
 
 /* Do texto com marcas para a tela */
 const hasBlocks = 'table,li,hr,h1,h2,h3,h4,h5,h6,blockquote,pre';
-const markBlank = root => root.classList.toggle('is-empty', !root.textContent.replace(/\u200b/g, '') && !root.querySelector(hasBlocks) && root.querySelectorAll('div,p,br').length <= 2);
+export const markMarkdownBlank = root => root.classList.toggle('is-empty', !root.textContent.replace(/\u200b/g, '') && !root.querySelector(hasBlocks) && root.querySelectorAll('div,p,br').length <= 2);
+const markBlank = markMarkdownBlank;
 export function renderMarkdown(root, text) {
   root.innerHTML = text ? editableMarks(markdownHtml(text)) : '';
   markBlank(root);

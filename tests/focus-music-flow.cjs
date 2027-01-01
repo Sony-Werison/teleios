@@ -29,7 +29,8 @@ const rows = [{storage_key: 'canvas-biblico-sermon-library-v1', value: JSON.stri
       if (url.includes('/auth/v1/user')) return route.fulfill({json: {id: 'test-user', email: 'test@example.invalid'}});
       return route.abort();
     });
-    await context.addInitScript(({presets, activePresetId, slow}) => {
+    await context.addInitScript(({base, presets, activePresetId, slow}) => {
+      if (!location.href.startsWith(base)) return;
       const token = btoa('{"alg":"none"}') + '.' + btoa(JSON.stringify({sub: 'test-user', exp: 4102444800})) + '.test';
       localStorage.setItem('sb-jddepijzyaiufsaaazxn-auth-token', JSON.stringify({access_token: token, refresh_token: 'test', expires_at: 4102444800, expires_in: 3600, token_type: 'bearer', user: {id: 'test-user', email: 'test@example.invalid'}}));
       localStorage.setItem('canvas-biblico-focus-pomodoro-v1', JSON.stringify({showIcon: true, defaultsSeededV2: true, activePresetId, presets, youtubeLinks: [{id: 'yt1', title: 'Piano', url: 'https://www.youtube.com/watch?v=abcdefghijk'}], activeYoutubeId: 'yt1'}));
@@ -45,7 +46,7 @@ const rows = [{storage_key: 'canvas-biblico-sermon-library-v1', value: JSON.stri
           setTimeout(options.events.onReady);
         }
       }};
-    }, {presets, activePresetId, slow});
+    }, {base, presets, activePresetId, slow});
     const page = await context.newPage(); page.setDefaultTimeout(8000); page.on('pageerror', error => errors.push(error.message));
     await page.goto(base + '/'); await page.locator('#home-screen').waitFor({state: 'visible'}); await page.waitForFunction(() => history.state?.teleios?.screen === 'home');
     await page.keyboard.press('Control+k'); await page.keyboard.type('esperanca'); await page.keyboard.press('Enter');

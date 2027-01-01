@@ -27,7 +27,7 @@
       } catch { return; }
       const saved = localStorage.getItem('canvas-biblico-theme') || localStorage.getItem('teleios-theme-v1');
       document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
-      document.write('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="' + (saved === 'dark' ? '#191919' : '#ffffff') + '"><title>T\u00e9leios</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="./assets/teleios-taskbar-32.png?v=20261228-2"><link rel="icon" type="image/png" sizes="192x192" href="./assets/teleios-taskbar-192.png?v=20261228-2"><link rel="stylesheet" href="./tabs.css?v=20261231-160"></head><body><script type="module" src="./tabs.js?v=20261231-169"><\/script><plaintext hidden>');
+      document.write('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="theme-color" content="' + (saved === 'dark' ? '#191919' : '#ffffff') + '"><title>T\u00e9leios</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="./assets/teleios-taskbar-32.png?v=20261228-2"><link rel="icon" type="image/png" sizes="192x192" href="./assets/teleios-taskbar-192.png?v=20261228-2"><link rel="stylesheet" href="./tabs.css?v=20261231-160"></head><body><script type="module" src="./tabs.js?v=20270101-1"><\/script><plaintext hidden>');
     })();
   </script>
   <meta name="theme-color" content="#191919">
@@ -78,6 +78,7 @@
     })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="color-scheme" content="light dark">
   <meta name="application-name" content="T&#233;leios">
   <meta name="apple-mobile-web-app-capable" content="yes">
