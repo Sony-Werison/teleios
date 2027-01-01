@@ -742,12 +742,21 @@ export function initFocusPomodoro({
       wrapEl.classList.toggle('is-alerting', Boolean(alertNoticeText));
     }
     const toggleBtn = body.querySelector('[data-fp-toggle]');
-    if (toggleBtn && !manual) {
-      const nextState = running ? '1' : '0';
+    if (toggleBtn) {
+      const nextState = manual ? 'manual' : (running ? '1' : '0');
       if (toggleBtn.dataset.fpRunning !== nextState) {
+        const actionLabel = manual
+          ? 'Retomar foco'
+          : (running ? 'Pausar cronômetro' : 'Iniciar cronômetro');
+        const hintText = manual
+          ? 'Clique ou toque para retomar'
+          : (running ? 'Clique ou toque para pausar' : 'Clique ou toque para iniciar');
         toggleBtn.dataset.fpRunning = nextState;
-        toggleBtn.innerHTML = `${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>`;
-        toggleBtn.setAttribute('aria-label', running ? 'Pausar cronômetro' : 'Iniciar cronômetro');
+        toggleBtn.setAttribute('aria-label', actionLabel);
+        toggleBtn.setAttribute('aria-pressed', running && !manual ? 'true' : 'false');
+        toggleBtn.title = actionLabel;
+        const hintEl = body.querySelector('[data-fp-ring-hint]');
+        if (hintEl) hintEl.textContent = hintText;
       }
     }
     const stopBtn = body.querySelector('[data-fp-stop]');
@@ -1435,6 +1444,14 @@ export function initFocusPomodoro({
     const cycleStatus = getCycleStatus();
     const showCycleDots = !sw && cycleStatus.total <= 8;
 
+    const ringState = manual ? 'manual' : (running ? '1' : '0');
+    const ringActionLabel = manual
+      ? 'Retomar foco'
+      : (running ? 'Pausar cronômetro' : 'Iniciar cronômetro');
+    const ringHintText = manual
+      ? 'Clique ou toque para retomar'
+      : (running ? 'Clique ou toque para pausar' : 'Clique ou toque para iniciar');
+
     body.innerHTML = `
       ${!hasBreaks ? '' : `
         <div class="focus-phase-row" role="group" aria-label="Fase atual">
@@ -1443,32 +1460,30 @@ export function initFocusPomodoro({
           `).join('')}
         </div>
       `}
-      <div class="focus-ring-wrap${running ? ' is-running' : ''}${sw ? ' is-stopwatch' : ''}${alertNoticeText ? ' is-alerting' : ''}">
+      <button type="button" class="focus-ring-wrap focus-ring-btn${running ? ' is-running' : ''}${sw ? ' is-stopwatch' : ''}${alertNoticeText ? ' is-alerting' : ''}" data-fp-toggle data-fp-running="${ringState}" aria-label="${ringActionLabel}" aria-pressed="${running && !manual ? 'true' : 'false'}" title="${ringActionLabel}">
         <svg class="focus-ring" viewBox="0 0 124 124" aria-hidden="true">
           <circle class="focus-ring-inner" cx="62" cy="62" r="44" />
           <circle class="focus-ring-track" cx="62" cy="62" r="52" />
           <circle class="focus-ring-progress${!sw && phase !== 'focus' ? ' is-break' : ''}${sw ? ' is-stopwatch' : ''}" data-fp-ring-progress cx="62" cy="62" r="52"
             stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}" />
         </svg>
-        <div class="focus-ring-center">
+        <span class="focus-ring-center">
           <strong class="focus-clock" data-fp-clock>${formatClock(currentClockSeconds())}</strong>
           <span class="focus-phase-sub" data-fp-phase-label>${currentPhaseLabel()}</span>
           ${sw ? '' : `
             <span class="focus-cycle-count" data-fp-cycle-count title="${cycleStatus.title}">${cycleStatus.label}</span>
             ${showCycleDots ? `
-              <div class="focus-cycle-dots" data-fp-cycle-dots title="${cycleStatus.title}">
+              <span class="focus-cycle-dots" data-fp-cycle-dots title="${cycleStatus.title}">
                 ${Array.from({ length: cycleStatus.total }, (_, i) => `<i class="${i < cycleStatus.doneDots ? 'is-done' : ''}"></i>`).join('')}
-              </div>
+              </span>
             ` : ''}
           `}
-        </div>
-      </div>
+        </span>
+      </button>
+      <p class="focus-ring-hint" data-fp-ring-hint aria-hidden="true">${ringHintText}</p>
       <p class="focus-alert-notice" data-fp-notice role="status" ${alertNoticeText ? '' : 'hidden'}>${escapeHtml(alertNoticeText)}</p>
       <div class="focus-controls">
         <button type="button" class="focus-control-btn" data-fp-reset title="${sw ? 'Zerar cronômetro' : 'Reiniciar ciclo atual'}" aria-label="${sw ? 'Zerar cronômetro' : 'Reiniciar ciclo atual'}">${ICONS.reset}</button>
-        <button type="button" class="focus-control-primary" data-fp-toggle data-fp-running="${running ? '1' : '0'}" aria-label="${manual ? 'Retomar foco' : (running ? 'Pausar cronômetro' : 'Iniciar cronômetro')}">
-          ${manual ? `${ICONS.play}<span>Retomar foco</span>` : `${running ? ICONS.pause : ICONS.play}<span>${running ? 'Pausar' : 'Iniciar'}</span>`}
-        </button>
         ${sw ? '' : `<button type="button" class="focus-control-btn focus-control-stop" data-fp-stop title="Encerrar e zerar sessão" aria-label="Encerrar e zerar sessão"${isAtSessionStart() ? ' disabled' : ''}>${ICONS.stop}</button>`}
         ${!hasBreaks ? '' : `<button type="button" class="focus-control-btn" data-fp-skip title="Avançar para próxima fase" aria-label="Avançar">${ICONS.skip}</button>`}
       </div>
