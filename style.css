@@ -15011,8 +15011,11 @@ body.dark-theme .hw-sheet[data-template="margin"] {
 }
 
 /* Smooth settle transition for touch swipe chapter navigation */
+.passage-text.is-swipe-dragging {
+  will-change: transform, opacity;
+}
 .passage-text.is-swipe-settling {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
 }
 
 /* Sermon library row with saved Bible passages summary */
@@ -21834,6 +21837,7 @@ body.dark-theme .nb-note-check.is-checked { border-color: #77a889; background: #
 .nb-row.is-drop-into { border-radius: 6px; box-shadow: inset 0 0 0 2px #77a889; }
 .notebook-library-screen .nb-leafs button.is-drop-into { outline: 3px solid #77a889; outline-offset: 2px; }
 .nb-page h2.is-next { color: var(--paper-soft); }
+.nb-page h2.is-repeat-spacer { visibility: hidden; pointer-events: none; user-select: none; }
 .nb-page h2 + .nb-lines, .nb-page-empty + h2 { margin-top: 0; }
 .nb-page .nb-write + h2, .nb-page .nb-lines + h2, .nb-page .nb-page-empty + h2 { margin-top: 20px; }
 .nb-probe { position: absolute; top: 0; left: 0; box-sizing: border-box; height: auto !important; visibility: hidden; pointer-events: none; }
@@ -21847,17 +21851,18 @@ body.dark-theme .nb-note-check.is-checked { border-color: #77a889; background: #
 .nb-turning > div.is-full { left: 0; width: 100%; }
 .nb-turning .is-left:not(.nb-page) { left: 0; }
 .nb-turning .is-right:not(.nb-page) { left: 50%; }
-.nb-turning-rest, .nb-turning-under { overflow: hidden; background: var(--paper); }
+.nb-turning-rest, .nb-turning-under { z-index: 1; overflow: hidden; background: var(--paper); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .nb-turning-rest.is-left, .nb-turning-under.is-left { border-radius: 10px 0 0 10px; }
 .nb-turning-rest.is-right, .nb-turning-under.is-right { border-radius: 0 10px 10px 0; }
 .nb-turning-under.is-full { border-radius: 10px; }
 .nb-turning-under::after { content: ''; position: absolute; inset: 0; background: rgb(15 10 4 / calc(var(--turn-shadow, 0) * 0.22)); pointer-events: none; }
-.nb-turning-leaf { transform-style: preserve-3d; will-change: transform; }
+.nb-turning-leaf { z-index: 2; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; will-change: transform; }
 .nb-turning-leaf.is-right, .nb-turning-leaf.is-pivot-left { transform-origin: left center; }
 .nb-turning-leaf.is-left, .nb-turning-leaf.is-pivot-right { transform-origin: right center; }
-.nb-turning-leaf > div { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; background: var(--paper); backface-visibility: hidden; box-shadow: 0 8px 26px rgb(20 10 2 / calc(0.14 + var(--turn-shadow, 0) * 0.2)); }
+.nb-turning-leaf > div { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; background: var(--paper); backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 8px 26px rgb(20 10 2 / calc(0.14 + var(--turn-shadow, 0) * 0.2)); }
+.nb-turning-front { transform: translateZ(1px); }
 .nb-turning.is-single .nb-turning-leaf > div { border-radius: 10px; }
-.nb-turning-reverse { transform: rotateY(180deg); }
+.nb-turning-reverse { transform: rotateY(180deg) translateZ(1px); }
 .nb-turning.is-single { overflow: hidden; border-radius: 10px; }
 .nb-turning .nb-page { position: relative; width: 100%; height: 100%; box-sizing: border-box; }
 

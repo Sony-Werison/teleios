@@ -104,6 +104,16 @@ namespace Teleios
                 core.Settings.AreDevToolsEnabled = false;
                 web.ZoomFactor = Math.Min(3, Math.Max(0.5, settings.Zoom));
                 await core.AddScriptToExecuteOnDocumentCreatedAsync($"if (location.origin === {Json.Serialize(Origin(Program.Base))}) {{ {ReadShim()} }}");
+                foreach (var host in BlockedHosts)
+                {
+                    core.AddWebResourceRequestedFilter($"*://{host}/*", CoreWebView2WebResourceContext.All);
+                    core.AddWebResourceRequestedFilter($"*://*.{host}/*", CoreWebView2WebResourceContext.All);
+                }
+                core.WebResourceRequested += (s, args) =>
+                {
+                    if (IsBlockedHost(args.Request.Uri))
+                        args.Response = environment.CreateWebResourceResponse(Stream.Null, 204, "No Content", "");
+                };
                 core.WebMessageReceived += (s, args) => Receive(args);
                 core.NavigationStarting += (s, args) => OnNavigationStarting(args, false);
                 core.FrameNavigationStarting += (s, args) => OnNavigationStarting(args, true); // Cada aba é um quadro da página.
@@ -151,14 +161,30 @@ namespace Teleios
                 || uri.Host.Equals("youtube-nocookie.com", StringComparison.OrdinalIgnoreCase))
             && uri.AbsolutePath.StartsWith("/embed/", StringComparison.Ordinal);
 
-        static bool IsBlockedSubframe(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            && (uri.Host.Equals("googlesyndication.com", StringComparison.OrdinalIgnoreCase)
-                || uri.Host.EndsWith(".googlesyndication.com", StringComparison.OrdinalIgnoreCase)
-                || uri.Host.Equals("doubleclick.net", StringComparison.OrdinalIgnoreCase)
-                || uri.Host.EndsWith(".doubleclick.net", StringComparison.OrdinalIgnoreCase)
-                || uri.Host.Equals("googleadservices.com", StringComparison.OrdinalIgnoreCase)
-                || uri.Host.EndsWith(".googleadservices.com", StringComparison.OrdinalIgnoreCase)
-                || uri.Host.Equals("adservice.google.com", StringComparison.OrdinalIgnoreCase));
+        static readonly string[] BlockedHosts =
+        {
+            "googlesyndication.com",
+            "doubleclick.net",
+            "googleadservices.com",
+            "adservice.google.com",
+            "2mdn.net",
+            "google-analytics.com",
+            "googletagmanager.com",
+            "scorecardresearch.com",
+        };
+
+        static bool IsBlockedHost(string url)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+            var host = uri.Host;
+            foreach (var blocked in BlockedHosts)
+            {
+                if (host.Equals(blocked, StringComparison.OrdinalIgnoreCase)
+                    || host.EndsWith("." + blocked, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
 
         void OnNavigationStarting(CoreWebView2NavigationStartingEventArgs args, bool isFrame)
         {
@@ -169,7 +195,7 @@ namespace Teleios
             if (args.Uri.StartsWith("about:", StringComparison.Ordinal) || args.Uri.StartsWith("blob:", StringComparison.Ordinal) || args.Uri.StartsWith("data:", StringComparison.Ordinal)) return;
             args.Cancel = true;
             // Subquadros automáticos (como verificações de anúncio do YouTube) nunca devem abrir o navegador externo.
-            if (isFrame && (!args.IsUserInitiated || IsBlockedSubframe(args.Uri))) return;
+            if (isFrame && (!args.IsUserInitiated || IsBlockedHost(args.Uri))) return;
             OpenExternal(args.Uri);
         }
 

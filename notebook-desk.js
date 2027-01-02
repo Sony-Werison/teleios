@@ -214,6 +214,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     screen.addEventListener('pointerdown', dragNote);
     let suppressSwipeClickUntil = 0;
     let activeTurnAnim = null;
+    let activeTurnCommit = null;
     const clampVal = (value, low, high) => Math.max(low, Math.min(high, value));
     const sampleVelocity = samples => {
       if (!samples || samples.length < 2) return 0;
@@ -226,26 +227,64 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       const dt = last.t - first.t;
       return dt > 4 ? (last.x - first.x) / dt : 0;
     };
-    const clearLiveTurn = spread => {
+    const clearLiveTurn = (spread, { flush = false } = {}) => {
+      const pendingCommit = flush ? activeTurnCommit : null;
+      activeTurnCommit = null;
       if (activeTurnAnim) {
-        try { activeTurnAnim.cancel(); } catch { /* already done */ }
+        const prev = activeTurnAnim;
         activeTurnAnim = null;
+        try { prev.cancel(); } catch { /* already done */ }
       }
       spread?.querySelectorAll('.nb-turning').forEach(node => node.remove());
+      if (pendingCommit) pendingCommit();
+    };
+    const syncTurnFaces = leafEl => {
+      if (!leafEl) return;
+      const front = leafEl.querySelector('.nb-turning-front');
+      const reverse = leafEl.querySelector('.nb-turning-reverse');
+      if (!front && !reverse) return;
+      const raw = getComputedStyle(leafEl).transform;
+      let pastMid = false;
+      if (raw && raw !== 'none') {
+        try {
+          const m = new DOMMatrixReadOnly(raw);
+          pastMid = m.m11 < 0;
+        } catch {
+          pastMid = false;
+        }
+      }
+      if (front) front.style.visibility = pastMid ? 'hidden' : 'visible';
+      if (reverse) reverse.style.visibility = pastMid ? 'visible' : 'hidden';
+    };
+    const trackTurnFaces = (leafEl, anim) => {
+      if (!leafEl || !anim) return;
+      let alive = true;
+      const stop = () => { alive = false; };
+      anim.finished.then(stop, stop);
+      const step = () => {
+        if (!alive || !leafEl.isConnected) return;
+        syncTurnFaces(leafEl);
+        requestAnimationFrame(step);
+      };
+      syncTurnFaces(leafEl);
+      requestAnimationFrame(step);
+    };
+    const setTurnFacesByAngle = (leafEl, angleDeg) => {
+      const front = leafEl?.querySelector('.nb-turning-front');
+      const reverse = leafEl?.querySelector('.nb-turning-reverse');
+      const pastMid = Math.abs(angleDeg) > 90;
+      if (front) front.style.visibility = pastMid ? 'hidden' : 'visible';
+      if (reverse) reverse.style.visibility = pastMid ? 'visible' : 'hidden';
     };
     const buildLiveTurn = (spread, direction) => {
       if (!spread || !spreadSnapshot || calm()) return null;
       const target = leaf.opening + direction;
       if (target < 0 || target >= leaf.openings) return null;
-      const { pages, columns, markup } = spreadSnapshot;
-      const curPages = [0, 1].map(i => {
-        const page = pages[leaf.opening * columns + i];
-        return `<div class="nb-page is-${i ? 'right' : 'left'}">${page ? page.map(markup).join('') : ''}</div>`;
-      });
-      const nextPages = [0, 1].map(i => {
-        const page = pages[target * columns + i];
-        return `<div class="nb-page is-${i ? 'right' : 'left'}">${page ? page.map(markup).join('') : ''}</div>`;
-      });
+      const { pages, columns, renderPage } = spreadSnapshot;
+      const curSlice = pages.slice(leaf.opening * columns, leaf.opening * columns + columns);
+      const nextSlice = pages.slice(target * columns, target * columns + columns);
+      const curPages = [0, 1].map(i => `<div class="nb-page is-${i ? 'right' : 'left'}">${curSlice[i] ? renderPage(curSlice[i], i, curSlice) : ''}</div>`);
+      const nextPages = [0, 1].map(i => `<div class="nb-page is-${i ? 'right' : 'left'}">${nextSlice[i] ? renderPage(nextSlice[i], i, nextSlice) : ''}</div>`);
       spread.querySelectorAll('.nb-turning').forEach(node => node.remove());
       const forward = direction > 0;
       const overlay = document.createElement('div');
@@ -259,6 +298,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       }
       spread.append(overlay);
       const leafEl = overlay.querySelector('.nb-turning-leaf');
+      setTurnFacesByAngle(leafEl, 0);
       return { overlay, leafEl, direction, target, columns, progress: 0 };
     };
     const paintLiveTurn = (live, progress) => {
@@ -269,6 +309,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       const maxAngle = live.columns === 1 ? 115 : 180;
       const angle = (forward ? -1 : 1) * p * maxAngle;
       live.leafEl.style.transform = `rotateY(${angle.toFixed(2)}deg)`;
+      setTurnFacesByAngle(live.leafEl, angle);
       const shadow = Math.sin(p * Math.PI);
       live.overlay.style.setProperty('--turn-shadow', shadow.toFixed(3));
       if (live.columns === 1) {
@@ -299,17 +340,29 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
         ],
         { duration, easing, fill: 'forwards' }
       );
+      trackTurnFaces(leafEl, anim);
+      overlay.style.transition = `--turn-shadow ${duration}ms ease`;
+      overlay.style.setProperty('--turn-shadow', '0');
+      const runCommit = commit ? () => {
+        turnLeaf(direction, target, { skipAnimation: true });
+      } : null;
       activeTurnAnim = anim;
+      activeTurnCommit = runCommit;
       anim.finished.then(() => {
         if (activeTurnAnim !== anim) return;
         activeTurnAnim = null;
-        if (commit) {
-          turnLeaf(direction, target, { skipAnimation: true });
+        activeTurnCommit = null;
+        leafEl.style.transform = `rotateY(${toAngle.toFixed(2)}deg)`;
+        if (runCommit) {
+          runCommit();
         } else {
           overlay.remove();
         }
       }).catch(() => {
-        if (activeTurnAnim === anim) activeTurnAnim = null;
+        if (activeTurnAnim === anim) {
+          activeTurnAnim = null;
+          activeTurnCommit = null;
+        }
         overlay.remove();
       });
     };
@@ -320,7 +373,7 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       if (!stage) { swipe = null; return; }
       const touch = event.touches[0];
       const spread = stage.querySelector('[data-nb-spread]');
-      clearLiveTurn(spread);
+      clearLiveTurn(spread, { flush: true });
       const now = performance.now();
       swipe = {
         x: touch.clientX,
@@ -393,15 +446,17 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       const canMove = target >= 0 && target < leaf.openings;
       const vxDir = vx === 0 ? 0 : (vx < 0 ? 1 : -1);
       const progress = from.live?.progress || 0;
+      const isFlickBack = speed >= 0.38 && vxDir === -direction;
       const passed = isHorizontal && canMove && (
-        (progress >= 0.34 && vxDir !== -direction) ||
-        (Math.abs(dx) >= 48 && vxDir !== -direction) ||
+        progress >= 0.72 ||
+        (progress >= 0.4 && !isFlickBack) ||
+        (Math.abs(dx) >= 56 && !isFlickBack) ||
         (speed >= 0.28 && vxDir === direction && Math.abs(dx) >= 18)
       );
       if (from.live) {
-        if (passed || from.live.direction === direction) {
-          if (passed) suppressSwipeClickUntil = now + 350;
-          finishLiveTurn(from.live, passed, vx);
+        if (passed) {
+          suppressSwipeClickUntil = now + 350;
+          finishLiveTurn(from.live, true, vx);
         } else {
           finishLiveTurn(from.live, false, vx);
         }
@@ -701,10 +756,14 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       ...(book.bible || book.entries.length ? [{ id: 'entries', title: 'Capítulos da Bíblia', list: entries, line: chapterLine, name: entry => `${entry.book} ${entry.chapter}`, empty: text ? 'Nenhum capítulo encontrado.' : 'Os capítulos que você anotar neste caderno aparecem aqui.' }] : [])
     ];
     renderBulkBar(book, notes);
-    const partMarkup = part => {
+    const partMarkup = (part, { hideHead = false } = {}) => {
       const section = sections.find(item => item.id === part.id);
-      const head = `<h2 class="${part.first ? '' : 'is-next'}">${section.title} <span>${section.list.length || ''}</span></h2>`;
+      const head = `<h2 class="${part.first ? '' : 'is-next'}${hideHead ? ' is-repeat-spacer' : ''}"${hideHead ? ' aria-hidden="true"' : ''}>${section.title} <span>${section.list.length || ''}</span></h2>`;
       return `${part.first && section.tools ? `<div class="nb-page-head">${head}${section.tools}</div>` : head}${section.list.length ? `<div class="nb-lines">${part.lines.map(index => section.line(section.list[index])).join('')}</div>` : `<p class="nb-page-empty">${section.empty}</p>`}`;
+    };
+    const renderPage = (page, index, spreadPages) => {
+      const prevSectionId = index === 1 ? spreadPages[0]?.at(-1)?.id : null;
+      return page.map((part, pIdx) => partMarkup(part, { hideHead: !part.first && index === 1 && pIdx === 0 && prevSectionId === part.id })).join('');
     };
     const before = turn && [...spread.querySelectorAll('.nb-page')].map(node => node.outerHTML), oldLeaf = leaf;
     const columns = matchMedia('(max-width: 760px), (max-width: 960px) and (max-height: 500px)').matches ? 1 : 2, { room, height, measured } = measure(spread, sections, columns, partMarkup);
@@ -712,13 +771,13 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     const opening = Math.max(0, Math.min(openings - 1, turn ? leaf.opening : openingOf(pages, columns, leaf.anchor)));
     const shown = pages.slice(opening * columns, opening * columns + columns);
     leaf = { opening, openings, columns, pages, anchor: null };
-    spreadSnapshot = { pages, columns, markup: partMarkup };
+    spreadSnapshot = { pages, columns, markup: partMarkup, renderPage };
     const lead = shown.flat().find(part => part.lines.length);
     if (opening && lead) leaf.anchor = { id: lead.id, line: lead.lines[0] };
     spread.style.height = openings > 1 ? `${height}px` : '';
     spread.style.minHeight = openings > 1 ? '0' : `min(420px, ${height}px)`;
     spread.classList.toggle('is-paged', openings > 1);
-    spread.innerHTML = shown.map((page, index) => `<div class="nb-page is-${index ? 'right' : 'left'}">${page.map(partMarkup).join('')}</div>`).join('');
+    spread.innerHTML = shown.map((page, index) => `<div class="nb-page is-${index ? 'right' : 'left'}">${renderPage(page, index, shown)}</div>`).join('');
     const prevBtn = stage?.querySelector('.nb-side-leaf.is-prev'), nextBtn = stage?.querySelector('.nb-side-leaf.is-next');
     const focused = stage?.contains(document.activeElement) && document.activeElement.dataset.nbLeaf;
     if (prevBtn) { prevBtn.hidden = openings < 2; prevBtn.disabled = opening === 0; }
@@ -775,10 +834,13 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
       stage.className = 'nb-turning is-single';
       stage.innerHTML = `<div class="nb-turning-under is-full">${nowFirst}</div><div class="nb-turning-leaf is-full ${forward ? 'is-pivot-left' : 'is-pivot-right'}"><div class="nb-turning-front">${before[0] || ''}</div><div class="nb-turning-reverse"></div></div>`;
       spread.append(stage);
-      stage.querySelector('.nb-turning-leaf').animate(
+      const leafEl = stage.querySelector('.nb-turning-leaf');
+      const anim = leafEl.animate(
         [{ transform: 'rotateY(0)', opacity: 1 }, { transform: `rotateY(${forward ? -115 : 115}deg)`, opacity: 0 }],
         { duration: Math.round(duration * 0.8), easing, fill: 'forwards' }
-      ).finished.finally(() => stage.remove());
+      );
+      trackTurnFaces(leafEl, anim);
+      anim.finished.catch(() => {}).finally(() => stage.remove());
       return;
     }
     const now = [...spread.querySelectorAll('.nb-page')].map(node => node.outerHTML);
@@ -786,7 +848,13 @@ export function createNotebookDesk({ escapeHtml: esc, attachHeader, getEntries, 
     // Embaixo da folha que vira ainda se vê a página antiga do lado para onde ela cai.
     stage.innerHTML = `<div class="nb-turning-rest ${forward ? 'is-left' : 'is-right'}">${before[forward ? 0 : 1]}</div><div class="nb-turning-under ${forward ? 'is-right' : 'is-left'}">${now[forward ? 1 : 0]}</div><div class="nb-turning-leaf ${forward ? 'is-right' : 'is-left'}"><div class="nb-turning-front">${before[forward ? 1 : 0]}</div><div class="nb-turning-reverse">${now[forward ? 0 : 1]}</div></div>`;
     spread.append(stage);
-    stage.querySelector('.nb-turning-leaf').animate([{ transform: 'rotateY(0)' }, { transform: `rotateY(${forward ? -180 : 180}deg)` }], { duration, easing, fill: 'forwards' }).finished.finally(() => stage.remove());
+    const leafEl = stage.querySelector('.nb-turning-leaf');
+    const anim = leafEl.animate(
+      [{ transform: 'rotateY(0)' }, { transform: `rotateY(${forward ? -180 : 180}deg)` }],
+      { duration, easing, fill: 'forwards' }
+    );
+    trackTurnFaces(leafEl, anim);
+    anim.finished.catch(() => {}).finally(() => stage.remove());
   }
   function noteLine(note, checked = false) {
     const title = noteTitle(note), body = String(note.text || '').replace(/\s+/g, ' ').trim(), excerpt = String(note.title || '').trim() ? body : body.slice(title.replace(/…$/, '').length).trim();

@@ -12034,7 +12034,15 @@ var chapterSwipeRoots=new WeakSet();
 function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
   if(!targetPassageRoot||chapterSwipeRoots.has(targetPassageRoot)||typeof onNavigate!=='function')return;
   chapterSwipeRoots.add(targetPassageRoot);
-  let tracking=false,axis='',startX=0,startY=0,lastDx=0,resetTimer=0,samples=[];
+  let tracking=false,axis='',startX=0,startY=0,lastDx=0,resetTimer=0,samples=[],activeSwipeAnim=null;
+  const calmMotion=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const stopSwipeAnim=()=>{
+    if(activeSwipeAnim){
+      const prev=activeSwipeAnim;
+      activeSwipeAnim=null;
+      try{prev.cancel()}catch{}
+    }
+  };
   const canScrollX=(target,dx)=>{
     let el=target instanceof Element?target:null;
     while(el&&el!==targetPassageRoot){
@@ -12062,6 +12070,8 @@ function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
   };
   const resetTransform=(animate=true)=>{
     window.clearTimeout(resetTimer);
+    stopSwipeAnim();
+    targetPassageRoot.classList.remove('is-swipe-dragging');
     if(animate)targetPassageRoot.classList.add('is-swipe-settling');
     targetPassageRoot.style.transform='';
     targetPassageRoot.style.opacity='';
@@ -12072,6 +12082,54 @@ function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
     }else{
       targetPassageRoot.classList.remove('is-swipe-settling');
     }
+  };
+  const playChapterSlide=(direction,fromX,fromOpacity)=>{
+    window.clearTimeout(resetTimer);
+    stopSwipeAnim();
+    targetPassageRoot.classList.remove('is-swipe-dragging','is-swipe-settling');
+    if(calmMotion()||typeof targetPassageRoot.animate!=='function'){
+      const changed=onNavigate(direction);
+      if(changed)targetPassageRoot.scrollTop=0;
+      resetTransform(false);
+      return;
+    }
+    const outX=-direction*48;
+    const outAnim=targetPassageRoot.animate(
+      [
+        {transform:`translate3d(${fromX.toFixed(1)}px,0,0)`,opacity:fromOpacity},
+        {transform:`translate3d(${outX}px,0,0)`,opacity:0}
+      ],
+      {duration:110,easing:'cubic-bezier(0.4,0,1,1)',fill:'forwards'}
+    );
+    activeSwipeAnim=outAnim;
+    outAnim.finished.then(()=>{
+      if(activeSwipeAnim!==outAnim)return;
+      const changed=onNavigate(direction);
+      if(!changed){
+        resetTransform(true);
+        return;
+      }
+      outAnim.cancel();
+      activeSwipeAnim=null;
+      targetPassageRoot.scrollTop=0;
+      targetPassageRoot.style.transform='';
+      targetPassageRoot.style.opacity='';
+      const inAnim=targetPassageRoot.animate(
+        [
+          {transform:`translate3d(${direction*44}px,0,0)`,opacity:0},
+          {transform:'translate3d(0,0,0)',opacity:1}
+        ],
+        {duration:220,easing:'cubic-bezier(0.22,1,0.36,1)'}
+      );
+      activeSwipeAnim=inAnim;
+      inAnim.finished.catch(()=>{}).finally(()=>{
+        if(activeSwipeAnim===inAnim)activeSwipeAnim=null;
+      });
+    }).catch(()=>{
+      if(activeSwipeAnim===outAnim)activeSwipeAnim=null;
+      targetPassageRoot.style.transform='';
+      targetPassageRoot.style.opacity='';
+    });
   };
   const cancel=()=>{
     if(!tracking)return;
@@ -12088,6 +12146,8 @@ function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
     if(sel&&!sel.isCollapsed&&sel.rangeCount&&targetPassageRoot.contains(sel.getRangeAt(0).commonAncestorContainer))return;
     const touch=event.touches[0];
     const now=performance.now();
+    stopSwipeAnim();
+    window.clearTimeout(resetTimer);
     tracking=true;
     axis='';
     startX=touch.clientX;
@@ -12095,6 +12155,8 @@ function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
     lastDx=0;
     samples=[{x:touch.clientX,t:now}];
     targetPassageRoot.classList.remove('is-swipe-settling');
+    targetPassageRoot.style.transform='';
+    targetPassageRoot.style.opacity='';
   },{passive:true});
   targetPassageRoot.addEventListener('touchmove',event=>{
     if(!tracking)return;
@@ -12114,9 +12176,10 @@ function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
     }
     if(event.cancelable)event.preventDefault();
     lastDx=dx;
-    const clamped=Math.max(-56,Math.min(56,dx*0.36));
+    targetPassageRoot.classList.add('is-swipe-dragging');
+    const clamped=Math.max(-72,Math.min(72,dx*0.42));
     targetPassageRoot.style.transform=`translate3d(${clamped.toFixed(1)}px,0,0)`;
-    targetPassageRoot.style.opacity=String(Math.max(0.76,1-Math.abs(clamped)/210));
+    targetPassageRoot.style.opacity=String(Math.max(0.55,1-Math.abs(clamped)/145));
   },{passive:false});
   targetPassageRoot.addEventListener('touchend',event=>{
     if(!tracking)return;
@@ -12135,15 +12198,12 @@ function bindBibleChapterSwipe(targetPassageRoot,onNavigate){
     if(!wasHorizontal){resetTransform(false);return}
     const direction=dx<0?1:-1;
     const vxDir=vx===0?0:(vx<0?1:-1);
-    const passed=(Math.abs(dx)>=46&&vxDir!==-direction)||(speed>=0.28&&vxDir===direction&&Math.abs(dx)>=22);
+    const isFlickBack=speed>=0.38&&vxDir===-direction;
+    const passed=(Math.abs(dx)>=92)||(Math.abs(dx)>=48&&!isFlickBack)||(speed>=0.28&&vxDir===direction&&Math.abs(dx)>=22);
     if(!passed){resetTransform(true);return}
-    const changed=onNavigate(direction);
-    if(changed){
-      targetPassageRoot.scrollTop=0;
-      resetTransform(false);
-    }else{
-      resetTransform(true);
-    }
+    const fromX=Math.max(-72,Math.min(72,dx*0.42));
+    const fromOpacity=Math.max(0.55,1-Math.abs(fromX)/145);
+    playChapterSlide(direction,fromX,fromOpacity);
   },{passive:true});
   targetPassageRoot.addEventListener('touchcancel',cancel,{passive:true});
 }

@@ -23,6 +23,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -44,6 +45,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.lang.ref.WeakReference
 
 class MainActivity : ComponentActivity() {
@@ -326,8 +328,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private inner class Client : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            if (isBlockedHost(request.url.host)) {
+                return WebResourceResponse("text/plain", "UTF-8", 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            }
+            return super.shouldInterceptRequest(view, request)
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (!request.isForMainFrame) return false
+            if (!request.isForMainFrame) return isBlockedHost(request.url.host)
             val url = request.url
             if ("${url.scheme}://${url.encodedAuthority}" == origin && url.path.orEmpty().startsWith(base.path.orEmpty())) return false
             openExternal(url)
@@ -352,6 +361,7 @@ class MainActivity : ComponentActivity() {
 
     private inner class Chrome : WebChromeClient() {
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, result: Message): Boolean {
+            if (!isUserGesture) return false
             // Links que abririam outra janela vão para o navegador.
             val probe = WebView(view.context)
             probe.webViewClient = object : WebViewClient() {
@@ -399,5 +409,20 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_TARGET = "target"
         const val EXTRA_ID = "id"
         private val HOVER = setOf(MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_HOVER_EXIT)
+        private val BLOCKED_HOSTS = setOf(
+            "googlesyndication.com",
+            "doubleclick.net",
+            "googleadservices.com",
+            "adservice.google.com",
+            "2mdn.net",
+            "google-analytics.com",
+            "googletagmanager.com",
+            "scorecardresearch.com",
+        )
+
+        private fun isBlockedHost(host: String?): Boolean {
+            val h = host ?: return false
+            return BLOCKED_HOSTS.any { h.equals(it, ignoreCase = true) || h.endsWith(".$it", ignoreCase = true) }
+        }
     }
 }

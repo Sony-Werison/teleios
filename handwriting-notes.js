@@ -30,7 +30,6 @@ function fitHeight(base, bottom) {
 const HOVER_RING_MS = 350;
 const SAVE_DELAY_MS = 260;
 const SAVE_MAX_WAIT_MS = 2500; // com a caneta em movimento, salvar espera uma pausa até este limite
-const HOVER_ERASE_DELAY_MS = 120;
 const HOLD_SNAP_MS = 650;
 const HOLD_SNAP_MOVE_THRESHOLD = 4.5;
 const HOLD_SNAP_MIN_LENGTH = 36;
@@ -623,6 +622,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
   let hoverEraserSince = 0;
   let hoverErasing = false;
   let hoverEraseChanged = false;
+  let userDisabledPenOnly = false;
   let lastErasePos = null;
   let ringTimer = 0;
   let ringFrame = 0;
@@ -1413,13 +1413,21 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     if (hoverEraseChanged && activePointerId === null) refit();
   }
 
-  /** Botão apertado com a caneta no ar: prepara a borracha e já apaga os traços por onde a ponta passa. */
+  function ensurePalmRejectionForPen(event) {
+    if (event?.pointerType !== 'pen' || userDisabledPenOnly || prefs.penOnly) return;
+    prefs.penOnly = true;
+    saveHandwritingPrefs(prefs);
+    syncToolbarUI();
+    showTransientNotice('S-Pen detectada · rejeição de palma ativada.');
+  }
+
+  /** Botão apertado com a caneta tocando a tela sem gerar pointerdown (fallback do Chrome Android). */
   function handleHoverEraser(event) {
     const now = performance.now();
     hoverEraserArmed = true;
     hoverEraserArmedAt = now;
+    if (popoverOpen || (Number(event.pressure) || 0) <= 0) return;
     if (!hoverEraserSince) hoverEraserSince = now;
-    if (popoverOpen || now - hoverEraserSince < HOVER_ERASE_DELAY_MS) return;
     if (!hoverErasing) {
       hoverErasing = true;
       hoverEraseChanged = false;
@@ -1560,6 +1568,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
 
   function handlePointerDown(event) {
     if (popoverOpen) closePopover();
+    ensurePalmRejectionForPen(event);
 
     // When palm rejection is active, allow vertical scrolling with a finger without hijacking S-Pen strokes
     if (prefs.penOnly && event.pointerType === 'touch') {
@@ -1639,6 +1648,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
 
   function handlePointerMove(event) {
     lastPenAt = performance.now();
+    ensurePalmRejectionForPen(event);
     if (touchScrollPointerId === event.pointerId && event.pointerType === 'touch') {
       if (activePointerId !== null) {
         touchScrollPointerId = null;
@@ -1652,10 +1662,20 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
 
     if (activePointerId !== event.pointerId) {
       if (event.pointerType === 'pen') {
-        if (activePointerId === null && event.target === canvas && isPenButtonInAir(event)) {
-          handleHoverEraser(event);
-          updateCursorRing(event, true);
-          return;
+        const hasContact = (Number(event.pressure) || 0) > 0;
+        if (activePointerId === null && event.target === canvas) {
+          if (hasContact && isPenEraserEvent(event)) {
+            handleHoverEraser(event);
+            updateCursorRing(event, true);
+            return;
+          }
+          if (!hasContact && isPenButtonInAir(event)) {
+            endHoverErase();
+            hoverEraserArmed = true;
+            hoverEraserArmedAt = performance.now();
+            updateCursorRing(event, true);
+            return;
+          }
         }
         clearHoverEraserArm();
         endHoverErase();
@@ -1887,6 +1907,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
     }
   };
   const onWinPointerUp = event => {
+    if (event.pointerType === 'pen') endHoverErase();
     if (activePointerId === event.pointerId || touchScrollPointerId === event.pointerId) {
       finishPointer(event);
     }
@@ -2099,6 +2120,7 @@ function createHandwritingSidebarElement(body, confirmClear, options = {}) {
 
   penOnlyBtn.addEventListener('click', () => {
     prefs.penOnly = !prefs.penOnly;
+    userDisabledPenOnly = !prefs.penOnly;
     saveHandwritingPrefs(prefs);
     syncToolbarUI();
     showTransientNotice(prefs.penOnly ? 'Rejeição de palma ativada.' : 'Toque com o dedo liberado.');
